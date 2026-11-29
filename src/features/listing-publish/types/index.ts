@@ -86,3 +86,14 @@ export type ListingLiveRevision = Schemas["ListingLiveRevision"];
 
 /** One revision's public data, the groups of listing-publish BR-14, with the place's names for the staff reader. */
 export type ListingPublicPreview = Schemas["ListingPublicPreview"];
+
+// Pause, resume, urgent unpublish and reinstatement (listing-publish E06-S8, E06S8-D10). Every property is required; the
+// open pause and takedown and the two revision numbers are nullable (all four null for a listing read as archived), and
+// the answer's `wentLiveRevisionNo` (null unless the try put a revision live). The notes are private; no user id.
+
+/** What stops the listing: its effective state, its open records with their notes and what the viewer may do (hints). */
+export type ListingStops = Schemas["ListingStops"];
+export type ListingStopsPause = Schemas["ListingStopsPause"];
+export type ListingStopsTakedown = Schemas["ListingStopsTakedown"];
+/** The answer of every stop command: the listing's state after it, its new data version and the revision it put live. */
+export type ListingStateChange = Schemas["ListingStateChange"];

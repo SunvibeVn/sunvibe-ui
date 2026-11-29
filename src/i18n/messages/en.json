@@ -3241,6 +3241,7 @@
       "heading": "Review of listing {code}",
       "statusLine": "Revision {revisionNo}: {status}",
       "backToQueue": "Back to the queue",
+      "openListing": "Open the listing",
       "loading": "Loading the review…",
       "forbidden": "You cannot open this review.",
       "notFound": "This revision is not available.",
@@ -3369,6 +3370,83 @@
         "MAINTENANCE": "Maintenance",
         "BLOCKED": "Blocked",
         "unknown": "Another state"
+      }
+    },
+    "stops": {
+      "title": "Pause and urgent unpublish",
+      "loading": "Loading the pause and urgent unpublish controls…",
+      "loadError": "The pause and urgent unpublish controls could not be loaded.",
+      "retry": "Try again",
+      "archived": "This listing is archived. It cannot be paused or urgently unpublished.",
+      "states": {
+        "UNPUBLISHED": "This listing has never been live.",
+        "PUBLISHED": "Pausing or urgently unpublishing takes this listing off the public answer at once."
+      },
+      "pausedSince": "Paused since {time}: {reason}.",
+      "takenDownSince": "Urgently unpublished since {time}: {reason}.",
+      "note": "Note",
+      "returnTo": {
+        "UNPUBLISHED": "Reinstating returns it to unpublished: it has no live revision.",
+        "PUBLISHED": "Reinstating returns it to published: its live revision shows again when every display condition holds.",
+        "PAUSED": "Reinstating returns it to paused: it stays hidden until someone resumes it."
+      },
+      "pauseReasons": {
+        "OWNER_DEFERRAL": "The owner asked to wait",
+        "CONTENT_EDIT": "Content or photos are being changed",
+        "OTHER": "Other"
+      },
+      "takedownReasons": {
+        "SUSPECTED_FRAUD": "Suspected fraud",
+        "COMPLAINT": "Complaint",
+        "SERIOUS_DATA_ERROR": "Serious data error",
+        "OWNER_URGENT_REPORT": "Urgent report from the owner"
+      },
+      "notEligible": "You may not reinstate this listing:",
+      "notEligibleReasons": {
+        "NOT_A_REVIEWER": "Only a listing reviewer reinstates a listing.",
+        "AUTHOR": "You created or edited its live revision.",
+        "ASSIGNED_SALE": "You are its assigned Sale."
+      },
+      "unknown": "Something this page does not know yet",
+      "actions": {
+        "pause": "Pause",
+        "resume": "Resume",
+        "takeDown": "Urgently unpublish",
+        "reinstate": "Reinstate",
+        "keepPaused": "Keep it paused",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
+      "resumeConfirm": "Resume this listing? It shows again when every display condition holds.",
+      "dialog": {
+        "pauseTitle": "Pause this listing",
+        "takedownTitle": "Urgently unpublish this listing",
+        "reinstateTitle": "Reinstate this listing",
+        "reason": "Reason",
+        "note": "Note",
+        "noteCount": "{count, number} / 1,000",
+        "openLive": "Open the live revision",
+        "openApproved": "Open the approved revision"
+      },
+      "errors": {
+        "reasonGroup": "Choose a reason.",
+        "noteRequired": "Write a note.",
+        "noteTooLong": "The note is too long: at most 1,000 characters.",
+        "note": "Write a note of at most 1,000 characters, without characters that cannot be stored."
+      },
+      "answers": {
+        "paused": "The listing is paused.",
+        "resumed": "The listing is resumed.",
+        "takenDown": "The listing is urgently unpublished.",
+        "reinstated": "The listing is reinstated.",
+        "wentLive": "Revision {revisionNo} is live.",
+        "notIndependent": "The listing was not reinstated:",
+        "forbidden": "You may not do this.",
+        "notFound": "This listing is no longer available to you.",
+        "concurrent": "The listing changed meanwhile. Check it and send again.",
+        "stateConflict": "This no longer applies to the listing's state.",
+        "archived": "This listing is archived.",
+        "failed": "Something went wrong. Try again."
       }
     }
   },

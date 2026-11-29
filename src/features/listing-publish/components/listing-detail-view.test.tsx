@@ -37,12 +37,18 @@ vi.mock("../services/publication-api", async (importOriginal) => ({
   // The read of the "Public preview" section (E06-S7), only on its button.
   getListingRevisionPublicPreview: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The controls read of "Pause and urgent unpublish" (E06-S8), which never settles here: the section stays loading.
+vi.mock("../services/stop-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/stop-api")>()),
+  getListingStops: vi.fn(() => new Promise<never>(() => undefined)),
+}));
 
 import { getListingFreshness, recordListingFreshness } from "../services/freshness-api";
 import { getListingPublication, getListingRevisionPublicPreview } from "../services/publication-api";
 import { getListingRevisionDecision } from "../services/review-api";
 import { getListing } from "../services/listing-api";
 import { getListingRevision, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
+import { getListingStops } from "../services/stop-api";
 
 import { ListingDetailView } from "./listing-detail-view";
 
@@ -735,5 +741,29 @@ describe("ListingDetailView and the public preview (listing-publish US-2 AC-3, s
 
     expect(await screen.findByText("Only the live revision can be public, and only while every display condition holds.")).toBeTruthy();
     expect(screen.queryByText("Nothing of this listing is public.")).toBeNull();
+  });
+});
+
+describe("ListingDetailView and the stop section (listing-publish US-8, spec section 6, E06S8-D14)", () => {
+  beforeEach(() => {
+    vi.mocked(getListing).mockReset();
+    vi.mocked(getListingStops).mockClear();
+  });
+
+  it("listingDetailView_ready_stopSectionAfterPublication: 'Pause and urgent unpublish' sits right after 'Publication' and before 'Current revision', and reads the listing's controls", async () => {
+    vi.mocked(getListing).mockResolvedValueOnce(answered(DETAIL));
+    renderView();
+
+    const stops = await screen.findByRole("region", { name: en.ListingPublish.stops.title });
+    const publication = screen.getByRole("region", { name: en.ListingPublish.publication.title });
+    const current = screen.getByRole("region", { name: en.ListingPublish.revision.heading });
+    expect([
+      Boolean(publication.compareDocumentPosition(stops) & Node.DOCUMENT_POSITION_FOLLOWING),
+      Boolean(stops.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING),
+      publication.nextElementSibling === stops,
+    ]).toEqual([true, true, true]);
+    expect(within(stops).getByRole("status").textContent).toBe(en.ListingPublish.stops.loading);
+    expect(getListingStops).toHaveBeenCalledTimes(1);
+    expect(getListingStops).toHaveBeenCalledWith(LISTING_ID);
   });
 });

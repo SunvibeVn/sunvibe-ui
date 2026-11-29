@@ -97,8 +97,21 @@ describe("the listing reviewer's way in (listing-publish E06-S4, E06S4-D16)", ()
       "/workspace/listings/reviews",
       "/workspace/listings/01JG000000000000000000000L/revisions/2/review",
       "/workspace/listings/01JG000000000000000000000L/revisions/12/review/",
+      "/workspace/listings/01JG000000000000000000000L",
+      "/workspace/listings/01JG000000000000000000000L/",
     ]) {
       expect(pageRolesOf(path)).toEqual(WORKSPACE_ROLES);
+    }
+  });
+
+  it("pageRolesOf_listingPageLookalikes_staffRoles: a listing path whose id is not 26 upper-case letters or digits stays staff-only, as /workspace/listings/reconfirmations does (listing-publish E06S8-D15)", () => {
+    for (const path of [
+      "/workspace/listings/01jg000000000000000000000l",
+      "/workspace/listings/01JG00000000000000000000L",
+      "/workspace/listings/01JG000000000000000000000LX",
+      "/workspace/listings/reconfirmations",
+    ]) {
+      expect(pageRolesOf(path)).toEqual(STAFF_WORKSPACE_ROLES);
     }
   });
 
@@ -114,7 +127,6 @@ describe("the listing reviewer's way in (listing-publish E06-S4, E06S4-D16)", ()
       "/workspace/brokerage-agreements/01JF000000000000000000000A",
       "/workspace/inventory-cases",
       "/workspace/inventory-cases/01JK000000000000000000000K",
-      "/workspace/listings/01JG000000000000000000000L",
       "/workspace/listings/reconfirmations",
       "/workspace/settings/territories",
       // Below or beside the review pages, never one of them.
