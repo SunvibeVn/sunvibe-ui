@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 import { LISTING_REVIEWS_PATH } from "@/features/workspace";
 
+import { listingPath } from "../lib/listing-model";
 import { type DecisionFormValues, EMPTY_DECISION_FORM } from "../lib/review-decision-form";
 import { type DecisionFormState, decisionFormStateOf, type ReviewDecisionOutcome } from "../lib/review-decision-flow";
 import { rereadOutcome, type ReviewReady, reviewPageModel, revisionNoOf } from "../lib/revision-review-model";
@@ -120,9 +121,14 @@ function ReviewBody({
         <p className="text-sm font-medium text-slate-900">
           {t("review.statusLine", { revisionNo: model.revisionNo, status: t(model.statusKey) })}
         </p>
-        <Link href={LISTING_REVIEWS_PATH} prefetch={false} className={LINK_CLASS}>
-          {t("review.backToQueue")}
-        </Link>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href={LISTING_REVIEWS_PATH} prefetch={false} className={LINK_CLASS}>
+            {t("review.backToQueue")}
+          </Link>
+          <Link href={listingPath(listingId)} prefetch={false} className={LINK_CLASS}>
+            {t("review.openListing")}
+          </Link>
+        </div>
       </div>
       {notices}
       {!model.mayDecide && (

@@ -183,6 +183,30 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(within(region(v.freshness.heading)).getByText(v.freshness.notValid)).toBeTruthy();
   });
 
+  it("revisionReviewView_ready_openListingAfterBackToQueue: the header links 'Open the listing' to the listing page, right after 'Back to the queue', for every reader of the page; the 403 and 404 states have no such link (listing-publish E06S8-D15, SU-7)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok({ ...REVIEW, viewerMayReview: false, notEligibleReasons: ["NOT_A_REVIEWER"] }));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    let view = renderView();
+
+    const open = await screen.findByRole("link", { name: "Open the listing" });
+    expect(open.getAttribute("href")).toBe(`/workspace/listings/${LISTING_ID}`);
+    const back = screen.getByRole("link", { name: v.backToQueue });
+    expect(back.nextElementSibling).toBe(open);
+    view.unmount();
+
+    for (const [review, revision, sentence] of [
+      [http(403, "FORBIDDEN"), ok(REVISION), v.forbidden],
+      [http(404, "NOT_FOUND"), http(404, "NOT_FOUND"), v.notFound],
+    ] as const) {
+      vi.mocked(getListingRevisionReview).mockResolvedValueOnce(review);
+      vi.mocked(getListingRevision).mockResolvedValueOnce(revision);
+      view = renderView();
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Open the listing" })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("revisionReviewView_states_loading403404ErrorRetry: 'Loading the review…' until both reads answered; the 403 and 404 sentences; an error with Try again reading both again; a revision number not in canonical form is the 404 with no request", async () => {
     const review = deferred<ApiResult<ListingRevisionReview>>();
     const revision = deferred<ApiResult<ListingRevisionDetail>>();
