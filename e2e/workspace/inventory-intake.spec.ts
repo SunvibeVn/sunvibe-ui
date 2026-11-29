@@ -1699,6 +1699,103 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       await anonymous.dispose();
     }
   });
+
+  // Pause, resume, urgent unpublish and reinstatement (listing-publish E06-S8, E2E-1, E06S8-D17), on the Published
+  // listing of the test above, whose last contact is a valid confirmation: the SALE pauses and resumes it, the ADMIN (not
+  // the assignee, author of no revision) urgently unpublishes and reinstates it, and the anonymous answer follows each
+  // step. The SALE, author of the live revision and its assigned Sale, may not reinstate. The header's state is found by
+  // its exact text, which no text of the new section equals (E06S8-D14). Both are already signed in; four public reads,
+  // far under the limit of 60 a minute; no owner POST.
+  const PAUSE_NOTE = "Chủ nhà muốn chờ thêm ít hôm";
+  const TAKEDOWN_NOTE = "Nghi ngờ tin không đúng sự thật";
+  const REINSTATEMENT_NOTE = "Đã gọi chủ nhà xác nhận lại";
+
+  test("stops_pauseResumeTakedownReinstate_publicAnswerFollows (E2E-1, listing-publish US-8 AC-1 to AC-4, US-7 AC-4, BR-12, BR-13)", async () => {
+    await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    const code = ((await listing.getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingPath = new URL(sale.url()).pathname;
+    const stops = listing.getByRole("region", { name: "Pause and urgent unpublish", exact: true });
+
+    const anonymous = await request.newContext();
+    try {
+      const read = () => anonymous.get(`${API_URL}/api/v1/public/listings/${code}`);
+      const expectShown = async () => {
+        const answer = await read();
+        expect(answer.status()).toBe(200);
+        expect(((await answer.json()) as { title: string }).title).toBe(LIVE_TITLE);
+      };
+      const expectHidden = async () => {
+        const answer = await read();
+        expect(answer.status()).toBe(404);
+        expect(((await answer.json()) as { code: string }).code).toBe("NOT_FOUND");
+      };
+
+      // The SALE pauses it: "The owner asked to wait", a note; the header reads Paused and the public read the one 404.
+      await expect(stops.getByText("Pausing or urgently unpublishing takes this listing off the public answer at once.", { exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
+      await button(stops, "Pause").click();
+      const pause = sale.getByRole("dialog", { name: "Pause this listing", exact: true });
+      await pause.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "The owner asked to wait", exact: true }).check();
+      await pause.getByLabel("Note", { exact: true }).fill(PAUSE_NOTE);
+      await button(pause, "Pause").click();
+      await expect(pause).toHaveCount(0, { timeout: 20_000 });
+      await expect(listing.getByText("Paused", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText(/^Paused since .+: The owner asked to wait\.$/)).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText(PAUSE_NOTE, { exact: true })).toBeVisible();
+      await expectHidden();
+
+      // The SALE resumes it after the confirmation: Published, and the live revision is public again.
+      await button(stops, "Resume").click();
+      await expect(stops.getByText("Resume this listing? It shows again when every display condition holds.", { exact: true })).toBeVisible();
+      await button(stops, "Resume").click();
+      await expect(listing.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText("The listing is resumed.", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expectShown();
+
+      // The ADMIN opens the listing page and urgently unpublishes it: "Suspected fraud", a note; the public read the 404.
+      await admin.goto(listingPath);
+      const adminListing = mainArea(admin);
+      await expect(adminListing.getByRole("heading", { level: 1, name: `Listing ${code}`, exact: true })).toBeVisible({ timeout: 20_000 });
+      const adminStops = adminListing.getByRole("region", { name: "Pause and urgent unpublish", exact: true });
+      await button(adminStops, "Urgently unpublish").click();
+      const takedown = admin.getByRole("dialog", { name: "Urgently unpublish this listing", exact: true });
+      await takedown.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "Suspected fraud", exact: true }).check();
+      await takedown.getByLabel("Note", { exact: true }).fill(TAKEDOWN_NOTE);
+      await button(takedown, "Urgently unpublish").click();
+      await expect(takedown).toHaveCount(0, { timeout: 20_000 });
+      await expect(adminListing.getByText("Urgently unpublished", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(adminStops.getByText(/^Urgently unpublished since .+: Suspected fraud\.$/)).toBeVisible({ timeout: 20_000 });
+      await expectHidden();
+
+      // The SALE's page: no "Reinstate", and the three reasons in their order.
+      await sale.reload();
+      await expect(listing.getByText("Urgently unpublished", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText("You may not reinstate this listing:", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByRole("listitem")).toHaveText([
+        "Only a listing reviewer reinstates a listing.",
+        "You created or edited its live revision.",
+        "You are its assigned Sale.",
+      ]);
+      await expect(button(stops, "Reinstate")).toHaveCount(0);
+
+      // The ADMIN reinstates it with a note: back to Published, and public again.
+      await button(adminStops, "Reinstate").click();
+      const reinstatement = admin.getByRole("dialog", { name: "Reinstate this listing", exact: true });
+      await expect(
+        reinstatement.getByText("Reinstating returns it to published: its live revision shows again when every display condition holds.", { exact: true }),
+      ).toBeVisible();
+      await reinstatement.getByLabel("Note", { exact: true }).fill(REINSTATEMENT_NOTE);
+      await button(reinstatement, "Reinstate").click();
+      await expect(reinstatement).toHaveCount(0, { timeout: 20_000 });
+      await expect(adminListing.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expectShown();
+    } finally {
+      await anonymous.dispose();
+    }
+  });
 });
 
 // No fixture reaches a case, so the answers are stubbed: this is about what the pages do with them. Budget: 1 login.
