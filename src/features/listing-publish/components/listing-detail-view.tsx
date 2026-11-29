@@ -14,6 +14,7 @@ import { type RevisionDecisionInput, revisionDecisionInput } from "../lib/revisi
 import { getListing } from "../services/listing-api";
 
 import { FreshnessPanel } from "./freshness-panel";
+import { ListingStopSection } from "./listing-stop-section";
 import { PublicationSection } from "./publication-section";
 import { PublicPreviewSection } from "./public-preview-section";
 import { RevisionDecisionSection } from "./revision-decision-section";
@@ -32,7 +33,8 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * transaction type and creation time, a way back to its agreement, and its newest revisions, newest first. It says
  * that only the live revision can be public, and only while every display condition holds (E06S7-D16 (c)). No unit
  * address, owner or person. It reads on mount and on "Try again".
- * "Publication" (E06-S6) sits between "Freshness" and "Current revision" and reads again on each re-read of the page.
+ * "Publication" (E06-S6) sits between "Freshness" and "Current revision" and reads again on each re-read of the page;
+ * "Pause and urgent unpublish" (E06-S8) follows it and does the same, and its commands read the page again.
  * "Public preview" (E06-S7) follows "Current revision" for the open revision only, and reads on its own buttons.
  * The "Current revision" panel (E06-S2) sits above the revisions; after each of its commands the page reads the listing
  * again in place, keeping what it shows until the answer, so the panel and its alert stay (E06S2-P11 (2)): a 404 shows
@@ -165,6 +167,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             onListingChanged={freshnessChanged}
           />
           <PublicationSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
+          <ListingStopSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
           <RevisionPanel
             listingId={listingId}
             panel={model.revisionPanel}

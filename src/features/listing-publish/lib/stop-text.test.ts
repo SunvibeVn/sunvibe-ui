@@ -6,7 +6,7 @@ import en from "@/i18n/messages/en.json";
 
 import type { ListingStops, ListingStopsPause, ListingStopsTakedown } from "../types";
 
-import { notEligibleKey, pauseReasonKey, returnStateKey, stopAnswer, takedownReasonKey } from "./stop-text";
+import { notEligibleKey, pauseReasonKey, returnStateKey, stopAnswer, stopErrorKey, takedownReasonKey } from "./stop-text";
 
 const t = createTranslator({ locale: "en", messages: en, namespace: "ListingPublish" });
 
@@ -101,6 +101,16 @@ describe("stop texts (listing-publish E06-S8, spec section 6, E06S8-D14, SU-4)",
       const answer = stopAnswer(result);
       expect({ sentence: t(answer.sentenceKey), reread: answer.reread, keepValues: answer.keepValues }).toEqual({ sentence, reread, keepValues });
     }
+  });
+
+  it("stopErrorKey_eachFieldProblem_itsSentence: the schema's and the server's field problems read their sentences; a code this UI does not know reads 'Something went wrong'", () => {
+    expect(["reasonGroup", "noteRequired", "noteTooLong", "note"].map((code) => t(stopErrorKey(code)))).toEqual([
+      "Choose a reason.",
+      "Write a note.",
+      "The note is too long: at most 1,000 characters.",
+      "Write a note of at most 1,000 characters, without characters that cannot be stored.",
+    ]);
+    for (const code of UNKNOWN) expect(stopErrorKey(code)).toBe("stops.answers.failed");
   });
 
   it("stopText_noStopText_isAStateLabel: no text under stops equals a state label, so the header's state stays the one element of that text (E06S8-D14)", () => {

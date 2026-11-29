@@ -66,6 +66,19 @@ export function notEligibleKey(code: string): ListingKey {
   return keyOf(NOT_ELIGIBLE_KEYS, code);
 }
 
+/** The problems a field of the two dialogs can show: the schema's codes, and `note` for the server's 400 entry. */
+const ERROR_KEYS: Readonly<Record<string, ListingKey>> = {
+  reasonGroup: "stops.errors.reasonGroup",
+  noteRequired: "stops.errors.noteRequired",
+  noteTooLong: "stops.errors.noteTooLong",
+  note: "stops.errors.note",
+};
+
+/** The sentence of a field's problem, as `useFieldErrors` holds it; a code this UI does not know reads the failure. */
+export function stopErrorKey(code: string): ListingKey {
+  return Object.hasOwn(ERROR_KEYS, code) ? (ERROR_KEYS[code] as ListingKey) : "stops.answers.failed";
+}
+
 /**
  * A refused command's sentence (spec section 6), whether the page reads again, and whether the dialog keeps what was
  * typed so it can be sent again: read by status, `code` and the entries' fields, never by message (ADR-010).
