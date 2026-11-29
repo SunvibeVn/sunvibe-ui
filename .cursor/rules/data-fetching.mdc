@@ -8,6 +8,9 @@ alwaysApply: false
 - Current state: no Server Actions and no Next session cookies for auth; src/proxy.ts reads only the sign-in hint
   cookie. Do not add Server Actions or Route Handlers that proxy the API. An exception needs an owner-approved ADR
   that amends ADR-001; a plan, prompt or handoff cannot grant it.
+- Two exceptions are already granted, for the public listing pages only, by ADR-001 "Amendment 2026-11-14" (accepted
+  under DEL-9 after its two independent reviews; rules: public-read.mdc): one revalidation Route Handler called by the
+  API, and one server-only service key for the public listing GETs.
 - `credentials: 'include'` only on the nine cookie calls in src/features/auth/session/session-api.ts (login,
   refresh, logout, register, register with email, password reset complete, password change, logout-all, confirm
   email bind); every other call uses
