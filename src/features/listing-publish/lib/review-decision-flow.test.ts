@@ -86,4 +86,45 @@ describe("review decision flow (listing-publish E06-S4, spec section 6, E06S4-D5
     expect(outcome).toEqual({ kind: "invalid", fieldErrors: { note: "noteTooLong" } });
     expect(decisionFormStateOf(outcome)).toEqual({ status: "error", fieldErrors: { note: "noteTooLong" } });
   });
+
+  // The handling reason of an approval with open takedown marks (listing-publish E06-S9, E06S9-D11, D14, SU-8).
+
+  const APPROVE: DecisionFormValues = {
+    ...EMPTY_DECISION_FORM,
+    outcome: "APPROVED",
+    checks: ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"],
+    handlingNote: "Đã kiểm tra với chủ nhà.",
+  };
+
+  async function approvalOutcome(result: ApiResult<ListingRevisionChange>, markCount: number) {
+    const decide = vi.fn(async () => result);
+    const outcome = await runReviewDecision({ listingId: LISTING_ID, revisionNo: 2, values: APPROVE, dataVersion: 9, markCount }, { decide });
+    return { outcome, decide };
+  }
+
+  it("runReviewDecision_handlingMismatch_rereadWithItsSentence: 409 TAKEDOWN_HANDLING_MISMATCH, whichever its entry and whatever the count, re-reads with the refusal sentence; the values are the page's and stay", async () => {
+    for (const entry of ["handlingNote.REQUIRED", "handlingNote.NOT_EXPECTED"]) {
+      for (const markCount of [2, 0]) {
+        const { outcome } = await approvalOutcome(http(409, "TAKEDOWN_HANDLING_MISMATCH", [entry]), markCount);
+        expect(outcome).toEqual({ kind: "reread", answer: "handlingMismatch", reasonKeys: [] });
+        expect(shown(outcome)).toEqual(["The takedown marks of this unit changed. Check them and decide again."]);
+      }
+    }
+  });
+
+  it("runReviewDecision_markCount_sendsTheReasonOnlyWithMarks: an approval sends the handling reason with marks and today's body without them", async () => {
+    const decided = { ok: true, status: 200, replayed: false, data: { listingId: LISTING_ID, revisionNo: 2, status: "APPROVED", dataVersion: 10 } } as const;
+    const withMarks = await approvalOutcome(decided, 2);
+    expect(withMarks.decide).toHaveBeenCalledWith(LISTING_ID, 2, { dataVersion: 9, outcome: "APPROVED", checks: APPROVE.checks, handlingNote: "Đã kiểm tra với chủ nhà." });
+    const without = await approvalOutcome(decided, 0);
+    expect(without.decide).toHaveBeenCalledWith(LISTING_ID, 2, { dataVersion: 9, outcome: "APPROVED", checks: APPROVE.checks });
+  });
+
+  it("runReviewDecision_handlingNoteEntry_onItsField: a 400 entry handlingNote is the field's problem, shown under it; with decisionMatchesOutcome the cross-field sentence comes first", async () => {
+    const { outcome } = await approvalOutcome(http(400, "VALIDATION_FAILED", ["handlingNote"]), 2);
+    expect(outcome).toEqual({ kind: "invalid", fieldErrors: { handlingNote: "handlingNote" } });
+    expect(decisionFormStateOf(outcome)).toEqual({ status: "error", fieldErrors: { handlingNote: "handlingNote" } });
+    const both = await approvalOutcome(http(400, "VALIDATION_FAILED", ["handlingNote", "decisionMatchesOutcome"]), 2);
+    expect(shown(both.outcome)).toEqual(["Complete the decision: choose what it needs and write a note."]);
+  });
 });
