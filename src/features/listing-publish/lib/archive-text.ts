@@ -1,9 +1,9 @@
-import type { ListingArchive, ListingArchiveRequest } from "../types";
+import { ARCHIVE_REASON_GROUPS } from "../schemas/archive.schema";
+import type { ListingArchive } from "../types";
 
 import type { ListingKey } from "./revision-text";
 
 type ArchiveGroupCode = NonNullable<ListingArchive["reasonGroup"]>;
-type PersonGroupCode = ListingArchiveRequest["reasonGroup"];
 
 // Codes of archiving (listing-publish E06-S9, spec section 6, E06S9-D3, E06S9-P11) to the keys of
 // `ListingPublish.archive`: every text is English (G2 D-48). `Record` over the generated union: a code without a key
@@ -18,7 +18,7 @@ const GROUP_KEYS: Record<ArchiveGroupCode, ListingKey> = {
 };
 
 /** The four groups a person archives with, in the dialog's order; the system's `AGREEMENT_ENDED` is never sent. */
-export const PERSON_ARCHIVE_GROUPS: readonly PersonGroupCode[] = ["UNIT_LET", "CREATED_IN_ERROR", "ADVERTISING_ENDED", "OTHER"];
+export const PERSON_ARCHIVE_GROUPS = ARCHIVE_REASON_GROUPS;
 
 /** An archive's reason group as the section and the dialog say it: "The unit is let". */
 export function archiveGroupKey(code: string): ListingKey {
