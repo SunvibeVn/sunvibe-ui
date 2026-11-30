@@ -8,7 +8,9 @@ import {
   availabilityKey,
   changeReasonKey,
   checkKey,
+  HANDLING_MISMATCH_KEY,
   ineligibilityKey,
+  MARKED_ROW_KEY,
   outcomeKey,
   rejectionGroupKey,
   termsMatchKey,
@@ -96,5 +98,10 @@ describe("review texts (listing-publish E06-S4, spec section 6, E06S4-P13)", () 
       "The terms check gave an answer this page does not know.",
       "Another state",
     ]);
+  });
+
+  it("reviewText_takedownMark_queueAndRefusalSentences: the queue's marked row and the handling refusal each read their sentence (listing-publish E06-S9, E06S9-D14, E06S9-P11)", () => {
+    expect(t(MARKED_ROW_KEY)).toBe("An earlier listing of this unit left an open takedown mark.");
+    expect(t(HANDLING_MISMATCH_KEY)).toBe("The takedown marks of this unit changed. Check them and decide again.");
   });
 });

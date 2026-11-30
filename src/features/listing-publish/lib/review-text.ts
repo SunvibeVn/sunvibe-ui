@@ -66,6 +66,12 @@ const AVAILABILITY_KEYS: Record<AvailabilityCode, ListingKey> = {
   BLOCKED: "review.availabilities.BLOCKED",
 };
 
+/** The queue's sentence of a row whose listing holds an open takedown mark (listing-publish E06-S9, E06S9-D14). */
+export const MARKED_ROW_KEY: ListingKey = "reviews.marked";
+
+/** The sentence of a 409 `TAKEDOWN_HANDLING_MISMATCH`, whichever its entry (E06S9-D11, E06S9-P11). */
+export const HANDLING_MISMATCH_KEY: ListingKey = "review.handlingMismatch";
+
 /** The key of `code` in `table`, or `other` for a code the table does not hold (an own property only). */
 function keyOf(table: Readonly<Record<string, ListingKey>>, code: string, other: ListingKey): ListingKey {
   return Object.hasOwn(table, code) ? (table[code] as ListingKey) : other;
