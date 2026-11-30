@@ -35,3 +35,33 @@ describe("Pagination (pin)", () => {
     expect(within(first).getByRole("link", { name: "Next" }).getAttribute("href")).toBe("/list?page=2");
   });
 });
+
+const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+const LINK_LOOK = ["border-line-strong", "bg-surface", "text-ink"];
+const END_LOOK = ["border-line", "bg-disabled-surface", "text-disabled-ink"];
+
+// design-system-foundation spec 4.5, 4.6 "Pagination": the links' focus outline and the inactive end's own look.
+describe("Pagination looks", () => {
+  it("pagination_linksFocusOutline", () => {
+    render(<Pagination {...props} page={2} totalPages={3} summary="Page 2 / 3" />);
+
+    for (const name of ["Previous", "Next"]) {
+      const tokens = classTokens(screen.getByRole("link", { name }));
+      expect(tokens).toEqual(
+        expect.arrayContaining(["focus-visible:outline-2", "focus-visible:outline-offset-2", "focus-visible:outline-focus"]),
+      );
+      expect(tokens).not.toContain("focus-visible:outline-violet-600");
+    }
+  });
+
+  it("pagination_inactiveEndHoldsOnlyTheDisabledLook", () => {
+    render(<Pagination {...props} page={1} totalPages={3} summary="Page 1 / 3" />);
+
+    const end = classTokens(screen.getByText("Previous"));
+    expect(end).toEqual(expect.arrayContaining(END_LOOK));
+    expect(end.filter((token) => LINK_LOOK.includes(token) || token.startsWith("hover:"))).toEqual([]);
+    const link = classTokens(screen.getByRole("link", { name: "Next" }));
+    expect(link).toEqual(expect.arrayContaining(LINK_LOOK));
+    expect(link.filter((token) => END_LOOK.includes(token))).toEqual([]);
+  });
+});

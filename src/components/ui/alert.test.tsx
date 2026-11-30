@@ -37,3 +37,50 @@ describe("Alert (pins)", () => {
     expect(screen.getByRole("status").textContent).toBe("Saved.");
   });
 });
+
+const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+const TONES = ["error", "warning", "success", "info"] as const;
+const toneClasses = (tone: string) => [`border-${tone}-line`, `bg-${tone}-surface`, `text-${tone}`];
+
+// design-system-foundation spec 4.6 "Alert", DSF-D10, DSF-S5: a warning tone, and an icon that tells the tones apart
+// without colour.
+describe("Alert tones and icons", () => {
+  it("alert_warningTone_status", () => {
+    render(<Alert tone="warning">Check the ward before you send.</Alert>);
+
+    const alert = screen.getByRole("status");
+    expect(classTokens(alert)).toEqual(expect.arrayContaining(toneClasses("warning")));
+    expect(alert.firstElementChild?.matches('svg[data-tone-icon="warning"]')).toBe(true);
+    expect(alert.textContent).toBe("Check the ward before you send.");
+  });
+
+  it("alert_eachToneHasItsIcon", () => {
+    for (const tone of TONES) {
+      const { container, unmount } = render(<Alert tone={tone}>Text of {tone}</Alert>);
+      const alert = container.firstElementChild as HTMLElement;
+      expect(alert.firstElementChild?.matches(`svg[data-tone-icon="${tone}"]`)).toBe(true);
+      expect(alert.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+      const tokens = classTokens(alert);
+      expect(tokens).toEqual(expect.arrayContaining(toneClasses(tone)));
+      const others = TONES.filter((other) => other !== tone).flatMap(toneClasses);
+      expect(tokens.filter((token) => others.includes(token))).toEqual([]);
+      unmount();
+    }
+  });
+
+  it("alert_toneLabelNamesTheIcon", () => {
+    const labelled = render(
+      <Alert tone="warning" title="Not sent" toneLabel="Warning">
+        Check the ward.
+      </Alert>,
+    );
+    const image = screen.getByRole("img", { name: "Warning" });
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    expect(image.querySelector('svg[data-tone-icon="warning"]')).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Not sentCheck the ward.");
+    labelled.unmount();
+
+    render(<Alert tone="warning">Check the ward.</Alert>);
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+});

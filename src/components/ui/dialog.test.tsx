@@ -78,4 +78,17 @@ describe("Dialog (pins)", () => {
     rerender(<Harness open={false} />);
     expect(document.activeElement).toBe(opener);
   });
+
+  // design-system-foundation spec 4.5, 4.6 "Dialog": the close button's focus outline on the tokens.
+  it("dialog_closeButtonFocusOutline", () => {
+    render(
+      <Dialog open onClose={() => {}} title="Assign the lead" closeLabel="Close">
+        Body
+      </Dialog>,
+    );
+
+    const tokens = (screen.getByRole("button", { name: "Close" }).getAttribute("class") ?? "").split(/\s+/);
+    expect(tokens).toEqual(expect.arrayContaining(["focus-visible:outline-2", "focus-visible:outline-focus"]));
+    expect(tokens).not.toContain("focus-visible:outline-violet-600");
+  });
 });
