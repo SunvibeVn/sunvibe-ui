@@ -30,6 +30,7 @@ const ITEM: ListingReviewQueueItem = {
   },
   viewerMayReview: true,
   notEligibleReasons: [],
+  takedownMarked: false,
 };
 
 const answered = (data: ListingReviewQueue): ApiResult<ListingReviewQueue> => ({ ok: true, status: 200, replayed: false, data });

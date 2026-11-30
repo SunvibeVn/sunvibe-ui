@@ -1,6 +1,6 @@
 {
   "contract": "sunvibe-server/api/openapi.json",
-  "sha256": "50b27a9641a042a1bb9313b85e809dc2cdc723bdbb68f5659b6c625cb84ccbd0",
-  "serverCommit": "ef39222dbc6c481c6981b184d187613cbffd9e0d",
+  "sha256": "b185d9e86470c84f80e32c814640698bfd6a851da8c73bdc5e1d21dd67d474f8",
+  "serverCommit": "1032df81db4fec224b1cac9d37135f47bcb37cb5",
   "serverContractCommitted": true
 }

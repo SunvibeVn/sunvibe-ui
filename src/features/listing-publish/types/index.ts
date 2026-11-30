@@ -97,3 +97,20 @@ export type ListingStopsPause = Schemas["ListingStopsPause"];
 export type ListingStopsTakedown = Schemas["ListingStopsTakedown"];
 /** The answer of every stop command: the listing's state after it, its new data version and the revision it put live. */
 export type ListingStateChange = Schemas["ListingStateChange"];
+
+// Archiving and the open takedown mark (listing-publish E06-S9, spec section 4). Every property is required; nullable:
+// the archive's group, note, time, `bySystem` and state before (which of them is set depends on its answer), a mark's
+// actor name, and an earlier listing's unit code, archive and its two fields. The notes are private; no user id.
+
+/** Whether and why a listing is archived, and whether the viewer may archive it (a hint). */
+export type ListingArchive = Schemas["ListingArchive"];
+/** The body of an archive: the data version, one of the four groups a person gives and the note or none. */
+export type ListingArchiveRequest = Schemas["ListingArchiveRequest"];
+/** The open takedown marks of a listing: the count an approval checks, and the details only for the reviewing roles. */
+export type ListingTakedownMarks = Schemas["ListingTakedownMarks"];
+export type ListingTakedownMark = Schemas["ListingTakedownMark"];
+/** The earlier listings of the unit and mode, and the property's other units' listings with an open takedown. */
+export type ListingEarlierListings = Schemas["ListingEarlierListings"];
+export type ListingEarlierListing = Schemas["ListingEarlierListing"];
+export type ListingEarlierArchive = Schemas["ListingEarlierArchive"];
+export type ListingEarlierTakedown = Schemas["ListingEarlierTakedown"];

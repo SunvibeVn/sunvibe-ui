@@ -39,6 +39,7 @@ const REVIEWABLE: ListingReviewQueueItem = {
   },
   viewerMayReview: true,
   notEligibleReasons: [],
+  takedownMarked: false,
 };
 const OWN: ListingReviewQueueItem = {
   ...REVIEWABLE,
