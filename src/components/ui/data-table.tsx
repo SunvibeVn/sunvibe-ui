@@ -21,7 +21,7 @@ type DataTableProps<T> = {
  */
 export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<T>) {
   return (
-    <table role="table" className="block w-full text-left text-sm sm:table">
+    <table role="table" className="block w-full text-left text-small sm:table">
       <caption className="sr-only">{caption}</caption>
       <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
         <tr role="row">
@@ -30,7 +30,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<
               key={column.key}
               role="columnheader"
               scope="col"
-              className="border-b border-slate-200 px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500"
+              className="border-b border-line px-4 py-3 text-caption font-semibold uppercase tracking-wide text-ink-muted"
             >
               {column.header}
             </th>
@@ -42,14 +42,14 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<
           <tr
             key={rowKey(row)}
             role="row"
-            className="block rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:table-row sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none"
+            className="block rounded-card border border-line bg-surface p-3 sm:table-row sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
           >
             {columns.map((column) => (
               <td
                 key={column.key}
                 role="cell"
                 data-label={column.header}
-                className="block px-1 py-1 text-slate-800 before:block before:text-xs before:font-semibold before:text-slate-500 before:content-[attr(data-label)] sm:table-cell sm:border-b sm:border-slate-100 sm:px-4 sm:py-3 sm:before:hidden"
+                className="block px-1 py-1 text-ink before:block before:text-caption before:font-semibold before:text-ink-muted before:content-[attr(data-label)] sm:table-cell sm:border-b sm:border-line sm:px-4 sm:py-3 sm:before:hidden"
               >
                 {column.cell(row)}
               </td>

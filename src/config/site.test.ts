@@ -23,6 +23,27 @@ describe("siteConfig title, description and locale", () => {
   });
 });
 
+// Pin (design-system-foundation spec 6.4, U-7, UF-29): the © name, the contact address and its links stay (BR-4, DSF-D2).
+describe("siteConfig legal name and contact", () => {
+  it("siteConfig_legalNameContactAndLinks", async () => {
+    const site = await loadSiteConfig();
+    expect(site.legalName).toBe("SunVibe");
+    expect(site.contactEmail).toBe("admin@sunvibe.vn");
+    expect(site.links.contact).toBe("mailto:admin@sunvibe.vn");
+    expect(site.links.waitlist.startsWith("mailto:admin@sunvibe.vn?subject=")).toBe(true);
+  });
+});
+
+// design-system-foundation DSF-S8: the frame shows 43Space; page titles and share cards keep "Sunvibe" (DSF-D2 revised).
+describe("siteConfig frame name and metadata name", () => {
+  it("siteConfig_frameNameAndMetadataName", async () => {
+    const site = await loadSiteConfig();
+    expect(site.name).toBe("43Space");
+    expect((site as { metadataName?: string }).metadataName).toBe("Sunvibe");
+    expect(site.logo).toBe("/images/brand/43space-logo-white.png");
+  });
+});
+
 describe("siteConfig.url", () => {
   it("defaultsToTheWwwHost (G2 D-44, SV-024: www.sunvibe.vn serves the pages, the apex redirects to it)", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);

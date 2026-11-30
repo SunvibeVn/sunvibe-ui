@@ -84,7 +84,7 @@ function SurveyListContent() {
     <div className="space-y-4">
       {/* No visible title, as the lead list; the page keeps its one h1 for screen readers. */}
       <h1 className="sr-only">{t("title")}</h1>
-      <Tabs items={tabs} label={t("tabs.label")} />
+      <Tabs items={tabs} label={t("tabs.label")} variant="workspace" />
       {!reviews && (
         <>
           <SurveyFilters state={state} onSurveyor={(surveyor) => setFilter({ surveyor })} />

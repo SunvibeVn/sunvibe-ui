@@ -1,0 +1,384 @@
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { compile } from "tailwindcss";
+import { describe, expect, it } from "vitest";
+
+const read = (relative: string) => readFileSync(new URL(relative, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+const css = () => read("./globals.css");
+const designDocument = () => read("../../docs/design-system.md");
+
+// The legacy palette and the orange gradient of the remaining surfaces (auth, account, workspace; design-system-foundation
+// spec 4.11 rule 4, U-35 to U-38): kept byte for byte by the 43Space change.
+const LEGACY_PALETTE = ["--color-navy-950: #04052b;", "--color-navy-900: #0c0e45;", "--color-navy-800: #181b5c;"];
+const LEGACY_GRADIENT = `@utility bg-brand-gradient {
+  background-image: linear-gradient(
+    135deg,
+    #f3a738 0%,
+    #d47000 45%,
+    #9e4600 80%,
+    #803800 100%
+  );
+}`;
+
+describe("design tokens: the legacy palette (pin)", () => {
+  it("designTokens_legacyPaletteKept", () => {
+    const text = css();
+    for (const declaration of LEGACY_PALETTE) expect(text).toContain(declaration);
+    expect(text).toContain(LEGACY_GRADIENT);
+  });
+});
+
+/** The text between two marker comments of the design document; empty when a marker is missing. */
+function section(text: string, name: string) {
+  const start = text.indexOf(`<!-- ${name}:start -->`);
+  const end = text.indexOf(`<!-- ${name}:end -->`);
+  return start >= 0 && end > start ? text.slice(start, end) : "";
+}
+
+/** Table rows of a markdown text, each as its trimmed cells. */
+function rows(text: string) {
+  return text
+    .split("\n")
+    .filter((line) => line.trim().startsWith("|"))
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, "")
+        .split("|")
+        .map((cell) => cell.trim()),
+    );
+}
+
+const CHECKED_TOKEN = /^--(color-[\w-]+|text-[\w-]+|radius-[\w-]+|shadow-[\w-]+|container-[\w-]+|spacing)$/;
+
+/** Every checked token declared in an `@theme` block of the CSS (design-system-foundation spec 4.11 rule 1). */
+function cssTokens(text: string) {
+  const tokens = new Map<string, string>();
+  for (const block of text.matchAll(/@theme[^{]*\{([^}]*)\}/g)) {
+    for (const declaration of block[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      if (CHECKED_TOKEN.test(declaration[1])) tokens.set(declaration[1], declaration[2].trim());
+    }
+  }
+  return tokens;
+}
+
+/** The token rows of the document: a backticked `--name` first cell and a backticked value second cell. */
+function documentTokens(text: string) {
+  const tokens = new Map<string, string>();
+  for (const cells of rows(section(text, "tokens"))) {
+    const name = /^`(--[\w-]+)`$/.exec(cells[0] ?? "");
+    const value = /^`([^`]+)`$/.exec(cells[1] ?? "");
+    if (name && value) tokens.set(name[1], value[1]);
+  }
+  return tokens;
+}
+
+const sameValue = (a: string, b: string) => (/^#[0-9a-f]+$/i.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** WCAG 2.x relative luminance of a #rrggbb colour. */
+function luminance(hex: string) {
+  const channels = [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255);
+  const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string) {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const THRESHOLD: Record<string, number> = { text: 4.5, ui: 3, pair: 9 };
+
+/** The contrast rows of the document: foreground, background, kind and the documented ratio. */
+function contrastRows(text: string) {
+  return rows(section(text, "contrast"))
+    .filter((cells) => cells.length >= 4 && cells[2] in THRESHOLD)
+    .map(([foreground, background, kind, ratio]) => ({
+      foreground: foreground.replace(/`/g, ""),
+      background: background.replace(/`/g, ""),
+      kind,
+      ratio,
+    }));
+}
+
+/** The hex value of a colour token named without `--color-` (legacy `navy-950` included). */
+function colour(tokens: Map<string, string>, name: string) {
+  const value = tokens.get(`--color-${name}`);
+  if (!value || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`no #rrggbb colour token --color-${name} in globals.css`);
+  return value;
+}
+
+// The 38 pairs of the table of design-system-foundation spec 4.3 (foreground, background, kind).
+const SPEC_PAIRS = [
+  ["ink", "surface", "text"],
+  ["ink", "surface-muted", "text"],
+  ["ink", "brand-tint", "text"],
+  ["ink-muted", "surface", "text"],
+  ["ink-muted", "surface-muted", "text"],
+  ["ink-subtle", "surface", "text"],
+  ["ink-subtle", "surface-muted", "text"],
+  ["ink-inverse", "brand", "text"],
+  ["ink-inverse-muted", "brand", "text"],
+  ["ink-inverse", "primary", "text"],
+  ["ink-inverse", "primary-hover", "text"],
+  ["link", "surface", "text"],
+  ["link", "surface-muted", "text"],
+  ["link", "brand-tint", "text"],
+  ["brand", "surface", "text"],
+  ["brand", "surface-muted", "text"],
+  ["brand", "brand-tint", "text"],
+  ["disabled-ink", "disabled-surface", "text"],
+  ["error", "surface", "text"],
+  ["error", "error-surface", "text"],
+  ["warning", "surface", "text"],
+  ["warning", "warning-surface", "text"],
+  ["success", "surface", "text"],
+  ["success", "success-surface", "text"],
+  ["info", "surface", "text"],
+  ["info", "info-surface", "text"],
+  ["ink-inverse", "navy-950", "text"],
+  ["line-strong", "surface", "ui"],
+  ["line-strong", "surface-muted", "ui"],
+  ["focus", "surface", "ui"],
+  ["focus", "surface-muted", "ui"],
+  ["focus-inverse", "brand", "ui"],
+  ["error", "surface", "ui"],
+  ["primary", "surface", "ui"],
+  ["primary", "surface-muted", "ui"],
+  ["surface", "brand", "ui"],
+  ["surface", "navy-950", "ui"],
+  ["focus", "surface", "pair"],
+] as const;
+
+describe("design tokens: the document equals the CSS (spec 4.11)", () => {
+  it("designTokens_documentMatchesCss", () => {
+    const inCss = cssTokens(css());
+    const inDocument = documentTokens(designDocument());
+    expect(inCss.size).toBeGreaterThan(0);
+    const missing = [...inCss].filter(([name, value]) => !inDocument.has(name) || !sameValue(inDocument.get(name)!, value));
+    const extra = [...inDocument.keys()].filter((name) => !inCss.has(name));
+    expect(missing.map(([name, value]) => `${name}: ${value}`)).toEqual([]);
+    expect(extra).toEqual([]);
+  });
+
+  it("designTokens_ownerValuesExact", () => {
+    // BR-1, DSF-D14: the owner's two colours (2026-11-29), exact.
+    const tokens = cssTokens(css());
+    expect(tokens.get("--color-brand")).toBe("#07452E");
+    expect(tokens.get("--color-primary")).toBe("#16241F");
+  });
+
+  it("designTokens_contrastPairsMeetTheirThreshold", () => {
+    const tokens = cssTokens(css());
+    const documented = contrastRows(designDocument());
+    const absent = SPEC_PAIRS.filter(
+      ([foreground, background, kind]) =>
+        !documented.some((row) => row.foreground === foreground && row.background === background && row.kind === kind),
+    );
+    expect(absent.map((pair) => pair.join(" | "))).toEqual([]);
+    const failing = documented
+      .map((row) => ({ ...row, computed: contrast(colour(tokens, row.foreground), colour(tokens, row.background)) }))
+      .filter((row) => row.computed < THRESHOLD[row.kind]);
+    expect(failing.map((row) => `${row.foreground} on ${row.background} (${row.kind}): ${row.computed.toFixed(2)}`)).toEqual(
+      [],
+    );
+  });
+
+  it("designTokens_documentedRatiosAreCurrent", () => {
+    const tokens = cssTokens(css());
+    const documented = contrastRows(designDocument());
+    expect(documented.length).toBeGreaterThanOrEqual(SPEC_PAIRS.length);
+    const stale = documented
+      .map((row) => ({ ...row, computed: contrast(colour(tokens, row.foreground), colour(tokens, row.background)).toFixed(2) }))
+      .filter((row) => row.ratio !== row.computed);
+    expect(stale.map((row) => `${row.foreground} | ${row.background} | ${row.kind}: ${row.ratio} -> ${row.computed}`)).toEqual(
+      [],
+    );
+  });
+
+  it("designTokens_stickyPartsReserveScrollPadding", () => {
+    // Spec 4.5 "Sticky parts": a focused element scrolled into view clears the sticky header and the test banner.
+    const text = css();
+    expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*5rem;?\s*\}/);
+    expect(text).toMatch(/html:has\(\[data-test-environment-notice\]\)\s*\{\s*scroll-padding-bottom:\s*6rem;?\s*\}/);
+  });
+});
+
+const SRC = new URL("../", import.meta.url);
+const isTestFile = (file: string) => /\.(test\.tsx?|test-support\.ts)$/.test(file);
+
+/** The `.ts` and `.tsx` source files under a folder of `src`, tests left out, as paths relative to `src`. */
+function sourceFiles(folder: string, extensions = /\.tsx?$/): string[] {
+  const start = new URL(folder.endsWith("/") ? folder : `${folder}/`, SRC);
+  if (!existsSync(start)) return [];
+  return readdirSync(start).flatMap((name) => {
+    const relative = `${folder.replace(/\/$/, "")}/${name}`;
+    if (statSync(new URL(name, start)).isDirectory()) return sourceFiles(relative, extensions);
+    return extensions.test(name) && !isTestFile(name) ? [relative] : [];
+  });
+}
+
+const readSource = (relative: string) => readFileSync(new URL(relative, SRC), "utf8");
+
+// Rule 9 of spec 4.11 (DSF-S17, DSF-S23): folders whose screens are all in the workspace, and folders that also render
+// account pages, the public header or the root layout.
+const WORKSPACE_ONLY_FOLDERS = ["app/(workspace)", "features/owner-leads", "features/surveys", "features/listing-publish"];
+const MIXED_FOLDERS = [
+  "features/brokerage-agreement",
+  "features/inventory-intake",
+  "features/workspace",
+  "features/lead-shared",
+];
+
+describe("design tokens: the workspace tabs (spec 4.11 rule 9)", () => {
+  it("designTokens_workspaceTabsKeepTheOwnerLook", () => {
+    const tabsOf = (folders: string[]) =>
+      folders.flatMap((folder) =>
+        sourceFiles(folder, /\.tsx$/).flatMap((file) =>
+          Array.from(readSource(file).matchAll(/<Tabs\b[\s\S]*?\/>/g), (match) => ({ file, element: match[0] })),
+        ),
+      );
+    const workspaceOnly = tabsOf(WORKSPACE_ONLY_FOLDERS);
+    const mixed = tabsOf(MIXED_FOLDERS);
+    expect(workspaceOnly.length + mixed.length).toBeGreaterThan(0);
+    expect(workspaceOnly.filter((tabs) => !/\svariant="workspace"/.test(tabs.element)).map((tabs) => tabs.file)).toEqual([]);
+    expect(mixed.filter((tabs) => !/\svariant=/.test(tabs.element)).map((tabs) => tabs.file)).toEqual([]);
+  });
+});
+
+// The surfaces normalized in full (spec 4.9, 4.11 rule 5): their .ts and .tsx files, tests left out.
+const NORMALIZED_FOLDERS = [
+  "components/ui",
+  "components/layout",
+  "components/brand",
+  "components/map",
+  "features/marketing",
+  "features/owner-intake/components",
+  "app/(marketing)",
+];
+const NORMALIZED_FILES = ["app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
+const normalizedSurfaceFiles = () => [...NORMALIZED_FOLDERS.flatMap((folder) => sourceFiles(folder)), ...NORMALIZED_FILES];
+
+/** Every line of the normalized surfaces that a pattern matches, as `file:line`. */
+function linesMatching(pattern: RegExp) {
+  return normalizedSurfaceFiles().flatMap((file) =>
+    readSource(file)
+      .split(/\r?\n/)
+      .flatMap((line, index) => (pattern.test(line) ? [`${file}:${index + 1}`] : [])),
+  );
+}
+
+// Rule 5 of spec 4.11 (PLAN-D9): the five patterns, one per item of the rule.
+const PALETTE =
+  /\b(bg|text|border|ring|outline|from|via|to|fill|stroke|shadow|accent|decoration|placeholder|divide)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|navy)-\d{2,3}/;
+const WHITE_OR_BLACK =
+  /\b(bg|text|border|ring|outline|from|via|to|fill|stroke|shadow|accent|decoration|placeholder|divide)-(white|black)\b/;
+const ARBITRARY_COLOUR = /\[[^\]\s"']*(#[0-9A-Fa-f]{3,8}|rgba?\(|hsla?\()/;
+const RULE_5 = [
+  { name: "palette", pattern: PALETTE },
+  { name: "navy-", pattern: /navy-/ },
+  { name: "bg-brand-gradient", pattern: /bg-brand-gradient/ },
+  { name: "white or black", pattern: WHITE_OR_BLACK },
+  { name: "arbitrary colour", pattern: ARBITRARY_COLOUR },
+];
+// The one exception: the workspace variant of Tabs keeps the owner's violet current tab (BR-14, DSF-D19).
+const TABS_EXCEPTION = { file: "components/ui/tabs.tsx", classes: ["border-violet-600", "text-violet-700"] };
+
+describe("design tokens: the normalized surfaces use tokens only (spec 4.11 rule 5)", () => {
+  it("designTokens_normalizedSurfacesUseTokensOnly", () => {
+    const found = normalizedSurfaceFiles().flatMap((file) =>
+      readSource(file)
+        .split(/\r?\n/)
+        .flatMap((line, index) => {
+          const checked =
+            file === TABS_EXCEPTION.file
+              ? TABS_EXCEPTION.classes.reduce((text, allowed) => text.split(allowed).join(""), line)
+              : line;
+          return RULE_5.filter(({ pattern }) => pattern.test(checked)).map(
+            ({ name }) => `${file}:${index + 1} (${name})`,
+          );
+        }),
+    );
+    expect(found).toEqual([]);
+  });
+});
+
+describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
+  it("designTokens_nothingMovesOnHover", () => {
+    // BR-6, spec 4.4: no lift, translate, scale or rotation on hover, hover: and group-hover: alike. A translate without
+    // a hover variant (the location icon's -translate-y-1/2) is no motion.
+    expect(linesMatching(/hover:-?(translate|scale|rotate)-/)).toEqual([]);
+  });
+});
+
+describe("design tokens: the white logo on the brand surface only (spec 4.11 rule 6)", () => {
+  it("designTokens_brandLogoOnlyOnBrandSurfaces", () => {
+    // DSF-D3, PLAN-D5: the white image sits on the green header and footer, nowhere else.
+    const users = sourceFiles(".").filter((file) => /tone="brand"/.test(readSource(file)));
+    expect(users.map((file) => file.replace(/^\.\//, "")).sort()).toEqual([
+      "components/layout/site-footer.tsx",
+      "components/layout/site-header.tsx",
+    ]);
+  });
+});
+
+// The owner's white 43Space logo (hub docs/features/design/design-system-foundation/assets/43space-logo-white-640.png),
+// copied byte for byte (spec 4.7, 4.11 rule 7, BR-3).
+const OWNER_LOGO_SHA256 = "69bb346f2f14842eaef47c7fcf27810ce81c8d248c6f5993d4e0f39c03d30e6f";
+
+describe("design tokens: the owner's logo (spec 4.11 rule 7)", () => {
+  it("designTokens_logoFileIsTheOwnersCopy", () => {
+    const bytes = readFileSync(new URL("../../public/images/brand/43space-logo-white.png", import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(OWNER_LOGO_SHA256);
+    // The document shows the same value, so that a changed file and a stale document both fail.
+    expect(designDocument()).toContain(OWNER_LOGO_SHA256);
+  });
+});
+
+const escapeSelector = (candidate: string) => `.${candidate.replace(/([:!.\[\]\/])/g, "\\$1")}`;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The position of a class's rule in Tailwind's output; -1 when Tailwind wrote none for it. */
+function rulePosition(output: string, candidate: string) {
+  const match = new RegExp(`${escapeRegExp(escapeSelector(candidate))}(?=[\\s{:,])`).exec(output);
+  return match ? match.index : -1;
+}
+
+// Spec 4.6 "Caller classes", 4.11 rule 11: the decided outcome of a caller's class against a shared component's class.
+const ORDERED_PAIRS = [
+  ["bg-slate-50", "read-only:bg-surface-muted"],
+  ["bg-surface", "read-only:bg-surface-muted"],
+  ["text-slate-500", "read-only:text-ink-muted"],
+  ["text-ink", "read-only:text-ink-muted"],
+  ["read-only:bg-surface-muted", "disabled:bg-disabled-surface"],
+  ["read-only:text-ink-muted", "disabled:text-disabled-ink"],
+  ["hover:bg-brand-tint", "disabled:bg-disabled-surface"],
+  ["inline-flex", "max-sm:hidden"],
+] as const;
+const IMPORTANT = ["px-4!", "py-2!", "px-7!", "py-3.5!", "text-base!", "px-8!", "sm:px-0!", "py-1.5!"];
+
+describe("design tokens: caller classes resolve as decided (spec 4.11 rule 11)", () => {
+  it("designTokens_overridesResolveAsDecided", async () => {
+    const tailwindIndex = readFileSync(new URL("../../node_modules/tailwindcss/index.css", import.meta.url), "utf8");
+    const compiler = await compile(css(), {
+      base: "/",
+      loadStylesheet: async (id, base) => {
+        if (id !== "tailwindcss") throw new Error(`unexpected stylesheet ${id}`);
+        return { path: "node_modules/tailwindcss/index.css", base, content: tailwindIndex };
+      },
+    });
+    const candidates = [...new Set([...ORDERED_PAIRS.flat(), ...IMPORTANT])];
+    const output = compiler.build(candidates);
+
+    const missing = candidates.filter((candidate) => rulePosition(output, candidate) < 0);
+    expect(missing).toEqual([]);
+    const misordered = ORDERED_PAIRS.filter(([first, second]) => rulePosition(output, first) >= rulePosition(output, second));
+    expect(misordered.map(([first, second]) => `${first} before ${second}`)).toEqual([]);
+    const notImportant = IMPORTANT.filter((candidate) => {
+      const start = rulePosition(output, candidate);
+      return !output.slice(start, output.indexOf("}", start)).includes("!important");
+    });
+    expect(notImportant).toEqual([]);
+  });
+});

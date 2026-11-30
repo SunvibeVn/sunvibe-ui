@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 const tones = {
-  neutral: "border-slate-200 bg-slate-100 text-slate-700",
-  info: "border-violet-200 bg-violet-50 text-violet-800",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-  warning: "border-amber-200 bg-amber-50 text-amber-900",
-  danger: "border-rose-200 bg-rose-50 text-rose-800",
+  neutral: "border-line bg-surface-muted text-ink-muted",
+  info: "border-info-line bg-info-surface text-info",
+  success: "border-success-line bg-success-surface text-success",
+  warning: "border-warning-line bg-warning-surface text-warning",
+  danger: "border-error-line bg-error-surface text-error",
 };
 
 export type BadgeTone = keyof typeof tones;
@@ -18,9 +18,10 @@ type BadgeProps = {
 };
 
 export function Badge({ tone = "neutral", wrap = false, children }: BadgeProps) {
-  const shape = wrap ? "max-w-full whitespace-normal rounded-xl text-left" : "whitespace-nowrap rounded-full";
+  // One shape or the other: with both, rounded-pill would win by Tailwind's order and a wrapping badge become a pill.
+  const shape = wrap ? "max-w-full whitespace-normal rounded-control text-left" : "whitespace-nowrap rounded-pill";
   return (
-    <span className={`inline-flex items-center border px-2.5 py-0.5 text-xs font-semibold ${shape} ${tones[tone]}`}>
+    <span className={`inline-flex items-center border px-2.5 py-0.5 text-caption font-semibold ${shape} ${tones[tone]}`}>
       {children}
     </span>
   );

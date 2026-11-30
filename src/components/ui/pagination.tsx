@@ -12,10 +12,11 @@ type PaginationProps = {
   nextLabel: string;
 };
 
+// Two strings, one look each: the inactive end holds none of the links' colours or hover classes.
 const linkClass =
-  "inline-flex items-center rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:border-violet-200 hover:bg-violet-50/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
+  "inline-flex items-center rounded-control border border-line-strong bg-surface px-4 py-2 text-small font-semibold text-ink transition-colors motion-reduce:transition-none hover:bg-brand-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 const disabledClass =
-  "inline-flex cursor-not-allowed items-center rounded-full border border-slate-100 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-400";
+  "inline-flex cursor-not-allowed items-center rounded-control border border-line bg-disabled-surface px-4 py-2 text-small font-semibold text-disabled-ink";
 
 export function Pagination({ page, totalPages, hrefFor, label, summary, previousLabel, nextLabel }: PaginationProps) {
   if (totalPages <= 1) return null;
@@ -32,7 +33,7 @@ export function Pagination({ page, totalPages, hrefFor, label, summary, previous
           {previousLabel}
         </span>
       )}
-      <span className="text-sm text-slate-600" aria-live="polite">
+      <span className="text-small text-ink-muted" aria-live="polite">
         {summary}
       </span>
       {hasNext ? (

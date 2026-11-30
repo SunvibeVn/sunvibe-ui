@@ -18,24 +18,24 @@ export function FormField({ id, label, error, hint, optional, required, labelAct
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <label htmlFor={id} className="text-sm font-medium text-slate-700">
+        <label htmlFor={id} className="text-small font-medium text-ink">
           {label}
           {required && (
-            <span aria-hidden="true" className="ml-0.5 text-rose-600">
+            <span aria-hidden="true" className="ml-0.5 text-error">
               *
             </span>
           )}
-          {optional && <span className="ml-1 font-normal text-slate-400">(optional)</span>}
+          {optional && <span className="ml-1 font-normal text-ink-subtle">(optional)</span>}
         </label>
         {labelAction}
       </div>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-sm text-rose-600">
+        <p id={`${id}-error`} className="text-small text-error">
           {error}
         </p>
       ) : hint ? (
-        <div id={`${id}-hint`} className="text-xs text-slate-500">
+        <div id={`${id}-hint`} className="text-caption text-ink-muted">
           {hint}
         </div>
       ) : null}

@@ -1,0 +1,403 @@
+import { expect, type Locator, test, type Page } from "@playwright/test";
+
+import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
+import { PATH as LIST_WITH_US, submitButton } from "./support/owner-intake-page";
+
+// design-system-foundation (spec 6.4, the main suite): the 43Space frame, keyboard focus, phone widths, 200% zoom,
+// targets, forced colours and fonts on the public pages.
+// Proves: UF-1, UF-2 (header_logoLinkNamed43Space, header_phoneTargets), UF-4 (phoneWidths_noSidewaysScroll), UF-5 and
+// UF-10 (keyboard_focusVisibleAndNotHidden, keyboard_focusFromAboveClearsHeader, focus_forcedColors_outlineStays),
+// UF-11 (controls_phone16px), UF-17 (home_answers200), UF-30 (fonts_vietnameseSubsetLoaded), UF-38
+// (zoom200_noSidewaysScrollNoCutText, zoom200_focusVisibleAndNotHidden), UF-41 (targets_atLeast24pxOrSpaced).
+// Like every suite it runs as www, so no case sees the test banner (spec R-7).
+//
+// No sign-in, no seed, no POST: it reads rendered pages only. The /list-with-us cases that need the province and ward
+// catalogs wait for them and skip without the API, as e2e/list-with-us.spec.ts does. Rate-limited calls: none.
+
+test.use({ trace: "off" });
+
+/** The throwaway sign-in hint cookie (browser-cookies.ts): `__Host-` only on a production build; never checked. */
+const HINT_COOKIE = `${process.env.E2E_SERVER === "production" ? "__Host-" : ""}sv_signed_in=throwaway-generation`;
+const NOT_FOUND = "/khong-co-trang-nay";
+const DESKTOP = { width: 1280, height: 720 };
+const ZOOM_200 = { width: 640, height: 360 };
+const PHONE = { width: 390, height: 844 };
+const TOLERANCE = 1;
+
+const header = (page: Page) => page.locator("header[data-site-header]");
+
+async function noSidewaysScroll(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+}
+
+type Focused = {
+  description: string;
+  outline: string;
+  top: number;
+  bottom: number;
+  inHeader: boolean;
+  headerBottom: number;
+  windowHeight: number;
+};
+
+/** The focused element: its outline (a visually hidden radio's on its visible label) and its box against the header. */
+async function focused(page: Page): Promise<Focused | null> {
+  return page.evaluate(() => {
+    const element = document.activeElement as HTMLElement | null;
+    if (!element || element === document.body) return null;
+    const hiddenRadio =
+      element instanceof HTMLInputElement && element.type === "radio" && element.getBoundingClientRect().width <= 1;
+    const shown = hiddenRadio ? ((element.nextElementSibling as HTMLElement | null) ?? element) : element;
+    const style = getComputedStyle(shown);
+    const box = shown.getBoundingClientRect();
+    const siteHeader = document.querySelector("header[data-site-header]");
+    return {
+      description: `${element.tagName.toLowerCase()}#${element.id} "${(element.getAttribute("aria-label") ?? element.textContent ?? "").trim().slice(0, 40)}"`,
+      outline: style.outlineStyle === "none" || Number.parseFloat(style.outlineWidth) === 0 ? "none" : style.outlineStyle,
+      top: box.top,
+      bottom: box.bottom,
+      inHeader: siteHeader?.contains(element) ?? false,
+      headerBottom: siteHeader?.getBoundingClientRect().bottom ?? 0,
+      windowHeight: window.innerHeight,
+    };
+  });
+}
+
+/** Each focused element shows an outline and, outside the header, lies below the header and inside the window. */
+function expectVisibleAndNotHidden(state: Focused | null) {
+  expect(state, "an element has focus").not.toBeNull();
+  const current = state as Focused;
+  expect(current.outline, `outline of ${current.description}`).not.toBe("none");
+  if (!current.inHeader) {
+    expect(current.top, `top of ${current.description}`).toBeGreaterThanOrEqual(current.headerBottom - TOLERANCE);
+    expect(current.bottom, `bottom of ${current.description}`).toBeLessThanOrEqual(current.windowHeight + TOLERANCE);
+  }
+}
+
+/** Presses Tab (or Shift+Tab) and checks each focused element, until `done` says the walk has arrived. */
+async function walk(page: Page, done: (state: Focused) => boolean, { key = "Tab", limit = 60 } = {}) {
+  for (let press = 0; press < limit; press += 1) {
+    await page.keyboard.press(key);
+    const state = await focused(page);
+    expectVisibleAndNotHidden(state);
+    if (state && done(state)) return;
+  }
+  throw new Error(`the walk did not arrive after ${limit} presses`);
+}
+
+/** Presses Tab until `target` has focus, checking each focused element on the way. */
+async function walkTo(page: Page, target: Locator, limit: number) {
+  const hasFocus = () => target.evaluate((element) => element === document.activeElement);
+  for (let press = 0; press < limit && !(await hasFocus()); press += 1) {
+    await page.keyboard.press("Tab");
+    expectVisibleAndNotHidden(await focused(page));
+  }
+  expect(await hasFocus(), `Tab reached the target within ${limit} presses`).toBe(true);
+}
+
+/** /list-with-us with its catalogs loaded: the submit button is enabled only then. */
+async function openListWithUs(page: Page) {
+  await page.goto(LIST_WITH_US);
+  await expect(submitButton(page)).toBeEnabled({ timeout: 15_000 });
+}
+
+test("home_answers200", async ({ page }) => {
+  const response = await page.goto("/");
+
+  expect(response?.status()).toBe(200);
+});
+
+test("header_logoLinkNamed43Space", async ({ page }) => {
+  await page.goto("/");
+
+  const logoLink = header(page).getByRole("link", { name: "43Space home" });
+  await expect(logoLink).toBeVisible();
+  await expect(logoLink).toHaveAttribute("href", "/");
+  await expect(logoLink.getByRole("img", { name: "43Space" })).toBeVisible();
+});
+
+test("phoneWidths_noSidewaysScroll", async ({ page }) => {
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["/", LIST_WITH_US, "/login", NOT_FOUND]) {
+      await page.goto(path);
+      expect(await noSidewaysScroll(page), `${path} at ${width}px`).toBe(true);
+    }
+  }
+});
+
+test("header_phoneTargets", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await page.goto("/");
+
+  for (const name of ["Features", "Contact", "Get early access"]) {
+    await expect(header(page).getByRole("link", { name })).toBeHidden();
+  }
+  const sizes = await header(page)
+    .locator("a, button")
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => element.getClientRects().length > 0)
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return { name: element.getAttribute("aria-label") ?? element.textContent?.trim(), width: box.width, height: box.height };
+        }),
+    );
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const size of sizes) {
+    expect(size.height, `height of ${size.name}`).toBeGreaterThanOrEqual(44 - TOLERANCE);
+    expect(size.width, `width of ${size.name}`).toBeGreaterThanOrEqual(44 - TOLERANCE);
+  }
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const name of ["Features", "Contact", "Get early access"]) {
+    await expect(header(page).getByRole("link", { name })).toBeVisible();
+  }
+});
+
+test.describe("keyboard", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("keyboard_focusVisibleAndNotHidden", async ({ page }) => {
+    // The /list-with-us walk needs the catalogs: without the API the case skips, as e2e/list-with-us.spec.ts does.
+    test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
+
+    await page.goto("/");
+    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Search"));
+
+    await page.goto("/login");
+    await page.locator("main form input").first().focus();
+    expectVisibleAndNotHidden(await focused(page));
+    await walkTo(page, page.locator("main form button[type=submit]").first(), 30);
+
+    await openListWithUs(page);
+    await page.locator("#contactName").focus();
+    expectVisibleAndNotHidden(await focused(page));
+    await walkTo(page, submitButton(page), 60);
+  });
+
+  test("keyboard_focusFromAboveClearsHeader", async ({ page }) => {
+    test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
+    await openListWithUs(page);
+    await submitButton(page).focus();
+    const first = page.locator("#contactName");
+    const headerBottom = await header(page).evaluate((element) => element.getBoundingClientRect().bottom);
+    // Precondition: from the submit button the first field lies above the header's bottom edge.
+    expect((await first.boundingBox())?.y ?? 0).toBeLessThan(headerBottom);
+
+    for (let press = 0; press < 60; press += 1) {
+      if (await first.evaluate((element) => element === document.activeElement)) return;
+      // Bring the focused element's top to the header's bottom edge, so the next one starts above the visible area.
+      await page.evaluate((bottom) => {
+        const element = document.activeElement as HTMLElement;
+        window.scrollBy({ top: element.getBoundingClientRect().top - bottom, behavior: "instant" });
+      }, headerBottom);
+      if ((await focused(page))?.description.startsWith("input#phone")) {
+        // The step that needs the top scroll padding: without it the first field stays under the header.
+        const box = await first.evaluate((element) => {
+          const rect = element.getBoundingClientRect();
+          return { top: rect.top, bottom: rect.bottom };
+        });
+        expect(box.top, "the first field starts above the window").toBeLessThan(0);
+        expect(box.bottom, "the first field ends under the header").toBeGreaterThan(0);
+        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerBottom);
+      }
+      await page.keyboard.press("Shift+Tab");
+      const state = await focused(page);
+      expect(state).not.toBeNull();
+      if (!state?.inHeader) expect(state?.top ?? 0, `top of ${state?.description}`).toBeGreaterThanOrEqual(headerBottom - TOLERANCE);
+    }
+    expect(await first.evaluate((element) => element === document.activeElement), "Shift+Tab reached the first field").toBe(true);
+  });
+});
+
+/** Overflow and position of the elements a selector finds; names those that cut their text or leave a container. */
+async function cutElements(page: Page, selector: string, container?: string) {
+  return page.evaluate(
+    ({ selector: query, container: within, tolerance }) => {
+      const box = within ? document.querySelector(within)?.getBoundingClientRect() : undefined;
+      return Array.from(document.querySelectorAll<HTMLElement>(query))
+        .filter((element) => element.getClientRects().length > 0)
+        .flatMap((element) => {
+          const rect = element.getBoundingClientRect();
+          const cut =
+            element.scrollWidth > element.clientWidth + tolerance ||
+            element.scrollHeight > element.clientHeight + tolerance ||
+            (box !== undefined &&
+              (rect.left < box.left - tolerance ||
+                rect.right > box.right + tolerance ||
+                rect.top < box.top - tolerance ||
+                rect.bottom > box.bottom + tolerance));
+          return cut ? [`${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 30)}"`] : [];
+        });
+    },
+    { selector, container, tolerance: TOLERANCE },
+  );
+}
+
+/** Each option of each select, measured in the select's own font, fits the closed select with its arrow. */
+async function cutOptions(page: Page) {
+  return page.evaluate((tolerance) => {
+    const context = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+    return Array.from(document.querySelectorAll<HTMLSelectElement>("form[role=search] select")).flatMap((select) => {
+      const style = getComputedStyle(select);
+      context.font = style.font;
+      const padding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
+      return Array.from(select.options)
+        .filter((option) => context.measureText(option.text).width + padding + 24 > select.clientWidth + tolerance)
+        .map((option) => `${select.name}: ${option.text}`);
+    });
+  }, TOLERANCE);
+}
+
+async function expectHeaderFits(page: Page) {
+  expect(await cutElements(page, "header[data-site-header] a, header[data-site-header] button", "header[data-site-header]")).toEqual([]);
+  for (const name of ["Features", "Contact", "Get early access"]) {
+    await expect(header(page).getByRole("link", { name })).toBeVisible();
+  }
+}
+
+test.describe("200% zoom", () => {
+  test.use({ viewport: ZOOM_200 });
+
+  test("zoom200_noSidewaysScrollNoCutText", async ({ page, browser, baseURL }) => {
+    await page.goto("/");
+    expect(await noSidewaysScroll(page), "/ as a guest").toBe(true);
+    await expectHeaderFits(page);
+    expect(
+      await cutElements(page, "form[role=search] label > span, form[role=search] label[for], form[role=search] select, form[role=search] button"),
+    ).toEqual([]);
+    expect(await cutOptions(page)).toEqual([]);
+
+    // A signed-in visitor's header ("Account"), from the hint cookie only, on a page of its own.
+    const signedIn = await browser.newContext({ baseURL, viewport: ZOOM_200 });
+    try {
+      const account = await signedIn.newPage();
+      await account.setExtraHTTPHeaders({ cookie: HINT_COOKIE });
+      await account.goto("/");
+      await account.waitForLoadState("networkidle");
+      expect(await noSidewaysScroll(account), "/ with the hint cookie").toBe(true);
+      await expectHeaderFits(account);
+    } finally {
+      await signedIn.close();
+    }
+
+    await page.goto(LIST_WITH_US);
+    expect(await noSidewaysScroll(page), LIST_WITH_US).toBe(true);
+    await expectHeaderFits(page);
+    expect(await cutElements(page, "main form label")).toEqual([]);
+
+    await page.goto("/login");
+    expect(await noSidewaysScroll(page), "/login").toBe(true);
+    await expectHeaderFits(page);
+
+    await page.goto(NOT_FOUND);
+    expect(await noSidewaysScroll(page), NOT_FOUND).toBe(true);
+    expect(await cutElements(page, "main div[lang], main h1, main h1 + p, main a[href='/']")).toEqual([]);
+  });
+
+  test("zoom200_focusVisibleAndNotHidden", async ({ page }) => {
+    await page.goto("/");
+    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Search"));
+
+    await page.goto(NOT_FOUND);
+    await walk(page, (state) => state.description.startsWith("a#") && state.description.includes("Về trang chủ"));
+  });
+});
+
+/** Targets under 24px that are neither inside a line of text nor spaced (WCAG 2.2 SC 2.5.8). */
+async function undersizedTargets(page: Page, scope = "body") {
+  return page.evaluate((root) => {
+    const container = document.querySelector(root) ?? document.body;
+    const candidates = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        "a[href], button, select, textarea, input:not([type=hidden]), [tabindex]:not([tabindex^='-'])",
+      ),
+    ).filter((element) => element.getClientRects().length > 0);
+    const boxes = candidates
+      .map((element) => {
+        const isBox = element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio");
+        const target = (isBox ? element.closest("label") : null) ?? element;
+        const rect = target.getBoundingClientRect();
+        return { element, target, rect };
+      })
+      .filter(({ rect }) => rect.width > 1 && rect.height > 1);
+    const small = boxes.filter(({ rect }) => rect.width < 24 || rect.height < 24);
+    const inLine = (element: HTMLElement) =>
+      element.tagName === "A" &&
+      Array.from(element.parentElement?.childNodes ?? []).some(
+        (node) => node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim() !== "",
+      );
+    const centre = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    const circleMeetsBox = (c: { x: number; y: number }, rect: DOMRect) => {
+      const dx = Math.max(rect.left - c.x, 0, c.x - rect.right);
+      const dy = Math.max(rect.top - c.y, 0, c.y - rect.bottom);
+      return dx * dx + dy * dy < 12 * 12;
+    };
+    return small
+      .filter(({ element, target, rect }) => {
+        if (inLine(element)) return false;
+        const c = centre(rect);
+        const meetsBox = boxes.some((other) => other.target !== target && circleMeetsBox(c, other.rect));
+        const meetsCircle = small.some((other) => {
+          if (other.target === target) return false;
+          const o = centre(other.rect);
+          return Math.hypot(o.x - c.x, o.y - c.y) < 24;
+        });
+        return meetsBox || meetsCircle;
+      })
+      .map(({ element, rect }) => `${element.tagName.toLowerCase()} "${element.textContent?.trim().slice(0, 30)}" ${Math.round(rect.width)}x${Math.round(rect.height)}`);
+  }, scope);
+}
+
+test("targets_atLeast24pxOrSpaced", async ({ page }) => {
+  test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
+  for (const viewport of [PHONE, ZOOM_200]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    expect(await undersizedTargets(page), `/ at ${viewport.width}px`).toEqual([]);
+    await openListWithUs(page);
+    expect(await undersizedTargets(page), `${LIST_WITH_US} at ${viewport.width}px`).toEqual([]);
+    await page.goto(NOT_FOUND);
+    expect(await undersizedTargets(page), `${NOT_FOUND} at ${viewport.width}px`).toEqual([]);
+    await page.goto("/login");
+    expect(await undersizedTargets(page, "header[data-site-header]"), `/login header at ${viewport.width}px`).toEqual([]);
+  }
+});
+
+test("focus_forcedColors_outlineStays", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/");
+
+  // In forced colours the white image would vanish on the replaced background: the name shows as text instead.
+  await expect(header(page).getByText("43Space", { exact: true })).toBeVisible();
+  await walk(page, (state) => state.inHeader, { limit: 10 });
+  await page.locator("#search-area").focus();
+  expectVisibleAndNotHidden(await focused(page));
+});
+
+test("controls_phone16px", async ({ page }) => {
+  // iOS Safari zooms a control under 16px: the shared controls are 16px below `sm` (UF-11).
+  await page.setViewportSize(PHONE);
+  const fontSize = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).fontSize);
+
+  await page.goto(LIST_WITH_US);
+  expect(await fontSize("#contactName")).toBe("16px");
+  await page.goto("/");
+  expect(await fontSize("#search-area")).toBe("16px");
+});
+
+test("fonts_vietnameseSubsetLoaded", async ({ page }) => {
+  // Needs the dev server to reach Google Fonts (spec R-4).
+  await page.goto(LIST_WITH_US);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Array.from(document.fonts).some((face) => face.status === "loaded" && face.unicodeRange.includes("U+1EA0")),
+      ),
+    )
+    .toBe(true);
+});

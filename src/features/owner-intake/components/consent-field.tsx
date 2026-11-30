@@ -17,7 +17,7 @@ export function ConsentField({ checked, onChange, error, disabled }: ConsentFiel
   const t = useTranslations("OwnerIntake");
   return (
     <div className="space-y-1.5">
-      <label htmlFor={consentCheckboxId} className="flex items-start gap-3 text-sm font-medium text-slate-700">
+      <label htmlFor={consentCheckboxId} className="flex items-start gap-3 text-small font-medium text-ink">
         <input
           id={consentCheckboxId}
           type="checkbox"
@@ -27,20 +27,20 @@ export function ConsentField({ checked, onChange, error, disabled }: ConsentFiel
           onChange={(event) => onChange(event.target.checked)}
           aria-invalid={error ? true : undefined}
           aria-describedby={consentDescribedBy(Boolean(error))}
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-orange-600"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         />
         <span>
           {t("consent.label")}
-          <span aria-hidden="true" className="ml-0.5 text-rose-600">
+          <span aria-hidden="true" className="ml-0.5 text-error">
             *
           </span>
         </span>
       </label>
-      <p id={consentNoticeId} className="pl-7 text-xs text-slate-600">
+      <p id={consentNoticeId} className="pl-7 text-caption text-ink-muted">
         {t("consent.notice")}
       </p>
       {error && (
-        <p id={consentErrorId} className="pl-7 text-sm text-rose-600">
+        <p id={consentErrorId} className="pl-7 text-small text-error">
           {error}
         </p>
       )}

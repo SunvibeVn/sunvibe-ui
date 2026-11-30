@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import {
   formatDate,
   formatDateTime,
@@ -21,9 +21,11 @@ import { DetailCell, DetailGrid, DetailSection } from "./detail-layout";
 import { surveyRecordOf, useLeadDetail } from "./lead-detail-context";
 import { RequirementDialog } from "./requirement-dialog";
 
-/** The map link in the primary button style of Save (owner 2026-10-23, D-8); 44px high on a phone (touch target). */
-const BUTTON =
-  "inline-flex min-h-11 items-center justify-center rounded-full bg-brand-gradient px-4 py-1.5 sm:min-h-8 text-sm font-semibold text-white shadow-lg shadow-orange-700/25 transition-all hover:shadow-xl hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
+/**
+ * The map link in the primary button style of Save (owner 2026-10-23, D-8; the 43Space primary, design-system-foundation
+ * DSF-S14), at its own smaller size: 44px high on a phone (touch target), 32px from `sm`.
+ */
+const BUTTON = `${buttonClass({ variant: "primary" })} min-h-11 px-4! py-1.5! sm:min-h-8`;
 
 /** True for a finite number: a lead without a position has no coordinates at all (null or missing). */
 const isCoordinate = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);

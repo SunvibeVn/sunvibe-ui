@@ -60,6 +60,18 @@ describe("TestEnvironmentNotice (W35a Task U1, D-10)", () => {
     expect(screen.getByRole("note").className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0"]));
   });
 
+  // design-system-foundation spec 4.5 "Sticky parts", 4.8 "Test banner": the banner marks itself, so that the page
+  // keeps a focused element clear of it, on the warning tokens.
+  it("testBanner_marksItselfForScrollPadding", () => {
+    renderAt("/", TEST_SITE);
+
+    const notice = screen.getByRole("note");
+    expect(notice.hasAttribute("data-test-environment-notice")).toBe(true);
+    expect(notice.className.split(" ")).toEqual(
+      expect.arrayContaining(["border-warning-line", "bg-warning-surface", "text-warning"]),
+    );
+  });
+
   it.each(["https://www.sunvibe.vn", "https://www.sunvibe.vn/", "https://WWW.sunvibe.vn"])(
     "testBanner_productionSite_absent (%s)",
     (siteUrl) => {

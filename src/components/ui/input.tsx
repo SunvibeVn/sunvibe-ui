@@ -4,7 +4,7 @@ import { controlClass } from "./control-class";
 
 export type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   invalid?: boolean;
-  /** Smaller box with a tighter radius and no shadow, used by the auth cards. */
+  /** Smaller box with tighter padding, used by the auth cards and compact rows. */
   compact?: boolean;
 };
 
@@ -12,7 +12,7 @@ export function Input({ invalid = false, compact = false, className = "", ...pro
   return (
     <input
       aria-invalid={invalid || undefined}
-      className={`${controlClass({ invalid, compact })} ${className}`}
+      className={`${controlClass({ invalid, compact, readOnly: Boolean(props.readOnly) })} ${className}`}
       {...props}
     />
   );
