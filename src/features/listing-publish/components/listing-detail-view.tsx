@@ -14,11 +14,13 @@ import { type RevisionDecisionInput, revisionDecisionInput } from "../lib/revisi
 import { getListing } from "../services/listing-api";
 
 import { FreshnessPanel } from "./freshness-panel";
+import { ListingArchiveSection } from "./listing-archive-section";
 import { ListingStopSection } from "./listing-stop-section";
 import { PublicationSection } from "./publication-section";
 import { PublicPreviewSection } from "./public-preview-section";
 import { RevisionDecisionSection } from "./revision-decision-section";
 import { RevisionPanel } from "./revision-panel";
+import { TakedownMarkSection } from "./takedown-mark-section";
 
 const LOADING: ListingPageModel = { kind: "loading" };
 
@@ -35,6 +37,8 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * address, owner or person. It reads on mount and on "Try again".
  * "Publication" (E06-S6) sits between "Freshness" and "Current revision" and reads again on each re-read of the page;
  * "Pause and urgent unpublish" (E06-S8) follows it and does the same, and its commands read the page again.
+ * "Takedown mark" (E06-S9) follows the header and "Archive" (E06-S9) follows "Pause and urgent unpublish"; both read
+ * again on each re-read of the page, and the archive reads the page again. The earlier listings are the review page's.
  * "Public preview" (E06-S7) follows "Current revision" for the open revision only, and reads on its own buttons.
  * The "Current revision" panel (E06-S2) sits above the revisions; after each of its commands the page reads the listing
  * again in place, keeping what it shows until the answer, so the panel and its alert stay (E06S2-P11 (2)): a 404 shows
@@ -158,6 +162,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
               {t("page.openAgreement")}
             </Link>
           </div>
+          <TakedownMarkSection listingId={listingId} refresh={refresh} />
           <FreshnessPanel
             listingId={listingId}
             dataVersion={model.revisionPanel.dataVersion}
@@ -168,6 +173,13 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
           />
           <PublicationSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
           <ListingStopSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
+          <ListingArchiveSection
+            listingId={listingId}
+            dataVersion={model.revisionPanel.dataVersion}
+            listingRereading={answered !== refresh}
+            refresh={refresh}
+            onListingChanged={() => reread("revision")}
+          />
           <RevisionPanel
             listingId={listingId}
             panel={model.revisionPanel}
