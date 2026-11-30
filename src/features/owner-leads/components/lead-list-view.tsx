@@ -209,7 +209,7 @@ function LeadListContent() {
           </Button>
         </div>
       )}
-      <Tabs items={tabs} label={t("tabs.label")} />
+      <Tabs items={tabs} label={t("tabs.label")} variant="workspace" />
       <LeadFilters state={state} viewer={viewer} rows={rows} onFilter={setFilter} />
       <p aria-live="polite" className={totalLine === "" ? "sr-only" : "text-sm text-slate-600"}>
         {totalLine}

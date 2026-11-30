@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 
@@ -202,6 +202,48 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     const text = css();
     expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*5rem;?\s*\}/);
     expect(text).toMatch(/html:has\(\[data-test-environment-notice\]\)\s*\{\s*scroll-padding-bottom:\s*6rem;?\s*\}/);
+  });
+});
+
+const SRC = new URL("../", import.meta.url);
+const isTestFile = (file: string) => /\.(test\.tsx?|test-support\.ts)$/.test(file);
+
+/** The `.ts` and `.tsx` source files under a folder of `src`, tests left out, as paths relative to `src`. */
+function sourceFiles(folder: string, extensions = /\.tsx?$/): string[] {
+  const start = new URL(folder.endsWith("/") ? folder : `${folder}/`, SRC);
+  if (!existsSync(start)) return [];
+  return readdirSync(start).flatMap((name) => {
+    const relative = `${folder.replace(/\/$/, "")}/${name}`;
+    if (statSync(new URL(name, start)).isDirectory()) return sourceFiles(relative, extensions);
+    return extensions.test(name) && !isTestFile(name) ? [relative] : [];
+  });
+}
+
+const readSource = (relative: string) => readFileSync(new URL(relative, SRC), "utf8");
+
+// Rule 9 of spec 4.11 (DSF-S17, DSF-S23): folders whose screens are all in the workspace, and folders that also render
+// account pages, the public header or the root layout.
+const WORKSPACE_ONLY_FOLDERS = ["app/(workspace)", "features/owner-leads", "features/surveys", "features/listing-publish"];
+const MIXED_FOLDERS = [
+  "features/brokerage-agreement",
+  "features/inventory-intake",
+  "features/workspace",
+  "features/lead-shared",
+];
+
+describe("design tokens: the workspace tabs (spec 4.11 rule 9)", () => {
+  it("designTokens_workspaceTabsKeepTheOwnerLook", () => {
+    const tabsOf = (folders: string[]) =>
+      folders.flatMap((folder) =>
+        sourceFiles(folder, /\.tsx$/).flatMap((file) =>
+          Array.from(readSource(file).matchAll(/<Tabs\b[\s\S]*?\/>/g), (match) => ({ file, element: match[0] })),
+        ),
+      );
+    const workspaceOnly = tabsOf(WORKSPACE_ONLY_FOLDERS);
+    const mixed = tabsOf(MIXED_FOLDERS);
+    expect(workspaceOnly.length + mixed.length).toBeGreaterThan(0);
+    expect(workspaceOnly.filter((tabs) => !/\svariant="workspace"/.test(tabs.element)).map((tabs) => tabs.file)).toEqual([]);
+    expect(mixed.filter((tabs) => !/\svariant=/.test(tabs.element)).map((tabs) => tabs.file)).toEqual([]);
   });
 });
 

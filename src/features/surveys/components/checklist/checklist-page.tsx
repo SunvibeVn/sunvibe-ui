@@ -183,6 +183,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
               )}
               <ReadOnlyNotice />
               <Tabs
+                variant="workspace"
                 label={t("checklist.page.tabs.label")}
                 items={[
                   { href: checklistHref(controller.leadId, checklistId, "edit"), label: t("checklist.page.tabs.edit"), current: shownTab === "edit" },
