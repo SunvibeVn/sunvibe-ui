@@ -269,6 +269,41 @@ function linesMatching(pattern: RegExp) {
   );
 }
 
+// Rule 5 of spec 4.11 (PLAN-D9): the five patterns, one per item of the rule.
+const PALETTE =
+  /\b(bg|text|border|ring|outline|from|via|to|fill|stroke|shadow|accent|decoration|placeholder|divide)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|navy)-\d{2,3}/;
+const WHITE_OR_BLACK =
+  /\b(bg|text|border|ring|outline|from|via|to|fill|stroke|shadow|accent|decoration|placeholder|divide)-(white|black)\b/;
+const ARBITRARY_COLOUR = /\[[^\]\s"']*(#[0-9A-Fa-f]{3,8}|rgba?\(|hsla?\()/;
+const RULE_5 = [
+  { name: "palette", pattern: PALETTE },
+  { name: "navy-", pattern: /navy-/ },
+  { name: "bg-brand-gradient", pattern: /bg-brand-gradient/ },
+  { name: "white or black", pattern: WHITE_OR_BLACK },
+  { name: "arbitrary colour", pattern: ARBITRARY_COLOUR },
+];
+// The one exception: the workspace variant of Tabs keeps the owner's violet current tab (BR-14, DSF-D19).
+const TABS_EXCEPTION = { file: "components/ui/tabs.tsx", classes: ["border-violet-600", "text-violet-700"] };
+
+describe("design tokens: the normalized surfaces use tokens only (spec 4.11 rule 5)", () => {
+  it("designTokens_normalizedSurfacesUseTokensOnly", () => {
+    const found = normalizedSurfaceFiles().flatMap((file) =>
+      readSource(file)
+        .split(/\r?\n/)
+        .flatMap((line, index) => {
+          const checked =
+            file === TABS_EXCEPTION.file
+              ? TABS_EXCEPTION.classes.reduce((text, allowed) => text.split(allowed).join(""), line)
+              : line;
+          return RULE_5.filter(({ pattern }) => pattern.test(checked)).map(
+            ({ name }) => `${file}:${index + 1} (${name})`,
+          );
+        }),
+    );
+    expect(found).toEqual([]);
+  });
+});
+
 describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
   it("designTokens_nothingMovesOnHover", () => {
     // BR-6, spec 4.4: no lift, translate, scale or rotation on hover, hover: and group-hover: alike. A translate without

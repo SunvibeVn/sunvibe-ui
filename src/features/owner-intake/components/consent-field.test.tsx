@@ -39,4 +39,13 @@ describe("ConsentField (pin)", () => {
     expect(invalid.getAttribute("aria-describedby")).toBe(consentDescribedBy(true));
     expect(document.getElementById(consentErrorId)?.textContent).toBe(error);
   });
+
+  // design-system-foundation spec 4.9 "/list-with-us": the checkbox in the primary colour with the focus outline.
+  it("consentField_checkboxFocusAndAccent", () => {
+    render(withMessages(<ConsentField checked={false} onChange={() => {}} />));
+
+    const tokens = (screen.getByRole("checkbox").getAttribute("class") ?? "").split(/\s+/);
+    expect(tokens).toEqual(expect.arrayContaining(["accent-primary", "focus-visible:outline-2", "focus-visible:outline-focus"]));
+    expect(tokens).not.toContain("accent-orange-600");
+  });
 });

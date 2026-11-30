@@ -35,7 +35,7 @@ const LabelsContext = createContext<Pick<MapPinLabels, "loading" | "failed"> | n
 function MapMessage({ kind }: { kind: "loading" | "failed" }) {
   const labels = useContext(LabelsContext);
   return (
-    <div role="status" className="flex h-full items-center justify-center px-4 text-center text-sm text-slate-500">
+    <div role="status" className="flex h-full items-center justify-center px-4 text-center text-small text-ink-muted">
       {labels?.[kind] ?? ""}
     </div>
   );
@@ -153,19 +153,19 @@ export function MapPinPicker({
         aria-describedby={error ? errorId : hintId}
       >
         <div id={ids.inner} tabIndex={-1} className="space-y-2">
-          <p id={ids.label} className="text-sm font-medium text-slate-700">
+          <p id={ids.label} className="text-small font-medium text-ink">
             {labels.label}
           </p>
           {disabled ? (
-            <p id={hintId} className="text-xs text-slate-500">
+            <p id={hintId} className="text-caption text-ink-muted">
               {labels.specialZone}
             </p>
           ) : (
             <>
-              <p id={hintId} className="text-xs text-slate-500">
+              <p id={hintId} className="text-caption text-ink-muted">
                 {labels.hint}
               </p>
-              <div className="isolate h-64 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+              <div className="isolate h-64 overflow-hidden rounded-card border border-line bg-surface-muted">
                 <LeafletMap pin={value} onPick={pick} interactive={!readOnly} label={labels.label} />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -193,14 +193,14 @@ export function MapPinPicker({
                 )}
               </div>
               {notice && (
-                <p role="status" className="text-sm text-amber-700">
+                <p role="status" className="text-small text-warning">
                   {labels[NOTICE_LABEL[notice]]}
                 </p>
               )}
             </>
           )}
           {error && (
-            <p id={errorId} className="text-sm text-rose-600">
+            <p id={errorId} className="text-small text-error">
               {error}
             </p>
           )}
