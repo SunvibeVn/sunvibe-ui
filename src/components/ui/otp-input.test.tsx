@@ -34,3 +34,37 @@ describe("OtpInput (pin)", () => {
     expect(document.activeElement).toBe(first);
   });
 });
+
+const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+const boxesOf = (length: number) =>
+  Array.from({ length }, (_, index) => screen.getByRole("textbox", { name: `Digit ${index + 1} of ${length}` }));
+
+// design-system-foundation spec 4.5, 4.6 "OtpInput": the boxes take the control look and its two-colour focus.
+describe("OtpInput looks", () => {
+  it("otpInput_boxesUseTheControlFocus", () => {
+    render(<OtpInput id="otp" name="code" label="Code" length={4} />);
+
+    for (const box of boxesOf(4)) {
+      const tokens = classTokens(box);
+      expect(tokens).toEqual(expect.arrayContaining(["focus:outline-2", "focus:outline-focus", "focus:ring-surface"]));
+      expect(tokens).not.toContain("focus:outline-none");
+    }
+  });
+
+  it("otpInput_invalidBorderStaysError", () => {
+    const invalid = render(<OtpInput id="otp" name="code" label="Code" length={4} invalid />);
+    for (const box of boxesOf(4)) {
+      const tokens = classTokens(box);
+      expect(tokens).toEqual(expect.arrayContaining(["border-error", "focus:border-error"]));
+      expect(tokens.filter((token) => ["border-line-strong", "focus:border-focus"].includes(token))).toEqual([]);
+    }
+    invalid.unmount();
+
+    render(<OtpInput id="otp" name="code" label="Code" length={4} />);
+    for (const box of boxesOf(4)) {
+      const tokens = classTokens(box);
+      expect(tokens).toEqual(expect.arrayContaining(["border-line-strong", "focus:border-focus"]));
+      expect(tokens.filter((token) => ["border-error", "focus:border-error"].includes(token))).toEqual([]);
+    }
+  });
+});

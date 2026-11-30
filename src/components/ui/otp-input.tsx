@@ -75,10 +75,8 @@ export function OtpInput({ id, name, label, length = 6, invalid, autoFocus, desc
             event.preventDefault();
             fillFrom(index, event.clipboardData.getData("text"));
           }}
-          className={`h-12 w-full min-w-0 rounded-xl border bg-white text-center text-lg font-semibold text-navy-950 shadow-sm transition-colors focus:outline-none focus:ring-4 sm:h-14 ${
-            invalid
-              ? "border-rose-300 focus:border-rose-400 focus:ring-rose-100"
-              : "border-slate-200 focus:border-violet-400 focus:ring-violet-100"
+          className={`h-12 w-full min-w-0 rounded-control border bg-surface text-center text-title font-semibold text-ink transition-colors motion-reduce:transition-none focus:outline-2 focus:outline-offset-0 focus:outline-focus focus:ring-4 focus:ring-surface sm:h-14 ${
+            invalid ? "border-error focus:border-error" : "border-line-strong focus:border-focus"
           }`}
         />
       ))}

@@ -6,5 +6,11 @@ export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { inva
 
 /** Multi-line text with the Input box styling. */
 export function Textarea({ invalid = false, className = "", ...props }: TextareaProps) {
-  return <textarea aria-invalid={invalid || undefined} className={`${controlClass({ invalid })} ${className}`} {...props} />;
+  return (
+    <textarea
+      aria-invalid={invalid || undefined}
+      className={`${controlClass({ invalid, readOnly: Boolean(props.readOnly) })} ${className}`}
+      {...props}
+    />
+  );
 }
