@@ -193,6 +193,9 @@ pairs of the standard; the survey lists them.
   outline draws a 2px green band next to the control and covers the inner half of the 4px white ring, so a 2px white band
   lies outside it: the green band reads on light surfaces, the white band on the navy filter bar and on the brand
   surface. The border is not part of the indicator (`focus:border-focus`, or `focus:border-error` on an invalid control).
+  `controlClass` writes the same five classes under `focus-within:` too: a date or datetime-local input has a focus stop
+  inside the control (Chromium's calendar button) where the input matches `:focus-within` but not `:focus`, and the
+  indicator must stay there. On every other control the two match together.
 - Never `outline-none` without one of these indicators, and never a focus made only of `ring` or `box-shadow`.
 - Forced colours: in the normal mode no button variant changes its box size; `secondary` has its 1px border, `primary`,
   `ghost` and `inverse` carry `forced-colors:border`, so their edge shows in forced colours only. The ring of the control

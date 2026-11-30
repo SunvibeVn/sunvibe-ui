@@ -131,4 +131,19 @@ describe("controlClass", () => {
       expect(tokens).not.toContain("focus:outline-none");
     }
   });
+
+  it("controlClass_focusWithinKeepsTheIndicator", () => {
+    // Chromium's date and datetime-local inputs have a focus stop inside the control (the calendar button): there the
+    // input matches :focus-within but not :focus, so the same indicator is written for both (e2e
+    // keyboard_focusVisibleAndNotHidden walks the date field of /list-with-us).
+    const focusWithin = FOCUS.map((token) => token.replace(/^focus:/, "focus-within:"));
+    for (const options of [{}, { invalid: true }, { compact: true }, { readOnly: true }]) {
+      const tokens = tokensOf(controlClass(options));
+      expect(tokens).toEqual(expect.arrayContaining([...FOCUS, ...focusWithin]));
+      expect(tokens).not.toContain("focus-within:outline-none");
+    }
+
+    render(<Input aria-label="Available from" type="date" />);
+    expect(classTokens(screen.getByLabelText("Available from"))).toEqual(expect.arrayContaining(focusWithin));
+  });
 });
