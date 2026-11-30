@@ -208,6 +208,109 @@ pairs of the standard; the survey lists them.
   clears the 4rem sticky header and the test banner at the bottom. The header puts `data-site-header` on its `<header>`,
   the banner `data-test-environment-notice` on its `<p>`.
 
+## Components
+
+All in `src/components/ui` unless said. Each keeps its props, roles, events and texts; the looks below are its only
+styling.
+
+- `Button` (`button.tsx`): variants `primary` (`bg-primary`, `text-ink-inverse`, hover and press `bg-primary-hover`),
+  `secondary` (`bg-surface`, `text-ink`, 1px `border-line-strong`, hover `bg-brand-tint`), `ghost` (`bg-transparent`,
+  `text-link`, hover `bg-brand-tint`) and `inverse` (`bg-surface`, `text-brand`, hover `bg-brand-tint`, the
+  `focus-inverse` outline; only on the brand surface). `pending` keeps the variant's colours with a spinner,
+  `aria-busy` and `cursor-progress`; `disabled` takes the disabled look; a button that a disabled `<fieldset>` disables
+  gets the same look through `disabled:` classes. Default size `px-6 py-3 text-small`, 44px high. `SubmitButton` adds
+  the form's pending state.
+- `buttonClass({ variant, fullWidth, pending, disabled })`, exported from `button.tsx` (no `"use client"`, so a Server
+  Component imports it): the class string of a button. A link that must look like a button uses it, never colours of
+  its own. Its state part depends only on its arguments, so a link keeps `hover:` and `active:`.
+- Controls (`Input`, `Select`, `Textarea`, `PasswordInput`, `OtpInput`, through `controlClass`): `bg-surface`,
+  `text-ink`, `rounded-control`, a `line-strong` border (`error` when invalid, on hover and focus too), the two-colour
+  focus, the disabled look behind `disabled:`, and for `Input` and `Textarea` given `readOnly` the read-only look
+  `read-only:bg-surface-muted read-only:text-ink-muted`. `compact` takes `px-3 py-2` in place of `px-4 py-3`.
+- `FormField`: label `text-ink`, required `*` `text-error`, "(optional)" `text-ink-subtle`, the error as text under the
+  field in `text-error`, the hint in `text-ink-muted`. An error never relies on colour alone.
+- `Alert`: tones `error` (role `alert`), `warning`, `success`, `info` (role `status`), each with its own icon (a circle
+  with "!", a triangle with "!", a circle with a check, a circle with "i") and its `<tone>-line`, `<tone>-surface` and
+  `<tone>` classes. The icon is decorative unless the caller passes `toneLabel`, the word that names the tone in the
+  screen's language; a new page passes it on a warning, success or info alert whose own text does not say its kind.
+- `Badge`: tones `neutral`, `info`, `success`, `warning`, `danger` on the state tokens; `rounded-pill`, or
+  `rounded-control` when it wraps. The meaning each caller gives a tone does not change (E-4).
+- `Card`: `as` (`div`, `section`, `article`, `li`), `tone` (`default`, `muted`), `padding` (`none`, `md`, `lg`),
+  `raised` (`shadow-raised`) and `href`. Only a card whose whole surface is one link (`href`) has hover
+  (`hover:border-brand`) and focus states; a plain card has none. Its `text-ink` keeps its content readable on a dark
+  section.
+- `Dialog`: `bg-surface`, `text-ink`, `rounded-card`, `shadow-raised`, backdrop `ink/50`; the close button's focus
+  outline.
+- `Tabs`: `variant="standard"` (the default) marks the current item with `border-brand text-brand`;
+  `variant="workspace"` keeps the owner's violet current tab of the staff workspace (owner 2026-10-22, decision 4). A
+  `Tabs` in a folder of workspace screens states its `variant`: `workspace` on a workspace screen, `standard` on an
+  account page (`designTokens_workspaceTabsKeepTheOwnerLook`). Other items `text-ink-muted`, hover `text-ink` with a
+  `line-strong` underline; the current item does not change on hover and is marked by its underline, not by colour
+  alone.
+- `Pagination`: links `border-line-strong bg-surface text-ink`, hover `bg-brand-tint`; an inactive end its own look
+  (`border-line bg-disabled-surface text-disabled-ink`). `DataTable`: headers and phone labels `text-ink-muted`, rules
+  `border-line`, cells `text-ink`.
+- `Logo` (`src/components/brand/logo.tsx`): see "Logo and name".
+- Layout (`src/components/layout`): the header and footer on `bg-brand`, the shell on `bg-surface`, the test banner on
+  the warning tokens, the 404 and error panels with `buttonClass` links.
+
+One class per property. Each output of a shared component holds, for each CSS property, one class per variant (plain,
+`hover:`, `active:`, `focus:`, `focus-visible:`, `disabled:`, `read-only:`, `forced-colors:`, a breakpoint), and where
+a prop or an argument chooses between two looks (a disabled or pending button, an invalid or compact control, the
+current tab, a wrapping badge, a tone, the inactive end of the pager, a card's tone, padding and shadow, the logo's tone
+and size) the output holds only the chosen look's class. Tailwind writes the utilities in a fixed order, so with two
+classes for one property the later one by name wins, not the one meant. The tests assert the absence of the losing
+class.
+
+Caller classes. A shared component sets its colours from its props, and the colours of a state behind that state's
+variant or from an argument. A caller passes layout classes only (spacing, width, height, display) in `className`, and
+never a colour. A class a caller adds for a property the component's output also sets is written with Tailwind's `!`
+(`px-4!`, `text-base!`) or behind a variant the output does not use (`max-sm:hidden`, `lg:px-5`), never relying on class
+names; `designTokens_overridesResolveAsDecided` compiles `globals.css` with Tailwind and checks the decided pairs.
+
+## Logo and name
+
+- The logo is the owner's white image, `public/images/brand/43space-logo-white.png`, a byte copy of the hub file
+  `docs/features/design/design-system-foundation/assets/43space-logo-white-640.png` (640x223), sha256
+  `69bb346f2f14842eaef47c7fcf27810ce81c8d248c6f5993d4e0f39c03d30e6f` (`designTokens_logoFileIsTheOwnersCopy`). It is
+  shown as given, scaled by height only: no filter, shadow, ring, border, rounding or crop (BR-3).
+- The white image is placed only on `#07452E` (`bg-brand`): the site header and the site footer, through
+  `Logo tone="brand"` (`designTokens_brandLogoOnlyOnBrandSurfaces`). In forced colours the brand surface is replaced by
+  the theme's background, so the image hides and the name 43Space shows as text.
+- Every other surface shows the name 43Space as text: `Logo tone="dark"` in `text-brand` on light surfaces (the
+  workspace top bar, the 404 and error panels), `tone="light"` in `text-ink-inverse` on a dark surface that is not a
+  brand surface (the auth panel). The text form is never styled to look like a logo. No surface shows the Sunvibe
+  image; its files stay in `public/images/brand`, unused.
+- `siteConfig.name` ("43Space") is the name on the frame and in every "{name} home" link. Page titles ("{page} |
+  Sunvibe") and share cards use `siteConfig.metadataName` ("Sunvibe") and never `name` (DSF-D2 revised, Q-5).
+
+## Reuse rules
+
+- Use the tokens and the shared components; a page never defines a colour of its own for a role a token covers, never
+  copies a shared component's classes, and never styles a link as a button by hand (`buttonClass` does it).
+- New code never uses the legacy palette (`navy-*`, `bg-brand-gradient`) or a Tailwind palette colour for a role that
+  has a token.
+- A new colour pair, size or component enters this document and its test in the same change (BR-8).
+- No "verified" look: a card or badge never uses a success colour or icon to suggest a verified listing (BR-9).
+- A ready brief wins over the standard where it fixes a look (E-10), and the owner decisions on the workspace's looks
+  stand (BR-14; listed at the end of the survey).
+
+## Legacy palette
+
+`--color-navy-950`, `--color-navy-900`, `--color-navy-800` and `@utility bg-brand-gradient` stay in `globals.css`,
+unchanged, for the remaining surfaces of the survey: the auth and account screens and the workspace, among them the
+owner-decided navy filter bar (L-3) and the "+" gradient (D-4). They are never used by new code, and the surfaces that
+use them move to the tokens in their own redesign.
+
+## How to check
+
+`npm test` runs `src/app/design-tokens.test.ts`, which fails when: a token of the CSS is missing from this document, or
+differs, or the document lists one the CSS lacks; an owner value changed; a contrast pair is under its threshold or its
+ratio is not current; the legacy palette changed; a normalized surface uses a palette, legacy, white or black, or
+arbitrary colour class; `tone="brand"` is used outside the header and footer; the logo file or its documented sha256
+differ; the scroll padding is missing; a workspace `Tabs` lacks its variant; something on a normalized surface moves on
+hover; or Tailwind does not order the decided caller classes as decided.
+
 ## Survey
 
 What the standard found in the code, recorded before any `.ts` or `.tsx` production file changed (sunvibe-ui
@@ -236,227 +339,235 @@ attributes (`stopColor`, `fill`) of `src/features/auth/components/auth-illustrat
 
 ### S-1, the palette: matching lines per folder
 
-| Folder | before, at 256b431897 |
-|---|---|
-| `src/app/(auth)` | 14 |
-| `src/app/(marketing)` | 4 |
-| `src/components/brand` | 2 |
-| `src/components/layout` | 17 |
-| `src/components/map` | 7 |
-| `src/components/ui` | 38 |
-| `src/features/auth` | 50 |
-| `src/features/brokerage-agreement` | 148 |
-| `src/features/inventory-intake` | 138 |
-| `src/features/listing-publish` | 223 |
-| `src/features/marketing` | 42 |
-| `src/features/owner-intake` | 8 |
-| `src/features/owner-leads` | 124 |
-| `src/features/surveys` | 351 |
-| `src/features/workspace` | 17 |
-| lines, total | 1183 |
-| files, total | 223 |
+| Folder | before, at 256b431897 | after, at the task's head |
+|---|---|---|
+| `src/app/(auth)` | 14 | 14 |
+| `src/app/(marketing)` | 4 | 0 |
+| `src/components/brand` | 2 | 0 |
+| `src/components/layout` | 17 | 0 |
+| `src/components/map` | 7 | 0 |
+| `src/components/ui` | 38 | 1 |
+| `src/features/auth` | 50 | 50 |
+| `src/features/brokerage-agreement` | 148 | 148 |
+| `src/features/inventory-intake` | 138 | 138 |
+| `src/features/listing-publish` | 223 | 223 |
+| `src/features/marketing` | 42 | 0 |
+| `src/features/owner-intake` | 8 | 0 |
+| `src/features/owner-leads` | 124 | 123 |
+| `src/features/surveys` | 351 | 351 |
+| `src/features/workspace` | 17 | 17 |
+| lines, total | 1183 | 1065 |
+| files, total | 223 | 197 |
 
 ### S-2, the legacy gradient
 
-| Folder | before, at 256b431897 |
-|---|---|
-| `src/components/layout` | 2 |
-| `src/components/ui` | 1 |
-| `src/features/auth` | 4 |
-| `src/features/marketing` | 7 |
-| `src/features/owner-leads` | 2 |
-| `src/features/workspace` | 1 |
-| lines, total | 17 |
-| files, total | 15 |
+| Folder | before, at 256b431897 | after, at the task's head |
+|---|---|---|
+| `src/components/layout` | 2 | 0 |
+| `src/components/ui` | 1 | 0 |
+| `src/features/auth` | 4 | 4 |
+| `src/features/marketing` | 7 | 0 |
+| `src/features/owner-leads` | 2 | 1 |
+| `src/features/workspace` | 1 | 1 |
+| lines, total | 17 | 6 |
+| files, total | 15 | 6 |
 
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/components/layout/not-found-panel.tsx:18` |  |
-| `src/components/layout/site-footer.tsx:33` |  |
-| `src/components/ui/button.tsx:10` |  |
-| `src/features/auth/components/account-overview.tsx:92` |  |
-| `src/features/auth/components/auth-card.tsx:13` |  |
-| `src/features/auth/components/auth-header.tsx:16` |  |
-| `src/features/auth/components/auth-mode.tsx:59` |  |
-| `src/features/marketing/components/cta-section.tsx:7` |  |
-| `src/features/marketing/components/features-section.tsx:30` |  |
-| `src/features/marketing/components/hero-section.tsx:29` |  |
-| `src/features/marketing/components/hero-section.tsx:35` |  |
-| `src/features/marketing/components/hero-section.tsx:49` |  |
-| `src/features/marketing/components/product-preview.tsx:59` |  |
-| `src/features/marketing/components/search-hero.tsx:17` |  |
-| `src/features/owner-leads/components/lead-asset.tsx:26` |  |
-| `src/features/owner-leads/components/lead-history.tsx:27` |  |
-| `src/features/workspace/components/workspace-account-card.tsx:21` |  |
+| `src/components/layout/not-found-panel.tsx:18` | moved: the link takes `buttonClass` (4.8) |
+| `src/components/layout/site-footer.tsx:33` | moved: the link takes `buttonClass` (4.8) |
+| `src/components/ui/button.tsx:10` | moved: `Button` primary is `bg-primary` (4.6) |
+| `src/features/auth/components/account-overview.tsx:92` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/auth/components/auth-card.tsx:13` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/auth/components/auth-header.tsx:16` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/auth/components/auth-mode.tsx:59` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/marketing/components/cta-section.tsx:7` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/features-section.tsx:30` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/hero-section.tsx:29` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/hero-section.tsx:35` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/hero-section.tsx:49` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/product-preview.tsx:59` | moved: the home page on the tokens (4.9) |
+| `src/features/marketing/components/search-hero.tsx:17` | moved: the home page on the tokens (4.9) |
+| `src/features/owner-leads/components/lead-asset.tsx:26` | moved: the D-8 map link takes `buttonClass({ variant: "primary" })` (owner 2026-10-23 D-8; DSF-D17, DSF-S14) |
+| `src/features/owner-leads/components/lead-history.tsx:27` | kept with an owner decision: the "+" of D-4, "brand gradient, small, round" (owner 2026-10-23; BR-14, DSF-D17; Q-6) |
+| `src/features/workspace/components/workspace-account-card.tsx:21` | kept: the account card's own class; the account screens change only through the shared parts (DSF-D1, US-5 AC-3) |
 
 ### S-3, arbitrary colour values
 
-| Folder | before, at 256b431897 |
-|---|---|
-| `src/features/auth` | 2 |
-| `src/features/marketing` | 2 |
-| lines, total | 4 |
-| files, total | 3 |
+| Folder | before, at 256b431897 | after, at the task's head |
+|---|---|---|
+| `src/features/auth` | 2 | 2 |
+| `src/features/marketing` | 2 | 0 |
+| lines, total | 4 | 2 |
+| files, total | 3 | 2 |
 
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/features/auth/components/auth-card.tsx:8` |  |
-| `src/features/auth/components/auth-shell.tsx:21` |  |
-| `src/features/marketing/components/hero-section.tsx:11` |  |
-| `src/features/marketing/components/hero-section.tsx:23` |  |
+| `src/features/auth/components/auth-card.tsx:8` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/auth/components/auth-shell.tsx:21` | kept: a page's own class on the auth and account screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/marketing/components/hero-section.tsx:11` | removed: the hero's decorative blur and gradient layers are gone (4.9) |
+| `src/features/marketing/components/hero-section.tsx:23` | removed: the hero's decorative blur and gradient layers are gone (4.9) |
 
 ### S-4, buttons made by a page (11 lines in 8 files at the base)
 
+10 lines in 7 files at the head.
+
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/features/auth/components/forgot-password-form.tsx:57` |  |
-| `src/features/marketing/components/search-hero.tsx:103` |  |
-| `src/features/owner-leads/components/copy-value.tsx:30` |  |
-| `src/features/owner-leads/components/lead-actions-slot.tsx:98` |  |
-| `src/features/owner-leads/components/lead-history.tsx:85` |  |
-| `src/features/owner-leads/components/lead-history.tsx:145` |  |
-| `src/features/surveys/components/checklist/evidence-review-list.tsx:46` |  |
-| `src/features/surveys/components/checklist/photo-grid.tsx:41` |  |
-| `src/features/workspace/components/workspace-shell.tsx:90` |  |
-| `src/features/workspace/components/workspace-shell.tsx:119` |  |
-| `src/features/workspace/components/workspace-shell.tsx:136` |  |
+| `src/features/auth/components/forgot-password-form.tsx:57` | kept: a page's own button on the auth screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/marketing/components/search-hero.tsx:103` | moved: the shared `Button` (4.9) |
+| `src/features/owner-leads/components/copy-value.tsx:30` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-actions-slot.tsx:98` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-history.tsx:85` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-history.tsx:145` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/evidence-review-list.tsx:46` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/photo-grid.tsx:41` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/workspace/components/workspace-shell.tsx:90` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/workspace/components/workspace-shell.tsx:119` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
+| `src/features/workspace/components/workspace-shell.tsx:136` | kept: a page's own button on the workspace screens, which change only through the shared parts (DSF-D1, US-5 AC-3) |
 
 ### S-5, controls made by a page (45 lines in 35 files at the base)
 
+42 lines in 35 files at the head.
+
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/features/auth/components/login-form.tsx:53` |  |
-| `src/features/auth/components/phone-login-form.tsx:57` |  |
-| `src/features/auth/components/sign-up-details-form.tsx:107` |  |
-| `src/features/brokerage-agreement/components/activation-form.tsx:234` |  |
-| `src/features/brokerage-agreement/components/activation-refusal-dialog.tsx:153` |  |
-| `src/features/brokerage-agreement/components/agreement-filter-panel.tsx:53` |  |
-| `src/features/brokerage-agreement/components/draft-edit-form.tsx:377` |  |
-| `src/features/brokerage-agreement/components/owner-agreement-card.tsx:101` |  |
-| `src/features/brokerage-agreement/components/termination-dialog.tsx:135` |  |
-| `src/features/inventory-intake/components/selection-step.tsx:68` |  |
-| `src/features/inventory-intake/components/target-step.tsx:70` |  |
-| `src/features/listing-publish/components/archive-dialog.tsx:138` |  |
-| `src/features/listing-publish/components/freshness-record-form.tsx:147` |  |
-| `src/features/listing-publish/components/review-decision-form.tsx:168` |  |
-| `src/features/listing-publish/components/review-decision-form.tsx:186` |  |
-| `src/features/listing-publish/components/review-decision-form.tsx:241` |  |
-| `src/features/listing-publish/components/review-decision-form.tsx:258` |  |
-| `src/features/listing-publish/components/revision-features-section.tsx:32` |  |
-| `src/features/listing-publish/components/revision-features-section.tsx:53` |  |
-| `src/features/listing-publish/components/revision-terms-section.tsx:131` |  |
-| `src/features/listing-publish/components/stop-reason-dialog.tsx:159` |  |
-| `src/features/marketing/components/search-hero.tsx:30` |  |
-| `src/features/marketing/components/search-hero.tsx:55` |  |
-| `src/features/marketing/components/search-hero.tsx:73` |  |
-| `src/features/marketing/components/search-hero.tsx:86` |  |
-| `src/features/owner-intake/components/consent-field.tsx:21` |  |
-| `src/features/owner-leads/components/bulk-assign-panel.tsx:35` |  |
-| `src/features/owner-leads/components/duplicate-picker.tsx:164` |  |
-| `src/features/owner-leads/components/duplicate-picker.tsx:182` |  |
-| `src/features/owner-leads/components/lead-cards.tsx:42` |  |
-| `src/features/owner-leads/components/lead-filters.tsx:208` |  |
-| `src/features/owner-leads/components/lead-filters.tsx:219` |  |
-| `src/features/owner-leads/components/lead-table.tsx:58` |  |
-| `src/features/owner-leads/components/requirement-dialog.tsx:174` |  |
-| `src/features/surveys/components/checklist/amenities-panel.tsx:74` |  |
-| `src/features/surveys/components/checklist/decision-form.tsx:50` |  |
-| `src/features/surveys/components/checklist/evidence-review-list.tsx:71` |  |
-| `src/features/surveys/components/checklist/field-control.tsx:125` |  |
-| `src/features/surveys/components/checklist/identification-panel.tsx:163` |  |
-| `src/features/surveys/components/checklist/photo-upload-form.tsx:130` |  |
-| `src/features/surveys/components/checklist/photo-upload-form.tsx:134` |  |
-| `src/features/surveys/components/checklist/safety-panel.tsx:80` |  |
-| `src/features/surveys/components/checklist/terms-panel.tsx:26` |  |
-| `src/features/surveys/components/survey/book-dialog.tsx:224` |  |
-| `src/features/surveys/components/survey/requalify-dialog.tsx:217` |  |
+| `src/features/auth/components/login-form.tsx:53` | kept: a hidden form value, no look |
+| `src/features/auth/components/phone-login-form.tsx:57` | kept: a hidden form value, no look |
+| `src/features/auth/components/sign-up-details-form.tsx:107` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/activation-form.tsx:234` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/activation-refusal-dialog.tsx:153` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/agreement-filter-panel.tsx:53` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/draft-edit-form.tsx:377` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/owner-agreement-card.tsx:101` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/brokerage-agreement/components/termination-dialog.tsx:135` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/inventory-intake/components/selection-step.tsx:68` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/inventory-intake/components/target-step.tsx:70` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/archive-dialog.tsx:138` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/freshness-record-form.tsx:147` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/review-decision-form.tsx:168` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/review-decision-form.tsx:186` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/review-decision-form.tsx:241` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/review-decision-form.tsx:258` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/revision-features-section.tsx:32` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/revision-features-section.tsx:53` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/revision-terms-section.tsx:131` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/listing-publish/components/stop-reason-dialog.tsx:159` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/marketing/components/search-hero.tsx:30` | kept (line 31 at the head): the type radios keep their markup; the input is visually hidden and its label carries the 43Space look (4.9) |
+| `src/features/marketing/components/search-hero.tsx:55` | moved: the location select is the shared `Select` (4.9) |
+| `src/features/marketing/components/search-hero.tsx:73` | moved: the minimum price select is the shared `Select` (4.9) |
+| `src/features/marketing/components/search-hero.tsx:86` | moved: the maximum price select is the shared `Select` (4.9) |
+| `src/features/owner-intake/components/consent-field.tsx:21` | kept: a native checkbox (no shared component covers it), now `accent-primary` with the focus outline (4.9) |
+| `src/features/owner-leads/components/bulk-assign-panel.tsx:35` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/duplicate-picker.tsx:164` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/duplicate-picker.tsx:182` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/lead-cards.tsx:42` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/lead-filters.tsx:208` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/lead-filters.tsx:219` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/lead-table.tsx:58` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/owner-leads/components/requirement-dialog.tsx:174` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/amenities-panel.tsx:74` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/decision-form.tsx:50` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/evidence-review-list.tsx:71` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/field-control.tsx:125` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/identification-panel.tsx:163` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/photo-upload-form.tsx:130` | kept: a native file input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/photo-upload-form.tsx:134` | kept: a native file input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/safety-panel.tsx:80` | kept: a native radio input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/checklist/terms-panel.tsx:26` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/survey/book-dialog.tsx:224` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
+| `src/features/surveys/components/survey/requalify-dialog.tsx:217` | kept: a native checkbox input, which no shared component covers (spec 4.12) |
 
 ### S-6, notices made by a page (62 lines in 58 files at the base)
 
+62 lines in 58 files at the head.
+
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/features/auth/components/noscript-notice.tsx:7` |  |
-| `src/features/auth/components/session-status-text.tsx:6` |  |
-| `src/features/brokerage-agreement/components/agreement-detail-view.tsx:126` |  |
-| `src/features/brokerage-agreement/components/agreement-history-section.tsx:108` |  |
-| `src/features/brokerage-agreement/components/agreement-list-view.tsx:66` |  |
-| `src/features/brokerage-agreement/components/eligibility-section.tsx:70` |  |
-| `src/features/brokerage-agreement/components/owner-agreements-view.tsx:117` |  |
-| `src/features/brokerage-agreement/components/survey-terms-panel.tsx:62` |  |
-| `src/features/inventory-intake/components/case-detail.tsx:127` |  |
-| `src/features/inventory-intake/components/case-list-view.tsx:90` |  |
-| `src/features/inventory-intake/components/confirmation-flow.tsx:130` |  |
-| `src/features/inventory-intake/components/confirmation-pending-item.tsx:212` |  |
-| `src/features/inventory-intake/components/field-problem.tsx:12` |  |
-| `src/features/inventory-intake/components/intake-page.tsx:216` |  |
-| `src/features/inventory-intake/components/owner-check-panel.tsx:149` |  |
-| `src/features/inventory-intake/components/owner-check-panel.tsx:219` |  |
-| `src/features/inventory-intake/components/owner-code-panel.tsx:19` |  |
-| `src/features/inventory-intake/components/owner-phrase-panel.tsx:19` |  |
-| `src/features/inventory-intake/components/preview-step.tsx:106` |  |
-| `src/features/listing-publish/components/agreement-listing-section.tsx:113` |  |
-| `src/features/listing-publish/components/agreement-listing-section.tsx:121` |  |
-| `src/features/listing-publish/components/earlier-listings-section.tsx:105` |  |
-| `src/features/listing-publish/components/freshness-panel.tsx:100` |  |
-| `src/features/listing-publish/components/listing-archive-section.tsx:130` |  |
-| `src/features/listing-publish/components/listing-detail-view.tsx:117` |  |
-| `src/features/listing-publish/components/listing-stop-section.tsx:182` |  |
-| `src/features/listing-publish/components/live-difference-section.tsx:113` |  |
-| `src/features/listing-publish/components/public-preview-section.tsx:88` |  |
-| `src/features/listing-publish/components/publication-section.tsx:203` |  |
-| `src/features/listing-publish/components/reconfirmation-list-view.tsx:60` |  |
-| `src/features/listing-publish/components/review-queue-view.tsx:68` |  |
-| `src/features/listing-publish/components/revision-decision-section.tsx:84` |  |
-| `src/features/listing-publish/components/revision-panel.tsx:204` |  |
-| `src/features/listing-publish/components/revision-review-view.tsx:413` |  |
-| `src/features/listing-publish/components/revision-terms-section.tsx:91` |  |
-| `src/features/listing-publish/components/takedown-mark-section.tsx:87` |  |
-| `src/features/owner-intake/components/submit-success.tsx:48` |  |
-| `src/features/owner-leads/components/assignee-picker.tsx:63` |  |
-| `src/features/owner-leads/components/copy-value.tsx:45` |  |
-| `src/features/owner-leads/components/lead-detail-view.tsx:45` |  |
-| `src/features/owner-leads/components/lead-filters.tsx:135` |  |
-| `src/features/owner-leads/components/lead-filters.tsx:167` |  |
-| `src/features/owner-leads/components/lead-list-view.tsx:68` |  |
-| `src/features/owner-leads/components/requirement-dialog.tsx:129` |  |
-| `src/features/owner-leads/components/territories-view.tsx:321` |  |
-| `src/features/surveys/components/checklist/checklist-page.tsx:109` |  |
-| `src/features/surveys/components/checklist/checkpoint-view.tsx:63` |  |
-| `src/features/surveys/components/checklist/decision-form.tsx:62` |  |
-| `src/features/surveys/components/checklist/earlier-decisions.tsx:50` |  |
-| `src/features/surveys/components/checklist/evidence-review-list.tsx:128` |  |
-| `src/features/surveys/components/checklist/group-panel.tsx:155` |  |
-| `src/features/surveys/components/checklist/photo-hold-controls.tsx:89` |  |
-| `src/features/surveys/components/checklist/photos-panel.tsx:133` |  |
-| `src/features/surveys/components/list-skeleton.tsx:9` |  |
-| `src/features/surveys/components/survey/appointment-card.tsx:64` |  |
-| `src/features/surveys/components/survey/change-dialog.tsx:152` |  |
-| `src/features/surveys/components/survey/intake-dialog.tsx:98` |  |
-| `src/features/surveys/components/survey/overlap-list.tsx:14` |  |
-| `src/features/surveys/components/survey/overlap-warning.tsx:78` |  |
-| `src/features/surveys/components/survey/overlap-warning.tsx:85` |  |
-| `src/features/surveys/components/survey/survey-section.tsx:93` |  |
-| `src/features/workspace/components/workspace-document.tsx:26` |  |
+| `src/features/auth/components/noscript-notice.tsx:7` | kept: live-region text on the auth screens, which no shared component covers (spec 4.12; DSF-D1) |
+| `src/features/auth/components/session-status-text.tsx:6` | kept: live-region text on the auth screens, which no shared component covers (spec 4.12; DSF-D1) |
+| `src/features/brokerage-agreement/components/agreement-detail-view.tsx:126` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/brokerage-agreement/components/agreement-history-section.tsx:108` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/brokerage-agreement/components/agreement-list-view.tsx:66` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/brokerage-agreement/components/eligibility-section.tsx:70` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/brokerage-agreement/components/owner-agreements-view.tsx:117` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/brokerage-agreement/components/survey-terms-panel.tsx:62` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/case-detail.tsx:127` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/case-list-view.tsx:90` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/confirmation-flow.tsx:130` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/confirmation-pending-item.tsx:212` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/field-problem.tsx:12` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/intake-page.tsx:216` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/owner-check-panel.tsx:149` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/owner-check-panel.tsx:219` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/owner-code-panel.tsx:19` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/owner-phrase-panel.tsx:19` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/inventory-intake/components/preview-step.tsx:106` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/agreement-listing-section.tsx:113` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/agreement-listing-section.tsx:121` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/earlier-listings-section.tsx:105` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/freshness-panel.tsx:100` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/listing-archive-section.tsx:130` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/listing-detail-view.tsx:117` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/listing-stop-section.tsx:182` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/live-difference-section.tsx:113` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/public-preview-section.tsx:88` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/publication-section.tsx:203` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/reconfirmation-list-view.tsx:60` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/review-queue-view.tsx:68` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/revision-decision-section.tsx:84` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/revision-panel.tsx:204` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/revision-review-view.tsx:413` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/revision-terms-section.tsx:91` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/listing-publish/components/takedown-mark-section.tsx:87` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-intake/components/submit-success.tsx:48` | kept: the live-region text of the copy result, on the tokens (4.9) |
+| `src/features/owner-leads/components/assignee-picker.tsx:63` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/copy-value.tsx:45` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-detail-view.tsx:45` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-filters.tsx:135` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-filters.tsx:167` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/lead-list-view.tsx:68` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/requirement-dialog.tsx:129` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/owner-leads/components/territories-view.tsx:321` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/checklist-page.tsx:109` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/checkpoint-view.tsx:63` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/decision-form.tsx:62` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/earlier-decisions.tsx:50` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/evidence-review-list.tsx:128` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/group-panel.tsx:155` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/photo-hold-controls.tsx:89` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/checklist/photos-panel.tsx:133` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/list-skeleton.tsx:9` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/appointment-card.tsx:64` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/change-dialog.tsx:152` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/intake-dialog.tsx:98` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/overlap-list.tsx:14` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/overlap-warning.tsx:78` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/overlap-warning.tsx:85` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/surveys/components/survey/survey-section.tsx:93` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
+| `src/features/workspace/components/workspace-document.tsx:26` | kept: live-region text or a page's own notice on the workspace and account screens, which change only through the shared parts (spec 4.12; DSF-D1, US-5 AC-3) |
 
 ### S-7, pills and tabs made by a page (15 lines in 13 files at the base)
 
+9 lines in 9 files at the head.
+
 | before, at 256b431897 | where it stands |
 |---|---|
-| `src/features/inventory-intake/components/case-detail.tsx:55` |  |
-| `src/features/inventory-intake/components/intake-page.tsx:66` |  |
-| `src/features/marketing/components/cta-section.tsx:18` |  |
-| `src/features/marketing/components/hero-section.tsx:28` |  |
-| `src/features/marketing/components/hero-section.tsx:59` |  |
-| `src/features/marketing/components/product-preview.tsx:40` |  |
-| `src/features/marketing/components/product-preview.tsx:52` |  |
-| `src/features/owner-leads/components/lead-asset.tsx:26` |  |
-| `src/features/owner-leads/components/lead-detail-view.tsx:274` |  |
-| `src/features/owner-leads/components/lead-history.tsx:27` |  |
-| `src/features/surveys/components/checklist/checklist-page.tsx:42` |  |
-| `src/features/surveys/components/checklist/group-nav.tsx:23` |  |
-| `src/features/surveys/components/checklist/photo-upload-form.tsx:22` |  |
-| `src/features/surveys/components/checklist/photo-upload-row.tsx:82` |  |
-| `src/features/workspace/components/workspace-account-card.tsx:21` |  |
+| `src/features/inventory-intake/components/case-detail.tsx:55` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/inventory-intake/components/intake-page.tsx:66` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/marketing/components/cta-section.tsx:18` | moved: the CTA link takes `buttonClass({ variant: "inverse" })` (4.9) |
+| `src/features/marketing/components/hero-section.tsx:28` | moved: the eyebrow is a `brand-tint` chip (4.9) |
+| `src/features/marketing/components/hero-section.tsx:59` | moved: "Explore features" takes `buttonClass({ variant: "secondary" })` (4.9) |
+| `src/features/marketing/components/product-preview.tsx:40` | moved: the avatars are `bg-brand-tint text-brand` (4.9) |
+| `src/features/marketing/components/product-preview.tsx:52` | moved: the scores are `bg-brand-tint text-brand` (4.9) |
+| `src/features/owner-leads/components/lead-asset.tsx:26` | moved: the D-8 map link takes `buttonClass({ variant: "primary" })` (owner 2026-10-23 D-8; DSF-D17, DSF-S14) |
+| `src/features/owner-leads/components/lead-detail-view.tsx:274` | kept with an owner decision: the violet "Back to leads" pill of D-11 (owner 2026-10-23; BR-14, DSF-D17; Q-6) |
+| `src/features/owner-leads/components/lead-history.tsx:27` | kept with an owner decision: the "+" of D-4, "brand gradient, small, round" (owner 2026-10-23; BR-14, DSF-D17; Q-6) |
+| `src/features/surveys/components/checklist/checklist-page.tsx:42` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/surveys/components/checklist/group-nav.tsx:23` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/surveys/components/checklist/photo-upload-form.tsx:22` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/surveys/components/checklist/photo-upload-row.tsx:82` | kept: a page's own pill or tab on the workspace screens (DSF-D1, US-5 AC-3); E-4 where its colour carries the screen's meaning |
+| `src/features/workspace/components/workspace-account-card.tsx:21` | kept: the account card's own link look; the account screens change only through the shared parts (DSF-D1, US-5 AC-3) |
 
 ### S-8, the brand word (48 files at the base)
 
@@ -512,4 +623,57 @@ search ran on the other 47 files, which were unchanged then.
 - `src/i18n/messages/vi.json`
 - `src/lib/api/api-response.ts`
 - `src/lib/api/http-client.ts`
+
+At the head 46 files hold the word, the same files but two:
+
+- Gone: `src/app/globals.css` (the comment of the legacy palette names no brand) and `src/components/brand/logo.tsx`
+  (no tone shows the Sunvibe image; the name comes from `siteConfig.name`).
+- Kept, every other file (BR-4, DSF-D2, DSF-D12): the marketing copy (`site-footer.tsx` "Sunvibe is an AI-native
+  platform...", `features-section.tsx`, `cta-section.tsx`, `product-preview.tsx`), the auth copy
+  (`auth-illustration.tsx`, `noscript-notice.tsx`, `auth-error-text.ts`, `account-overview.tsx`, the login page), the
+  messages of `vi.json` and `en.json` (the test banner, the 404 message among them), the domain texts of brokerage and
+  of the other features, the owner intake schema, the API texts and the generated contract, the configuration
+  (`env.ts`, `production-site.ts`, `security-headers.ts`, `navigation.ts`'s mailto subjects), and the metadata: in
+  `src/config/site.ts` the default title and description (D-AI-1), the © name "SunVibe", the contact address and
+  `metadataName` "Sunvibe", the tab suffix and share-card name (DSF-D2 revised, Q-5); the share alt texts
+  `opengraph-image.alt.txt` and `twitter-image.alt.txt`.
+- Changed: the frame name, `siteConfig.name`, is now "43Space" (header, footer, auth and workspace frames, 404 and error
+  frames, and every "{name} home" link); `src/i18n/messages/en.json` `Workspace.header.home` is "43Space home".
+
+### What this task normalized
+
+- The tokens of `src/app/globals.css` and this document; `@utility search-select` removed with its only use.
+- The shared components of `src/components/ui` (Button and `buttonClass`, the controls, Alert with its icons and warning
+  tone, Badge, Dialog, Tabs, Pagination, DataTable, the new Card), the icons of the alerts, `src/components/brand`
+  (Logo), `src/components/layout` (header, footer, shell, test banner, 404 and error panels) and the map picker of
+  `src/components/map`.
+- The home page (`src/features/marketing`), `/list-with-us` (its page and `src/features/owner-intake/components`), and
+  the 404 and error pages through their panels. They hold no palette, legacy or arbitrary colour class:
+  `designTokens_normalizedSurfacesUseTokensOnly` keeps them so. The one exception is `src/components/ui/tabs.tsx`,
+  whose `workspace` variant holds `border-violet-600 text-violet-700` (the S-1 line left in `src/components/ui`).
+- In the workspace, the D-8 map link (`lead-asset.tsx`) and the `variant="workspace"` of its three tab bars, nothing
+  else.
+
+### What remains, by folder
+
+Every remaining hit of S-1 to S-7 sits on a screen that changes only through the shared parts (DSF-D1, US-5 AC-3);
+where a status colour carries the screen's meaning, E-4 keeps it.
+
+- `src/app/(auth)` and `src/features/auth`: the auth and account screens (navy page, orange panel and switch, the
+  lines and links under the forms, the account overview); English until the translation wave.
+- `src/features/brokerage-agreement`, `src/features/inventory-intake`, `src/features/workspace`: workspace screens and
+  the account cards (`agreements-account-card.tsx`, `confirmations-account-card.tsx`, `workspace-account-card.tsx`).
+- `src/features/listing-publish`, `src/features/owner-leads`, `src/features/surveys`: workspace screens.
+- Native checkboxes, radios and file inputs (S-5) and live-region text (S-6): no shared component covers them.
+
+Looks the owner decided, kept as they are and no violation of the standard (BR-14, US-6 AC-3), with Q-6 of the brief
+("như header") for the owner:
+
+- the violet current tab of the workspace, through `Tabs variant="workspace"` (owner 2026-10-22, decision 4; DSF-D19);
+- the navy filter bar of the lead list (`lead-filters.tsx`, owner 2026-10-23, L-3);
+- the "+" of the history in the brand gradient (`lead-history.tsx`, D-4);
+- the amber-700 line under the history (`lead-history.tsx`, D-9);
+- the violet "Back to leads" pill (`lead-detail-view.tsx`, D-11);
+- the PIC box of the new history row, a page's own disabled-looking box (`history-entry-form.tsx`, D-10), and the
+  compact STATUS select, compact through the shared `Select` (D-10).
 

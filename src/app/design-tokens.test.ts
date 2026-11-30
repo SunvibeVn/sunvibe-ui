@@ -331,6 +331,8 @@ describe("design tokens: the owner's logo (spec 4.11 rule 7)", () => {
   it("designTokens_logoFileIsTheOwnersCopy", () => {
     const bytes = readFileSync(new URL("../../public/images/brand/43space-logo-white.png", import.meta.url));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(OWNER_LOGO_SHA256);
+    // The document shows the same value, so that a changed file and a stale document both fail.
+    expect(designDocument()).toContain(OWNER_LOGO_SHA256);
   });
 });
 
