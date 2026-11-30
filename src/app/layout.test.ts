@@ -38,4 +38,10 @@ describe("root layout metadata and fonts (pins)", () => {
     expect(fonts.options.Geist?.subsets).toContain("latin");
     expect(fonts.options.Geist_Mono?.subsets).toContain("latin");
   });
+
+  // BR-11, DSF-D7 (revised): every Vietnamese character renders in the standard font.
+  it("rootLayout_fonts_loadVietnamese", () => {
+    expect(fonts.options.Geist?.subsets).toContain("vietnamese");
+    expect(fonts.options.Geist_Mono?.subsets).toContain("vietnamese");
+  });
 });

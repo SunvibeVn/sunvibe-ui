@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
@@ -201,6 +202,17 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     const text = css();
     expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*5rem;?\s*\}/);
     expect(text).toMatch(/html:has\(\[data-test-environment-notice\]\)\s*\{\s*scroll-padding-bottom:\s*6rem;?\s*\}/);
+  });
+});
+
+// The owner's white 43Space logo (hub docs/features/design/design-system-foundation/assets/43space-logo-white-640.png),
+// copied byte for byte (spec 4.7, 4.11 rule 7, BR-3).
+const OWNER_LOGO_SHA256 = "69bb346f2f14842eaef47c7fcf27810ce81c8d248c6f5993d4e0f39c03d30e6f";
+
+describe("design tokens: the owner's logo (spec 4.11 rule 7)", () => {
+  it("designTokens_logoFileIsTheOwnersCopy", () => {
+    const bytes = readFileSync(new URL("../../public/images/brand/43space-logo-white.png", import.meta.url));
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(OWNER_LOGO_SHA256);
   });
 });
 

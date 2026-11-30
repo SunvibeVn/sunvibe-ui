@@ -8,27 +8,28 @@ import { SessionProvider } from "@/features/auth/public";
 import { DraftSessionSync } from "@/features/lead-shared/session-sync";
 import "./globals.css";
 
+// Both subsets, so that every Vietnamese character renders in the standard font (design-system-foundation BR-11).
 const geistSans = Geist({
   variable: "--font-geist-sans",
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  subsets: ["latin", "vietnamese"],
 });
 
 // Share images come from opengraph-image.jpg and twitter-image.jpg in this
 // folder, which Next.js adds to the <head> automatically.
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
-  title: { default: siteConfig.title, template: `%s | ${siteConfig.name}` },
+  title: { default: siteConfig.title, template: `%s | ${siteConfig.metadataName}` },
   description: siteConfig.description,
   openGraph: {
     type: "website",
     // No `url` here: with it, Next treats the metadata of every dynamic-route page (workspace lead detail) as runtime
     // data and the build fails (Cache Components, "runtime data in generateMetadata()").
-    siteName: siteConfig.name,
+    siteName: siteConfig.metadataName,
     title: siteConfig.title,
     description: siteConfig.description,
     locale: siteConfig.locale,

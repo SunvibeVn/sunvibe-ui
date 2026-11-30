@@ -486,6 +486,11 @@ describe("en.json Workspace texts", () => {
     expect(m).not.toHaveProperty("link");
     expect(m).not.toHaveProperty("accountCard");
   });
+
+  // design-system-foundation DSF-D18: the top bar's brand item is the name 43Space, its link named after it.
+  it("workspaceTexts_homeLink43Space", () => {
+    expect(m.header.home).toBe("43Space home");
+  });
 });
 
 describe("en.json SaleTerritories texts", () => {

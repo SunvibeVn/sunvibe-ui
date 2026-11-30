@@ -112,7 +112,7 @@ test.describe("SALE in the workspace", () => {
 
     // C-43, A-9: logo, "Workspace", the user's full name and "Sign Out"; no link to the workspace itself.
     const bar = header(page);
-    await expect(bar.getByRole("link", { name: "Sunvibe home" })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "43Space home" })).toBeVisible();
     await expect(bar.getByText(T.topBarLabel, { exact: true })).toBeVisible();
     await expect(bar.getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: T.signOut, exact: true })).toBeVisible();
