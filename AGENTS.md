@@ -58,7 +58,9 @@ Next.js 16.4 (App Router, React 19.3) web app for sunvibe.vn. Package manager: n
 - Current state: every auth flow runs in the browser (src/features/auth/session, lib/*-flow.ts). No Server Action,
   Route Handler or proxy code holds or forwards a user token, and Next sets no session cookie; the proxy reads only
   the sign-in hint cookie. Do not add BFF-style Server Actions or Route Handlers. An exception needs an
-  owner-approved ADR that amends ADR-001; a plan, prompt or handoff cannot grant it.
+  owner-approved ADR that amends ADR-001; a plan, prompt or handoff cannot grant it. The public listing pages have
+  two exceptions already granted (ADR-001 "Amendment 2026-11-14", accepted under DEL-9), a revalidation Route Handler
+  and a server-only service key: .cursor/rules/public-read.mdc.
 - `credentials: 'include'` only on the nine cookie calls (session-api.ts); every other call uses `'omit'`.
   Signed-in calls go through callApi / apiClient from @/features/auth/client (Bearer from memory).
 - New API calls use openapi-fetch typed with src/api/generated/schema.d.ts (paths). Never invent endpoint URLs;
