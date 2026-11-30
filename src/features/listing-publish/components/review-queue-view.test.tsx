@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";

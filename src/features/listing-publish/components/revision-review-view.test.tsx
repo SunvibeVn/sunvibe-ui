@@ -8,6 +8,7 @@ import en from "@/i18n/messages/en.json";
 import type { ListingRevisionDetail, ListingRevisionReview, ListingTerms } from "../types";
 
 // Pinned before listing-publish E06-S8 (spec 8.2); E06-S8 adds the "Open the listing" case (SU-7).
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 
 // The edges only: the review calls and the revision read, so no request leaves the test.
 vi.mock("../services/review-api", async (importOriginal) => ({
