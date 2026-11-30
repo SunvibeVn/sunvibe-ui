@@ -71,3 +71,50 @@ describe("SearchHero (pins)", () => {
     expect(screen.getByRole("link", { name: "log in" }).getAttribute("href")).toBe("/login");
   });
 });
+
+const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+const ancestor = (element: Element, levels: number) => {
+  let current: Element = element;
+  for (let level = 0; level < levels; level += 1) current = current.parentElement as Element;
+  return current;
+};
+
+// design-system-foundation spec 4.5 "200% zoom", 4.9 "Home": only the search card's look changes (US-4 AC-2).
+describe("SearchHero on the 43Space standard", () => {
+  it("searchHero_typeLabelsShowFocus", () => {
+    render(<SearchHero />);
+
+    for (const radio of within(screen.getByRole("search")).getAllByRole("radio")) {
+      const label = radio.nextElementSibling as HTMLElement;
+      expect(radio.closest("label")?.contains(label)).toBe(true);
+      expect(classTokens(label)).toEqual(
+        expect.arrayContaining(["peer-focus-visible:outline-2", "peer-focus-visible:outline-focus", "peer-checked:bg-primary"]),
+      );
+    }
+  });
+
+  it("searchHero_controlsKeepTheir44px", () => {
+    render(<SearchHero />);
+
+    const selects = within(screen.getByRole("search")).getAllByRole("combobox");
+    expect(selects).toHaveLength(3);
+    for (const select of selects) expect(classTokens(select)).toEqual(expect.arrayContaining(["min-h-11", "px-3", "py-2"]));
+    expect(classTokens(selects[0])).toContain("pl-9");
+    expect(classTokens(screen.getByRole("button", { name: "Search" }))).toEqual(
+      expect.arrayContaining(["h-11", "w-full", "px-8!", "sm:w-11", "sm:px-0!"]),
+    );
+  });
+
+  it("searchHero_locationOwnRowFromSmToLg", () => {
+    const { container } = render(<SearchHero />);
+
+    const locationWrapper = ancestor(container.querySelector("#search-area") as Element, 2);
+    const row = locationWrapper.parentElement as HTMLElement;
+    expect(row.contains(screen.getByRole("button", { name: "Search" }))).toBe(true);
+    expect(classTokens(row)).toEqual(expect.arrayContaining(["sm:flex-row", "sm:flex-wrap", "lg:flex-nowrap"]));
+    expect(classTokens(locationWrapper)).toEqual(expect.arrayContaining(["sm:basis-full", "lg:basis-0"]));
+    const priceGrid = ancestor(container.querySelector("#search-price-min") as Element, 2);
+    expect(classTokens(priceGrid)).toEqual(expect.arrayContaining(["sm:flex-1", "lg:w-[16.5rem]", "lg:flex-none"]));
+    expect(classTokens(priceGrid)).not.toContain("sm:w-[16.5rem]");
+  });
+});

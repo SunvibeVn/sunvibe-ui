@@ -50,4 +50,19 @@ describe("the hero's texts and links", () => {
     expect(contentsOf(html, "dt")).toEqual(heroStats.map((stat) => stat.label));
     expect(contentsOf(html, "dd")).toEqual(heroStats.flatMap((stat) => [stat.value, stat.label]));
   });
+
+  // design-system-foundation spec 4.6 "Caller classes", 4.9: the two links keep today's size over buttonClass (UF-32).
+  it("heroSection_linksKeepTodaysSize", () => {
+    const html = renderToStaticMarkup(createElement(HeroSection));
+
+    const classesOf = (text: string) => {
+      const link = Array.from(html.matchAll(/<a\s[^>]*?class="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)).find(
+        (match) => textOf(match[2]) === text,
+      );
+      return (link?.[1] ?? "").split(/\s+/);
+    };
+    for (const text of ["Request Early Access", "Explore features"]) {
+      expect(classesOf(text)).toEqual(expect.arrayContaining(["px-7!", "py-3.5!", "text-base!", "w-full", "sm:w-auto"]));
+    }
+  });
 });

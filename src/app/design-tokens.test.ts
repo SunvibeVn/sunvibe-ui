@@ -247,6 +247,36 @@ describe("design tokens: the workspace tabs (spec 4.11 rule 9)", () => {
   });
 });
 
+// The surfaces normalized in full (spec 4.9, 4.11 rule 5): their .ts and .tsx files, tests left out.
+const NORMALIZED_FOLDERS = [
+  "components/ui",
+  "components/layout",
+  "components/brand",
+  "components/map",
+  "features/marketing",
+  "features/owner-intake/components",
+  "app/(marketing)",
+];
+const NORMALIZED_FILES = ["app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
+const normalizedSurfaceFiles = () => [...NORMALIZED_FOLDERS.flatMap((folder) => sourceFiles(folder)), ...NORMALIZED_FILES];
+
+/** Every line of the normalized surfaces that a pattern matches, as `file:line`. */
+function linesMatching(pattern: RegExp) {
+  return normalizedSurfaceFiles().flatMap((file) =>
+    readSource(file)
+      .split(/\r?\n/)
+      .flatMap((line, index) => (pattern.test(line) ? [`${file}:${index + 1}`] : [])),
+  );
+}
+
+describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
+  it("designTokens_nothingMovesOnHover", () => {
+    // BR-6, spec 4.4: no lift, translate, scale or rotation on hover, hover: and group-hover: alike. A translate without
+    // a hover variant (the location icon's -translate-y-1/2) is no motion.
+    expect(linesMatching(/hover:-?(translate|scale|rotate)-/)).toEqual([]);
+  });
+});
+
 describe("design tokens: the white logo on the brand surface only (spec 4.11 rule 6)", () => {
   it("designTokens_brandLogoOnlyOnBrandSurfaces", () => {
     // DSF-D3, PLAN-D5: the white image sits on the green header and footer, nowhere else.

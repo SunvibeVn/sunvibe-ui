@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { buttonClass } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 
 import { CtaSection } from "./cta-section";
@@ -19,5 +20,15 @@ describe("CtaSection (pin)", () => {
     const links = screen.getAllByRole("link");
     expect(links).toHaveLength(1);
     expect(screen.getByRole("link", { name: "Join the Waitlist" }).getAttribute("href")).toBe(siteConfig.links.waitlist);
+  });
+
+  // design-system-foundation spec 4.9: the action on the brand box is the inverse button at today's size (UF-32, UF-39).
+  it("ctaSection_linkKeepsTodaysSize", () => {
+    render(<CtaSection />);
+
+    const tokens = (screen.getByRole("link", { name: "Join the Waitlist" }).getAttribute("class") ?? "").split(/\s+/);
+    expect(tokens).toEqual(
+      expect.arrayContaining([...buttonClass({ variant: "inverse" }).split(" "), "mt-8", "px-7!", "py-3.5!", "text-base!"]),
+    );
   });
 });
