@@ -1,6 +1,7 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { describe, expect, it } from "vitest";
 
-import { type DecisionFormValues, EMPTY_DECISION_FORM, mayApprove, noteCount, requestBody } from "./review-decision-form";
+import { type DecisionFormValues, EMPTY_DECISION_FORM, handlingNoteMissing, mayApprove, noteCount, requestBody } from "./review-decision-form";
 
 const CHECKLIST = ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"];
 
@@ -54,5 +55,45 @@ describe("review decision form (listing-publish E06-S4, spec section 6, E06S4-D6
     expect(noteCount("a\r\nb")).toBe(3);
     expect(noteCount("  a  \n")).toBe(1);
     expect(noteCount("Thiếu diện tích.")).toBe(16);
+  });
+
+  it("reviewDecisionForm_handlingNote_onlyApprovalWithMarks: an approval with open marks sends the handling reason; without marks, and for a return or a rejection, the body is exactly today's (listing-publish E06-S9, US-4 AC-7, SU-8)", () => {
+    const typed: DecisionFormValues = { ...FILLED, handlingNote: "  Đã kiểm tra với chủ nhà.\r\n" };
+    expect(requestBody({ ...typed, outcome: "APPROVED" }, 9, 2)).toStrictEqual({
+      dataVersion: 9,
+      outcome: "APPROVED",
+      checks: CHECKLIST,
+      handlingNote: "  Đã kiểm tra với chủ nhà.\r\n",
+    });
+    // No mark: today's body, with no handlingNote key, whatever was typed.
+    expect(requestBody({ ...typed, outcome: "APPROVED" }, 9)).toStrictEqual({ dataVersion: 9, outcome: "APPROVED", checks: CHECKLIST });
+    expect(requestBody({ ...typed, outcome: "APPROVED" }, 9, 0)).toStrictEqual({ dataVersion: 9, outcome: "APPROVED", checks: CHECKLIST });
+    // A return or a rejection never carries it.
+    expect(requestBody({ ...typed, outcome: "NEEDS_CHANGES" }, 9, 2)).toStrictEqual({
+      dataVersion: 9,
+      outcome: "NEEDS_CHANGES",
+      changeReasons: ["MISSING_INFORMATION", "OTHER"],
+      note: "Thiếu diện tích.",
+    });
+    expect(requestBody({ ...typed, outcome: "REJECTED" }, 9, 2)).toStrictEqual({
+      dataVersion: 9,
+      outcome: "REJECTED",
+      rejectionGroup: "WRONG_UNIT",
+      note: "Thiếu diện tích.",
+    });
+    // The values the page holds today, without the key, send an empty reason with marks: the server answers REQUIRED.
+    expect(requestBody({ ...FILLED, outcome: "APPROVED" }, 9, 1)).toStrictEqual({ dataVersion: 9, outcome: "APPROVED", checks: CHECKLIST, handlingNote: "" });
+    expect(Object.keys(EMPTY_DECISION_FORM)).toEqual(["outcome", "checks", "changeReasons", "rejectionGroup", "note"]);
+  });
+
+  it("reviewDecisionForm_handlingNoteMissing_approvalWithMarksAndBlank: the handling reason is missing only for an approval with marks and a blank reason", () => {
+    const approve: DecisionFormValues = { ...FILLED, outcome: "APPROVED" };
+    expect(handlingNoteMissing(approve, 1)).toBe(true);
+    expect(handlingNoteMissing({ ...approve, handlingNote: "  \n " }, 2)).toBe(true);
+    expect(handlingNoteMissing({ ...approve, handlingNote: "Đã kiểm tra." }, 2)).toBe(false);
+    expect(handlingNoteMissing(approve, 0)).toBe(false);
+    expect(handlingNoteMissing({ ...approve, outcome: "NEEDS_CHANGES" }, 2)).toBe(false);
+    expect(handlingNoteMissing({ ...approve, outcome: "REJECTED" }, 2)).toBe(false);
+    expect(handlingNoteMissing(EMPTY_DECISION_FORM, 2)).toBe(false);
   });
 });

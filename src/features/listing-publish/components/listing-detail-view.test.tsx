@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,13 +43,26 @@ vi.mock("../services/stop-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/stop-api")>()),
   getListingStops: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The archive read of "Archive" (E06-S9), which never settles here: the section stays loading.
+vi.mock("../services/archive-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/archive-api")>()),
+  getListingArchive: vi.fn(() => new Promise<never>(() => undefined)),
+}));
+// The marks read of "Takedown mark" (E06-S9), which never settles here; the earlier-listings read is the review page's.
+vi.mock("../services/takedown-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/takedown-api")>()),
+  getListingTakedownMarks: vi.fn(() => new Promise<never>(() => undefined)),
+  getListingEarlierListings: vi.fn(() => new Promise<never>(() => undefined)),
+}));
 
+import { getListingArchive } from "../services/archive-api";
 import { getListingFreshness, recordListingFreshness } from "../services/freshness-api";
 import { getListingPublication, getListingRevisionPublicPreview } from "../services/publication-api";
 import { getListingRevisionDecision } from "../services/review-api";
 import { getListing } from "../services/listing-api";
 import { getListingRevision, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
 import { getListingStops } from "../services/stop-api";
+import { getListingEarlierListings, getListingTakedownMarks } from "../services/takedown-api";
 
 import { ListingDetailView } from "./listing-detail-view";
 
@@ -765,5 +779,33 @@ describe("ListingDetailView and the stop section (listing-publish US-8, spec sec
     expect(within(stops).getByRole("status").textContent).toBe(en.ListingPublish.stops.loading);
     expect(getListingStops).toHaveBeenCalledTimes(1);
     expect(getListingStops).toHaveBeenCalledWith(LISTING_ID);
+  });
+});
+
+describe("ListingDetailView and the archive (listing-publish E06-S9, spec section 6, E06S9-D14, SU-9)", () => {
+  beforeEach(() => {
+    vi.mocked(getListing).mockReset();
+    for (const call of [getListingArchive, getListingTakedownMarks, getListingEarlierListings]) vi.mocked(call).mockClear();
+  });
+
+  it("mountsTakedownMarkAfterHeaderAndArchiveAfterStops: 'Takedown mark' sits right after the header and 'Archive' right after 'Pause and urgent unpublish'; the page reads the archive and the marks, never the earlier listings", async () => {
+    vi.mocked(getListing).mockResolvedValueOnce(answered(DETAIL));
+    renderView();
+
+    const mark = await screen.findByRole("region", { name: en.ListingPublish.takedownMarks.title });
+    const header = screen.getByRole("heading", { level: 1, name: "Listing TD-7K3M-Q9TX" });
+    const stops = screen.getByRole("region", { name: en.ListingPublish.stops.title });
+    const archive = screen.getByRole("region", { name: en.ListingPublish.archive.title });
+    const current = screen.getByRole("region", { name: en.ListingPublish.revision.heading });
+    expect([
+      mark.previousElementSibling?.contains(header) === true,
+      stops.nextElementSibling === archive,
+      Boolean(archive.compareDocumentPosition(current) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ]).toEqual([true, true, true]);
+    expect(within(mark).getByRole("status").textContent).toBe(en.ListingPublish.takedownMarks.loading);
+    expect(within(archive).getByRole("status").textContent).toBe(en.ListingPublish.archive.loading);
+    expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID);
+    expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID);
+    expect(getListingEarlierListings).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { describe, expect, it } from "vitest";
 
 import { EMPTY_DECISION_FORM, type DecisionFormValues } from "../lib/review-decision-form";
@@ -50,5 +51,16 @@ describe("review decision schema (listing-publish E06-S4, E06S4-D6, E06S4-P10)",
     expect(problems({ ...RETURN, outcome: "REJECTED", rejectionGroup: null })).toEqual({});
     expect(problems({ ...RETURN, note: "bell \u0007" })).toEqual({});
     expect(problems({ ...RETURN, outcome: "REJECTED", rejectionGroup: "WRONG_UNIT" })).toEqual({});
+  });
+
+  it("reviewDecisionSchema_handlingNote_optionalWithTheNotesBounds: the handling reason is optional and bounded as the note: 1,000 code points pass, 1,001 and over 4,000 UTF-16 units fail (listing-publish E06-S9, E06S9-P5)", () => {
+    const approve: DecisionFormValues = { ...RETURN, outcome: "APPROVED", changeReasons: [], note: "" };
+    expect(problems(approve)).toEqual({});
+    expect(problems({ ...approve, handlingNote: "" })).toEqual({});
+    const emoji = "😀";
+    expect(problems({ ...approve, handlingNote: emoji.repeat(1000) })).toEqual({});
+    expect(problems({ ...approve, handlingNote: emoji.repeat(1001) })).toEqual({ handlingNote: "noteTooLong" });
+    expect(problems({ ...approve, handlingNote: `${" ".repeat(3001)}${"a".repeat(1000)}` })).toEqual({ handlingNote: "noteTooLong" });
+    expect(problems({ ...approve, handlingNote: `${"a".repeat(998)}\r\nb` })).toEqual({});
   });
 });

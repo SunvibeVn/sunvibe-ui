@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
@@ -29,6 +30,7 @@ const ITEM: ListingReviewQueueItem = {
   },
   viewerMayReview: true,
   notEligibleReasons: [],
+  takedownMarked: false,
 };
 
 const answered = (data: ListingReviewQueue): ApiResult<ListingReviewQueue> => ({ ok: true, status: 200, replayed: false, data });
@@ -58,6 +60,7 @@ describe("review queue model (listing-publish E06-S4, spec section 6, E06S4-D10)
         unit: ["House", "Phường Bến Thành, Thành phố Hồ Chí Minh", "2 bedrooms, 1 bathroom", "25.5 m²"],
         reviewHref: "/workspace/listings/01JG000000000000000000000L/revisions/2/review",
         reasonKeys: [],
+        marked: false,
       },
       {
         listingId: "01JG000000000000000000000M",
@@ -68,6 +71,7 @@ describe("review queue model (listing-publish E06-S4, spec section 6, E06S4-D10)
         unit: ["2 bedrooms, 1 bathroom", "25.5 m²"],
         reviewHref: null,
         reasonKeys: ["review.ineligible.AUTHOR"],
+        marked: false,
       },
     ]);
 
@@ -98,6 +102,16 @@ describe("review queue model (listing-publish E06-S4, spec section 6, E06S4-D10)
       "You created or edited this revision.",
       "You are the listing's assigned Sale.",
       "Another reason stops it.",
+    ]);
+  });
+
+  it("reviewQueueModel_takedownMarked_markedRow: a row is marked exactly when the server says its listing holds an open takedown mark (listing-publish E06-S9, US-4 AC-1, SU-7)", () => {
+    const marked: ListingReviewQueueItem = { ...ITEM, listingId: "01JG000000000000000000000M", code: "TD-8A2B-C3DE", takedownMarked: true };
+    const model = reviewQueueModel(answered({ items: [ITEM, marked], hasMore: false }));
+    if (model.kind !== "ready") throw new Error(`expected ready, got ${model.kind}`);
+    expect(model.rows.map((row) => [row.code, row.marked])).toEqual([
+      ["TD-7K3M-Q9TX", false],
+      ["TD-8A2B-C3DE", true],
     ]);
   });
 });

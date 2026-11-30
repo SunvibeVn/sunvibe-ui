@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 
 import { reviewQueueModel } from "../lib/review-queue-model";
+import { MARKED_ROW_KEY } from "../lib/review-text";
 import { phraseText } from "../lib/revision-text";
 import { getListingReviewQueue } from "../services/review-api";
 import type { ListingReviewQueue } from "../types";
@@ -26,7 +27,8 @@ const CELL_CLASS = "px-3 py-2 align-top";
  * submission first, each with its listing code, revision, submission time, title and unit, and "Review" where the
  * viewer may review it, else the reasons why not. At most 50 rows; the server says when more are waiting. The title is
  * the Sale's content, shown as text only. It reads on mount and on "Try again"; a role the queue does not admit reads
- * its own sentence.
+ * its own sentence. A row whose listing holds an open takedown mark says so in one paragraph at the top of its "Review"
+ * cell (listing-publish E06-S9, US-4 AC-1, E06S9-D14): no column and no list item of its own.
  */
 export function ReviewQueueView() {
   const t = useTranslations("ListingPublish");
@@ -125,6 +127,7 @@ export function ReviewQueueView() {
                     <td className={`${CELL_CLASS} min-w-48 break-words`}>{row.title}</td>
                     <td className={`${CELL_CLASS} min-w-48`}>{row.unitLine.map((part) => phraseText(t, part)).join(" · ")}</td>
                     <td className={`${CELL_CLASS} min-w-48`}>
+                      {row.marked && <p className="mb-1 text-slate-700">{t(MARKED_ROW_KEY)}</p>}
                       {row.reviewHref !== null ? (
                         <Link href={row.reviewHref} prefetch={false} className={LINK_CLASS}>
                           {t("reviews.reviewLink")}
