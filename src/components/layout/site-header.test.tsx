@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { buttonClass } from "@/components/ui/button";
 import { headerNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 
@@ -60,5 +61,61 @@ describe("SiteHeader (pins)", () => {
     for (let index = 1; index < ordered.length; index += 1) {
       expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
+  });
+});
+
+// The header's rules for every link and button inside it, those of `actions` included (spec 4.8): the inverse focus
+// outline, 44x44 below `sm` and 24x24 from `sm`. None sets a display, which would beat the items' own `hidden`.
+const DESCENDANT_RULES = [
+  "[&_a:focus-visible]:outline-2",
+  "[&_a:focus-visible]:outline-offset-2",
+  "[&_a:focus-visible]:outline-focus-inverse",
+  "[&_button:focus-visible]:outline-2",
+  "[&_button:focus-visible]:outline-offset-2",
+  "[&_button:focus-visible]:outline-focus-inverse",
+  "max-sm:[&_a]:min-h-11",
+  "max-sm:[&_a]:min-w-11",
+  "max-sm:[&_button]:min-h-11",
+  "max-sm:[&_button]:min-w-11",
+  "sm:[&_a]:min-h-6",
+  "sm:[&_a]:min-w-6",
+  "sm:[&_button]:min-h-6",
+  "sm:[&_button]:min-w-6",
+];
+const DISPLAY = /:(block|inline|inline-block|inline-flex|flex|grid|inline-grid|hidden|contents|table)$/;
+
+// design-system-foundation spec 4.8, DSF-S9: the green frame with the owner's logo.
+describe("SiteHeader on the 43Space frame", () => {
+  it("siteHeader_brandSurfaceWithLogoLink", () => {
+    render(<SiteHeader actions={actions} />);
+
+    const header = screen.getByRole("banner");
+    expect(header.hasAttribute("data-site-header")).toBe(true);
+    const tokens = classTokens(header);
+    expect(tokens).toEqual(expect.arrayContaining(["bg-brand", "sticky", "top-0", ...DESCENDANT_RULES]));
+    expect(tokens.filter((token) => token.includes("[&_") && DISPLAY.test(token))).toEqual([]);
+    const logoLink = screen.getByRole("link", { name: `${siteConfig.name} home` });
+    expect(classTokens(logoLink)).toContain("inline-flex");
+    const image = logoLink.querySelector("img") as HTMLImageElement;
+    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain(siteConfig.logo);
+  });
+
+  it("siteHeader_itemsGapNarrowBelowMd", () => {
+    render(<SiteHeader actions={actions} />);
+
+    const group = screen.getByTestId("header-actions").parentElement as HTMLElement;
+    expect(group.contains(screen.getByRole("link", { name: "Features" }))).toBe(true);
+    expect(group.contains(screen.getByRole("link", { name: "Get early access" }))).toBe(true);
+    expect(classTokens(group)).toEqual(expect.arrayContaining(["gap-4", "md:gap-6"]));
+    expect(classTokens(group)).not.toContain("sm:gap-6");
+  });
+
+  it("siteHeader_ctaKeepsItsSmallerPadding", () => {
+    render(<SiteHeader />);
+
+    const tokens = classTokens(screen.getByRole("link", { name: "Get early access" }));
+    expect(tokens).toEqual(
+      expect.arrayContaining([...buttonClass({ variant: "inverse" }).split(" "), "px-4!", "py-2!", "max-sm:hidden"]),
+    );
   });
 });

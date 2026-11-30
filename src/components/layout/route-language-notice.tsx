@@ -16,10 +16,12 @@ export function RouteLanguageNotice({ vietnamese, english }: { vietnamese: strin
   const inEnglish = isEnglishScreen(usePathname());
 
   return (
+    // data-test-environment-notice: the page keeps a focused element clear of the banner (globals.css scroll padding).
     <p
       role="note"
       lang={inEnglish ? "en" : "vi"}
-      className="sticky bottom-0 z-30 border-t border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm font-medium text-amber-900"
+      data-test-environment-notice
+      className="sticky bottom-0 z-30 border-t border-warning-line bg-warning-surface px-4 py-2 text-center text-small font-medium text-warning"
     >
       {inEnglish ? english : vietnamese}
     </p>

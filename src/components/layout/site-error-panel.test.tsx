@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { buttonClass } from "@/components/ui/button";
 import messages from "@/i18n/messages/vi.json";
 
 import { SiteErrorPanel } from "./site-error-panel";
@@ -26,5 +27,12 @@ describe("SiteErrorPanel (marketing-landing SV-250)", () => {
     expect(links[0].textContent).toBe("Về trang chủ");
     expect(links[0].getAttribute("href")).toBe("/");
     expect(links[0].tagName).toBe("A");
+  });
+
+  // design-system-foundation spec 4.8: the home link is the ghost button at its default size (UF-32).
+  it("siteErrorPanel_homeLinkUsesTheGhostButtonClass", () => {
+    render(<SiteErrorPanel texts={messages.SiteError} retry={() => {}} lang="vi" />);
+
+    expect(screen.getByRole("link", { name: "Về trang chủ" }).getAttribute("class")).toBe(buttonClass({ variant: "ghost" }));
   });
 });

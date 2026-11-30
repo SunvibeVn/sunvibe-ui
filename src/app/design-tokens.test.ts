@@ -247,6 +247,17 @@ describe("design tokens: the workspace tabs (spec 4.11 rule 9)", () => {
   });
 });
 
+describe("design tokens: the white logo on the brand surface only (spec 4.11 rule 6)", () => {
+  it("designTokens_brandLogoOnlyOnBrandSurfaces", () => {
+    // DSF-D3, PLAN-D5: the white image sits on the green header and footer, nowhere else.
+    const users = sourceFiles(".").filter((file) => /tone="brand"/.test(readSource(file)));
+    expect(users.map((file) => file.replace(/^\.\//, "")).sort()).toEqual([
+      "components/layout/site-footer.tsx",
+      "components/layout/site-header.tsx",
+    ]);
+  });
+});
+
 // The owner's white 43Space logo (hub docs/features/design/design-system-foundation/assets/43space-logo-white-640.png),
 // copied byte for byte (spec 4.7, 4.11 rule 7, BR-3).
 const OWNER_LOGO_SHA256 = "69bb346f2f14842eaef47c7fcf27810ce81c8d248c6f5993d4e0f39c03d30e6f";

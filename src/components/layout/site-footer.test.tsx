@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { buttonClass } from "@/components/ui/button";
 import { footerNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 
@@ -45,5 +46,29 @@ describe("SiteFooter (pins)", () => {
       siteConfig.links.contact,
     );
     expect(screen.getByRole("link", { name: "Back to top" }).getAttribute("href")).toBe("#top");
+  });
+});
+
+const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+
+// design-system-foundation spec 4.8, DSF-S9: the footer on the brand surface with the owner's logo; its two actions the
+// inverse button at the default size.
+describe("SiteFooter on the 43Space frame", () => {
+  it("siteFooter_brandSurfaceWithLogo", () => {
+    render(<SiteFooter />);
+
+    const footer = screen.getByRole("contentinfo");
+    expect(classTokens(footer)).toContain("bg-brand");
+    const image = footer.querySelector("img") as HTMLImageElement;
+    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain(siteConfig.logo);
+    for (const link of screen.getAllByRole("link")) {
+      expect(classTokens(link)).toContain("focus-visible:outline-focus-inverse");
+    }
+    const inverse = buttonClass({ variant: "inverse" }).split(" ");
+    for (const name of ["Request Early Access", "Back to top"]) {
+      const tokens = classTokens(screen.getByRole("link", { name }));
+      expect(tokens).toEqual(expect.arrayContaining(inverse));
+      expect(tokens.filter((token) => /^(px|py|p)-/.test(token) || token.endsWith("!"))).toEqual(["px-6", "py-3"]);
+    }
   });
 });
