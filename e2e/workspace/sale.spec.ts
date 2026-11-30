@@ -315,8 +315,9 @@ test.describe("SALE in the workspace", () => {
     await expect(map).toHaveAttribute("target", "_blank");
     await expect(map).toHaveAttribute("rel", /noopener/);
     await expect(map).toHaveAttribute("rel", /noreferrer/);
-    // D-8: the map link looks like the primary button (the brand gradient of Save).
-    expect(await map.evaluate((element) => getComputedStyle(element).backgroundImage)).toContain("linear-gradient");
+    // D-8: the map link looks like the primary button of Save (the 43Space primary #16241F, design-system-foundation E-3).
+    expect(await map.evaluate((element) => getComputedStyle(element).backgroundImage)).toBe("none");
+    expect(await map.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(22, 36, 31)");
     expect(hosts.filter((host) => /(^|\.)google\.com$/.test(host)), "requests to google.com so far").toHaveLength(0);
 
     // D-1 on a desktop (order of D-6): the lead | Potential duplicates, then Owner contact | Property; each row has one
