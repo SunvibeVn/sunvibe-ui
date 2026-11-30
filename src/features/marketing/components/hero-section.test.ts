@@ -2,6 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { siteConfig } from "@/config/site";
+
+import { heroStats } from "../data/content";
 import { HeroSection } from "./hero-section";
 import { SearchHero } from "./search-hero";
 
@@ -18,5 +21,33 @@ describe("the headings of /", () => {
 
   it("searchHero_keepsTheOneH1", () => {
     expect(count(renderToStaticMarkup(createElement(SearchHero)), "h1")).toBe(1);
+  });
+});
+
+const decode = (text: string) =>
+  text.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+const textOf = (html: string) => decode(html.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+const contentsOf = (html: string, tag: string) =>
+  Array.from(html.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "g")), (match) => textOf(match[1]));
+const linksOf = (html: string) =>
+  Array.from(html.matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g), (match) => [textOf(match[2]), decode(match[1])]);
+
+// Pin (design-system-foundation spec 6.4, U-26): the hero keeps its texts, its h2 and its links (DSF-D12).
+describe("the hero's texts and links", () => {
+  it("heroSection_textsAndLinks", () => {
+    const html = renderToStaticMarkup(createElement(HeroSection));
+
+    expect(textOf(html)).toContain("AI-native property rental platform");
+    expect(contentsOf(html, "h2")).toEqual(["Effortless property rentals, powered by intelligent automation."]);
+    expect(textOf(html)).toContain(
+      "The next-generation platform for leasing apartments, houses, and offices. We blend real estate expertise with " +
+        "advanced AI to make renting seamless for everyone.",
+    );
+    expect(linksOf(html)).toEqual([
+      ["Request Early Access", siteConfig.links.waitlist],
+      ["Explore features", "#features"],
+    ]);
+    expect(contentsOf(html, "dt")).toEqual(heroStats.map((stat) => stat.label));
+    expect(contentsOf(html, "dd")).toEqual(heroStats.flatMap((stat) => [stat.value, stat.label]));
   });
 });

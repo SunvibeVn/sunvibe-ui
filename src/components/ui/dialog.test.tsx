@@ -1,0 +1,81 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { Dialog } from "./dialog";
+
+const showModal = vi.fn(function showModal(this: HTMLDialogElement) {
+  this.open = true;
+});
+
+// jsdom has the dialog element but not its methods (as activation-form.test.tsx stubs them).
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = showModal;
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
+beforeEach(() => {
+  showModal.mockClear();
+});
+
+// Pins (design-system-foundation spec 6.4): the behaviour of every Dialog caller.
+describe("Dialog (pins)", () => {
+  it("dialog_opensModalLabelledByTitle", () => {
+    const { container } = render(
+      <Dialog open onClose={() => {}} title="Assign the lead">
+        Body
+      </Dialog>,
+    );
+
+    expect(showModal).toHaveBeenCalledTimes(1);
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    const title = screen.getByRole("heading", { name: "Assign the lead" });
+    expect(dialog.getAttribute("aria-labelledby")).toBe(title.id);
+    expect(title.id).not.toBe("");
+  });
+
+  it("dialog_closeButtonEscAndBackdropCallOnClose", () => {
+    const withoutButton = render(
+      <Dialog open onClose={() => {}} title="No corner button">
+        Body
+      </Dialog>,
+    );
+    expect(withoutButton.container.querySelector("button")).toBeNull();
+    withoutButton.unmount();
+
+    const onClose = vi.fn();
+    const Harness = ({ open }: { open: boolean }) => (
+      <>
+        <button type="button">Opener</button>
+        <Dialog open={open} onClose={onClose} title="Assign the lead" closeLabel="Close">
+          <p>Body</p>
+        </Dialog>
+      </>
+    );
+    const { container, rerender } = render(<Harness open={false} />);
+    const opener = screen.getByRole("button", { name: "Opener" });
+    opener.focus();
+    rerender(<Harness open />);
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+
+    const close = screen.getByRole("button", { name: "Close" });
+    fireEvent.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(3);
+
+    fireEvent.click(screen.getByText("Body"));
+    expect(onClose).toHaveBeenCalledTimes(3);
+
+    close.focus();
+    rerender(<Harness open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+});
