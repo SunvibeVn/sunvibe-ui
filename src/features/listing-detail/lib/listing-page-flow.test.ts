@@ -27,7 +27,10 @@ function recordingLookup(answer: ListingLookupResult | Error) {
 }
 
 /** Every file whose decision may read only the switch, the segment and the lookup (DP-1 in part; E07S1-P9 item 1). */
-const SOURCES_READING_NO_REQUEST_DATA = ["src/features/listing-detail/lib/listing-page-flow.ts"];
+const SOURCES_READING_NO_REQUEST_DATA = [
+  "src/features/listing-detail/lib/listing-page-flow.ts",
+  "src/app/(public-listing)/properties/[slug]/page.tsx",
+];
 const REQUEST_READS = ["next/headers", "cookies(", "headers(", "draftMode(", "connection(", "searchParams"];
 
 describe("decideListingPage", () => {
