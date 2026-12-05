@@ -6747,12 +6747,23 @@ export interface components {
              */
             propertyType: "HOUSE" | "WHOLE_BUILDING" | "VILLA" | "HOMESTAY" | "CONDOTEL" | "APARTMENT" | null;
             provinceCode: string | null;
+            /** @description The catalog's name of the province; null exactly when provinceCode is */
+            provinceName: string | null;
             terms: components["schemas"]["ListingTerms"];
             title: string;
             /** @enum {string} */
             transactionType: "LONG_TERM_RENT";
+            /** @description The URL words: type, bedrooms and ward, lower-case ASCII; empty when no part has a value */
+            urlWords: string;
             /** @description The province and ward codes are set together from the catalog, or both null */
             wardCode: string | null;
+            /** @description The catalog's name of the ward, without its kind word; null exactly when wardCode is */
+            wardName: string | null;
+            /**
+             * @description The ward's kind; null exactly when wardCode is
+             * @enum {string|null}
+             */
+            wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
         };
         ListingPublicPreview: {
             /**
