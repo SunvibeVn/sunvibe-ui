@@ -255,6 +255,7 @@ const NORMALIZED_FOLDERS = [
   "components/map",
   "features/marketing",
   "features/owner-intake/components",
+  "features/listing-detail",
   "app/(marketing)",
 ];
 const NORMALIZED_FILES = ["app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
