@@ -555,3 +555,38 @@ describe("en.json survey texts (survey-schedule spec 6.6, D-48)", () => {
     for (const text of texts) expect(text, text).not.toMatch(/[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i);
   });
 });
+
+describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)", () => {
+  const m = vi.ListingDetail;
+
+  it("listingDetailTexts_br6Verbatim", () => {
+    expect(m.notFound).toEqual({
+      title: "Không tìm thấy tin đăng",
+      message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+      home: "Về trang chủ",
+    });
+    expect(m.error).toEqual({
+      title: "Đã có lỗi xảy ra",
+      message: "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.",
+      retry: "Thử lại",
+      home: "Về trang chủ",
+    });
+  });
+
+  it("listingDetailTexts_propertyTypesAreTheIntakeLabels", () => {
+    expect(Object.entries(m.propertyTypes)).toEqual(PROPERTY_TYPE_LABELS);
+  });
+
+  it("listingDetailTexts_wardKinds", () => {
+    expect(m.wardTypes).toEqual({ WARD: "Phường", COMMUNE: "Xã", SPECIAL_ZONE: "Đặc khu" });
+  });
+
+  it("listingDetailTexts_noVerifiedOwnerOrAvailabilityClaim", () => {
+    const claims = leaves(m).filter(([, text]) => /đã kiểm chứng|chính chủ|còn trống|đã xác minh/i.test(text));
+    expect(claims).toEqual([]);
+  });
+
+  it("listingDetailTexts_vietnameseOnly", () => {
+    expect(en).not.toHaveProperty("ListingDetail");
+  });
+});

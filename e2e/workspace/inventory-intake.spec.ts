@@ -1700,6 +1700,96 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     }
   });
 
+  // The public listing page of that listing (listing-detail E07-S1, W-1), on `next dev` with the real API, anonymous: no
+  // cookie, no token. What each partial criterion covers here: DP-1 an anonymous 200 of the canonical address (the
+  // hint-cookie comparison is B-7's); DP-2 the code, the mode, the rent with a fee sentence, the place and rooms lines and
+  // "Cập nhật ngày" (the full set is U-2, U-3); DP-6 the staff listing id absent from the HTML (lastConfirmedOn and the RSC
+  // payload are B-1's); DP-15 an unknown code: 404, heading, noindex (the full answer is B-3, B-4, M-1); DP-20 no words and
+  // the upper-case code (other words and the repeat are B-2's, a hidden listing U-1's); DP-21 the canonical link, the
+  // title and no noindex (description, og:* and the share image are B-1's). The words are the server's for this fixture:
+  // lead L15, a HOUSE in ward 20242 surveyed with 2 bedrooms. Five page requests over two codes, so at most ten reads of
+  // the API by the web server if `next dev` caches nothing; with the four reads of each neighbour, far under 60 a minute;
+  // no owner POST.
+  const LISTING_WORDS = "nha-nguyen-can-2-phong-ngu-phuong-hai-chau";
+
+  test("listingPage_liveListing_canonicalRedirectAndNotFound (W-1, listing-detail DP-1 in part, DP-2 in part, DP-6 in part, DP-14, DP-15 in part, DP-19, DP-20 in part, DP-21 in part)", async ({ browser }) => {
+    await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    const code = ((await listing.getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingId = new URL(sale.url()).pathname.split("/").pop() ?? "";
+    expect(listingId).toMatch(/^[0-9A-Z]{26}$/);
+    const canonical = `/properties/${LISTING_WORDS}-${code.toLowerCase()}`;
+    const { baseURL } = test.info().project.use;
+
+    const anonymous = await request.newContext({ baseURL, maxRedirects: 0 });
+    try {
+      // No words, then the server's words with the upper-case code: a permanent redirect to the canonical address.
+      for (const path of [`/properties/${code.toLowerCase()}`, `/properties/${LISTING_WORDS}-${code}`]) {
+        const answer = await anonymous.get(path);
+        expect(answer.status(), path).toBe(308);
+        // Each Location header read on its own: a first request may carry the same one twice (Next 16.4.6).
+        const targets = answer
+          .headersArray()
+          .filter((header) => header.name.toLowerCase() === "location")
+          .map((header) => new URL(header.value, baseURL).pathname);
+        expect(new Set(targets), path).toEqual(new Set([canonical]));
+      }
+
+      // The canonical address: indexable, declaring itself, titled with the listing's title, naming no staff id.
+      const shown = await anonymous.get(canonical);
+      expect(shown.status()).toBe(200);
+      const html = await shown.text();
+      const canonicalLink = /<link\b[^>]*\brel="canonical"[^>]*>/.exec(html)?.[0] ?? "";
+      expect(/\bhref="([^"]*)"/.exec(canonicalLink)?.[1] ?? "").toMatch(new RegExp(`${canonical}$`));
+      expect(html).not.toMatch(/<meta\b[^>]*name="robots"[^>]*noindex/);
+      expect(html).toContain(`<title>${LIVE_TITLE} | Sunvibe</title>`);
+      expect(html).not.toContain(listingId);
+
+      // A well-formed code no listing has: the listing not-found answer.
+      const unknown = await anonymous.get("/properties/td-2222-2222");
+      expect(unknown.status()).toBe(404);
+      const unknownHtml = await unknown.text();
+      expect(unknownHtml).toContain("Không tìm thấy tin đăng");
+      expect(unknownHtml).toMatch(/<meta\b[^>]*name="robots"[^>]*noindex/);
+    } finally {
+      await anonymous.dispose();
+    }
+
+    // What a visitor sees, in a browser context of its own (no cookie).
+    const visitorContext = await browser.newContext({ baseURL, locale: "vi-VN", viewport: DESKTOP });
+    try {
+      const visitor = await visitorContext.newPage();
+      await visitor.goto(canonical);
+      const main = visitor.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(LIVE_TITLE, { timeout: 20_000 });
+
+      // DP-14: the code in upper case as plain text, as the staff page shows it.
+      const codeHolders = await main.evaluate((root, wanted) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const holders: Array<{ inControl: boolean }> = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.textContent?.includes(wanted)) {
+            holders.push({ inControl: node.parentElement?.closest("button, input") !== null });
+          }
+        }
+        return { holders, unselectable: root.querySelectorAll(".select-none").length };
+      }, code);
+      expect(codeHolders.holders).toEqual([{ inControl: false }]);
+      expect(codeHolders.unselectable).toBe(0);
+
+      await expect(main.getByText(/^Cho thuê dài hạn · Mã tin /)).toBeVisible();
+      const rent = main.getByText(/^[\d.]+ ₫\/tháng$/).first();
+      await expect(rent).toBeVisible();
+      await expect(rent.locator("..")).toContainText(/(Có|Không có) phí bắt buộc khác/);
+      await expect(main.getByText("Nhà nguyên căn · Phường Hải Châu, Đà Nẵng", { exact: true })).toBeVisible();
+      await expect(main.getByText(/^2 phòng ngủ · \d+ phòng tắm · [\d.,]+ m²$/)).toBeVisible();
+      await expect(main.getByText(/^Cập nhật ngày \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+    } finally {
+      await visitorContext.close();
+    }
+  });
+
   // Pause, resume, urgent unpublish and reinstatement (listing-publish E06-S8, E2E-1, E06S8-D17), on the Published
   // listing of the test above, whose last contact is a valid confirmation: the SALE pauses and resumes it, the ADMIN (not
   // the assignee, author of no revision) urgently unpublishes and reinstates it, and the anonymous answer follows each

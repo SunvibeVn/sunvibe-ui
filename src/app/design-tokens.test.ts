@@ -255,7 +255,9 @@ const NORMALIZED_FOLDERS = [
   "components/map",
   "features/marketing",
   "features/owner-intake/components",
+  "features/listing-detail",
   "app/(marketing)",
+  "app/(public-listing)",
 ];
 const NORMALIZED_FILES = ["app/not-found.tsx", "app/error.tsx", "app/global-error.tsx"];
 const normalizedSurfaceFiles = () => [...NORMALIZED_FOLDERS.flatMap((folder) => sourceFiles(folder)), ...NORMALIZED_FILES];

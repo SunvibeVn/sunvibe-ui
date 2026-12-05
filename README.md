@@ -43,6 +43,7 @@ src/
 │   ├── (marketing)/        # "/" landing page, with site header + footer
 │   ├── (auth)/             # /login, /sign-up, /forgot-password, /reset-password
 │   ├── (onboarding)/       # /verify-phone (phone channel on only: signed in, phone not verified yet)
+│   ├── (public-listing)/   # /properties/<words>-<code>: the public listing page, site header and footer; reads nothing of the request
 │   └── (platform)/         # /account and future signed-in pages
 │
 ├── features/               # One folder per business domain; backend-facing ones mirror a service

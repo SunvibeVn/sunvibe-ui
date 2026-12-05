@@ -1,0 +1,129 @@
+import { readdirSync } from "node:fs";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The route's exports only, nothing rendered (listing-detail E07-S1 spec U-12 and the order of E07S1-D11). The edges are
+// replaced: the web switch, Next's answers, the feature's server code and the server translator.
+const { flag } = vi.hoisted(() => ({ flag: { enabled: true } }));
+
+vi.mock("@/config/public-env", () => ({
+  publicEnv: {
+    get listingPublicReadEnabled() {
+      return flag.enabled;
+    },
+  },
+}));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("notFound called");
+  }),
+  permanentRedirect: vi.fn(() => {
+    throw new Error("permanentRedirect called");
+  }),
+}));
+vi.mock("@/features/listing-detail", () => ({
+  decideListingPage: vi.fn(),
+  lookupListing: vi.fn(),
+  listingMetadata: vi.fn(),
+  ListingSummarySection: vi.fn(),
+  ListingTermsSection: vi.fn(),
+  ListingDescriptionSection: vi.fn(),
+}));
+vi.mock("next-intl/server", () => ({ getTranslations: vi.fn() }));
+
+import { notFound, permanentRedirect } from "next/navigation";
+
+import { decideListingPage, lookupListing } from "@/features/listing-detail";
+
+import ListingPage, { ensureStatic, generateMetadata, generateStaticParams, instant } from "./page";
+
+type ListingPageProps = PageProps<"/properties/[slug]">;
+type SlugParams = Awaited<ListingPageProps["params"]>;
+
+let paramsRead = false;
+
+/** The route's params, noting when the page or its metadata awaits them. */
+class TrackedParams extends Promise<SlugParams> {
+  override then<TResult1 = SlugParams, TResult2 = never>(
+    onFulfilled?: ((value: SlugParams) => TResult1 | PromiseLike<TResult1>) | null,
+    onRejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): Promise<TResult1 | TResult2> {
+    paramsRead = true;
+    return super.then(onFulfilled, onRejected);
+  }
+}
+
+function props(): ListingPageProps {
+  return {
+    params: new TrackedParams((resolve) => resolve({ slug: "td-2222-2222" })),
+    searchParams: Promise.resolve({}),
+  };
+}
+
+describe("the listing route (listing-detail E07-S1 spec E07S1-D11, E07S1-P4, E07S1-P9)", () => {
+  beforeEach(() => {
+    flag.enabled = true;
+    paramsRead = false;
+    vi.mocked(notFound).mockClear();
+    vi.mocked(permanentRedirect).mockClear();
+    vi.mocked(decideListingPage).mockReset();
+    vi.mocked(lookupListing).mockReset();
+  });
+
+  it("listingRoute_segmentConfig_staticLevelInstantOffPlaceholder", () => {
+    expect(ensureStatic).toBe("navigation");
+    expect(instant).toBe(false);
+    expect(generateStaticParams()).toEqual([{ slug: "placeholder" }]);
+  });
+
+  it("listingRoute_noLoadingFile", () => {
+    // A loading file would start the stream before the status is decided (public-read.mdc, ADR-012).
+    const files = readdirSync(new URL("../..", import.meta.url), { recursive: true, encoding: "utf8" }).map((file) =>
+      file.replaceAll("\\", "/"),
+    );
+    expect(files).toContain("properties/[slug]/page.tsx");
+    expect(files.filter((file) => /(^|\/)loading\.(tsx|ts|jsx|js)$/.test(file))).toEqual([]);
+  });
+
+  it("listingPage_switchOff_notFoundBeforeParams", async () => {
+    flag.enabled = false;
+
+    await expect(ListingPage(props())).rejects.toThrow("notFound called");
+
+    expect(paramsRead).toBe(false);
+    expect(decideListingPage).not.toHaveBeenCalled();
+    expect(lookupListing).not.toHaveBeenCalled();
+  });
+
+  it("listingMetadata_switchOff_notFoundTitleBeforeParams", async () => {
+    flag.enabled = false;
+
+    await expect(generateMetadata(props())).resolves.toEqual({ title: "Không tìm thấy tin đăng" });
+
+    expect(paramsRead).toBe(false);
+    expect(notFound).not.toHaveBeenCalled();
+    expect(decideListingPage).not.toHaveBeenCalled();
+    expect(lookupListing).not.toHaveBeenCalled();
+  });
+
+  it("listingMetadata_notFound_titleOnlyNeverNotFound", async () => {
+    vi.mocked(decideListingPage).mockResolvedValue({ kind: "not-found" });
+
+    await expect(generateMetadata(props())).resolves.toEqual({ title: "Không tìm thấy tin đăng" });
+
+    expect(paramsRead).toBe(true);
+    expect(decideListingPage).toHaveBeenCalledWith({ enabled: true, segment: "td-2222-2222", lookup: lookupListing });
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("listingRoute_redirect_permanentToCanonical", async () => {
+    const path = "/properties/can-ho-td-2222-2222";
+    vi.mocked(decideListingPage).mockResolvedValue({ kind: "redirect", path });
+
+    await expect(ListingPage(props())).rejects.toThrow("permanentRedirect called");
+    await expect(generateMetadata(props())).rejects.toThrow("permanentRedirect called");
+
+    expect(vi.mocked(permanentRedirect).mock.calls).toEqual([[path], [path]]);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+});
