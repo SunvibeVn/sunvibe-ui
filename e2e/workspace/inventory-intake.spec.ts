@@ -1728,7 +1728,12 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       for (const path of [`/properties/${code.toLowerCase()}`, `/properties/${LISTING_WORDS}-${code}`]) {
         const answer = await anonymous.get(path);
         expect(answer.status(), path).toBe(308);
-        expect(new URL(answer.headers()["location"] ?? "", baseURL).pathname, path).toBe(canonical);
+        // Each Location header read on its own: a first request may carry the same one twice (Next 16.4.6).
+        const targets = answer
+          .headersArray()
+          .filter((header) => header.name.toLowerCase() === "location")
+          .map((header) => new URL(header.value, baseURL).pathname);
+        expect(new Set(targets), path).toEqual(new Set([canonical]));
       }
 
       // The canonical address: indexable, declaring itself, titled with the listing's title, naming no staff id.

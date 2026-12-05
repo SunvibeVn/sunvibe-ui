@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type APIResponse, expect, test, type Page } from "@playwright/test";
 
 import { type PublicListingStub, startPublicListingStub, STUB_CODES, STUB_LISTING } from "./support/public-listing-stub";
 
@@ -48,6 +48,16 @@ const unescapeHtml = (text: string): string =>
 
 const noindex = (html: string): boolean => /noindex/.test(metaContent(html, "name", "robots") ?? "");
 
+/**
+ * Each `Location` header of an answer, read one by one. On the first request of a segment Next 16.4.6 sends the
+ * redirect's header twice, with the same value: the render sets it, then the stored entry's headers are appended.
+ */
+const locations = (response: APIResponse): string[] =>
+  response
+    .headersArray()
+    .filter((header) => header.name.toLowerCase() === "location")
+    .map((header) => header.value);
+
 /** The listing not-found answer (BR-6) of a page already opened; returns the text of its one `main`. */
 async function expectListingNotFound(page: Page, response: { status(): number } | null, path: string): Promise<string> {
   expect(response?.status(), path).toBe(404);
@@ -60,9 +70,9 @@ async function expectListingNotFound(page: Page, response: { status(): number } 
   return (await main.innerText()).trim();
 }
 
-test.describe("the listing page on a production build with a stub API (listing-detail E07S1-D17) @build-only @listing-build", () => {
-  test.use({ trace: "off" });
+test.use({ trace: "off" });
 
+test.describe("the listing page on a production build with a stub API (listing-detail E07S1-D17) @build-only @listing-build", () => {
   let stub: PublicListingStub;
 
   test.beforeAll(async () => {
@@ -135,9 +145,12 @@ test.describe("the listing page on a production build with a stub API (listing-d
 
       expect(first.status(), path).toBe(308);
       expect(second.status(), path).toBe(308);
-      const location = first.headers()["location"] ?? "";
-      expect(new URL(location, "http://localhost:3000").pathname, path).toBe(CANONICAL);
-      expect(second.headers()["location"], path).toBe(location);
+      const firstTargets = locations(first);
+      expect(firstTargets.length, path).toBeGreaterThanOrEqual(1);
+      expect(new Set(firstTargets.map((target) => new URL(target, "http://localhost:3000").pathname)), path).toEqual(
+        new Set([CANONICAL]),
+      );
+      expect(new Set(locations(second)), path).toEqual(new Set(firstTargets));
       expect(stub.calls(STUB_CODES.shown), path).toBe(readsAfterFirst);
     }
   });
