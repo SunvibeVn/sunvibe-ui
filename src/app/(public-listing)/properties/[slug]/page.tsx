@@ -28,6 +28,13 @@ export function generateStaticParams() {
 /** The head of the not-found answer: the title only (E07S1-P4: the metadata never calls notFound()). */
 const NOT_FOUND_METADATA: Metadata = { title: vi.ListingDetail.notFound.title };
 
+/**
+ * The site's own share images (src/app/opengraph-image.jpg, twitter-image.jpg), named again: a page that sets `openGraph`
+ * and `twitter` drops the file-based images of the root, so the page sets the site image's URL (spec G-2's fallback,
+ * BR-8). Never a listing image.
+ */
+const SITE_SHARE_IMAGES = { openGraph: "/opengraph-image.jpg", twitter: "/twitter-image.jpg" } as const;
+
 export async function generateMetadata({ params }: PageProps<"/properties/[slug]">): Promise<Metadata> {
   // The switch first, before params are touched (E07S1-D11 (1)).
   if (!publicEnv.listingPublicReadEnabled) return { ...NOT_FOUND_METADATA };
@@ -41,8 +48,8 @@ export async function generateMetadata({ params }: PageProps<"/properties/[slug]
   if (outcome.kind === "redirect") permanentRedirect(outcome.path);
   const t = await getTranslations("ListingDetail");
   const { title, description, canonicalPath } = listingMetadata(outcome.listing, t);
-  // E07S1-D13: no `url` (it makes a dynamic route's metadata runtime data), no `images` (the site's share image
-  // applies), no `robots` (indexable on www; other hosts keep their noindex header).
+  // E07S1-D13: no `url` (it makes a dynamic route's metadata runtime data), only the site's share image (G-2), no
+  // `robots` (indexable on www; other hosts keep their noindex header).
   return {
     title,
     description,
@@ -53,8 +60,9 @@ export async function generateMetadata({ params }: PageProps<"/properties/[slug]
       locale: siteConfig.locale,
       title,
       description,
+      images: [SITE_SHARE_IMAGES.openGraph],
     },
-    twitter: { card: "summary_large_image", title, description },
+    twitter: { card: "summary_large_image", title, description, images: [SITE_SHARE_IMAGES.twitter] },
   };
 }
 
