@@ -1,4 +1,13 @@
+import type { Messages, createTranslator } from "next-intl";
+
 import type { components } from "@/api/generated/schema";
+
+/**
+ * The translator of the `ListingDetail` messages, as `getTranslations("ListingDetail")` gives it to the page and
+ * `createTranslator` to the tests (listing-detail E07-S1 plan E07S1-P5): the texts are passed in, so the text and model
+ * functions stay pure.
+ */
+export type ListingDetailTranslate = ReturnType<typeof createTranslator<Messages, "ListingDetail">>;
 
 /**
  * The anonymous answer of one shown listing (GET /api/v1/public/listings/{code}). Not named `ListingDetail`: the staff
