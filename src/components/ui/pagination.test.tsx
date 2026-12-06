@@ -65,3 +65,30 @@ describe("Pagination looks", () => {
     expect(link.filter((token) => END_LOOK.includes(token))).toEqual([]);
   });
 });
+
+// listing-search E07S13-D16: a pager may leave out its inactive ends (the home list); the default keeps them.
+describe("Pagination inactive ends", () => {
+  it("pagination_inactiveEndsHidden_noInactiveEnd", () => {
+    const first = render(<Pagination {...props} page={1} totalPages={3} summary="Page 1 / 3" inactiveEnds="hidden" />);
+    const firstNav = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(firstNav).queryByText("Previous")).toBeNull();
+    expect(within(firstNav).getByText("Page 1 / 3").getAttribute("aria-live")).toBe("polite");
+    expect(within(firstNav).getByRole("link", { name: "Next" }).getAttribute("href")).toBe("/list?page=2");
+    first.unmount();
+
+    render(<Pagination {...props} page={3} totalPages={3} summary="Page 3 / 3" inactiveEnds="hidden" />);
+    const lastNav = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(lastNav).queryByText("Next")).toBeNull();
+    expect(within(lastNav).getByText("Page 3 / 3").getAttribute("aria-live")).toBe("polite");
+    expect(within(lastNav).getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/list?page=2");
+    expect(lastNav.querySelector('[aria-disabled="true"]')).toBeNull();
+  });
+
+  it("pagination_inactiveEndsDefault_disabledEnds", () => {
+    render(<Pagination {...props} page={3} totalPages={3} summary="Page 3 / 3" />);
+    const nav = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(nav).queryByRole("link", { name: "Next" })).toBeNull();
+    expect(within(nav).getByText("Next").getAttribute("aria-disabled")).toBe("true");
+    expect(within(nav).getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/list?page=2");
+  });
+});

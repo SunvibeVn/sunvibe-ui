@@ -332,5 +332,28 @@
       "feesSome": "có phí bắt buộc khác",
       "feesNone": "không có phí bắt buộc khác"
     }
+  },
+  "ListingSearch": {
+    "home": {
+      "title": "Tin cho thuê dài hạn",
+      "loading": "Đang tải danh sách tin…",
+      "count": "{count, number} tin",
+      "countCapped": "Hơn 1.000 tin",
+      "order": "Xếp theo: Ngày xác nhận gần nhất",
+      "empty": "Hiện chưa có tin cho thuê nào.",
+      "failed": "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
+      "retry": "Thử lại",
+      "pastEnd": "Trang này không còn tin.",
+      "firstPage": "Về trang đầu",
+      "capNote": "Chỉ xem được 1.000 tin đầu ở đây.",
+      "previous": "Trang trước",
+      "next": "Trang sau",
+      "pages": "Các trang tin cho thuê",
+      "pageSummary": "Trang {page}/{total}"
+    },
+    "card": {
+      "noPhoto": "Chưa có ảnh",
+      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
+    }
   }
 }
