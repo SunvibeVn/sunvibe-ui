@@ -10,18 +10,23 @@ import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 import { LISTING_REVIEWS_PATH } from "@/features/workspace";
 
+import { listingPath } from "../lib/listing-model";
 import { type DecisionFormValues, EMPTY_DECISION_FORM } from "../lib/review-decision-form";
 import { type DecisionFormState, decisionFormStateOf, type ReviewDecisionOutcome } from "../lib/review-decision-flow";
 import { rereadOutcome, type ReviewReady, reviewPageModel, revisionNoOf } from "../lib/revision-review-model";
 import { type Phrase, phraseText } from "../lib/revision-text";
+import { takedownMarkModel } from "../lib/takedown-mark-model";
 import { getListingRevisionReview } from "../services/review-api";
 import { getListingRevision } from "../services/revision-api";
-import type { ListingRevisionDetail, ListingRevisionReview } from "../types";
+import { getListingTakedownMarks } from "../services/takedown-api";
+import type { ListingRevisionDetail, ListingRevisionReview, ListingTakedownMarks } from "../types";
 
+import { EarlierListingsSection } from "./earlier-listings-section";
 import { LiveDifferenceSection } from "./live-difference-section";
 import { ReviewAnswerNotice } from "./review-answer-notice";
-import { ReviewDecisionForm } from "./review-decision-form";
+import { ReviewDecisionForm, type TakedownMarks } from "./review-decision-form";
 import { RevisionContentSection } from "./revision-content-section";
+import { TakedownMarkSection } from "./takedown-mark-section";
 import { UnitLocationSection } from "./unit-location-section";
 
 /** The two reads of the page and the attempt they were started for. */
@@ -96,19 +101,22 @@ function AgreementSection({ agreement }: { agreement: ReviewReady["agreement"] }
 
 /**
  * The page once both reads answered: header, the answers of a decision, eligibility, content, the changes from the live
- * revision (read again on each `rereadAttempt`, E06-S6), the five sections of context, and `decision` (the form) last.
+ * revision (read again on each `rereadAttempt`, E06-S6), the five sections of context, the takedown mark and the earlier
+ * listings (`history`, E06-S9), and `decision` (the form) last.
  */
 function ReviewBody({
   listingId,
   model,
   rereadAttempt,
   notices,
+  history,
   decision,
 }: {
   listingId: string;
   model: ReviewReady;
   rereadAttempt: number;
   notices: ReactNode;
+  history: ReactNode;
   decision: ReactNode;
 }) {
   const t = useTranslations("ListingPublish");
@@ -120,9 +128,14 @@ function ReviewBody({
         <p className="text-sm font-medium text-slate-900">
           {t("review.statusLine", { revisionNo: model.revisionNo, status: t(model.statusKey) })}
         </p>
-        <Link href={LISTING_REVIEWS_PATH} prefetch={false} className={LINK_CLASS}>
-          {t("review.backToQueue")}
-        </Link>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <Link href={LISTING_REVIEWS_PATH} prefetch={false} className={LINK_CLASS}>
+            {t("review.backToQueue")}
+          </Link>
+          <Link href={listingPath(listingId)} prefetch={false} className={LINK_CLASS}>
+            {t("review.openListing")}
+          </Link>
+        </div>
       </div>
       {notices}
       {!model.mayDecide && (
@@ -187,6 +200,7 @@ function ReviewBody({
           ))}
         </ol>
       </ReviewSection>
+      {history}
       {decision}
     </div>
   );
@@ -207,12 +221,22 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * form keeps every value exactly when the re-read says the reader may still decide, and sends the re-read's data
  * version. An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown,
  * without the form, with "Try again".
+ *
+ * The open takedown marks (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14) are read once with
+ * the review and again on each re-read in place, keeping the last answer until the next; "Takedown mark" shows that read
+ * and the decision form takes its count and lines. While it is pending or failed the count is 0, so the form shows no
+ * "Handling reason" and sends today's body: the server's 409 `TAKEDOWN_HANDLING_MISMATCH` is the backstop, and its
+ * re-read reads the marks again. "Earlier listings and takedowns" reads on its own, on each re-read too.
  */
 export function RevisionReviewView({ listingId, revisionNo }: { listingId: string; revisionNo: string }) {
   const t = useTranslations("ListingPublish");
   const number = revisionNoOf(revisionNo);
   const [reads, setReads] = useState<Reads>(NO_READS);
   const [attempt, setAttempt] = useState(0);
+  /** The last marks read's answer; null until one answered (or while "Try again" of its section reads again). */
+  const [marksRead, setMarksRead] = useState<ApiResult<ListingTakedownMarks> | null>(null);
+  /** Moves for the "Try again" of "Takedown mark". */
+  const [marksAttempt, setMarksAttempt] = useState(0);
   /** What a re-read in place answered last; null until one did. */
   const [shown, setShown] = useState<Shown | null>(null);
   /** Moves for each re-read in place; `rereading` until both its reads answered. */
@@ -236,6 +260,19 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       dropped = true;
     };
   }, [listingId, number, attempt]);
+
+  // The marks: with the first reads, on their "Try again", and again with each re-read in place (a 409
+  // TAKEDOWN_HANDLING_MISMATCH among them); the last answer stays until the next one.
+  useEffect(() => {
+    if (number === null) return;
+    let dropped = false;
+    void getListingTakedownMarks(listingId).then((result) => {
+      if (!dropped) setMarksRead(result);
+    });
+    return () => {
+      dropped = true;
+    };
+  }, [listingId, number, attempt, rereadAttempt, marksAttempt]);
 
   const first = number === null ? ({ kind: "notFound" } as const) : reviewPageModel(reads.review, reads.revision);
   const current = shown?.model ?? (first.kind === "ready" ? first : null);
@@ -280,14 +317,25 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       setValues(EMPTY_DECISION_FORM);
       setAnswer(null);
       setRecorded(false);
+      setMarksRead(null);
     },
     [],
   );
 
   const retry = () => {
     setReads(NO_READS);
+    setMarksRead(null);
     setAttempt((count) => count + 1);
   };
+  const retryMarks = () => {
+    setMarksRead(null);
+    setMarksAttempt((count) => count + 1);
+  };
+  const marksModel = takedownMarkModel(marksRead);
+  /** The marks the form answers: none while the read is pending or failed (E06S9-D14). */
+  let marks: TakedownMarks = { count: 0, lines: [] };
+  if (marksModel.kind === "details") marks = { count: marksModel.count, lines: marksModel.lines };
+  else if (marksModel.kind === "sale") marks = { count: marksModel.count, lines: [] };
   const reread = () => {
     setRereading(true);
     setRereadAttempt((count) => count + 1);
@@ -341,10 +389,17 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
           onValues={setValues}
           held={rereading}
           onOutcome={decisionAnswered}
+          marks={marks}
         />
       </ReviewSection>
     );
-    return <ReviewBody listingId={listingId} model={current} rereadAttempt={rereadAttempt} notices={notices} decision={decision} />;
+    const history = (
+      <>
+        <TakedownMarkSection listingId={listingId} read={{ result: marksRead, onRetry: retryMarks }} />
+        <EarlierListingsSection listingId={listingId} refresh={rereadAttempt} />
+      </>
+    );
+    return <ReviewBody listingId={listingId} model={current} rereadAttempt={rereadAttempt} notices={notices} history={history} decision={decision} />;
   }
 
   switch (first.kind) {

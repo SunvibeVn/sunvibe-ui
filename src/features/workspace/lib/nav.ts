@@ -31,6 +31,11 @@ const LISTING_REVIEWS_ITEM: WorkspaceNavItem = { href: LISTING_REVIEWS_PATH, lab
 
 /** A revision's review page: `/workspace/listings/<id>/revisions/<n>/review` (listing-publish E06-S4). */
 const REVIEW_PAGE = /^\/workspace\/listings\/[^/]+\/revisions\/[^/]+\/review\/?$/;
+/**
+ * A listing's page: `/workspace/listings/<id>` with an id of 26 upper-case letters or digits, the form of every listing
+ * id (listing-publish E06-S8, E06S8-D15), so `/workspace/listings/reconfirmations` and the review queue are never one.
+ */
+const LISTING_PAGE = /^\/workspace\/listings\/[0-9A-Z]{26}\/?$/;
 
 /** True when the user holds a staff workspace role (SUPER_ADMIN counts as ADMIN). */
 export function isStaff(roles: readonly string[]): boolean {
@@ -59,11 +64,12 @@ export function workspaceNav(roles: readonly string[]): WorkspaceNavItem[] {
 }
 
 /**
- * The roles a workspace page admits inside the frame (E06S4-D16): the review queue and a revision's review page admit
- * every workspace role, the listing reviewer among them; every other page the staff roles only, so a reviewer-only
- * user meets the 403 screen there before the page mounts. A UX gate only: the API decides every call.
+ * The roles a workspace page admits inside the frame (E06S4-D16): the review queue, a revision's review page and a
+ * listing's page (E06S8-D15: the listing reviewer urgently unpublishes and reinstates there) admit every workspace role,
+ * the listing reviewer among them; every other page the staff roles only, so a reviewer-only user meets the 403 screen
+ * there before the page mounts. The menu is unchanged. A UX gate only: the API decides every call.
  */
 export function pageRolesOf(pathname: string): readonly string[] {
-  if (pathname === LISTING_REVIEWS_PATH || REVIEW_PAGE.test(pathname)) return WORKSPACE_ROLES;
+  if (pathname === LISTING_REVIEWS_PATH || REVIEW_PAGE.test(pathname) || LISTING_PAGE.test(pathname)) return WORKSPACE_ROLES;
   return STAFF_WORKSPACE_ROLES;
 }

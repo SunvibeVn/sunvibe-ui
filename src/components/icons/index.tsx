@@ -182,3 +182,43 @@ export function CopyIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** The error tone of an alert: a circle with "!". */
+export function ErrorCircleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 7v6M12 17h.01" />
+    </Icon>
+  );
+}
+
+/** The warning tone of an alert: a triangle with "!". */
+export function WarningTriangleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9v4M12 17h.01" />
+    </Icon>
+  );
+}
+
+/** The success tone of an alert: a circle with a check. */
+export function SuccessCircleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m8 12 3 3 5-6" />
+    </Icon>
+  );
+}
+
+/** The info tone of an alert: a circle with "i". */
+export function InfoCircleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 11v6M12 7h.01" />
+    </Icon>
+  );
+}

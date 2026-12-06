@@ -14,8 +14,8 @@ export function PasswordInput({ compact = false, ...props }: Omit<InputProps, "t
         onClick={() => setVisible((value) => !value)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className={`absolute inset-y-0 right-0 flex items-center justify-center text-slate-400 transition-colors hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-violet-600 ${
-          compact ? "w-10 rounded-r-lg" : "w-12 rounded-r-xl"
+        className={`absolute inset-y-0 right-0 flex items-center justify-center rounded-r-control text-ink-muted transition-colors motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
+          compact ? "w-10" : "w-12"
         }`}
       >
         {visible ? <EyeOffIcon size={compact ? 16 : 18} /> : <EyeIcon size={compact ? 16 : 18} />}

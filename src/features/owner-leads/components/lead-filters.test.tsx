@@ -132,4 +132,23 @@ describe("LeadFilters", () => {
     // The selects stay usable with "any".
     expect((screen.getByRole("combobox", { name: "Ward / commune" }) as HTMLSelectElement).value).toBe("");
   });
+
+  // design-system-foundation spec 4.5, 4.10: the shared selects on the navy filter bar (owner 2026-10-23, L-3) carry the
+  // two-colour focus, whose white band shows on navy where a green outline alone would not.
+  it("leadFilters_navyBarSelectsShowTheTwoColourFocus", async () => {
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+
+    renderFilters(stateOf("scope=all", LEADER), LEADER);
+
+    for (const name of ["Ward / commune", "Assignee"]) {
+      const select = await screen.findByRole("combobox", { name });
+      expect(select.closest(".bg-navy-950")).not.toBeNull();
+      const tokens = (select.getAttribute("class") ?? "").split(/\s+/);
+      expect(tokens).toEqual(
+        expect.arrayContaining(["focus:outline-focus", "focus:outline-offset-0", "focus:ring-4", "focus:ring-surface"]),
+      );
+      expect(tokens).not.toContain("focus:outline-none");
+    }
+  });
 });

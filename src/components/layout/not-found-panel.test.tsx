@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { buttonClass } from "@/components/ui/button";
 import vi from "@/i18n/messages/vi.json";
 
 import { NotFoundPanel } from "./not-found-panel";
@@ -16,5 +17,12 @@ describe("NotFoundPanel (marketing-landing SV-250)", () => {
     expect(links[0].textContent).toBe("Về trang chủ");
     expect(links[0].getAttribute("href")).toBe("/");
     expect((container.firstElementChild as HTMLElement).getAttribute("lang")).toBe("vi");
+  });
+
+  // design-system-foundation spec 4.8: the home link is the primary button at its default size (UF-32).
+  it("notFoundPanel_homeLinkUsesThePrimaryButtonClass", () => {
+    render(<NotFoundPanel texts={vi.NotFound} lang="vi" />);
+
+    expect(screen.getByRole("link", { name: "Về trang chủ" }).getAttribute("class")).toBe(buttonClass({ variant: "primary" }));
   });
 });

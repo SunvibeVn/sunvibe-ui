@@ -38,11 +38,12 @@ src/
 ├── proxy.ts                # Optimistic redirects from the sign-in hint cookie only (Next 16 "middleware")
 ├── app/                    # Routing only: layouts, pages, metadata files
 │   ├── layout.tsx          # Root layout: <html>, fonts, site-wide metadata, SessionProvider
-│   ├── globals.css         # Tailwind entry + brand tokens (navy, bg-brand-gradient)
+│   ├── globals.css         # Tailwind entry + the 43Space design tokens (documented in docs/design-system.md)
 │   ├── icon.png, opengraph-image.jpg, twitter-image.jpg
 │   ├── (marketing)/        # "/" landing page, with site header + footer
 │   ├── (auth)/             # /login, /sign-up, /forgot-password, /reset-password
 │   ├── (onboarding)/       # /verify-phone (phone channel on only: signed in, phone not verified yet)
+│   ├── (public-listing)/   # /properties/<words>-<code>: the public listing page, site header and footer; reads nothing of the request
 │   └── (platform)/         # /account and future signed-in pages
 │
 ├── features/               # One folder per business domain; backend-facing ones mirror a service

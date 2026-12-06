@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useFormStatus } from "react-dom";
-import { Button } from "./button";
+import { Button, type ButtonVariant } from "./button";
 
 /** Submit button that shows a spinner and blocks double submits while its form's action runs. */
 export function SubmitButton({
@@ -12,7 +12,7 @@ export function SubmitButton({
   disabled = false,
 }: {
   children: ReactNode;
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: ButtonVariant;
   fullWidth?: boolean;
   /** Disables the button; it is also disabled while its form's action runs. */
   disabled?: boolean;

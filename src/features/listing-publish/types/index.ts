@@ -79,3 +79,38 @@ export type ListingDisplayAnswer = Schemas["ListingDisplayAnswer"];
 /** What a revision changes against the live revision, by value (E06S6-D12). */
 export type ListingLiveDifference = Schemas["ListingLiveDifference"];
 export type ListingLiveRevision = Schemas["ListingLiveRevision"];
+
+// The public data of a revision as it would be published (listing-publish E06-S7, E06S7-D9). Every property is required;
+// the unit fields and place names are null before the revision's submission, the terms before a snapshot, the two dates
+// without a put live or a valid confirmation. A 200 does not mean the data is or will be public.
+
+/** One revision's public data, the groups of listing-publish BR-14, with the place's names for the staff reader. */
+export type ListingPublicPreview = Schemas["ListingPublicPreview"];
+
+// Pause, resume, urgent unpublish and reinstatement (listing-publish E06-S8, E06S8-D10). Every property is required; the
+// open pause and takedown and the two revision numbers are nullable (all four null for a listing read as archived), and
+// the answer's `wentLiveRevisionNo` (null unless the try put a revision live). The notes are private; no user id.
+
+/** What stops the listing: its effective state, its open records with their notes and what the viewer may do (hints). */
+export type ListingStops = Schemas["ListingStops"];
+export type ListingStopsPause = Schemas["ListingStopsPause"];
+export type ListingStopsTakedown = Schemas["ListingStopsTakedown"];
+/** The answer of every stop command: the listing's state after it, its new data version and the revision it put live. */
+export type ListingStateChange = Schemas["ListingStateChange"];
+
+// Archiving and the open takedown mark (listing-publish E06-S9, spec section 4). Every property is required; nullable:
+// the archive's group, note, time, `bySystem` and state before (which of them is set depends on its answer), a mark's
+// actor name, and an earlier listing's unit code, archive and its two fields. The notes are private; no user id.
+
+/** Whether and why a listing is archived, and whether the viewer may archive it (a hint). */
+export type ListingArchive = Schemas["ListingArchive"];
+/** The body of an archive: the data version, one of the four groups a person gives and the note or none. */
+export type ListingArchiveRequest = Schemas["ListingArchiveRequest"];
+/** The open takedown marks of a listing: the count an approval checks, and the details only for the reviewing roles. */
+export type ListingTakedownMarks = Schemas["ListingTakedownMarks"];
+export type ListingTakedownMark = Schemas["ListingTakedownMark"];
+/** The earlier listings of the unit and mode, and the property's other units' listings with an open takedown. */
+export type ListingEarlierListings = Schemas["ListingEarlierListings"];
+export type ListingEarlierListing = Schemas["ListingEarlierListing"];
+export type ListingEarlierArchive = Schemas["ListingEarlierArchive"];
+export type ListingEarlierTakedown = Schemas["ListingEarlierTakedown"];

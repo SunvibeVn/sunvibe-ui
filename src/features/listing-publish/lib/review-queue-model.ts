@@ -19,6 +19,8 @@ export type ReviewQueueRow = {
   reviewHref: string | null;
   /** Why the viewer may not review it, one sentence each, in the server's order. */
   reasonKeys: ListingKey[];
+  /** Its listing holds an open takedown mark (listing-publish US-4 AC-1, BR-12, E06S9-D14); the server decides. */
+  marked: boolean;
 };
 
 /**
@@ -65,6 +67,7 @@ export function reviewQueueModel(result: ApiResult<ListingReviewQueue>): ReviewQ
         unitLine: unitLine(item.unit),
         reviewHref: item.viewerMayReview ? reviewPath(item.listingId, item.revisionNo) : null,
         reasonKeys: item.notEligibleReasons.map(ineligibilityKey),
+        marked: item.takedownMarked,
       })),
       hasMore,
     };

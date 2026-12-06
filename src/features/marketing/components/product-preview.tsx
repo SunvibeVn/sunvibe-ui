@@ -1,31 +1,32 @@
 import { SparkleIcon } from "@/components/icons";
+import { Card } from "@/components/ui/card";
 import { previewListing, previewMatches } from "../data/content";
 
+/** The illustrative card of the home page (DSF-D12): every text stays; its "live" dot is never the success colour (BR-9). */
 export function ProductPreview() {
   return (
     <div className="relative mx-auto w-full max-w-md lg:max-w-none">
-      <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-tr from-orange-200/60 via-violet-200/50 to-cyan-200/60 blur-2xl" />
-      <div className="relative rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-xl shadow-slate-900/5 backdrop-blur sm:p-6">
+      <Card raised>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="text-sm font-medium text-slate-700">
+            <span className="flex h-2.5 w-2.5 rounded-pill bg-brand" />
+            <span className="text-small font-medium text-ink">
               Sunvibe AI is matching
             </span>
           </div>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">
+          <span className="rounded-pill bg-surface-muted px-2.5 py-1 text-caption font-medium text-ink-muted">
             Live
           </span>
         </div>
 
-        <div className="mt-5 rounded-2xl border border-slate-100 bg-slate-50 p-4">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+        <div className="mt-5 rounded-card border border-line bg-surface-muted p-4">
+          <p className="text-caption font-medium uppercase tracking-wider text-ink-muted">
             Listing
           </p>
-          <p className="mt-1 font-semibold text-slate-900">
+          <p className="mt-1 font-semibold text-ink">
             {previewListing.title}
           </p>
-          <p className="mt-0.5 text-sm text-slate-500">
+          <p className="mt-0.5 text-small text-ink-muted">
             {previewListing.details}
           </p>
         </div>
@@ -34,36 +35,36 @@ export function ProductPreview() {
           {previewMatches.map((tenant) => (
             <li
               key={tenant.name}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 p-3"
+              className="flex items-center justify-between gap-3 rounded-card border border-line p-3"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-100 to-cyan-100 text-sm font-semibold text-navy-900">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-brand-tint text-small font-semibold text-brand">
                   {tenant.name[0]}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">
+                  <p className="truncate text-small font-medium text-ink">
                     {tenant.name}
                   </p>
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-caption text-ink-muted">
                     {tenant.note}
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-700">
+              <span className="shrink-0 rounded-pill bg-brand-tint px-2.5 py-1 text-caption font-semibold text-brand">
                 {tenant.score}% match
               </span>
             </li>
           ))}
         </ul>
 
-        <div className="mt-4 flex items-start gap-3 rounded-2xl bg-brand-gradient p-4 text-sm text-white">
-          <SparkleIcon size={18} className="mt-0.5 shrink-0 text-amber-100" />
+        <div className="mt-4 flex items-start gap-3 rounded-card bg-brand p-4 text-small text-ink-inverse">
+          <SparkleIcon size={18} className="mt-0.5 shrink-0 text-ink-inverse-muted" />
           <p>
             Viewing scheduled with Linh for Sat, 10:00 AM. Lease draft and
             background check started automatically.
           </p>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

@@ -7,6 +7,9 @@ import en from "@/i18n/messages/en.json";
 
 import type { ListingRevisionDetail, ListingRevisionReview, ListingTerms } from "../types";
 
+// Pinned before listing-publish E06-S8 (spec 8.2); E06-S8 adds the "Open the listing" case (SU-7).
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
+
 // The edges only: the review calls and the revision read, so no request leaves the test.
 vi.mock("../services/review-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/review-api")>()),
@@ -23,10 +26,23 @@ vi.mock("../services/publication-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/publication-api")>()),
   getListingRevisionLiveDifference: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The archive read (E06-S9), which this page does not make; any call never settles here.
+vi.mock("../services/archive-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/archive-api")>()),
+  getListingArchive: vi.fn(() => new Promise<never>(() => undefined)),
+}));
+// The marks and earlier-listings reads of "Takedown mark" and "Earlier listings and takedowns" (E06-S9), which never
+// settle here: the sections stay loading and the decision form has no mark.
+vi.mock("../services/takedown-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/takedown-api")>()),
+  getListingTakedownMarks: vi.fn(() => new Promise<never>(() => undefined)),
+  getListingEarlierListings: vi.fn(() => new Promise<never>(() => undefined)),
+}));
 
 import { getListingRevisionLiveDifference } from "../services/publication-api";
 import { decideListingRevision, getListingRevisionReview, openListingUnitLocation } from "../services/review-api";
 import { getListingRevision } from "../services/revision-api";
+import { getListingEarlierListings, getListingTakedownMarks } from "../services/takedown-api";
 
 import { RevisionReviewView } from "./revision-review-view";
 
@@ -179,6 +195,30 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(screen.queryByRole("button", { name: v.location.show })).toBeNull();
     expect(within(region(v.freshness.heading)).getByText(v.freshness.expired)).toBeTruthy();
     expect(within(region(v.freshness.heading)).getByText(v.freshness.notValid)).toBeTruthy();
+  });
+
+  it("revisionReviewView_ready_openListingAfterBackToQueue: the header links 'Open the listing' to the listing page, right after 'Back to the queue', for every reader of the page; the 403 and 404 states have no such link (listing-publish E06S8-D15, SU-7)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok({ ...REVIEW, viewerMayReview: false, notEligibleReasons: ["NOT_A_REVIEWER"] }));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    let view = renderView();
+
+    const open = await screen.findByRole("link", { name: "Open the listing" });
+    expect(open.getAttribute("href")).toBe(`/workspace/listings/${LISTING_ID}`);
+    const back = screen.getByRole("link", { name: v.backToQueue });
+    expect(back.nextElementSibling).toBe(open);
+    view.unmount();
+
+    for (const [review, revision, sentence] of [
+      [http(403, "FORBIDDEN"), ok(REVISION), v.forbidden],
+      [http(404, "NOT_FOUND"), http(404, "NOT_FOUND"), v.notFound],
+    ] as const) {
+      vi.mocked(getListingRevisionReview).mockResolvedValueOnce(review);
+      vi.mocked(getListingRevision).mockResolvedValueOnce(revision);
+      view = renderView();
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Open the listing" })).toBeNull();
+      view.unmount();
+    }
   });
 
   it("revisionReviewView_states_loading403404ErrorRetry: 'Loading the review…' until both reads answered; the 403 and 404 sentences; an error with Try again reading both again; a revision number not in canonical form is the 404 with no request", async () => {
@@ -466,5 +506,105 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(getListingRevision).toHaveBeenCalledTimes(3);
     expect(screen.queryByText(v.rereadFailed)).toBeNull();
     expect(screen.queryByText(v.loading)).toBeNull();
+  });
+});
+
+describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14, SU-8, SU-9)", () => {
+  const d = v.decision;
+  const MARKS = ok({
+    count: 1,
+    detailsShown: true,
+    marks: [{ listingCode: "TD-7K2M-9QXP", reasonGroup: "COMPLAINT" as const, note: "Hàng xóm phản ánh.", takenDownAt: "2026-11-29T09:00:00Z", takenDownByName: null }],
+  });
+  const NO_MARK = ok({ count: 0, detailsShown: true, marks: [] });
+  const submit = () => screen.getByRole("button", { name: d.submit }) as HTMLButtonElement;
+  const handlingBox = () => screen.queryByRole("textbox", { name: d.handlingNote }) as HTMLTextAreaElement | null;
+
+  /** The page ready for a reviewer who may decide, with Approve chosen and every check ticked. */
+  async function readyWithApproval() {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    const view = renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    return view;
+  }
+
+  beforeEach(() => {
+    for (const call of [getListingRevisionReview, getListingRevision, decideListingRevision]) vi.mocked(call).mockReset();
+    vi.mocked(getListingTakedownMarks).mockReset().mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getListingEarlierListings).mockReset().mockReturnValue(new Promise(() => undefined));
+  });
+
+  it("mountsMarkAndEarlierListingsBeforeTheDecision: 'Takedown mark' and 'Earlier listings and takedowns' sit after the checklist and right before the decision form; the page reads the marks and the earlier listings", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    renderView();
+
+    const decision = await screen.findByRole("region", { name: d.heading });
+    const checklist = region(v.checklist);
+    const mark = region(en.ListingPublish.takedownMarks.title);
+    const earlier = region(en.ListingPublish.earlierListings.title);
+    expect([
+      Boolean(checklist.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING),
+      mark.nextElementSibling === earlier,
+      earlier.nextElementSibling === decision,
+    ]).toEqual([true, true, true]);
+    expect(getListingTakedownMarks).toHaveBeenCalledTimes(1);
+    expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID);
+    expect(getListingEarlierListings).toHaveBeenCalledWith(LISTING_ID);
+  });
+
+  it("decisionForm_marksReadPendingOrFailed_noHandlingField: while the marks read is unanswered, and after it failed, there is no 'Handling reason' and Approve sends today's body", async () => {
+    const marks = deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>();
+    vi.mocked(getListingTakedownMarks).mockReset().mockReturnValueOnce(marks.promise).mockReturnValue(new Promise(() => undefined));
+    await readyWithApproval();
+    expect(handlingBox()).toBeNull();
+    expect(submit().disabled).toBe(false);
+
+    marks.resolve(http(500, "INTERNAL_ERROR"));
+    expect(await within(region(en.ListingPublish.takedownMarks.title)).findByText(en.ListingPublish.takedownMarks.loadError)).toBeTruthy();
+    expect(handlingBox()).toBeNull();
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(ok({ listingId: LISTING_ID, revisionNo: 2, status: "APPROVED", dataVersion: 10 }) as never);
+    vi.mocked(getListingRevisionReview).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getListingRevision).mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(submit());
+    await waitFor(() => expect(decideListingRevision).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(decideListingRevision).mock.calls[0]?.[2]).toStrictEqual({ dataVersion: 9, outcome: "APPROVED", checks: REVIEW.checklist });
+  });
+
+  it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, the ticks stay, and the approval sends the typed reason", async () => {
+    vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockResolvedValueOnce(MARKS);
+    await readyWithApproval();
+    await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledTimes(1));
+    expect(handlingBox()).toBeNull();
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(
+      { ok: false, kind: "http", status: 409, code: "TAKEDOWN_HANDLING_MISMATCH", fieldErrors: [{ field: "handlingNote.REQUIRED", message: "Fixed server message." }] } as never,
+    );
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    fireEvent.click(submit());
+
+    await waitFor(() => expect(handlingBox()).not.toBeNull());
+    expect(getListingTakedownMarks).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
+    for (const code of REVIEW.checklist) expect((screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement).checked).toBe(true);
+    const form = submit().form as HTMLFormElement;
+    expect(within(form).getByText(/^TD-7K2M-9QXP · Complaint · Nov 29, 2026, 4:00\sPM · by a staff member$/)).toBeTruthy();
+    expect(submit().disabled).toBe(true);
+
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "Đã kiểm tra với chủ nhà." } });
+    expect(submit().disabled).toBe(false);
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(ok({ listingId: LISTING_ID, revisionNo: 2, status: "APPROVED", dataVersion: 10 }) as never);
+    vi.mocked(getListingRevisionReview).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getListingRevision).mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(submit());
+    await waitFor(() => expect(decideListingRevision).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(decideListingRevision).mock.calls[1]?.[2]).toStrictEqual({
+      dataVersion: 9,
+      outcome: "APPROVED",
+      checks: REVIEW.checklist,
+      handlingNote: "Đã kiểm tra với chủ nhà.",
+    });
   });
 });

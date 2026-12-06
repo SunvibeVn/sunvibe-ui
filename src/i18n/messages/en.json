@@ -38,7 +38,7 @@
       "inventoryCases": "INVENTORY CASES"
     },
     "header": {
-      "home": "Sunvibe home",
+      "home": "43Space home",
       "signOut": "Sign Out"
     },
     "skipToContent": "Skip to main content",
@@ -2845,7 +2845,7 @@
       "revision": "Revision {revisionNo}",
       "revisionCreated": "created {time}",
       "olderRevisions": "Older revisions are not shown here.",
-      "notPublic": "Nothing of this listing is public.",
+      "publicRule": "Only the live revision can be public, and only while every display condition holds.",
       "loading": "Loading the listing…",
       "notFound": "This listing does not exist, or you cannot open it.",
       "loadFailed": "The listing could not be loaded.",
@@ -2991,6 +2991,13 @@
         "LINK": "The {part, select, TITLE {title} DESCRIPTION {description} other {text}} holds a link or a web address.",
         "SOCIAL_HANDLE": "The {part, select, TITLE {title} DESCRIPTION {description} other {text}} holds a social network or chat account.",
         "FORBIDDEN_WORD": "The {part, select, TITLE {title} DESCRIPTION {description} other {text}} holds a claim a listing may not make.",
+        "FEE_NAME": {
+          "PHONE_NUMBER": "Fee {position} of the terms snapshot holds what reads as a phone number. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
+          "EMAIL": "Fee {position} of the terms snapshot holds an e-mail address. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
+          "LINK": "Fee {position} of the terms snapshot holds a link or a web address. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
+          "SOCIAL_HANDLE": "Fee {position} of the terms snapshot holds a social network or chat account. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
+          "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
+        },
         "unknown": "This revision breaks a rule this page does not know yet."
       },
       "unsaved": "Save the draft before you submit it.",
@@ -3130,7 +3137,8 @@
       },
       "reviewLink": "Review",
       "notEligible": "You may not review this:",
-      "hasMore": "More revisions are waiting than are shown here."
+      "hasMore": "More revisions are waiting than are shown here.",
+      "marked": "An earlier listing of this unit left an open takedown mark."
     },
     "decision": {
       "heading": "Latest review",
@@ -3200,10 +3208,41 @@
         "OTHER": "Another part"
       }
     },
+    "preview": {
+      "title": "Public preview",
+      "show": "Show the public preview",
+      "loading": "Reading the preview…",
+      "loadError": "The preview could not be read.",
+      "readAgain": "Read again",
+      "labels": {
+        "code": "Code",
+        "rental": "Rental",
+        "type": "Type",
+        "place": "Place",
+        "bedrooms": "Bedrooms",
+        "bathrooms": "Bathrooms",
+        "area": "Area (m²)",
+        "unit": "Unit at submission",
+        "terms": "Terms",
+        "title": "Title",
+        "description": "Description",
+        "features": "Features",
+        "liveOn": "Live on",
+        "lastConfirmed": "Last confirmed"
+      },
+      "place": "{ward} ({wardCode}), {province} ({provinceCode})",
+      "number": "{value, number}",
+      "noUnit": "Type, place, rooms and area are taken from the unit when the revision is submitted.",
+      "noPlace": "No ward or province is recorded for the unit.",
+      "noType": "No property type is recorded for the unit.",
+      "notLive": "Not live",
+      "noConfirmation": "No valid freshness confirmation yet."
+    },
     "review": {
       "heading": "Review of listing {code}",
       "statusLine": "Revision {revisionNo}: {status}",
       "backToQueue": "Back to the queue",
+      "openListing": "Open the listing",
       "loading": "Loading the review…",
       "forbidden": "You cannot open this review.",
       "notFound": "This revision is not available.",
@@ -3259,6 +3298,7 @@
       "checklist": "Checklist",
       "recorded": "Decision recorded.",
       "rereadFailed": "The review could not be read again.",
+      "handlingMismatch": "The takedown marks of this unit changed. Check them and decide again.",
       "decision": {
         "heading": "Your decision",
         "outcome": "Decision",
@@ -3267,8 +3307,12 @@
         "rejectionGroup": "Why it is rejected",
         "note": "Note",
         "noteCount": "{count, number} / 1,000",
+        "handlingNote": "Handling reason",
+        "handlingNoteCount": "{count, number} / 1,000",
+        "handlingNoteMarks": "The handling reason covers every open takedown mark of this unit:",
         "submit": "Send decision",
         "answers": {
+          "handlingNoteInvalid": "The handling reason is too long or holds a character that cannot be stored.",
           "decisionIncomplete": "Complete the decision: choose what it needs and write a note.",
           "noteInvalid": "The note is too long or holds a character that cannot be stored.",
           "invalid": "This decision could not be sent. Reload the page and try again.",
@@ -3332,6 +3376,157 @@
         "MAINTENANCE": "Maintenance",
         "BLOCKED": "Blocked",
         "unknown": "Another state"
+      }
+    },
+    "stops": {
+      "title": "Pause and urgent unpublish",
+      "loading": "Loading the pause and urgent unpublish controls…",
+      "loadError": "The pause and urgent unpublish controls could not be loaded.",
+      "retry": "Try again",
+      "archived": "This listing is archived. It cannot be paused or urgently unpublished.",
+      "states": {
+        "UNPUBLISHED": "This listing has never been live.",
+        "PUBLISHED": "Pausing or urgently unpublishing takes this listing off the public answer at once."
+      },
+      "pausedSince": "Paused since {time}: {reason}.",
+      "takenDownSince": "Urgently unpublished since {time}: {reason}.",
+      "note": "Note",
+      "returnTo": {
+        "UNPUBLISHED": "Reinstating returns it to unpublished: it has no live revision.",
+        "PUBLISHED": "Reinstating returns it to published: its live revision shows again when every display condition holds.",
+        "PAUSED": "Reinstating returns it to paused: it stays hidden until someone resumes it."
+      },
+      "pauseReasons": {
+        "OWNER_DEFERRAL": "The owner asked to wait",
+        "CONTENT_EDIT": "Content or photos are being changed",
+        "OTHER": "Other"
+      },
+      "takedownReasons": {
+        "SUSPECTED_FRAUD": "Suspected fraud",
+        "COMPLAINT": "Complaint",
+        "SERIOUS_DATA_ERROR": "Serious data error",
+        "OWNER_URGENT_REPORT": "Urgent report from the owner"
+      },
+      "notEligible": "You may not reinstate this listing:",
+      "notEligibleReasons": {
+        "NOT_A_REVIEWER": "Only a listing reviewer reinstates a listing.",
+        "AUTHOR": "You created or edited its live revision.",
+        "ASSIGNED_SALE": "You are its assigned Sale."
+      },
+      "unknown": "Something this page does not know yet",
+      "actions": {
+        "pause": "Pause",
+        "resume": "Resume",
+        "takeDown": "Urgently unpublish",
+        "reinstate": "Reinstate",
+        "keepPaused": "Keep it paused",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
+      "resumeConfirm": "Resume this listing? It shows again when every display condition holds.",
+      "dialog": {
+        "pauseTitle": "Pause this listing",
+        "takedownTitle": "Urgently unpublish this listing",
+        "reinstateTitle": "Reinstate this listing",
+        "reason": "Reason",
+        "note": "Note",
+        "noteCount": "{count, number} / 1,000",
+        "openLive": "Open the live revision",
+        "openApproved": "Open the approved revision"
+      },
+      "errors": {
+        "reasonGroup": "Choose a reason.",
+        "noteRequired": "Write a note.",
+        "noteTooLong": "The note is too long: at most 1,000 characters.",
+        "note": "Write a note of at most 1,000 characters, without characters that cannot be stored."
+      },
+      "answers": {
+        "paused": "The listing is paused.",
+        "resumed": "The listing is resumed.",
+        "takenDown": "The listing is urgently unpublished.",
+        "reinstated": "The listing is reinstated.",
+        "wentLive": "Revision {revisionNo} is live.",
+        "notIndependent": "The listing was not reinstated:",
+        "forbidden": "You may not do this.",
+        "notFound": "This listing is no longer available to you.",
+        "concurrent": "The listing changed meanwhile. Check it and send again.",
+        "stateConflict": "This no longer applies to the listing's state.",
+        "archived": "This listing is archived.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "archive": {
+      "title": "Archive",
+      "loading": "Loading the archive…",
+      "loadError": "The archive could not be loaded.",
+      "retry": "Try again",
+      "archived": "This listing is archived.",
+      "archivedOn": "Archived on {time}.",
+      "bySystem": "Archived with the end of its agreement.",
+      "storedOn": "Stored as archived on {time}.",
+      "reason": "Reason",
+      "note": "Note",
+      "open": "Archive this listing",
+      "groups": {
+        "UNIT_LET": "The unit is let",
+        "CREATED_IN_ERROR": "Created in error or a duplicate",
+        "ADVERTISING_ENDED": "Sunvibe stopped advertising the unit",
+        "OTHER": "Other",
+        "AGREEMENT_ENDED": "The agreement ended"
+      },
+      "dialog": {
+        "title": "Archive this listing",
+        "reason": "Reason",
+        "note": "Note",
+        "noteCount": "{count, number} / 1,000",
+        "irreversible": "This cannot be undone.",
+        "submit": "Archive",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
+      "errors": {
+        "reasonGroup": "Choose a reason.",
+        "noteTooLong": "The note is too long: at most 1,000 characters.",
+        "note": "The note is too long or holds a character that cannot be stored."
+      },
+      "answers": {
+        "forbidden": "You may not do this.",
+        "notFound": "This listing is no longer available to you.",
+        "archived": "The listing is archived.",
+        "concurrent": "The listing changed meanwhile. Check it and send again.",
+        "failed": "Something went wrong. Try again."
+      }
+    },
+    "takedownMarks": {
+      "title": "Takedown mark",
+      "loading": "Loading the takedown mark…",
+      "loadError": "The takedown mark could not be loaded.",
+      "retry": "Try again",
+      "sale": "An earlier listing of this unit was archived while urgently unpublished. A reviewer must record how it was handled before any revision of this listing is approved.",
+      "byName": "by {name}",
+      "byStaff": "by a staff member",
+      "note": "Note"
+    },
+    "earlierListings": {
+      "title": "Earlier listings and takedowns",
+      "loading": "Loading the earlier listings…",
+      "loadError": "The earlier listings could not be loaded.",
+      "retry": "Try again",
+      "earlier": "Earlier listings of this unit",
+      "otherUnits": "Listings of other units of this property",
+      "empty": "No earlier listing of this unit, and no listing of another unit of this property with an open takedown.",
+      "moreEarlier": "More earlier listings exist than are shown here.",
+      "moreOtherUnits": "More listings of other units exist than are shown here.",
+      "moreTakedowns": "Older takedowns of this listing are not shown here.",
+      "unit": "Unit {code}",
+      "stored": "stored {time}",
+      "archivedOn": "archived {time}",
+      "noTakedown": "No urgent unpublish.",
+      "note": "Note",
+      "statuses": {
+        "open": "Not handled yet",
+        "reinstated": "Reinstated",
+        "handled": "Handled at an approval"
       }
     }
   },

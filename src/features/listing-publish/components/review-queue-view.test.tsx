@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +39,7 @@ const REVIEWABLE: ListingReviewQueueItem = {
   },
   viewerMayReview: true,
   notEligibleReasons: [],
+  takedownMarked: false,
 };
 const OWN: ListingReviewQueueItem = {
   ...REVIEWABLE,
@@ -154,5 +156,37 @@ describe("ReviewQueueView (listing-publish US-4 AC-1, spec section 6, E06S4-D10,
     expect(within(row).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "/workspace/listings/01JG000000000000000000000L/revisions/2/review",
     ]);
+  });
+
+  it("reviewQueueView_markedRow_sentenceInTheReviewCell: a marked row says so in one paragraph at the top of its Review cell, above the link or the reasons; no column and no list item is added (listing-publish E06-S9, US-4 AC-1, SU-7)", async () => {
+    const third: ListingReviewQueueItem = { ...REVIEWABLE, listingId: "01JG000000000000000000000N", code: "TD-9C3D-E5FG", revisionNo: 3 };
+    vi.mocked(getListingReviewQueue).mockResolvedValueOnce(
+      answered({ items: [{ ...REVIEWABLE, takedownMarked: true }, { ...OWN, takedownMarked: true }, third], hasMore: false }),
+    );
+    renderView();
+
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      q.columns.code,
+      q.columns.revision,
+      q.columns.submitted,
+      q.columns.title,
+      q.columns.unit,
+      q.columns.review,
+    ]);
+    const reviewCell = (code: string) => within(rowOf(code)).getAllByRole("cell").at(-1) as HTMLElement;
+
+    const marked = reviewCell("TD-7K3M-Q9TX");
+    const sentence = within(marked).getByText(q.marked);
+    expect(sentence.tagName).toBe("P");
+    expect(sentence.closest("li")).toBeNull();
+    expect(Boolean(sentence.compareDocumentPosition(within(marked).getByRole("link", { name: q.reviewLink })) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+    const own = reviewCell("TD-8P2Q-R4ST");
+    expect(Boolean(within(own).getByText(q.marked).compareDocumentPosition(within(own).getByText(q.notEligible)) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(within(own).getAllByRole("listitem").map((item) => item.textContent)).toEqual([ineligible.AUTHOR, ineligible.ASSIGNED_SALE]);
+
+    expect(within(rowOf("TD-9C3D-E5FG")).queryByText(q.marked)).toBeNull();
+    expect(screen.getAllByText(q.marked).length).toBe(2);
   });
 });

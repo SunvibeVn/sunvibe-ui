@@ -6,10 +6,10 @@ import type { ListingRevisionChange } from "../types";
 
 import { type FieldErrors, type FormState, fieldErrorsOf, initialFormState, invalidState, successState } from "./form-state";
 import { type DecisionFormValues, requestBody } from "./review-decision-form";
-import { ineligibilityKey } from "./review-text";
+import { HANDLING_MISMATCH_KEY, ineligibilityKey } from "./review-text";
 import type { ListingKey } from "./revision-text";
 
-/** The refusals of a decision, each with its one sentence (spec section 6, E06S4-P13). */
+/** The refusals of a decision, each with its one sentence (spec section 6, E06S4-P13; E06-S9's two last). */
 export type ReviewDecisionAnswer =
   | "decisionIncomplete"
   | "noteInvalid"
@@ -21,7 +21,9 @@ export type ReviewDecisionAnswer =
   | "termsMismatch"
   | "notPending"
   | "archived"
-  | "failed";
+  | "failed"
+  | "handlingMismatch"
+  | "handlingNoteInvalid";
 
 /**
  * A decision's outcome: `decided`; `invalid` when the schema refuses the values and nothing is sent; `refused` with its
@@ -38,7 +40,11 @@ export type ReviewDecisionOutcome =
 /** The form's state: the sentence of an answer, the reasons of a 403 `REVIEWER_NOT_INDEPENDENT`, or the fields' problems. */
 export type DecisionFormState = FormState & { reasonKeys?: ListingKey[] };
 
-export type ReviewDecisionInput = { listingId: string; revisionNo: number; values: DecisionFormValues; dataVersion: number };
+/**
+ * One decision's input; `markCount` is the open takedown marks the page's marks read answered (E06S9-D11, D14): absent
+ * or 0 sends today's body, so a page that read none, or whose read is pending or failed, sends no handling reason.
+ */
+export type ReviewDecisionInput = { listingId: string; revisionNo: number; values: DecisionFormValues; dataVersion: number; markCount?: number };
 
 export type ReviewDecisionFlowDeps = { decide: typeof decideListingRevision };
 
@@ -54,13 +60,20 @@ export const DECISION_ANSWER_KEYS: Record<ReviewDecisionAnswer, ListingKey> = {
   notPending: "review.decision.answers.notPending",
   archived: "review.decision.answers.archived",
   failed: "review.decision.answers.failed",
+  handlingMismatch: HANDLING_MISMATCH_KEY,
+  handlingNoteInvalid: "review.decision.answers.handlingNoteInvalid",
 };
 
+/**
+ * The 409 codes after which the page reads again. `TAKEDOWN_HANDLING_MISMATCH`, whichever its entry: the marks changed
+ * since the page read them, so the page reads them again and the reviewer decides again with the values kept.
+ */
 const REREAD_409: Readonly<Record<string, ReviewDecisionAnswer>> = {
   CONCURRENT_MODIFICATION: "concurrent",
   REVISION_TERMS_MISMATCH: "termsMismatch",
   REVISION_NOT_PENDING: "notPending",
   LISTING_ARCHIVED: "archived",
+  TAKEDOWN_HANDLING_MISMATCH: "handlingMismatch",
 };
 
 /** A 400's sentence by its entries (E06S4-D6): the cross-field rule first, then the note, else the body itself. */
@@ -75,6 +88,10 @@ function outcomeOfRefusal(result: Exclude<ApiResult<ListingRevisionChange>, { ok
   if (result.kind === "signed-out" || result.kind === "unavailable") return { kind: "silent" };
   if (result.kind === "network") return { kind: "refused", answer: "failed", reasonKeys: [] };
   const fields = result.fieldErrors.map((entry) => entry.field);
+  // The handling reason's own entry is shown under its field (E06S9-D14); the cross-field rule still comes first.
+  if (result.status === 400 && fields.includes("handlingNote") && !fields.includes("decisionMatchesOutcome")) {
+    return { kind: "invalid", fieldErrors: { handlingNote: "handlingNote" } };
+  }
   if (result.status === 400) return { kind: "refused", answer: invalidAnswer(fields), reasonKeys: [] };
   if (result.status === 403 && result.code === "REVIEWER_NOT_INDEPENDENT") {
     const reasonKeys = fields.filter((field) => field.startsWith("reasons.")).map((field) => ineligibilityKey(field.slice("reasons.".length)));
@@ -98,7 +115,7 @@ function outcomeOfRefusal(result: Exclude<ApiResult<ListingRevisionChange>, { ok
 export async function runReviewDecision(input: ReviewDecisionInput, deps: ReviewDecisionFlowDeps): Promise<ReviewDecisionOutcome> {
   const parsed = reviewDecisionSchema.safeParse(input.values);
   if (!parsed.success) return { kind: "invalid", fieldErrors: fieldErrorsOf(parsed.error) };
-  const result = await deps.decide(input.listingId, input.revisionNo, requestBody(parsed.data, input.dataVersion));
+  const result = await deps.decide(input.listingId, input.revisionNo, requestBody(parsed.data, input.dataVersion, input.markCount));
   if (result.ok) return { kind: "decided" };
   return outcomeOfRefusal(result);
 }

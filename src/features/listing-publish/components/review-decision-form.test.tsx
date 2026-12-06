@@ -1,3 +1,4 @@
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
@@ -18,7 +19,7 @@ vi.mock("../services/review-api", async (importOriginal) => ({
 
 import { decideListingRevision } from "../services/review-api";
 
-import { ReviewDecisionForm } from "./review-decision-form";
+import { ReviewDecisionForm, type TakedownMarks } from "./review-decision-form";
 
 const v = en.ListingPublish.review;
 const d = v.decision;
@@ -227,5 +228,142 @@ describe("ReviewDecisionForm (listing-publish US-4 AC-3, spec section 6, E06S4-D
       changeReasons: [],
       note: "Thiếu diện tích.",
     });
+  });
+});
+
+describe("ReviewDecisionForm and the takedown marks (listing-publish E06-S9, US-4 AC-7, spec section 6, E06S9-D11, D14, SU-8)", () => {
+  const MARKS: TakedownMarks = {
+    count: 2,
+    lines: [
+      { code: "TD-7K2M-9QXP", reasonKey: "stops.takedownReasons.COMPLAINT", note: "Hàng xóm phản ánh.", takenDownAt: "2026-11-29T09:00:00Z", by: { key: "takedownMarks.byStaff" } },
+      {
+        code: "TD-8P2Q-R4ST",
+        reasonKey: "stops.takedownReasons.SUSPECTED_FRAUD",
+        note: "<b>x</b>",
+        takenDownAt: "2026-11-29T10:00:00Z",
+        by: { key: "takedownMarks.byName", values: { name: "Lê Văn Bình" } },
+      },
+    ],
+  };
+
+  /** The page's part, with the marks the page read. */
+  function MarkedHarness({ marks, onOutcome }: { marks: TakedownMarks; onOutcome: (outcome: ReviewDecisionOutcome) => void }) {
+    const [values, setValues] = useState<DecisionFormValues>(EMPTY_DECISION_FORM);
+    return (
+      <ReviewDecisionForm
+        listingId={LISTING_ID}
+        revisionNo={2}
+        dataVersion={9}
+        checklist={CHECKLIST}
+        termsMatch="IN_EFFECT"
+        values={values}
+        onValues={setValues}
+        held={false}
+        onOutcome={onOutcome}
+        marks={marks}
+      />
+    );
+  }
+
+  function renderMarked(marks: TakedownMarks = MARKS) {
+    const onOutcome = vi.fn<(outcome: ReviewDecisionOutcome) => void>();
+    const view = render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <MarkedHarness marks={marks} onOutcome={onOutcome} />
+      </NextIntlClientProvider>,
+    );
+    return { ...view, onOutcome };
+  }
+
+  const handlingBox = () => screen.queryByRole("textbox", { name: d.handlingNote }) as HTMLTextAreaElement | null;
+
+  beforeEach(() => {
+    vi.mocked(decideListingRevision).mockReset();
+  });
+
+  it("reviewDecisionForm_marks_handlingFieldOnlyForApprove: with marks, 'Handling reason' shows for Approve only, with the marks' lines above it as text; without marks it never shows", () => {
+    const view = renderMarked();
+    expect(handlingBox()).toBeNull();
+    choose(v.outcomes.APPROVED);
+    const box = handlingBox() as HTMLTextAreaElement;
+    expect(box).not.toBeNull();
+    expect(box.getAttribute("aria-required")).toBe("true");
+    const lines = within(screen.getByRole("list", { name: d.handlingNoteMarks })).getAllByRole("listitem");
+    expect(lines.length).toBe(2);
+    expect(within(lines[0]!).getByText(/^TD-7K2M-9QXP · Complaint · Nov 29, 2026, 4:00\sPM · by a staff member$/)).toBeTruthy();
+    expect(within(lines[1]!).getByText(/^TD-8P2Q-R4ST · Suspected fraud · Nov 29, 2026, 5:00\sPM · by Lê Văn Bình$/)).toBeTruthy();
+    expect(within(lines[1]!).getByText("<b>x</b>")).toBeTruthy();
+    expect(view.container.querySelector("b")).toBeNull();
+    expect(Boolean(screen.getByRole("list", { name: d.handlingNoteMarks }).compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(screen.getByText("0 / 1,000")).toBeTruthy();
+
+    choose(v.outcomes.NEEDS_CHANGES);
+    expect(handlingBox()).toBeNull();
+    choose(v.outcomes.REJECTED);
+    expect(handlingBox()).toBeNull();
+    view.unmount();
+
+    renderMarked({ count: 0, lines: [] });
+    choose(v.outcomes.APPROVED);
+    expect(handlingBox()).toBeNull();
+    expect(screen.queryByRole("list", { name: d.handlingNoteMarks })).toBeNull();
+  });
+
+  it("reviewDecisionForm_marks_approveWaitsForTheReason: with marks, Approve stays disabled until the reason is written, and sends it; a return sends no reason", async () => {
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(DECIDED).mockResolvedValueOnce(DECIDED);
+    const { onOutcome, unmount } = renderMarked();
+    choose(v.outcomes.APPROVED);
+    tickAll(CHECK_TEXTS);
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "  \n " } });
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "Đã kiểm tra với chủ nhà." } });
+    expect(submitButton().disabled).toBe(false);
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(onOutcome).toHaveBeenCalledWith({ kind: "decided" }));
+    expect(decideListingRevision).toHaveBeenLastCalledWith(LISTING_ID, 2, {
+      dataVersion: 9,
+      outcome: "APPROVED",
+      checks: CHECKLIST,
+      handlingNote: "Đã kiểm tra với chủ nhà.",
+    });
+    unmount();
+
+    const second = renderMarked();
+    choose(v.outcomes.APPROVED);
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "Đã kiểm tra." } });
+    choose(v.outcomes.NEEDS_CHANGES);
+    fireEvent.click(screen.getByRole("checkbox", { name: v.changeReasons.MISSING_INFORMATION }));
+    typeNote("Thiếu diện tích.");
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(second.onOutcome).toHaveBeenCalledWith({ kind: "decided" }));
+    expect(decideListingRevision).toHaveBeenLastCalledWith(LISTING_ID, 2, {
+      dataVersion: 9,
+      outcome: "NEEDS_CHANGES",
+      changeReasons: ["MISSING_INFORMATION"],
+      note: "Thiếu diện tích.",
+    });
+  });
+
+  it("reviewDecisionForm_handlingAnswers_refusalAndField: a 409 TAKEDOWN_HANDLING_MISMATCH shows its sentence and keeps the reason typed; a 400 handlingNote entry shows under the field", async () => {
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(http(409, "TAKEDOWN_HANDLING_MISMATCH", ["handlingNote.REQUIRED"]));
+    const first = renderMarked();
+    choose(v.outcomes.APPROVED);
+    tickAll(CHECK_TEXTS);
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "Đã kiểm tra." } });
+    fireEvent.click(submitButton());
+    expect((await screen.findByRole("alert")).textContent).toBe(v.handlingMismatch);
+    expect(first.onOutcome.mock.calls[0]?.[0].kind).toBe("reread");
+    expect((handlingBox() as HTMLTextAreaElement).value).toBe("Đã kiểm tra.");
+    first.unmount();
+
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(http(400, "VALIDATION_FAILED", ["handlingNote"]));
+    renderMarked();
+    choose(v.outcomes.APPROVED);
+    tickAll(CHECK_TEXTS);
+    fireEvent.change(handlingBox() as HTMLTextAreaElement, { target: { value: "Đã kiểm tra." } });
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(d.answers.handlingNoteInvalid)).toBeTruthy();
+    expect(screen.queryByText(d.answers.invalid)).toBeNull();
   });
 });

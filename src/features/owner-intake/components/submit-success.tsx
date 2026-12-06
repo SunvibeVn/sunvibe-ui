@@ -32,9 +32,9 @@ export function SubmitSuccess({ requestCode, onRestart }: SubmitSuccessProps) {
         <p className="mt-1">{t("success.confirmation")}</p>
       </Alert>
       <div className="space-y-2">
-        <p className="text-sm font-medium text-slate-700">{t("success.requestCodeLabel")}</p>
+        <p className="text-small font-medium text-ink">{t("success.requestCodeLabel")}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <output className="select-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-lg font-semibold tracking-wider text-slate-900">
+          <output className="select-all rounded-control border border-line bg-surface px-3 py-2 font-mono text-title font-semibold tracking-wider text-ink">
             {requestCode}
           </output>
           <Button
@@ -45,7 +45,7 @@ export function SubmitSuccess({ requestCode, onRestart }: SubmitSuccessProps) {
             {t("success.copy")}
           </Button>
         </div>
-        <p role="status" className="min-h-5 text-sm text-slate-600">
+        <p role="status" className="min-h-5 text-small text-ink-muted">
           {copy === "copied" ? t("success.copied") : copy === "failed" ? t("success.copyFailed") : null}
         </p>
       </div>

@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
+
+import { publicEnv } from "@/config/public-env";
 import { GuestOnly } from "@/features/auth/public";
+import { HomeListingsSection } from "@/features/listing-search";
 import {
   CtaSection,
   FeaturesSection,
@@ -7,7 +11,12 @@ import {
   SignUpPrompt,
 } from "@/features/marketing";
 
-export default function HomePage() {
+// Canonical "/" only while the public switch is on, so every ?page=n of the shown listings points to the home page;
+// a build-time constant, so the shell does not wait for the request, and a switch-off build adds nothing
+// (listing-search E07-S13 spec E07S13-D3).
+export const metadata: Metadata = publicEnv.listingPublicReadEnabled ? { alternates: { canonical: "/" } } : {};
+
+export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
     <>
       <SearchHero
@@ -19,6 +28,8 @@ export default function HomePage() {
       />
       <HeroSection />
       <FeaturesSection />
+      {/* The shown listings (E07S13-D1); searchParams are passed on unawaited, read inside the section's Suspense hole. */}
+      <HomeListingsSection searchParams={searchParams} />
       <CtaSection />
     </>
   );

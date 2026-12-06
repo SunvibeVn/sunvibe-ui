@@ -486,6 +486,11 @@ describe("en.json Workspace texts", () => {
     expect(m).not.toHaveProperty("link");
     expect(m).not.toHaveProperty("accountCard");
   });
+
+  // design-system-foundation DSF-D18: the top bar's brand item is the name 43Space, its link named after it.
+  it("workspaceTexts_homeLink43Space", () => {
+    expect(m.header.home).toBe("43Space home");
+  });
 });
 
 describe("en.json SaleTerritories texts", () => {
@@ -548,5 +553,85 @@ describe("en.json survey texts (survey-schedule spec 6.6, D-48)", () => {
     };
     collect(s);
     for (const text of texts) expect(text, text).not.toMatch(/[ăâđêôơưàáạảãèéẹẻẽìíịỉĩòóọỏõùúụủũỳýỵỷỹ]/i);
+  });
+});
+
+describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)", () => {
+  const m = vi.ListingDetail;
+
+  it("listingDetailTexts_br6Verbatim", () => {
+    expect(m.notFound).toEqual({
+      title: "Không tìm thấy tin đăng",
+      message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+      home: "Về trang chủ",
+    });
+    expect(m.error).toEqual({
+      title: "Đã có lỗi xảy ra",
+      message: "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.",
+      retry: "Thử lại",
+      home: "Về trang chủ",
+    });
+  });
+
+  it("listingDetailTexts_propertyTypesAreTheIntakeLabels", () => {
+    expect(Object.entries(m.propertyTypes)).toEqual(PROPERTY_TYPE_LABELS);
+  });
+
+  it("listingDetailTexts_wardKinds", () => {
+    expect(m.wardTypes).toEqual({ WARD: "Phường", COMMUNE: "Xã", SPECIAL_ZONE: "Đặc khu" });
+  });
+
+  it("listingDetailTexts_noVerifiedOwnerOrAvailabilityClaim", () => {
+    const claims = leaves(m).filter(([, text]) => /đã kiểm chứng|chính chủ|còn trống|đã xác minh/i.test(text));
+    expect(claims).toEqual([]);
+  });
+
+  it("listingDetailTexts_vietnameseOnly", () => {
+    expect(en).not.toHaveProperty("ListingDetail");
+  });
+});
+
+describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec section 5, E07S13-D17)", () => {
+  const all: Record<string, unknown> = vi;
+  const m = all.ListingSearch;
+
+  it("listingSearch_texts_exactWords", () => {
+    expect(m).toEqual({
+      home: {
+        title: "Tin cho thuê dài hạn",
+        loading: "Đang tải danh sách tin…",
+        count: "{count, number} tin",
+        countCapped: "Hơn 1.000 tin",
+        order: "Xếp theo: Ngày xác nhận gần nhất",
+        empty: "Hiện chưa có tin cho thuê nào.",
+        failed: "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
+        retry: "Thử lại",
+        pastEnd: "Trang này không còn tin.",
+        firstPage: "Về trang đầu",
+        capNote: "Chỉ xem được 1.000 tin đầu ở đây.",
+        previous: "Trang trước",
+        next: "Trang sau",
+        pages: "Các trang tin cho thuê",
+        pageSummary: "Trang {page}/{total}",
+      },
+      card: {
+        noPhoto: "Chưa có ảnh",
+        confirmed: "Người cho thuê xác nhận còn trống ngày {date}",
+      },
+    });
+  });
+
+  it("listingSearch_texts_noForbiddenWords", () => {
+    const texts = leaves(m);
+    expect(texts).toHaveLength(17);
+    const claims = texts.filter(([, text]) =>
+      /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
+    );
+    expect(claims).toEqual([]);
+  });
+
+  it("listingSearch_viOnly_enHasNone", () => {
+    expect(vi).toHaveProperty("ListingSearch");
+    expect(en).not.toHaveProperty("ListingSearch");
   });
 });

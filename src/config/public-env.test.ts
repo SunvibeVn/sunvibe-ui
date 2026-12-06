@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePublicApiUrl } from "./public-env";
+import { resolveListingPublicRead, resolvePublicApiUrl } from "./public-env";
 
 describe("resolvePublicApiUrl", () => {
   it("falls back to the local API outside production", () => {
@@ -24,5 +24,22 @@ describe("resolvePublicApiUrl", () => {
       "NEXT_PUBLIC_API_URL must start with https:// in production",
     );
     expect(() => resolvePublicApiUrl("api.sunvibe.vn", true)).toThrow(/https:\/\//);
+  });
+});
+
+// The public listing pages' switch (listing-detail BR-14, E07S1-D6, U-7): read at build time.
+describe("resolveListingPublicRead", () => {
+  it("resolveListingPublicRead_productionOnlyExactTrue", () => {
+    expect(resolveListingPublicRead("true", true)).toBe(true);
+    for (const value of [undefined, "", "TRUE", "1", "false"]) {
+      expect(resolveListingPublicRead(value, true), String(value)).toBe(false);
+    }
+  });
+
+  it("resolveListingPublicRead_devAndTestOnUnlessExactFalse", () => {
+    for (const value of [undefined, "", "true", "yes"]) {
+      expect(resolveListingPublicRead(value, false), String(value)).toBe(true);
+    }
+    expect(resolveListingPublicRead("false", false)).toBe(false);
   });
 });

@@ -221,5 +221,139 @@
     "message": "Trang chưa tải được. Vui lòng thử lại sau ít phút.",
     "retry": "Thử lại",
     "home": "Về trang chủ"
+  },
+  "ListingDetail": {
+    "notFound": {
+      "title": "Không tìm thấy tin đăng",
+      "message": "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+      "home": "Về trang chủ"
+    },
+    "error": {
+      "title": "Đã có lỗi xảy ra",
+      "message": "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.",
+      "retry": "Thử lại",
+      "home": "Về trang chủ"
+    },
+    "modes": {
+      "LONG_TERM_RENT": "Cho thuê dài hạn"
+    },
+    "code": "Mã tin {code}",
+    "propertyTypes": {
+      "HOUSE": "Nhà nguyên căn",
+      "WHOLE_BUILDING": "Tòa nhà / tòa căn hộ",
+      "VILLA": "Villa",
+      "HOMESTAY": "Homestay",
+      "CONDOTEL": "Condotel (căn hộ khách sạn)",
+      "APARTMENT": "Căn hộ chung cư"
+    },
+    "wardTypes": {
+      "WARD": "Phường",
+      "COMMUNE": "Xã",
+      "SPECIAL_ZONE": "Đặc khu"
+    },
+    "ward": "{kind} {name}",
+    "place": "{ward}, {province}",
+    "bedrooms": "{count} phòng ngủ",
+    "bathrooms": "{count} phòng tắm",
+    "area": "{area} m²",
+    "money": "{amount} ₫",
+    "rent": "{amount} ₫/tháng",
+    "fees": {
+      "some": "Có phí bắt buộc khác",
+      "none": "Không có phí bắt buộc khác",
+      "empty": "Không có khoản phí bắt buộc nào ngoài giá thuê.",
+      "row": "{name}: {value}"
+    },
+    "feeValues": {
+      "PER_MONTH": "{amount} ₫/tháng",
+      "PER_KWH": "{amount} ₫/kWh",
+      "PER_M3": "{amount} ₫/m³",
+      "PER_PERSON_PER_MONTH": "{amount} ₫/người/tháng",
+      "PER_VEHICLE_PER_MONTH": "{amount} ₫/xe/tháng",
+      "ONE_OFF": "{amount} ₫ (một lần)",
+      "INCLUDED": "đã gồm trong giá thuê",
+      "PROVIDER_TARIFF": "theo giá nhà cung cấp",
+      "free": "miễn phí"
+    },
+    "deposit": {
+      "months": "{months} tháng tiền thuê",
+      "none": "Không cọc"
+    },
+    "minimumTerm": "{months} tháng",
+    "paymentPeriod": {
+      "monthly": "Trả hằng tháng",
+      "every": "Trả mỗi {months} tháng"
+    },
+    "terms": {
+      "heading": "Điều kiện thuê",
+      "rent": "Giá thuê",
+      "deposit": "Tiền cọc",
+      "minimumTerm": "Thời hạn thuê tối thiểu",
+      "paymentPeriod": "Kỳ trả",
+      "fees": "Phí bắt buộc"
+    },
+    "description": {
+      "heading": "Mô tả"
+    },
+    "features": {
+      "heading": "Đặc điểm",
+      "furnishing": {
+        "FULL": "Nội thất: đầy đủ",
+        "BASIC": "Nội thất: cơ bản",
+        "NONE": "Nội thất: không có"
+      },
+      "airConditioner": "Điều hòa",
+      "waterHeater": "Máy nước nóng",
+      "fridge": "Tủ lạnh",
+      "washingMachine": {
+        "PRIVATE": "Máy giặt: riêng",
+        "SHARED": "Máy giặt: dùng chung"
+      },
+      "kitchen": {
+        "PRIVATE": "Bếp: riêng",
+        "SHARED": "Bếp: dùng chung"
+      },
+      "balcony": "Ban công",
+      "elevator": "Thang máy",
+      "motorbikeParking": "Chỗ để xe máy",
+      "carParking": "Chỗ để ô tô",
+      "internet": "Internet",
+      "pets": {
+        "ALLOWED": "Vật nuôi: được",
+        "NOT_ALLOWED": "Vật nuôi: không được"
+      },
+      "noSharedLandlord": "Không chung chủ"
+    },
+    "updated": "Cập nhật ngày {date}",
+    "meta": {
+      "mode": "cho thuê dài hạn",
+      "modeAt": "cho thuê dài hạn tại {place}",
+      "price": "Giá {rent}, {fees}.",
+      "feesSome": "có phí bắt buộc khác",
+      "feesNone": "không có phí bắt buộc khác"
+    }
+  },
+  "ListingSearch": {
+    "home": {
+      "title": "Tin cho thuê dài hạn",
+      "loading": "Đang tải danh sách tin…",
+      "count": "{count, number} tin",
+      "countCapped": "Hơn 1.000 tin",
+      "order": "Xếp theo: Ngày xác nhận gần nhất",
+      "empty": "Hiện chưa có tin cho thuê nào.",
+      "failed": "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
+      "retry": "Thử lại",
+      "pastEnd": "Trang này không còn tin.",
+      "firstPage": "Về trang đầu",
+      "capNote": "Chỉ xem được 1.000 tin đầu ở đây.",
+      "previous": "Trang trước",
+      "next": "Trang sau",
+      "pages": "Các trang tin cho thuê",
+      "pageSummary": "Trang {page}/{total}"
+    },
+    "card": {
+      "noPhoto": "Chưa có ảnh",
+      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
+    }
   }
 }

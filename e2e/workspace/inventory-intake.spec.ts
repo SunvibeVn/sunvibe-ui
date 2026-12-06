@@ -1,5 +1,6 @@
-import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, request, test } from "@playwright/test";
 
+import { API_URL } from "../support/api";
 import { CUSTOMER, expectSignedInAccount } from "../support/auth";
 import {
   DESKTOP,
@@ -1132,7 +1133,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const revisions = listing.getByRole("region", { name: "Revisions", exact: true });
     await expect(revisions.getByText("Revision 1", { exact: true })).toBeVisible();
     await expect(revisions.getByText("Draft", { exact: true })).toBeVisible();
-    await expect(listing.getByText("Nothing of this listing is public.", { exact: true })).toBeVisible();
+    await expect(listing.getByText("Only the live revision can be public, and only while every display condition holds.", { exact: true })).toBeVisible();
 
     // Back on the agreement, the section lists the listing and offers no create.
     await listing.getByRole("link", { name: "Open the agreement", exact: true }).click();
@@ -1526,7 +1527,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       timeout: 20_000,
     });
     await expect(listing.getByText("Unpublished", { exact: true })).toBeVisible();
-    await expect(listing.getByText("Nothing of this listing is public.", { exact: true })).toBeVisible();
+    await expect(listing.getByText("Only the live revision can be public, and only while every display condition holds.", { exact: true })).toBeVisible();
   });
 
   // Putting an approved revision live (listing-publish E06-S6, PL-17, E06S6-D15 point 3, E06S6-P8), on the listing E2E-2
@@ -1573,7 +1574,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(publication.getByRole("alert")).toHaveCount(0);
     await expect(button(publication, "Put live")).toHaveCount(0);
     await expect(listing.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(listing.getByText("Nothing of this listing is public.", { exact: true })).toBeVisible();
+    await expect(listing.getByText("Only the live revision can be public, and only while every display condition holds.", { exact: true })).toBeVisible();
 
     // "Latest review" names the live revision's approval and offers no copy (E06S6-D17).
     const latest = listing.getByRole("region", { name: "Latest review", exact: true });
@@ -1631,6 +1632,403 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       .getByRole("listitem")
       .filter({ has: sale.getByText(`Revision ${live}`, { exact: true }) });
     await expect(former.getByText("Replaced", { exact: true })).toBeVisible({ timeout: 20_000 });
+  });
+
+  // The anonymous answer about the listing (listing-publish E06-S7, PB-25, LP-11, E06S7-D18): read without a token, in a
+  // request context of its own (no cookie, no header), at the API, as anyone would. The live revision of the test above
+  // is public; a new Draft with another title, previewed on the listing page, changes nothing of the answer (US-2 AC-7);
+  // "No longer available" hides the listing (US-6 AC-5, US-7 AC-1) and a valid contact shows it again (US-6 AC-4). The dev
+  // profile has the public read switched on. Four public reads, far under the limit of 60 a minute; no owner POST.
+  const PREVIEW_TITLE = "Phòng trọ yên tĩnh gần hồ nước";
+
+  test("publicAnswer_liveListing_previewHiddenAndBack (PB-25, LP-11, listing-publish US-2 AC-3, AC-7, US-5 AC-5, US-6 AC-4, AC-5, US-7 AC-1)", async () => {
+    const panel = await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    const code = ((await listing.getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+
+    const anonymous = await request.newContext();
+    try {
+      const read = () => anonymous.get(`${API_URL}/api/v1/public/listings/${code}`);
+      const expectShown = async () => {
+        const answer = await read();
+        expect(answer.status()).toBe(200);
+        expect(answer.headers()["cache-control"]).toBe("no-store");
+        const body = (await answer.json()) as { code: string; title: string };
+        expect(body.code).toBe(code);
+        expect(body.title).toBe(LIVE_TITLE);
+      };
+
+      // The live revision is public.
+      await expectShown();
+
+      // The SALE starts a new Draft with another title and previews it on the listing page.
+      await expect(button(panel, "Start a new draft")).toBeVisible({ timeout: 20_000 });
+      await button(panel, "Start a new draft").click();
+      const titleField = panel.getByLabel("Title", { exact: true });
+      await expect(titleField).toHaveValue("", { timeout: 20_000 });
+      await titleField.fill(PREVIEW_TITLE);
+      const save = sale.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          /^\/api\/v1\/staff\/listings\/[0-9A-Z]{26}\/revisions\/\d+\/content$/.test(new URL(response.url()).pathname),
+      );
+      await button(panel, "Save draft").click();
+      expect((await save).status()).toBe(200);
+      const preview = listing.getByRole("region", { name: "Public preview", exact: true });
+      await button(preview, "Show the public preview").click();
+      await expect(preview.getByText(PREVIEW_TITLE, { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(preview.getByText(code, { exact: true })).toBeVisible();
+
+      // The Draft is not public: the answer keeps the live title.
+      await expectShown();
+
+      // "No longer available" hides the listing: the one 404, naming nothing.
+      const freshness = listing.getByRole("region", { name: "Freshness", exact: true });
+      await recordContact(freshness, "Phone call", "No longer available");
+      await expect(freshness.getByText("This contact is not a valid confirmation.", { exact: true })).toBeVisible({ timeout: 20_000 });
+      const hidden = await read();
+      expect(hidden.status()).toBe(404);
+      expect(hidden.headers()["cache-control"]).toBe("no-store");
+      expect(((await hidden.json()) as { code: string }).code).toBe("NOT_FOUND");
+
+      // A valid contact shows it again.
+      await recordValidContact(freshness);
+      await expectShown();
+    } finally {
+      await anonymous.dispose();
+    }
+  });
+
+  // The public listing page of that listing (listing-detail E07-S1, W-1), on `next dev` with the real API, anonymous: no
+  // cookie, no token. What each partial criterion covers here: DP-1 an anonymous 200 of the canonical address (the
+  // hint-cookie comparison is B-7's); DP-2 the code, the mode, the rent with a fee sentence, the place and rooms lines and
+  // "Cập nhật ngày" (the full set is U-2, U-3); DP-6 the staff listing id absent from the HTML (lastConfirmedOn and the RSC
+  // payload are B-1's); DP-15 an unknown code: 404, heading, noindex (the full answer is B-3, B-4, M-1); DP-20 no words and
+  // the upper-case code (other words and the repeat are B-2's, a hidden listing U-1's); DP-21 the canonical link, the
+  // title and no noindex (description, og:* and the share image are B-1's). The words are the server's for this fixture:
+  // lead L15, a HOUSE in ward 20242 surveyed with 2 bedrooms. Five page requests over two codes, so at most ten reads of
+  // the API by the web server if `next dev` caches nothing; with the four reads of each neighbour, far under 60 a minute;
+  // no owner POST.
+  const LISTING_WORDS = "nha-nguyen-can-2-phong-ngu-phuong-hai-chau";
+
+  test("listingPage_liveListing_canonicalRedirectAndNotFound (W-1, listing-detail DP-1 in part, DP-2 in part, DP-6 in part, DP-14, DP-15 in part, DP-19, DP-20 in part, DP-21 in part)", async ({ browser }) => {
+    await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    const code = ((await listing.getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingId = new URL(sale.url()).pathname.split("/").pop() ?? "";
+    expect(listingId).toMatch(/^[0-9A-Z]{26}$/);
+    const canonical = `/properties/${LISTING_WORDS}-${code.toLowerCase()}`;
+    const { baseURL } = test.info().project.use;
+
+    const anonymous = await request.newContext({ baseURL, maxRedirects: 0 });
+    try {
+      // No words, then the server's words with the upper-case code: a permanent redirect to the canonical address.
+      for (const path of [`/properties/${code.toLowerCase()}`, `/properties/${LISTING_WORDS}-${code}`]) {
+        const answer = await anonymous.get(path);
+        expect(answer.status(), path).toBe(308);
+        // Each Location header read on its own: a first request may carry the same one twice (Next 16.4.6).
+        const targets = answer
+          .headersArray()
+          .filter((header) => header.name.toLowerCase() === "location")
+          .map((header) => new URL(header.value, baseURL).pathname);
+        expect(new Set(targets), path).toEqual(new Set([canonical]));
+      }
+
+      // The canonical address: indexable, declaring itself, titled with the listing's title, naming no staff id.
+      const shown = await anonymous.get(canonical);
+      expect(shown.status()).toBe(200);
+      const html = await shown.text();
+      const canonicalLink = /<link\b[^>]*\brel="canonical"[^>]*>/.exec(html)?.[0] ?? "";
+      expect(/\bhref="([^"]*)"/.exec(canonicalLink)?.[1] ?? "").toMatch(new RegExp(`${canonical}$`));
+      expect(html).not.toMatch(/<meta\b[^>]*name="robots"[^>]*noindex/);
+      expect(html).toContain(`<title>${LIVE_TITLE} | Sunvibe</title>`);
+      expect(html).not.toContain(listingId);
+
+      // A well-formed code no listing has: the listing not-found answer.
+      const unknown = await anonymous.get("/properties/td-2222-2222");
+      expect(unknown.status()).toBe(404);
+      const unknownHtml = await unknown.text();
+      expect(unknownHtml).toContain("Không tìm thấy tin đăng");
+      expect(unknownHtml).toMatch(/<meta\b[^>]*name="robots"[^>]*noindex/);
+    } finally {
+      await anonymous.dispose();
+    }
+
+    // What a visitor sees, in a browser context of its own (no cookie).
+    const visitorContext = await browser.newContext({ baseURL, locale: "vi-VN", viewport: DESKTOP });
+    try {
+      const visitor = await visitorContext.newPage();
+      await visitor.goto(canonical);
+      const main = visitor.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(LIVE_TITLE, { timeout: 20_000 });
+
+      // DP-14: the code in upper case as plain text, as the staff page shows it.
+      const codeHolders = await main.evaluate((root, wanted) => {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        const holders: Array<{ inControl: boolean }> = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.textContent?.includes(wanted)) {
+            holders.push({ inControl: node.parentElement?.closest("button, input") !== null });
+          }
+        }
+        return { holders, unselectable: root.querySelectorAll(".select-none").length };
+      }, code);
+      expect(codeHolders.holders).toEqual([{ inControl: false }]);
+      expect(codeHolders.unselectable).toBe(0);
+
+      await expect(main.getByText(/^Cho thuê dài hạn · Mã tin /)).toBeVisible();
+      const rent = main.getByText(/^[\d.]+ ₫\/tháng$/).first();
+      await expect(rent).toBeVisible();
+      await expect(rent.locator("..")).toContainText(/(Có|Không có) phí bắt buộc khác/);
+      await expect(main.getByText("Nhà nguyên căn · Phường Hải Châu, Đà Nẵng", { exact: true })).toBeVisible();
+      await expect(main.getByText(/^2 phòng ngủ · \d+ phòng tắm · [\d.,]+ m²$/)).toBeVisible();
+      await expect(main.getByText(/^Cập nhật ngày \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+    } finally {
+      await visitorContext.close();
+    }
+  });
+
+  // Pause, resume, urgent unpublish and reinstatement (listing-publish E06-S8, E2E-1, E06S8-D17), on the Published
+  // listing of the test above, whose last contact is a valid confirmation: the SALE pauses and resumes it, the ADMIN (not
+  // the assignee, author of no revision) urgently unpublishes and reinstates it, and the anonymous answer follows each
+  // step. The SALE, author of the live revision and its assigned Sale, may not reinstate. The header's state is found by
+  // its exact text, which no text of the new section equals (E06S8-D14). Both are already signed in; four public reads,
+  // far under the limit of 60 a minute; no owner POST.
+  const PAUSE_NOTE = "Chủ nhà muốn chờ thêm ít hôm";
+  const TAKEDOWN_NOTE = "Nghi ngờ tin không đúng sự thật";
+  const REINSTATEMENT_NOTE = "Đã gọi chủ nhà xác nhận lại";
+
+  test("stops_pauseResumeTakedownReinstate_publicAnswerFollows (E2E-1, listing-publish US-8 AC-1 to AC-4, US-7 AC-4, BR-12, BR-13)", async () => {
+    await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    const code = ((await listing.getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingPath = new URL(sale.url()).pathname;
+    const stops = listing.getByRole("region", { name: "Pause and urgent unpublish", exact: true });
+
+    const anonymous = await request.newContext();
+    try {
+      const read = () => anonymous.get(`${API_URL}/api/v1/public/listings/${code}`);
+      const expectShown = async () => {
+        const answer = await read();
+        expect(answer.status()).toBe(200);
+        expect(((await answer.json()) as { title: string }).title).toBe(LIVE_TITLE);
+      };
+      const expectHidden = async () => {
+        const answer = await read();
+        expect(answer.status()).toBe(404);
+        expect(((await answer.json()) as { code: string }).code).toBe("NOT_FOUND");
+      };
+
+      // The SALE pauses it: "The owner asked to wait", a note; the header reads Paused and the public read the one 404.
+      await expect(stops.getByText("Pausing or urgently unpublishing takes this listing off the public answer at once.", { exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
+      await button(stops, "Pause").click();
+      const pause = sale.getByRole("dialog", { name: "Pause this listing", exact: true });
+      await pause.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "The owner asked to wait", exact: true }).check();
+      await pause.getByLabel("Note", { exact: true }).fill(PAUSE_NOTE);
+      await button(pause, "Pause").click();
+      await expect(pause).toHaveCount(0, { timeout: 20_000 });
+      await expect(listing.getByText("Paused", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText(/^Paused since .+: The owner asked to wait\.$/)).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText(PAUSE_NOTE, { exact: true })).toBeVisible();
+      await expectHidden();
+
+      // The SALE resumes it after the confirmation: Published, and the live revision is public again.
+      await button(stops, "Resume").click();
+      await expect(stops.getByText("Resume this listing? It shows again when every display condition holds.", { exact: true })).toBeVisible();
+      await button(stops, "Resume").click();
+      await expect(listing.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText("The listing is resumed.", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expectShown();
+
+      // The ADMIN opens the listing page and urgently unpublishes it: "Suspected fraud", a note; the public read the 404.
+      await admin.goto(listingPath);
+      const adminListing = mainArea(admin);
+      await expect(adminListing.getByRole("heading", { level: 1, name: `Listing ${code}`, exact: true })).toBeVisible({ timeout: 20_000 });
+      const adminStops = adminListing.getByRole("region", { name: "Pause and urgent unpublish", exact: true });
+      await button(adminStops, "Urgently unpublish").click();
+      const takedown = admin.getByRole("dialog", { name: "Urgently unpublish this listing", exact: true });
+      await takedown.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "Suspected fraud", exact: true }).check();
+      await takedown.getByLabel("Note", { exact: true }).fill(TAKEDOWN_NOTE);
+      await button(takedown, "Urgently unpublish").click();
+      await expect(takedown).toHaveCount(0, { timeout: 20_000 });
+      await expect(adminListing.getByText("Urgently unpublished", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(adminStops.getByText(/^Urgently unpublished since .+: Suspected fraud\.$/)).toBeVisible({ timeout: 20_000 });
+      await expectHidden();
+
+      // The SALE's page: no "Reinstate", and the three reasons in their order.
+      await sale.reload();
+      await expect(listing.getByText("Urgently unpublished", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByText("You may not reinstate this listing:", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(stops.getByRole("listitem")).toHaveText([
+        "Only a listing reviewer reinstates a listing.",
+        "You created or edited its live revision.",
+        "You are its assigned Sale.",
+      ]);
+      await expect(button(stops, "Reinstate")).toHaveCount(0);
+
+      // The ADMIN reinstates it with a note: back to Published, and public again.
+      await button(adminStops, "Reinstate").click();
+      const reinstatement = admin.getByRole("dialog", { name: "Reinstate this listing", exact: true });
+      await expect(
+        reinstatement.getByText("Reinstating returns it to published: its live revision shows again when every display condition holds.", { exact: true }),
+      ).toBeVisible();
+      await reinstatement.getByLabel("Note", { exact: true }).fill(REINSTATEMENT_NOTE);
+      await button(reinstatement, "Reinstate").click();
+      await expect(reinstatement).toHaveCount(0, { timeout: 20_000 });
+      await expect(adminListing.getByText("Published", { exact: true })).toBeVisible({ timeout: 20_000 });
+      await expectShown();
+    } finally {
+      await anonymous.dispose();
+    }
+  });
+
+  // Archiving and the open takedown mark (listing-publish E06-S9, E2E-1, E2E-2, E06S9-D10, D11, D14), on the listing the
+  // test above left Published: the assigned SALE urgently unpublishes and archives it, creates a new listing of the same
+  // agreement and unit, whose page shows the takedown mark; the SALE submits its first revision, and the ADMIN (not the
+  // assignee, author of no revision) finds it marked in the queue, reads the earlier listing with its takedown, and
+  // approves it only with a handling reason, which clears the mark. No state label is asserted by its exact text but the
+  // chain's own. Both are already signed in; no owner POST, no public read and no rate-limited path.
+  const MARK_TAKEDOWN_NOTE = "Khách thuê báo giá không đúng";
+  const ARCHIVE_NOTE = "Tin cũ ngừng, sẽ đăng tin mới";
+  const HANDLING_NOTE = "Đã gọi chủ nhà, giá đã đúng";
+  const MARKED_TITLE = "Phòng trọ mới sơn gần chợ";
+  const MARK_SALE_SENTENCE =
+    "An earlier listing of this unit was archived while urgently unpublished. A reviewer must record how it was handled before any revision of this listing is approved.";
+  const MARKED_ROW_SENTENCE = "An earlier listing of this unit left an open takedown mark.";
+  let markedListingPath = "";
+  let markedListingCode = "";
+
+  test("archive_takenDownListingArchived_newListingShowsMark (E2E-1, listing-publish US-9 AC-2, AC-4, AC-5, US-1 AC-6)", async () => {
+    expect(listingCode).toMatch(/^TD-/);
+    await openRevisionPanel(sale);
+    const listing = mainArea(sale);
+    await expect(listing.getByRole("heading", { level: 1, name: `Listing ${listingCode}`, exact: true })).toBeVisible({ timeout: 20_000 });
+    const listingPath = new URL(sale.url()).pathname;
+    const stops = listing.getByRole("region", { name: "Pause and urgent unpublish", exact: true });
+
+    // The SALE urgently unpublishes it, unless it already is: "Complaint", a note.
+    const takeDown = button(stops, "Urgently unpublish");
+    await expect(takeDown.or(stops.getByText(/^Urgently unpublished since /))).toBeVisible({ timeout: 20_000 });
+    if (await takeDown.isVisible()) {
+      await takeDown.click();
+      const takedown = sale.getByRole("dialog", { name: "Urgently unpublish this listing", exact: true });
+      await takedown.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "Complaint", exact: true }).check();
+      await takedown.getByLabel("Note", { exact: true }).fill(MARK_TAKEDOWN_NOTE);
+      await button(takedown, "Urgently unpublish").click();
+      await expect(takedown).toHaveCount(0, { timeout: 20_000 });
+    }
+    await expect(stops.getByText(/^Urgently unpublished since .+: Complaint\.$/)).toBeVisible({ timeout: 20_000 });
+
+    // The SALE archives it with "Other" and a note: the page says it is archived, why, and the note.
+    const archive = listing.getByRole("region", { name: "Archive", exact: true });
+    await button(archive, "Archive this listing").click({ timeout: 20_000 });
+    const dialog = sale.getByRole("dialog", { name: "Archive this listing", exact: true });
+    await expect(dialog.getByText("This cannot be undone.", { exact: true })).toBeVisible();
+    await dialog.getByRole("group", { name: "Reason", exact: true }).getByRole("radio", { name: "Other", exact: true }).check();
+    await dialog.getByLabel("Note", { exact: true }).fill(ARCHIVE_NOTE);
+    await button(dialog, "Archive").click();
+    await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+    await expect(archive.getByText("This listing is archived.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(archive.getByText(/^Archived on .+\.$/)).toBeVisible();
+    await expect(archive.getByText(ARCHIVE_NOTE, { exact: true })).toBeVisible();
+    await expect(button(archive, "Archive this listing")).toHaveCount(0);
+
+    // The agreement page offers "Create a listing" again; the new listing has its own page and code.
+    await listing.getByRole("link", { name: "Open the agreement", exact: true }).click();
+    await expect(sale).toHaveURL(new RegExp(`${listingAgreementPath}$`), { timeout: 20_000 });
+    const section = mainArea(sale).getByRole("region", { name: "Listing", exact: true });
+    await expect(button(section, "Create a listing")).toBeVisible({ timeout: 20_000 });
+    await button(section, "Create a listing").click();
+    await expect(sale).toHaveURL(/\/workspace\/listings\/[0-9A-Z]{26}$/, { timeout: 20_000 });
+    markedListingPath = new URL(sale.url()).pathname;
+    expect(markedListingPath).not.toBe(listingPath);
+    const marked = mainArea(sale);
+    const heading = marked.getByRole("heading", { level: 1 });
+    await expect(heading).toHaveText(/^Listing TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/, { timeout: 20_000 });
+    markedListingCode = ((await heading.textContent()) ?? "").replace(/^Listing /, "");
+    expect(markedListingCode).not.toBe(listingCode);
+
+    // Its page shows the takedown mark to its Sale: the one sentence, no detail.
+    const mark = marked.getByRole("region", { name: "Takedown mark", exact: true });
+    await expect(mark.getByText(MARK_SALE_SENTENCE, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(mark.getByText(MARK_TAKEDOWN_NOTE, { exact: true })).toHaveCount(0);
+  });
+
+  test("takedownMark_newRevisionApprovedWithHandling_markCleared (E2E-2, listing-publish US-4 AC-1, AC-2, AC-7, E-19)", async () => {
+    expect(markedListingPath).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
+
+    // The SALE drafts and submits the new listing's revision 1: its own title, a description and the terms in effect.
+    await sale.goto(markedListingPath);
+    const panel = mainArea(sale).getByRole("region", { name: "Current revision", exact: true });
+    const titleField = panel.getByLabel("Title", { exact: true });
+    await expect(titleField).toBeVisible({ timeout: 20_000 });
+    await titleField.fill(MARKED_TITLE);
+    await panel.getByLabel("Description", { exact: true }).fill(REVISION_DESCRIPTION);
+    await button(panel, "Save draft").click();
+    const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
+    await expect(problems.getByText("Take a terms snapshot.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    const terms = panel.getByRole("region", { name: "Terms", exact: true });
+    const inEffect = terms.getByRole("radio", { name: "Terms in effect", exact: true });
+    await expect(inEffect).toBeVisible({ timeout: 20_000 });
+    await inEffect.check();
+    await button(terms, "Take this snapshot").click();
+    await expect(terms.getByRole("list", { name: "Terms in effect", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems).toHaveCount(0, { timeout: 20_000 });
+    await button(panel, "Submit for review").click();
+    await expect(panel.getByText(/^Submitted .+; the content is locked\.$/)).toBeVisible({ timeout: 20_000 });
+
+    // The ADMIN's queue marks its row, in the Review cell.
+    await admin.goto("/workspace/owner-leads");
+    const item = admin.getByRole("navigation", { name: T.menuLabel }).getByRole("link", { name: T.menuListingReviews, exact: true });
+    await expect(item).toBeVisible({ timeout: 20_000 });
+    await item.click();
+    await expect(admin).toHaveURL(/\/workspace\/listings\/reviews$/, { timeout: 20_000 });
+    const row = mainArea(admin).getByRole("row").filter({ hasText: markedListingCode });
+    await expect(row).toHaveCount(1, { timeout: 20_000 });
+    await expect(row.getByText(MARKED_ROW_SENTENCE, { exact: true })).toBeVisible();
+    await row.getByRole("link", { name: "Review", exact: true }).click();
+    await expect(admin).toHaveURL(/\/workspace\/listings\/[0-9A-Z]{26}\/revisions\/\d+\/review$/, { timeout: 20_000 });
+    const review = mainArea(admin);
+    await expect(review.getByRole("heading", { level: 1, name: `Review of listing ${markedListingCode}`, exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+
+    // The review page shows the mark with its details and the earlier listing with its open takedown.
+    const mark = review.getByRole("region", { name: "Takedown mark", exact: true });
+    await expect(mark.getByText(new RegExp(`^${listingCode} · Complaint · .+ · by .+$`))).toBeVisible({ timeout: 20_000 });
+    const earlier = review.getByRole("region", { name: "Earlier listings and takedowns", exact: true });
+    const earlierLine = earlier.getByRole("listitem").filter({ hasText: new RegExp(`^${listingCode} · `) });
+    await expect(earlierLine).toHaveCount(1, { timeout: 20_000 });
+    await expect(earlierLine.getByText(new RegExp(`^${listingCode} · .+ · Other · archived .+$`))).toBeVisible();
+    await expect(earlierLine.getByText(/^Complaint · .+ · Not handled yet$/).first()).toBeVisible();
+
+    // "Approve" waits for the handling reason with the five checks ticked; with it the decision is recorded.
+    const decision = review.getByRole("region", { name: "Your decision", exact: true });
+    await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
+    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
+    await expect(checks).toHaveCount(5);
+    for (let index = 0; index < 5; index += 1) await checks.nth(index).check();
+    const handling = decision.getByLabel("Handling reason", { exact: true });
+    await expect(handling).toBeVisible({ timeout: 20_000 });
+    const send = button(decision, "Send decision");
+    await expect(send).toBeDisabled();
+    await handling.fill(HANDLING_NOTE);
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(review.getByText("Decision recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(review.getByText(/^Revision \d+: Approved$/)).toBeVisible({ timeout: 20_000 });
+
+    // The new listing's page no longer shows the mark.
+    await sale.goto(markedListingPath);
+    const listing = mainArea(sale);
+    await expect(listing.getByRole("heading", { level: 1, name: `Listing ${markedListingCode}`, exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(listing.getByRole("region", { name: "Revisions", exact: true }).getByText("Approved", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(listing.getByRole("region", { name: "Takedown mark", exact: true })).toHaveCount(0, { timeout: 20_000 });
   });
 });
 

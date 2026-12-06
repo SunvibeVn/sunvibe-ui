@@ -61,10 +61,10 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
       aria-labelledby={titleId}
       onCancel={handleCancel}
       onClick={handleBackdropClick}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-card border border-line bg-surface p-0 text-ink shadow-raised backdrop:bg-ink/50"
     >
       <div className="flex max-h-[85vh] flex-col">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <h2 id={titleId} className="text-base font-semibold">
             {title}
           </h2>
@@ -73,7 +73,7 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
               type="button"
               onClick={onClose}
               aria-label={closeLabel}
-              className="-m-1 rounded-full p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+              className="-m-1 rounded-pill p-1 text-ink-muted transition-colors motion-reduce:transition-none hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <path d="M6 6l12 12M18 6L6 18" strokeLinecap="round" />
@@ -81,8 +81,8 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
             </button>
           )}
         </div>
-        <div className="overflow-y-auto px-5 py-4 text-sm">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
+        <div className="overflow-y-auto px-5 py-4 text-small">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
     </dialog>
   );

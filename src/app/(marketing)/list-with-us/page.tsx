@@ -23,13 +23,13 @@ export default async function ListWithUsPage() {
 
   return (
     <section className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
-      <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">{t("page.title")}</h1>
-      <p className="mt-3 text-base leading-relaxed text-slate-600">{t("page.intro")}</p>
-      <p className="mt-2 text-base leading-relaxed text-slate-600">{t("page.expectation")}</p>
+      <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">{t("page.title")}</h1>
+      <p className="mt-3 text-body leading-relaxed text-ink-muted">{t("page.intro")}</p>
+      <p className="mt-2 text-body leading-relaxed text-ink-muted">{t("page.expectation")}</p>
       <div className="mt-6">
         <Alert>{t("serviceArea")}</Alert>
       </div>
-      <p className="mt-8 text-sm text-slate-500">{t("page.requiredHint")}</p>
+      <p className="mt-8 text-small text-ink-muted">{t("page.requiredHint")}</p>
       <div className="mt-4">
         <OwnerIntakeForm />
       </div>

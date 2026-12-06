@@ -36,6 +36,9 @@ export const reviewDecisionSchema = z.object({
   changeReasons: z.array(z.enum(CHANGE_REASONS, { error: "changeReasons" })).max(DECISION_LIST_MAX, { error: "changeReasons" }),
   rejectionGroup: z.enum(REJECTION_GROUPS, { error: "rejectionGroup" }).nullable(),
   note,
+  // The handling reason of an approval with open takedown marks (listing-publish E06-S9, E06S9-D11, P5): optional, with
+  // the note's bounds; its presence by outcome and marks is the form's and the server's (E06S9-D14).
+  handlingNote: note.optional(),
 });
 
 export type ReviewDecisionInput = z.output<typeof reviewDecisionSchema>;

@@ -114,7 +114,7 @@ test("login, reload and a second tab stay signed in; the token stays in memory; 
 
   await test.step("case 2 setup: the fourth tab follows the header logo to / (client-side navigation)", async () => {
     await tabKept.bringToFront();
-    await tabKept.getByRole("banner").getByRole("link", { name: "Sunvibe home" }).click();
+    await tabKept.getByRole("banner").getByRole("link", { name: "43Space home" }).click();
     await expect(tabKept).toHaveURL(/\/$/);
     // Next keeps the /account route mounted but hidden: its private-view marker is still in the document.
     await expect(tabKept.locator("[data-private-view]")).toHaveCount(1);

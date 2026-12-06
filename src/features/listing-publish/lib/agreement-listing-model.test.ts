@@ -74,6 +74,25 @@ describe("agreementListingModel (listing-publish E06-S1, spec section 6, UL-1)",
     expect(model).toMatchObject({ archived: [line(ARCHIVED_2, "states.ARCHIVED")], emptyLine: null, offer: null });
   });
 
+  it("agreementListingModel_pausedOrUrgentlyUnpublished_openLineWithItsState: a Paused and an Urgently unpublished listing are the open line with their own state and no offer (listing-publish E06-S8 pin SU-6)", () => {
+    const stopped = [
+      item("01JG00000000000000000000L5", "TD-PAUS-ED01", "PAUSED"),
+      item("01JG00000000000000000000L6", "TD-URGE-NT01", "URGENTLY_UNPUBLISHED"),
+    ];
+    for (const listing of stopped) {
+      expect(agreementListingModel(answered([listing, ARCHIVED_2], { viewerMayCreate: true }))).toEqual({
+        kind: "ready",
+        open: line(listing, `states.${listing.state}`),
+        archived: [line(ARCHIVED_2, "states.ARCHIVED")],
+        emptyLine: null,
+        offer: null,
+        refusals: [],
+        assignedSaleOnly: false,
+        older: false,
+      });
+    }
+  });
+
   it("agreementListingModel_noListing_offerWithNotStarted: no listing and the caller may create: the empty line and the offer, with or without the not-started line", () => {
     for (const advertisingNotStarted of [false, true]) {
       expect(agreementListingModel(answered([], { viewerMayCreate: true, advertisingNotStarted }))).toEqual({

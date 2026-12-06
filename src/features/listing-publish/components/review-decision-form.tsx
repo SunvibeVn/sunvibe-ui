@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { useActionState, useEffect, useId, useRef } from "react";
 
 import { describedBy, FormField } from "@/components/ui/form-field";
@@ -8,7 +8,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
 
 import { initialFormState } from "../lib/form-state";
-import { type DecisionFormValues, mayApprove, noteCount } from "../lib/review-decision-form";
+import { type DecisionFormValues, handlingNoteMissing, mayApprove, noteCount } from "../lib/review-decision-form";
 import {
   DECISION_ANSWER_KEYS,
   type DecisionFormState,
@@ -18,11 +18,21 @@ import {
   runReviewDecision,
 } from "../lib/review-decision-flow";
 import { changeReasonKey, checkKey, outcomeKey, rejectionGroupKey } from "../lib/review-text";
+import { phraseText } from "../lib/revision-text";
+import type { TakedownMarkLine } from "../lib/takedown-mark-model";
 import { CHANGE_REASONS, OUTCOMES, REJECTION_GROUPS, reviewDecisionSchema } from "../schemas/review-decision.schema";
 import { decideListingRevision } from "../services/review-api";
 
 import { ReviewAnswerNotice } from "./review-answer-notice";
 import { useFieldErrors } from "./use-field-errors";
+
+/** The open takedown marks the page's marks read answered: the count an approval answers, and the lines it shows. */
+export type TakedownMarks = { count: number; lines: TakedownMarkLine[] };
+
+const NO_MARKS: TakedownMarks = { count: 0, lines: [] };
+
+/** An instant on the staff page, as the review page formats its times (the workspace provider sets the zone). */
+const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
 
 type ReviewDecisionFormProps = {
   listingId: string;
@@ -40,6 +50,11 @@ type ReviewDecisionFormProps = {
   held: boolean;
   /** Every answer reaches the page, which reads again after a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409. */
   onOutcome: (outcome: ReviewDecisionOutcome) => void;
+  /**
+   * The open takedown marks of the page's marks read (E06S9-D11, D14); none while that read is pending or failed, so the
+   * form shows no "Handling reason" and sends today's body. A UX gate only: the server decides again.
+   */
+  marks?: TakedownMarks;
 };
 
 /** What one press of "Send decision" hands its action: the request's input and where its answer goes. */
@@ -58,6 +73,8 @@ function toggled(list: readonly string[], code: string, order: readonly string[]
  * a version; for a return the closed reasons and the note with its counter; for a rejection the group and the note.
  * A native form whose action checks the fields with the request's schema and sends one request with the chosen
  * outcome's fields; each answer shows its one sentence. The server decides the decision.
+ * With open takedown marks (listing-publish E06-S9, US-4 AC-7, E06S9-D11, D14), Approve also shows the marks' lines and
+ * "Handling reason" under them, which it waits for and sends; the other outcomes never show or send it.
  */
 export function ReviewDecisionForm({
   listingId,
@@ -69,8 +86,10 @@ export function ReviewDecisionForm({
   onValues,
   held,
   onOutcome,
+  marks = NO_MARKS,
 }: ReviewDecisionFormProps) {
   const t = useTranslations("ListingPublish");
+  const format = useFormatter();
   const baseId = useId();
   const idOf = (name: string) => `${baseId}-${name}`;
   /** Set when "Send decision" is pressed, cleared when its action ends: a submit meanwhile is not even queued. */
@@ -104,7 +123,7 @@ export function ReviewDecisionForm({
   const submit = () => {
     if (sending.current) return;
     sending.current = true;
-    dispatch({ input: { listingId, revisionNo, values, dataVersion }, onOutcome });
+    dispatch({ input: { listingId, revisionNo, values, dataVersion, markCount: marks.count }, onOutcome });
   };
   const set = (field: keyof DecisionFormValues, patch: Partial<DecisionFormValues>) => {
     fields.changed(field);
@@ -112,11 +131,20 @@ export function ReviewDecisionForm({
   };
 
   // A problem of a field the form does not show (a closed list) means the page is out of date: one sentence for it.
-  const otherProblem = Object.keys(state.fieldErrors ?? {}).some((field) => field !== "note");
+  const otherProblem = Object.keys(state.fieldErrors ?? {}).some((field) => field !== "note" && field !== "handlingNote");
   const noteId = idOf("note");
   const noteError = fields.errorFor("note") === undefined ? undefined : t(DECISION_ANSWER_KEYS.noteInvalid);
+  const handlingId = idOf("handlingNote");
+  const marksId = idOf("marks");
+  const handlingError = fields.errorFor("handlingNote") === undefined ? undefined : t(DECISION_ANSWER_KEYS.handlingNoteInvalid);
   const outcome = values.outcome;
-  const blocked = pending || held || outcome === null || (outcome === "APPROVED" && !mayApprove(values, checklist, termsMatch));
+  const handlingShown = outcome === "APPROVED" && marks.count > 0;
+  const blocked =
+    pending ||
+    held ||
+    outcome === null ||
+    (outcome === "APPROVED" && (!mayApprove(values, checklist, termsMatch) || handlingNoteMissing(values, marks.count)));
+  const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
   return (
     <form
@@ -167,6 +195,43 @@ export function ReviewDecisionForm({
             </label>
           ))}
         </fieldset>
+      )}
+      {handlingShown && (
+        <div className="min-w-0 space-y-3">
+          {marks.lines.length > 0 && (
+            <div className="space-y-1.5 text-sm text-slate-700">
+              <p id={marksId} className="font-medium text-slate-700">
+                {t("review.decision.handlingNoteMarks")}
+              </p>
+              <ul aria-labelledby={marksId} className="space-y-2">
+                {marks.lines.map((line, index) => (
+                  <li key={`${index}:${line.code}`} className="space-y-0.5">
+                    <p className="break-words">{[line.code, t(line.reasonKey), time(line.takenDownAt), phraseText(t, line.by)].join(" · ")}</p>
+                    <p className="whitespace-pre-wrap break-words text-slate-600">{line.note}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <FormField
+            id={handlingId}
+            label={t("review.decision.handlingNote")}
+            error={handlingError}
+            hint={t("review.decision.handlingNoteCount", { count: noteCount(values.handlingNote ?? "") })}
+          >
+            <Textarea
+              id={handlingId}
+              rows={4}
+              value={values.handlingNote ?? ""}
+              disabled={pending}
+              aria-required
+              invalid={handlingError !== undefined}
+              aria-describedby={describedBy(handlingId, handlingError, true)}
+              onChange={(event) => set("handlingNote", { handlingNote: event.target.value })}
+              onBlur={() => fields.onBlur("handlingNote")}
+            />
+          </FormField>
+        </div>
       )}
       {outcome === "NEEDS_CHANGES" && (
         <fieldset className="min-w-0 space-y-1.5">
