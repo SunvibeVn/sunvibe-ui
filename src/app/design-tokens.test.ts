@@ -256,6 +256,7 @@ const NORMALIZED_FOLDERS = [
   "features/marketing",
   "features/owner-intake/components",
   "features/listing-detail",
+  "features/listing-search",
   "app/(marketing)",
   "app/(public-listing)",
 ];
