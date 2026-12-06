@@ -554,6 +554,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of the shown listings, newest confirmation first */
+        get: operations["listPublicListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/listings/{code}": {
         parameters: {
             query?: never;
@@ -6765,6 +6782,54 @@ export interface components {
              */
             wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
         };
+        ListingPublicCard: {
+            /** Format: double */
+            areaSqm: number;
+            /** Format: int32 */
+            bathrooms: number;
+            /** Format: int32 */
+            bedrooms: number;
+            /** @description The public code, TD- and two groups of four */
+            code: string;
+            /**
+             * Format: date
+             * @description The Vietnam-time date of the latest valid confirmation of the information
+             */
+            lastConfirmedOn: string;
+            /** @description 0 to 20 fees, E05's order */
+            mandatoryFees: components["schemas"]["ListingFee"][];
+            monthlyRent: components["schemas"]["ListingRent"];
+            /**
+             * @description Null on a legacy property
+             * @enum {string|null}
+             */
+            propertyType: "HOUSE" | "WHOLE_BUILDING" | "VILLA" | "HOMESTAY" | "CONDOTEL" | "APARTMENT" | null;
+            /** @description The catalog's name of the province; null only for a publication without a ward */
+            provinceName: string | null;
+            title: string;
+            /** @description The URL words: type, bedrooms and ward, lower-case ASCII; empty when no part has a value */
+            urlWords: string;
+            /** @description The catalog's name of the ward, without its kind word; null only for a publication without a ward */
+            wardName: string | null;
+            /**
+             * @description The ward's kind; null only for a publication without a ward
+             * @enum {string|null}
+             */
+            wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
+        };
+        ListingPublicList: {
+            /** @description The page's cards, 0 to 20, newest confirmation first */
+            cards: components["schemas"]["ListingPublicCard"][];
+            /**
+             * Format: int32
+             * @description The number of shown listings, counted up to 1,000
+             */
+            count: number;
+            /** @description True when more than 1,000 listings are shown, so count stopped at 1,000 */
+            countCapped: boolean;
+            /** @description True when a page after this one holds cards; never on page 50 */
+            hasNext: boolean;
+        };
         ListingPublicPreview: {
             /**
              * Format: double
@@ -10488,6 +10553,77 @@ export interface operations {
             /** @description Referenced master data is invalid, or the owner is unknown, inactive or staff */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listPublicListings: {
+        parameters: {
+            query?: {
+                page?: number;
+            };
+            header?: {
+                /** @description The web server's key for the list; a caller without it is limited per address */
+                "X-Sunvibe-Service-Key"?: string;
+                /** @description The visitor's address as the web server saw it; read only beside a valid key */
+                "X-Sunvibe-Visitor-Ip"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 cards of shown listings, newest confirmation first, with the count of shown listings up to 1,000 and whether a next page exists */
+            200: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPublicList"];
+                };
+            };
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50; one entry names page, never the value */
+            400: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the public list is switched off */
+            404: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR: a read failed, a listing's facts could not be read, or a ward is not in the catalog's province; no list is shown */
+            500: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {

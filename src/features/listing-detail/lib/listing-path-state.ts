@@ -16,13 +16,16 @@ export function parseListingSegment(segment: string): string | null {
   return tail.toUpperCase();
 }
 
+/** What the address of a listing page is made of: the detail's answer and the home list's card both hold it. */
+type ListingAddress = Pick<PublicListing, "code" | "urlWords">;
+
 /** `<urlWords>-<code in lower case>`, or the code alone when the answer has no words (E07S1-D11 (4), DP-19). */
-export function canonicalSegment(listing: PublicListing): string {
+export function canonicalSegment(listing: ListingAddress): string {
   const code = listing.code.toLowerCase();
   return listing.urlWords ? `${listing.urlWords}-${code}` : code;
 }
 
 /** The canonical address of a listing page. */
-export function listingPath(listing: PublicListing): string {
+export function listingPath(listing: ListingAddress): string {
   return `/properties/${canonicalSegment(listing)}`;
 }

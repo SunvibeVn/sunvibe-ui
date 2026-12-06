@@ -590,3 +590,48 @@ describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)
     expect(en).not.toHaveProperty("ListingDetail");
   });
 });
+
+describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec section 5, E07S13-D17)", () => {
+  const all: Record<string, unknown> = vi;
+  const m = all.ListingSearch;
+
+  it("listingSearch_texts_exactWords", () => {
+    expect(m).toEqual({
+      home: {
+        title: "Tin cho thuê dài hạn",
+        loading: "Đang tải danh sách tin…",
+        count: "{count, number} tin",
+        countCapped: "Hơn 1.000 tin",
+        order: "Xếp theo: Ngày xác nhận gần nhất",
+        empty: "Hiện chưa có tin cho thuê nào.",
+        failed: "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
+        retry: "Thử lại",
+        pastEnd: "Trang này không còn tin.",
+        firstPage: "Về trang đầu",
+        capNote: "Chỉ xem được 1.000 tin đầu ở đây.",
+        previous: "Trang trước",
+        next: "Trang sau",
+        pages: "Các trang tin cho thuê",
+        pageSummary: "Trang {page}/{total}",
+      },
+      card: {
+        noPhoto: "Chưa có ảnh",
+        confirmed: "Người cho thuê xác nhận còn trống ngày {date}",
+      },
+    });
+  });
+
+  it("listingSearch_texts_noForbiddenWords", () => {
+    const texts = leaves(m);
+    expect(texts).toHaveLength(17);
+    const claims = texts.filter(([, text]) =>
+      /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
+    );
+    expect(claims).toEqual([]);
+  });
+
+  it("listingSearch_viOnly_enHasNone", () => {
+    expect(vi).toHaveProperty("ListingSearch");
+    expect(en).not.toHaveProperty("ListingSearch");
+  });
+});

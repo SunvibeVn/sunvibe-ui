@@ -251,7 +251,8 @@ styling.
   `line-strong` underline; the current item does not change on hover and is marked by its underline, not by colour
   alone.
 - `Pagination`: links `border-line-strong bg-surface text-ink`, hover `bg-brand-tint`; an inactive end its own look
-  (`border-line bg-disabled-surface text-disabled-ink`). `DataTable`: headers and phone labels `text-ink-muted`, rules
+  (`border-line bg-disabled-surface text-disabled-ink`), or none with `inactiveEnds="hidden"` (the home list leaves its
+  inactive ends out; `disabled` is the default). `DataTable`: headers and phone labels `text-ink-muted`, rules
   `border-line`, cells `text-ink`.
 - `Logo` (`src/components/brand/logo.tsx`): see "Logo and name".
 - Layout (`src/components/layout`): the header and footer on `bg-brand`, the shell on `bg-surface`, the test banner on

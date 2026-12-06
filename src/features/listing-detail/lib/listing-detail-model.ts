@@ -42,7 +42,10 @@ export type ListingDetailModel = {
 const SEPARATOR = " · ";
 
 /** The place: "Phường Hải Châu, Đà Nẵng", or the part the answer has; null without either. */
-export function placeText(t: ListingDetailTranslate, listing: PublicListing): string | null {
+export function placeText(
+  t: ListingDetailTranslate,
+  listing: Pick<PublicListing, "provinceName" | "wardName" | "wardType">,
+): string | null {
   const ward =
     listing.wardType && listing.wardName
       ? t("ward", { kind: t(`wardTypes.${listing.wardType}`), name: listing.wardName })

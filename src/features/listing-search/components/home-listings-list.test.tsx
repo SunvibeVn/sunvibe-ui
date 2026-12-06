@@ -1,0 +1,204 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// The edges are replaced: the web switch, the request's headers, the server translator (the vi messages) and the read.
+const { flag } = vi.hoisted(() => ({ flag: { enabled: true } }));
+
+vi.mock("@/config/public-env", () => ({
+  publicEnv: {
+    get listingPublicReadEnabled() {
+      return flag.enabled;
+    },
+  },
+}));
+vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers({ "x-real-ip": "203.0.113.7" })) }));
+vi.mock("next-intl/server", async () => {
+  const { createTranslator } = await import("next-intl");
+  const { default: messages } = await import("@/i18n/messages/vi.json");
+  return {
+    getTranslations: async (namespace: "ListingSearch") => createTranslator({ locale: "vi", messages, namespace }),
+  };
+});
+vi.mock("../services/public-listings-api", () => ({ readPublicListings: vi.fn() }));
+
+import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
+import { readPublicListings } from "../services/public-listings-api";
+import type { PublicListingCard, PublicListingsResult } from "../types";
+
+import { HomeListingsList } from "./home-listings-list";
+
+// The home list inside its section (listing-search E07-S13 spec E07S13-D2, D4, section 5; AC-1, AC-3, AC-5, AC-6, AC-8,
+// AC-9): one read of the page the address gives, then one of the states, each sentence the whole text of one element.
+type Query = Record<string, string | string[] | undefined>;
+
+const ORDER = "Xếp theo: Ngày xác nhận gần nhất";
+const EMPTY = "Hiện chưa có tin cho thuê nào.";
+const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
+const PAST_END = "Trang này không còn tin.";
+const CAP_NOTE = "Chỉ xem được 1.000 tin đầu ở đây.";
+
+const ok = (list: ReturnType<typeof listOf>): PublicListingsResult => ({ kind: "ok", list });
+
+async function show(query: Query, result: PublicListingsResult) {
+  vi.mocked(readPublicListings).mockResolvedValue(result);
+  return render(await HomeListingsList({ searchParams: Promise.resolve(query) }));
+}
+
+/** The element whose own text is `text`, checked to hold that text and nothing more (E07S13-P15). */
+function exact(text: string): HTMLElement {
+  const element = screen.getByText(text);
+  expect(element.textContent?.trim(), text).toBe(text);
+  return element;
+}
+
+function before(first: Node, second: Node): boolean {
+  return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+/** Every address a link of the block may open (AC-9), besides the retry address of the request. */
+const ALLOWED = [
+  /^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/,
+  /^\/#home-listings$/,
+  /^\/\?page=([2-9]|[1-4][0-9]|50)#home-listings$/,
+];
+
+describe("HomeListingsList", () => {
+  beforeEach(() => {
+    flag.enabled = true;
+    vi.mocked(readPublicListings).mockReset();
+  });
+
+  it("homeListingsList_shown_countGridPagerCapInOrder", async () => {
+    const { container } = await show({ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true })));
+
+    const count = exact(`Hơn 1.000 tin · ${ORDER}`);
+    expect(count.tagName).toBe("P");
+    const grid = container.querySelector("ul");
+    expect(grid?.querySelectorAll(":scope > li")).toHaveLength(20);
+    expect(grid?.className).toContain("grid-cols-1");
+    expect(grid?.className).toContain("sm:grid-cols-2");
+    expect(grid?.className).toContain("lg:grid-cols-4");
+    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    const cap = exact(CAP_NOTE);
+    expect(before(count, grid as Node) && before(grid as Node, pager) && before(pager, cap)).toBe(true);
+    expect(screen.queryByText("Trang sau")).toBeNull();
+    expect(screen.getByRole("link", { name: "Trang trước" }).getAttribute("href")).toBe("/?page=49#home-listings");
+    exact("Trang 50/50");
+    expect(container.querySelector("[aria-disabled]")).toBeNull();
+    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[50, expect.any(Headers)]]);
+  });
+
+  it("homeListingsList_countLines_bothForms", async () => {
+    const first = await show({}, ok(listOf(cards(20), { count: 142, hasNext: true })));
+    exact(`142 tin · ${ORDER}`);
+    expect(first.container.querySelectorAll("li")).toHaveLength(20);
+    expect(screen.queryByText(CAP_NOTE)).toBeNull();
+    first.unmount();
+
+    const capped = await show({}, ok(listOf(cards(20), { count: 1000, countCapped: true, hasNext: true })));
+    exact(`Hơn 1.000 tin · ${ORDER}`);
+    expect(capped.container.querySelectorAll("li")).toHaveLength(20);
+    expect(screen.queryByText(CAP_NOTE)).toBeNull();
+    capped.unmount();
+
+    await show({}, ok(listOf(cards(3), { count: 1000 })));
+    exact(`1.000 tin · ${ORDER}`);
+  });
+
+  it("homeListingsList_pageOne_noPreviousEnd", async () => {
+    const { container } = await show({ page: ["abc", "x"] }, ok(listOf(cards(20), { count: 57, hasNext: true })));
+
+    expect(screen.queryByText("Trang trước")).toBeNull();
+    expect(screen.getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe("/?page=2#home-listings");
+    exact("Trang 1/3");
+    expect(container.querySelector("[aria-disabled]")).toBeNull();
+    expect(vi.mocked(readPublicListings).mock.calls[0][0]).toBe(1);
+  });
+
+  it("homeListingsList_empty_emptySentence", async () => {
+    for (const page of ["1", "7"]) {
+      const { container, unmount } = await show({ page }, ok(listOf([])));
+
+      exact(EMPTY);
+      expect(container.querySelector("ul, li, nav, a")).toBeNull();
+      expect(container.textContent).not.toContain(ORDER);
+      expect(container.textContent).not.toContain(FAILED);
+      unmount();
+    }
+  });
+
+  it("homeListingsList_pastEnd_sentenceAndFirstPageLink", async () => {
+    const { container } = await show({ page: "3" }, ok(listOf([], { count: 25 })));
+
+    const count = exact(`25 tin · ${ORDER}`);
+    const sentence = exact(PAST_END);
+    const link = screen.getByRole("link", { name: "Về trang đầu" });
+    expect(link.getAttribute("href")).toBe("/#home-listings");
+    expect(link.textContent?.trim()).toBe("Về trang đầu");
+    expect(before(count, sentence) && before(sentence, link)).toBe(true);
+    expect(container.querySelector("ul, li, nav")).toBeNull();
+    expect(container.querySelectorAll("a")).toHaveLength(1);
+  });
+
+  it("homeListingsList_failed_failureAndRetryAnchor", async () => {
+    const query = { type: "APARTMENT", page: ["2", "x"], q: "a#b" };
+    const { container } = await show(query, { kind: "failed" });
+
+    exact(FAILED);
+    const links = container.querySelectorAll("a");
+    expect(links).toHaveLength(1);
+    expect(links[0].tagName).toBe("A");
+    expect(links[0].textContent?.trim()).toBe("Thử lại");
+    expect(links[0].getAttribute("href")).toBe("/?type=APARTMENT&page=2&page=x&q=a%23b");
+    expect(links[0].getAttribute("href")).not.toContain("#");
+    expect(container.querySelector("ul, li, nav")).toBeNull();
+    expect(container.textContent).not.toContain(ORDER);
+    expect(container.textContent).not.toContain(EMPTY);
+  });
+
+  it("homeListingsList_unreadableCard_failedNotThrown", async () => {
+    const broken = { ...PUBLIC_LISTING_CARD, monthlyRent: null } as unknown as PublicListingCard;
+    const { container } = await show({}, ok(listOf([...cards(2), broken])));
+
+    exact(FAILED);
+    expect(container.querySelector("ul, li, nav")).toBeNull();
+    expect(container.textContent).not.toContain(ORDER);
+  });
+
+  it("homeListingsList_links_onlyTheAllowedSet", async () => {
+    const retry = "/?page=7&type=HOUSE";
+    const states: Array<[Query, PublicListingsResult]> = [
+      [{ page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true }))],
+      [{ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true }))],
+      [{ page: "7" }, ok(listOf([], { count: 25 }))],
+      [{ page: "7", type: "HOUSE" }, { kind: "failed" }],
+    ];
+    for (const [query, result] of states) {
+      const { container, unmount } = await show(query, result);
+
+      const hrefs = [...container.querySelectorAll("a[href]")].map((link) => link.getAttribute("href") ?? "");
+      expect(hrefs.length, JSON.stringify(query)).toBeGreaterThan(0);
+      for (const href of hrefs) {
+        expect(ALLOWED.some((pattern) => pattern.test(href)) || href === retry, href).toBe(true);
+      }
+      expect(container.textContent).not.toContain("Xem tất cả và lọc tin");
+      expect(container.textContent).not.toContain("Sunvibe kiểm tra những gì?");
+      unmount();
+    }
+  });
+
+  it("homeListingsList_noStructuredData", async () => {
+    const { container } = await show({}, ok(listOf(cards(20), { count: 142, hasNext: true })));
+
+    expect(container.querySelector('script, [itemscope], [itemprop], [itemtype], [vocab], [typeof]')).toBeNull();
+  });
+
+  it("homeListingsList_switchOff_nothingAndNoRead", async () => {
+    flag.enabled = false;
+
+    const { container } = await show({ page: "2" }, ok(listOf(cards(3))));
+
+    expect(container.innerHTML).toBe("");
+    expect(readPublicListings).not.toHaveBeenCalled();
+  });
+});

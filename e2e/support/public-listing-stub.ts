@@ -1,8 +1,11 @@
 import { createServer, type ServerResponse } from "node:http";
 
-// A stub of the API's anonymous listing read, for the @listing-build specs (listing-detail E07-S1 spec E07S1-D17): it
-// answers only GET /api/v1/public/listings/<code>, by code, with Cache-Control: no-store as the API does, and counts the
-// reads per code. It holds no credential and reads none: the web server calls it on the port of API_BASE_URL.
+// A stub of the API's anonymous listing reads, for the @listing-build and @home-listings-build specs (listing-detail
+// E07-S1 spec E07S1-D17, listing-search E07-S13 spec E07S13-D20): it answers GET /api/v1/public/listings/<code>, by
+// code, and GET /api/v1/public/listings (the list), with the answers a spec sets, each with Cache-Control: no-store as
+// the API does; it counts the detail reads per code and the list reads apart. Of the list reads it records the query,
+// whether the service key came, the visitor IP header and whether an X-Forwarded-For came; the key's value is never
+// kept. It holds no credential: the web server calls it on the port of API_BASE_URL.
 
 /**
  * The one shown listing: the values of `PUBLIC_LISTING` (src/features/listing-detail/lib/public-listing.test-support.ts),
@@ -59,15 +62,37 @@ export const STUB_CODES = {
   dropped: "TD-6666-6666",
 } as const;
 
+/** One answer of the list path: a status and a JSON body, or a dropped connection. */
+export type ListAnswer = { status: number; body: unknown } | "drop";
+
+/** What the stub keeps of one list read: never the key's value. */
+export type ListRecord = {
+  /** The query as it came, without the "?" ("page=2"). */
+  query: string;
+  keyPresent: boolean;
+  visitorIp: string | null;
+  forwardedForCame: boolean;
+};
+
 export type PublicListingStub = {
-  /** The reads of one code so far. */
+  /** The detail reads of one code so far. */
   calls(code: string): number;
-  /** The reads of every code so far. */
+  /** The detail reads of every code so far; the list reads are not counted here. */
   total(): number;
+  /** The answers of the next list reads: each read takes the next, the last repeats. */
+  setListAnswers(answers: ListAnswer[]): void;
+  /** The list reads so far. */
+  listReads(): number;
+  /** One record per list read, in order. */
+  listRecords(): ListRecord[];
   close(): Promise<void>;
 };
 
 const READ_PATH = /^\/api\/v1\/public\/listings\/([^/]+)$/;
+const LIST_PATH = "/api/v1/public/listings";
+
+/** The list answer before a spec sets one: a successful read with no listing. */
+const EMPTY_LIST: ListAnswer = { status: 200, body: { cards: [], count: 0, countCapped: false, hasNext: false } };
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
@@ -79,8 +104,26 @@ const errorBody = (code: string, message: string) => ({ code, message, errors: [
 /** Starts the stub on 127.0.0.1 and the given port; resolves once it listens. */
 export async function startPublicListingStub(port: number): Promise<PublicListingStub> {
   const counts = new Map<string, number>();
+  let listAnswers: ListAnswer[] = [EMPTY_LIST];
+  let nextListAnswer = 0;
+  const records: ListRecord[] = [];
   const server = createServer((request, response) => {
-    const match = request.method === "GET" ? READ_PATH.exec(new URL(request.url ?? "/", "http://stub").pathname) : null;
+    const url = new URL(request.url ?? "/", "http://stub");
+    if (request.method === "GET" && url.pathname === LIST_PATH) {
+      const visitorIp = request.headers["x-sunvibe-visitor-ip"];
+      records.push({
+        query: url.search.slice(1),
+        keyPresent: Boolean(request.headers["x-sunvibe-service-key"]),
+        visitorIp: typeof visitorIp === "string" ? visitorIp : null,
+        forwardedForCame: request.headers["x-forwarded-for"] !== undefined,
+      });
+      const answer = listAnswers[Math.min(nextListAnswer, listAnswers.length - 1)];
+      nextListAnswer += 1;
+      if (answer === "drop") request.socket.destroy();
+      else sendJson(response, answer.status, answer.body);
+      return;
+    }
+    const match = request.method === "GET" ? READ_PATH.exec(url.pathname) : null;
     if (!match) {
       sendJson(response, 404, errorBody("NOT_FOUND", "The resource was not found."));
       return;
@@ -111,6 +154,12 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
   return {
     calls: (code) => counts.get(code) ?? 0,
     total: () => [...counts.values()].reduce((sum, count) => sum + count, 0),
+    setListAnswers: (answers) => {
+      listAnswers = answers.length > 0 ? [...answers] : [EMPTY_LIST];
+      nextListAnswer = 0;
+    },
+    listReads: () => records.length,
+    listRecords: () => records.map((record) => ({ ...record })),
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections();
