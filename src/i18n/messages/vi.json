@@ -331,6 +331,42 @@
       "price": "Giá {rent}, {fees}.",
       "feesSome": "có phí bắt buộc khác",
       "feesNone": "không có phí bắt buộc khác"
+    },
+    "report": {
+      "open": "Báo cáo tin này",
+      "title": "Báo cáo tin này",
+      "close": "Đóng",
+      "categoryLegend": "Lý do báo cáo",
+      "categories": {
+        "WRONG_INFORMATION": "Thông tin sai",
+        "ALREADY_RENTED": "Căn đã cho thuê",
+        "SUSPECTED_SCAM": "Nghi lừa đảo",
+        "MONEY_REQUESTED": "Có người đòi tiền",
+        "PRIVACY_EXPOSURE": "Lộ thông tin riêng tư (ảnh hoặc nội dung)",
+        "OTHER": "Lý do khác"
+      },
+      "descriptionLabel": "Mô tả (không bắt buộc)",
+      "descriptionHint": "Không ghi mật khẩu, mã OTP hay số thẻ.",
+      "contactLabel": "Số điện thoại hoặc email (không bắt buộc)",
+      "contactHint": "Để trống nếu bạn không muốn được liên hệ.",
+      "consent": "Tôi đồng ý để Sunvibe lưu số điện thoại hoặc email tôi để lại và chỉ dùng để liên hệ với tôi về báo cáo này.",
+      "submit": "Gửi báo cáo",
+      "notice": {
+        "received": "Sunvibe đã nhận báo cáo của bạn và sẽ xem xét. Nếu bạn để lại liên hệ, nhân viên Sunvibe có thể liên hệ để hỏi thêm.",
+        "noTransfer": "Đừng chuyển tiền cho bất kỳ ai trước khi xem căn tận nơi và ký hợp đồng thuê.",
+        "channel": "Cần gấp, gọi Sunvibe: {channel}.",
+        "close": "Đóng"
+      },
+      "errors": {
+        "category": "Chọn một lý do báo cáo.",
+        "descriptionShort": "Với “Lý do khác”, mô tả cần ít nhất 20 ký tự.",
+        "descriptionLong": "Mô tả tối đa 1.000 ký tự.",
+        "descriptionInvalid": "Mô tả có ký tự không hợp lệ.",
+        "contact": "Nhập số điện thoại Việt Nam hoặc email hợp lệ.",
+        "consent": "Cần đồng ý để Sunvibe lưu liên hệ, hoặc để trống ô liên hệ.",
+        "rateLimited": "Bạn đã gửi nhiều báo cáo trong thời gian ngắn. Vui lòng thử lại sau.",
+        "generic": "Chưa gửi được báo cáo. Vui lòng thử lại."
+      }
     }
   },
   "ListingSearch": {
