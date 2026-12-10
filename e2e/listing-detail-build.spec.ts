@@ -116,13 +116,15 @@ test.describe("the listing page on a production build with a stub API (listing-d
     expect((await request.get(CANONICAL)).status()).toBe(200);
     expect(stub.calls(STUB_CODES.shown)).toBe(readsAfterFirst);
 
-    // The document: one main holding the article, no image and no button in it; every script from this origin.
+    // The document: one main holding the article, no image and one button in it, the report's; every script from this
+    // origin.
     await page.goto(CANONICAL);
     const main = page.locator("main");
     await expect(main).toHaveCount(1);
     await expect(main.locator("article")).toHaveCount(1);
     await expect(main.locator("img, svg image, picture")).toHaveCount(0);
-    await expect(main.locator("button")).toHaveCount(0);
+    await expect(main.locator("button")).toHaveCount(1);
+    await expect(main.getByRole("button", { name: "Báo cáo tin này" })).toHaveCount(1);
     const foreignScripts = await page.evaluate(() =>
       Array.from(document.querySelectorAll<HTMLScriptElement>("script[src]"))
         .map((script) => script.src)

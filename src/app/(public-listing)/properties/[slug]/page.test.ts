@@ -28,6 +28,7 @@ vi.mock("@/features/listing-detail", () => ({
   ListingSummarySection: vi.fn(),
   ListingTermsSection: vi.fn(),
   ListingDescriptionSection: vi.fn(),
+  ListingReportSection: vi.fn(),
 }));
 vi.mock("next-intl/server", () => ({ getTranslations: vi.fn() }));
 

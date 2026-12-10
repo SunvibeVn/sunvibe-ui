@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, request, test } from "@playwright/test";
 
 import { API_URL } from "../support/api";
-import { CUSTOMER, expectSignedInAccount } from "../support/auth";
+import { corsHeaders, CUSTOMER, expectSignedInAccount } from "../support/auth";
 import {
   DESKTOP,
   detailHeader,
@@ -28,6 +28,8 @@ import {
 // this project (playwright.workspace.config.ts): the code, the phrase and the password must not land in a file.
 // The owner POSTs to the agreements (/api/v1/me/brokerage-agreements/**) count in their own bucket, 10 per 15 minutes:
 // 4 of them per run (a rejection and two confirmations in the chain, one confirmation in E2E-1 of the listing tests).
+// The anonymous report POSTs (/api/v1/public/listing-reports) count in their own bucket, 5 an hour per address: 1 of them
+// per run (W-2), so five runs an hour fit; W-2's other answers are made up in the browser and never reach the API.
 //
 // Runs after survey-checklist-review, from L15's end state: QUALIFIED with a real PASSED. `requalification` runs after it,
 // on the same lead. A re-run of the lead seed clears what an intake left, the property included.
@@ -1785,6 +1787,139 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       await expect(main.getByText("Nhà nguyên căn · Phường Hải Châu, Đà Nẵng", { exact: true })).toBeVisible();
       await expect(main.getByText(/^2 phòng ngủ · \d+ phòng tắm · [\d.,]+ m²$/)).toBeVisible();
       await expect(main.getByText(/^Cập nhật ngày \d{2}\/\d{2}\/\d{4}$/)).toBeVisible();
+    } finally {
+      await visitorContext.close();
+    }
+  });
+
+  // The report of that listing by a visitor (listing-detail E07-S2, W-2, spec 8.5): on `next dev` with the real API, in a
+  // browser context of its own (no cookie, no token). The checks run before anything is sent; one real report POST
+  // answers 202 with the notice (no channel in the dev profile, E-15); the page and the public answer stay as they were
+  // (RP-6); the channel line and the 429 sentence come from answers made up with `page.route`, which never reach the API.
+  // Budget: one real report POST per run, so five runs an hour fit the limit of 5 per address (RP-7); one public API GET;
+  // one page request; no owner POST. The row the report leaves goes with the listing at the next lead seed (E07S2-D19).
+  const REPORT_URL = `${API_URL}/api/v1/public/listing-reports`;
+  const R = {
+    open: "Báo cáo tin này",
+    description: "Mô tả (không bắt buộc)",
+    contact: "Số điện thoại hoặc email (không bắt buộc)",
+    consent: "Tôi đồng ý để Sunvibe lưu số điện thoại hoặc email tôi để lại và chỉ dùng để liên hệ với tôi về báo cáo này.",
+    submit: "Gửi báo cáo",
+    close: "Đóng",
+    descriptionShort: "Với “Lý do khác”, mô tả cần ít nhất 20 ký tự.",
+    consentMissing: "Cần đồng ý để Sunvibe lưu liên hệ, hoặc để trống ô liên hệ.",
+    received:
+      "Sunvibe đã nhận báo cáo của bạn và sẽ xem xét. Nếu bạn để lại liên hệ, nhân viên Sunvibe có thể liên hệ để hỏi thêm.",
+    noTransfer: "Đừng chuyển tiền cho bất kỳ ai trước khi xem căn tận nơi và ký hợp đồng thuê.",
+    channel: "Cần gấp, gọi Sunvibe: 1900 0000.",
+    rateLimited: "Bạn đã gửi nhiều báo cáo trong thời gian ngắn. Vui lòng thử lại sau.",
+  } as const;
+
+  test("listingReport_visitorSendsReport_confirmationAndPageUnchanged (W-2, RP-1, RP-2, RP-4, RP-6, RP-7)", async ({ browser }) => {
+    await openRevisionPanel(sale);
+    const code = ((await mainArea(sale).getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const canonical = `/properties/${LISTING_WORDS}-${code.toLowerCase()}`;
+    const { baseURL } = test.info().project.use;
+
+    const visitorContext = await browser.newContext({ baseURL, locale: "vi-VN", viewport: DESKTOP });
+    try {
+      const visitor = await visitorContext.newPage();
+      let reportPosts = 0;
+      visitor.on("request", (sent) => {
+        if (sent.url() === REPORT_URL && sent.method() === "POST") reportPosts += 1;
+      });
+      await visitor.goto(canonical);
+      const main = visitor.getByRole("main");
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(LIVE_TITLE, { timeout: 20_000 });
+      const reportButton = main.getByRole("button", { name: R.open, exact: true });
+      const dialog = visitor.getByRole("dialog", { name: R.open });
+      const submit = dialog.getByRole("button", { name: R.submit, exact: true });
+      // The button works once the page has hydrated: a press before that opens nothing, so it is pressed again.
+      const openDialog = () =>
+        expect(async () => {
+          await reportButton.click();
+          await expect(dialog).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 20_000 });
+
+      // 1. The dialog.
+      await openDialog();
+      await expect(dialog.getByRole("group", { name: "Lý do báo cáo" }).getByRole("radio")).toHaveCount(6);
+
+      // 2. The checks before sending: nothing goes out.
+      await dialog.getByRole("radio", { name: "Lý do khác", exact: true }).check();
+      await dialog.getByLabel(R.description, { exact: true }).fill("Ngắn.");
+      await submit.click();
+      await expect(dialog.getByText(R.descriptionShort, { exact: true })).toBeVisible();
+      await dialog.getByLabel(R.contact, { exact: true }).fill("0905 123 456");
+      await submit.click();
+      await expect(dialog.getByText(R.consentMissing, { exact: true })).toBeVisible();
+      expect(reportPosts).toBe(0);
+
+      // 3. One real report: 202 and the notice, with the reminder of a scam report and no channel line (E-15).
+      await dialog.getByRole("radio", { name: "Nghi lừa đảo", exact: true }).check();
+      await dialog.getByLabel(R.description, { exact: true }).fill("Người đăng đòi chuyển tiền cọc trước khi xem nhà");
+      await dialog.getByRole("checkbox", { name: R.consent, exact: true }).check();
+      const accepted = visitor.waitForResponse((answer) => answer.url() === REPORT_URL && answer.request().method() === "POST");
+      await submit.click();
+      expect((await accepted).status()).toBe(202);
+      await expect(dialog.getByText(R.received, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(R.noTransfer, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(/Cần gấp, gọi Sunvibe/)).toHaveCount(0);
+      expect(reportPosts).toBe(1);
+
+      // 4. Closed: the focus is back on the button, the page is the same, and the listing still answers (RP-6). The
+      // notice's button comes after the dialog's corner button of the same name.
+      await dialog.getByRole("button", { name: R.close, exact: true }).last().click();
+      await expect(dialog).toHaveCount(0);
+      await expect(reportButton).toBeFocused();
+      await expect(main.getByRole("heading", { level: 1 })).toHaveText(LIVE_TITLE);
+      const anonymous = await request.newContext();
+      try {
+        expect((await anonymous.get(`${API_URL}/api/v1/public/listings/${code}`)).status()).toBe(200);
+      } finally {
+        await anonymous.dispose();
+      }
+
+      // 5. Made-up answers: a channel the server names for a money report, then the limit (E-8).
+      const answers: Array<{ status: number; json: object; headers: Record<string, string> }> = [
+        { status: 202, json: { companyChannel: "1900 0000" }, headers: {} },
+        { status: 429, json: { code: "RATE_LIMITED", message: "Too many requests" }, headers: { "retry-after": "60" } },
+      ];
+      await visitor.route(REPORT_URL, async (route) => {
+        const sent = route.request();
+        if (sent.method() === "OPTIONS") {
+          // The preflight of a JSON POST: corsHeaders, with the method and the header the browser asks for.
+          await route.fulfill({
+            status: 204,
+            headers: {
+              ...corsHeaders(sent),
+              "access-control-allow-methods": "POST",
+              "access-control-allow-headers": sent.headers()["access-control-request-headers"] ?? "content-type",
+            },
+          });
+          return;
+        }
+        const next = answers.shift();
+        if (sent.method() !== "POST" || next === undefined) return route.abort();
+        await route.fulfill({ status: next.status, json: next.json, headers: { ...corsHeaders(sent), ...next.headers } });
+      });
+
+      await openDialog();
+      await dialog.getByRole("radio", { name: "Có người đòi tiền", exact: true }).check();
+      await submit.click();
+      await expect(dialog.getByText(R.channel, { exact: true })).toBeVisible();
+      await expect(dialog.getByText(R.noTransfer, { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: R.close, exact: true }).last().click();
+      await expect(dialog).toHaveCount(0);
+
+      await openDialog();
+      await dialog.getByRole("radio", { name: "Thông tin sai", exact: true }).check();
+      await submit.click();
+      await expect(dialog.getByText(R.rateLimited, { exact: true })).toBeVisible();
+      await expect(dialog.getByRole("radio", { name: "Thông tin sai", exact: true })).toBeChecked();
+      expect(answers).toEqual([]);
+      await visitor.unroute(REPORT_URL);
     } finally {
       await visitorContext.close();
     }

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
+import type { components } from "@/api/generated/schema";
 import { englishSessionTexts } from "@/features/auth/client";
 import en from "./messages/en.json";
 import vi from "./messages/vi.json";
@@ -588,6 +589,68 @@ describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)
 
   it("listingDetailTexts_vietnameseOnly", () => {
     expect(en).not.toHaveProperty("ListingDetail");
+  });
+});
+
+type ReportCategory = components["schemas"]["ListingReportRequest"]["category"];
+
+/** BR-11's six report categories in its order; `satisfies` ties each to the contract's enum (E07S2-D18). */
+const REPORT_CATEGORIES = [
+  "WRONG_INFORMATION",
+  "ALREADY_RENTED",
+  "SUSPECTED_SCAM",
+  "MONEY_REQUESTED",
+  "PRIVACY_EXPOSURE",
+  "OTHER",
+] as const satisfies readonly ReportCategory[];
+
+/** Compiles only while the list above holds every category of the contract. */
+const EVERY_REPORT_CATEGORY: [Exclude<ReportCategory, (typeof REPORT_CATEGORIES)[number]>] extends [never] ? true : false = true;
+
+describe("vi.json ListingDetail.report (listing-detail E07-S2)", () => {
+  it("listingReportTexts_br11Verbatim", () => {
+    // BR-11 verbatim: the categories, the consent sentence and the three notice sentences; E-8 verbatim: rateLimited;
+    // US-8 AC-1: open. Every other text is an ASSUMPTION of spec A-1 (key names E07S2-P7).
+    expect(vi.ListingDetail.report).toEqual({
+      open: "Báo cáo tin này",
+      title: "Báo cáo tin này",
+      close: "Đóng",
+      categoryLegend: "Lý do báo cáo",
+      categories: {
+        WRONG_INFORMATION: "Thông tin sai",
+        ALREADY_RENTED: "Căn đã cho thuê",
+        SUSPECTED_SCAM: "Nghi lừa đảo",
+        MONEY_REQUESTED: "Có người đòi tiền",
+        PRIVACY_EXPOSURE: "Lộ thông tin riêng tư (ảnh hoặc nội dung)",
+        OTHER: "Lý do khác",
+      },
+      descriptionLabel: "Mô tả (không bắt buộc)",
+      descriptionHint: "Không ghi mật khẩu, mã OTP hay số thẻ.",
+      contactLabel: "Số điện thoại hoặc email (không bắt buộc)",
+      contactHint: "Để trống nếu bạn không muốn được liên hệ.",
+      consent:
+        "Tôi đồng ý để Sunvibe lưu số điện thoại hoặc email tôi để lại và chỉ dùng để liên hệ với tôi về báo cáo này.",
+      submit: "Gửi báo cáo",
+      notice: {
+        received:
+          "Sunvibe đã nhận báo cáo của bạn và sẽ xem xét. Nếu bạn để lại liên hệ, nhân viên Sunvibe có thể liên hệ để hỏi thêm.",
+        noTransfer: "Đừng chuyển tiền cho bất kỳ ai trước khi xem căn tận nơi và ký hợp đồng thuê.",
+        channel: "Cần gấp, gọi Sunvibe: {channel}.",
+        close: "Đóng",
+      },
+      errors: {
+        category: "Chọn một lý do báo cáo.",
+        descriptionShort: "Với “Lý do khác”, mô tả cần ít nhất 20 ký tự.",
+        descriptionLong: "Mô tả tối đa 1.000 ký tự.",
+        descriptionInvalid: "Mô tả có ký tự không hợp lệ.",
+        contact: "Nhập số điện thoại Việt Nam hoặc email hợp lệ.",
+        consent: "Cần đồng ý để Sunvibe lưu liên hệ, hoặc để trống ô liên hệ.",
+        rateLimited: "Bạn đã gửi nhiều báo cáo trong thời gian ngắn. Vui lòng thử lại sau.",
+        generic: "Chưa gửi được báo cáo. Vui lòng thử lại.",
+      },
+    });
+    expect(EVERY_REPORT_CATEGORY).toBe(true);
+    expect(Object.keys(vi.ListingDetail.report.categories)).toEqual([...REPORT_CATEGORIES]);
   });
 });
 

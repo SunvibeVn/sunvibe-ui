@@ -554,6 +554,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/listing-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report a listing without an account */
+        post: operations["submitListingReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/listings": {
         parameters: {
             query?: never;
@@ -6965,6 +6982,30 @@ export interface components {
             /** @enum {string} */
             unit: "MONTH";
         };
+        ListingReportAccepted: {
+            /** @description The company's contact channel, at most 40 characters, the same for every report; null when none is set */
+            companyChannel: string | null;
+        };
+        ListingReportConsentInput: {
+            /** @description true: the reporter agrees to be contacted about this report; false is refused */
+            accepted: boolean;
+            /** @description The version of the consent sentence the page showed, not blank; the current one is listing-report-2026-11-14 */
+            noticeVersion: string;
+        };
+        ListingReportRequest: {
+            /**
+             * @description The reason of the report
+             * @enum {string}
+             */
+            category: "WRONG_INFORMATION" | "ALREADY_RENTED" | "SUSPECTED_SCAM" | "MONEY_REQUESTED" | "PRIVACY_EXPOSURE" | "OTHER";
+            consent?: components["schemas"]["ListingReportConsentInput"];
+            /** @description Private. Optional: a Vietnamese phone number or an e-mail address to be contacted at; it needs the consent */
+            contact?: string;
+            /** @description Private. Optional: at most 1,000 characters, trimmed, no U+0000; at least 20 when the category is OTHER, which needs one */
+            description?: string;
+            /** @description The public code of the listing, as its page shows it; not blank */
+            listingCode: string;
+        };
         ListingResumptionRequest: {
             /**
              * Format: int64
@@ -10553,6 +10594,74 @@ export interface operations {
             /** @description Referenced master data is invalid, or the owner is unknown, inactive or staff */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submitListingReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken; nothing is promised and no report is named. The same answer whether the report was stored, absorbed as a repeat or dropped */
+            202: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingReportAccepted"];
+                };
+            };
+            /** @description VALIDATION_FAILED: a field breaks its rule, one entry naming it, never the value; or MALFORMED_REQUEST: the body cannot be read (unreadable JSON, an unknown category, a wrong JSON type), no entry */
+            400: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is larger than 16 KB, or its length is not announced */
+            413: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many reports from this address; the Retry-After header gives the seconds to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR: the report could not be handled */
+            500: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
                 content: {
