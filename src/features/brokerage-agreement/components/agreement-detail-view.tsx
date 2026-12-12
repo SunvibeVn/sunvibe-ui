@@ -32,12 +32,12 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * advertise the unit now, when the answer holds it; then, for a manager who may decide (a hint, the server decides),
  * "Activation" (US-3 AC-1 to AC-3, S6-D1, S6-D4) activates the version the owner confirmed or refuses it, while any
  * other reader sees until when it waits. The assigned Sale edits the draft in place (E05-S3, S3-D18): "Edit the draft"
- * shows the form and the survey reference instead of the draft's content. Beside it, "Send to the owner" (E05-S4,
- * S4-D14) asks for a confirmation and sends the draft with the data version the page read. Once the latest version did
- * not take effect, its line in the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the next one.
- * Every read is one opening that the server logs (S2-D9): one on mount, one per "Try again", one after a save, a send, a
- * new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a termination or a
- * cancellation, E05-S8) or a "Reload".
+ * shows the form and the survey reference instead of the draft's content. Beside it, "Lock for signing" (E05-S4,
+ * S4-D14, S11-D2) asks for a confirmation and locks the draft with the data version the page read. Once the latest
+ * version did not take effect, its line in the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the
+ * next one. Every read is one opening that the server logs (S2-D9): one on mount, one per "Try again", one after a
+ * save, a lock, a new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a
+ * termination or a cancellation, E05-S8) or a "Reload".
  */
 export function AgreementDetailView({
   agreementId,

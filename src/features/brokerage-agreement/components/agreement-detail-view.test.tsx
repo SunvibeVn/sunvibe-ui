@@ -167,12 +167,12 @@ describe("AgreementDetailView (brokerage-agreement E05-S2, spec section 6)", () 
     expect(screen.getByText("Awaiting confirmation")).toBeTruthy();
     const versions = screen.getByRole("region", { name: m.versions });
     const [version] = within(versions).getAllByRole("listitem");
-    expect(within(version as HTMLElement).getByText("Awaiting the owner")).toBeTruthy();
-    expect(within(version as HTMLElement).getByText(/^Sent to the owner: /).textContent).toMatch(/Nov 21, 2026.*10:15/);
+    expect(within(version as HTMLElement).getByText("Awaiting the signed agreement")).toBeTruthy();
+    expect(within(version as HTMLElement).getByText(/^Locked for signing: /).textContent).toMatch(/Nov 21, 2026.*10:15/);
     expect(screen.getAllByText("Proposed terms: not confirmed by the owner yet.")).toHaveLength(1);
     expect(screen.getAllByText("Proposed fee policy: not confirmed by the owner yet.")).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Edit the draft" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Send to the owner" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lock for signing" })).toBeNull();
   });
 });
 
@@ -214,8 +214,8 @@ describe("AgreementDetailView, the owner's answer and a new draft (brokerage-agr
 
     await screen.findByRole("heading", { level: 1, name: m.title });
     const versions = screen.getByRole("region", { name: m.versions });
-    expect(within(versions).getByText("Rejected by the owner")).toBeTruthy();
-    expect(within(versions).getByText(/^Rejected by the owner on /).textContent).toMatch(/Nov 22, 2026.*10:15/);
+    expect(within(versions).getByText("Owner declined")).toBeTruthy();
+    expect(within(versions).getByText(/^Declined online by the owner on /).textContent).toMatch(/Nov 22, 2026.*10:15/);
     expect(within(versions).getByText("Reason: The rent is too low.")).toBeTruthy();
     expect(screen.getByText(en.BrokerageAgreement.newDraft.notice)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Edit the draft" })).toBeNull();
@@ -228,7 +228,7 @@ describe("AgreementDetailView, the owner's answer and a new draft (brokerage-agr
     const [, second] = within(screen.getByRole("region", { name: m.versions })).getAllByRole("listitem");
     expect(within(second as HTMLElement).getByText("Draft")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Edit the draft" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Send to the owner" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Lock for signing" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: en.BrokerageAgreement.newDraft.open })).toBeNull();
   });
 
@@ -287,9 +287,9 @@ describe("AgreementDetailView, the owner's answer and a new draft (brokerage-agr
     await screen.findByRole("heading", { level: 1, name: m.title });
     const rows = within(screen.getByRole("region", { name: m.versions })).getAllByRole("listitem") as HTMLElement[];
     expect(within(rows[0] as HTMLElement).getByText("No reason given.")).toBeTruthy();
-    expect(within(rows[1] as HTMLElement).getByText(/^No answer by /).textContent).toMatch(/Nov 28, 2026.*10:15/);
-    expect(within(rows[2] as HTMLElement).getByText(/^Confirmed by the owner on /).textContent).toMatch(/Nov 22, 2026.*10:15/);
-    expect(within(rows[3] as HTMLElement).getByText(/^The owner may answer until /).textContent).toMatch(/Nov 28, 2026.*10:15/);
+    expect(within(rows[1] as HTMLElement).getByText(/^No signed agreement recorded by /).textContent).toMatch(/Nov 28, 2026.*10:15/);
+    expect(within(rows[2] as HTMLElement).getByText(/^Confirmed online by the owner on /).textContent).toMatch(/Nov 22, 2026.*10:15/);
+    expect(within(rows[3] as HTMLElement).getByText(/^The signed agreement may be recorded until /).textContent).toMatch(/Nov 28, 2026.*10:15/);
     expect(screen.queryByRole("button", { name: en.BrokerageAgreement.newDraft.open })).toBeNull();
   });
 });

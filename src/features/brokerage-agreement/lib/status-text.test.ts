@@ -25,12 +25,12 @@ describe("status texts (brokerage-agreement E05-S2, BR-5, S2-D4)", () => {
 
     const versions: [string, string][] = [
       ["DRAFT", "Draft"],
-      ["AWAITING_OWNER", "Awaiting the owner"],
-      ["OWNER_CONFIRMED", "Confirmed by the owner"],
+      ["AWAITING_OWNER", "Awaiting the signed agreement"],
+      ["OWNER_CONFIRMED", "Awaiting activation"],
       ["ACTIVATED", "Activated"],
       ["EFFECTIVE", "In effect"],
       ["SUPERSEDED", "Superseded"],
-      ["OWNER_REJECTED", "Rejected by the owner"],
+      ["OWNER_REJECTED", "Owner declined"],
       ["LAPSED", "Lapsed"],
       ["ACTIVATION_REFUSED", "Activation refused"],
       ["CANCELLED", "Cancelled"],

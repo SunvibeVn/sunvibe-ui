@@ -12,9 +12,9 @@ describe("history texts (brokerage-agreement E05-S7, S7-D7, S7-D8, spec section 
     const table: [string, string][] = [
       ["CREATED", "Agreement drafted"],
       ["DRAFT_EDITED", "Draft edited"],
-      ["VERSION_SENT", "Sent to the owner"],
-      ["OWNER_CONFIRMED", "Confirmed by the owner"],
-      ["OWNER_REJECTED", "Declined by the owner"],
+      ["VERSION_SENT", "Locked for signing"],
+      ["OWNER_CONFIRMED", "Confirmed online by the owner (old path)"],
+      ["OWNER_REJECTED", "Declined online by the owner (old path)"],
       ["VERSION_LAPSED", "Lapsed"],
       ["DRAFT_OPENED", "New draft opened"],
       ["ACTIVATED", "Activated"],

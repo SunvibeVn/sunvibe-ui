@@ -99,7 +99,7 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
     expect(screen.queryByRole("region", { name: b.advertising.title })).toBeNull();
     expect(screen.queryByRole("region", { name: b.activation.title })).toBeNull();
     expect(screen.queryByText(WAITING)).toBeNull();
-    expect(within(versionsRegion()).getByText(/^Confirmed by the owner on /)).toBeTruthy();
+    expect(within(versionsRegion()).getByText(/^Confirmed online by the owner on /)).toBeTruthy();
   });
 
   it("agreementDetailView_statementWithoutMayDecide_waitingLineOnly: a reader who may not decide sees until when the version waits, and no activation section", async () => {
@@ -133,8 +133,8 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
       activationStatement: null,
     });
     const causes: [BrokerageAgreementVersion, RegExp][] = [
-      [{ ...CONFIRMED, status: "OWNER_REJECTED", activateBy: null }, /^Rejected by the owner on /],
-      [{ ...CONFIRMED, status: "LAPSED", ownerAnsweredAt: null, activateBy: null }, /^No answer by /],
+      [{ ...CONFIRMED, status: "OWNER_REJECTED", activateBy: null }, /^Declined online by the owner on /],
+      [{ ...CONFIRMED, status: "LAPSED", ownerAnsweredAt: null, activateBy: null }, /^No signed agreement recorded by /],
       [
         {
           ...CONFIRMED,
