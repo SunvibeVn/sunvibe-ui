@@ -64,22 +64,10 @@ export type BrokerageAgreementDraftSubmissionRequest = Schemas["BrokerageAgreeme
 export type FeeFormulaType = NonNullable<BrokerageAgreementFeeFormula["type"]>;
 export type EarlyLeaseEndType = NonNullable<BrokerageAgreementEarlyLeaseEnd["type"]>;
 
-// The owner's answer to a sent version, and a new draft after a rejection or a lapse (brokerage-agreement E05-S5).
+// A new draft after a version that did not take effect (brokerage-agreement E05-S5).
 
-/**
- * The account's agreements holding a sent version (S5-D1): at most 50, newest sending first; `more` when there are more.
- * An account that is not an owner gets an empty list, the same as an owner with nothing (S5-D18).
- */
-export type BrokerageAgreementOwnerList = Schemas["BrokerageAgreementOwnerList"];
-/** One agreement of the owner: its unit and location, its sent versions in their effective state, the statement. */
-export type BrokerageAgreementOwnerItem = Schemas["BrokerageAgreementOwnerItem"];
-/** The confirmation statement of the version the owner may answer now; its `version` goes back with a confirmation. */
+/** A statement shown with its version, which goes back with the command that makes it (S5-D5, S6-D1, S11-D4). */
 export type BrokerageAgreementStatement = Schemas["BrokerageAgreementStatement"];
-/** Confirming 1 to 20 sent versions with the current password and the statement version read (S5-D5). */
-export type BrokerageAgreementConfirmationRequest = Schemas["BrokerageAgreementConfirmationRequest"];
-export type BrokerageAgreementConfirmationItemInput = Schemas["BrokerageAgreementConfirmationItemInput"];
-/** Declining the version waiting for the owner, with an optional private reason (S5-D7). */
-export type BrokerageAgreementRejectionRequest = Schemas["BrokerageAgreementRejectionRequest"];
 /** Opening the next draft version: only the data version the page read (S5-D10). */
 export type BrokerageAgreementNewDraftRequest = Schemas["BrokerageAgreementNewDraftRequest"];
 
@@ -100,6 +88,23 @@ export type BrokerageAgreementActivationRequest = Schemas["BrokerageAgreementAct
 /** Refusing the activation: one of two reasons, an optional note and the data version (S6-D4). */
 export type BrokerageAgreementActivationRefusalRequest = Schemas["BrokerageAgreementActivationRefusalRequest"];
 export type ActivationRefusalType = NonNullable<BrokerageAgreementActivationRefusalRequest["reasonType"]>;
+
+// The signed paper agreement (brokerage-agreement E05-S11, S11-D3 to S11-D5, S11-D12).
+
+/**
+ * What staff recorded for a version locked for signing: SIGNED with the document's values, or NOT_SIGNED with a private
+ * reason; no user id (S11-D12). Private values (BR-17), on the staff detail only.
+ */
+export type BrokerageAgreementPaperRecord = Schemas["BrokerageAgreementPaperRecord"];
+/** Recording one signed document for 1 to 20 versions of one owner, all or nothing, with the statement version read. */
+export type BrokerageAgreementPaperRecordRequest = Schemas["BrokerageAgreementPaperRecordRequest"];
+/** The signed document as written on it: its type, number, signing date and both signatories. */
+export type BrokerageAgreementPaperDocumentInput = Schemas["BrokerageAgreementPaperDocumentInput"];
+/** One version the document covers, with the data version of its agreement the page read. */
+export type BrokerageAgreementPaperItemInput = Schemas["BrokerageAgreementPaperItemInput"];
+/** "Owner did not sign": the version, the data version the page read and an optional private reason (S11-D5). */
+export type BrokerageAgreementNotSignedRequest = Schemas["BrokerageAgreementNotSignedRequest"];
+export type PaperDocumentType = BrokerageAgreementPaperDocumentInput["type"];
 
 // Agreement list and history (brokerage-agreement E05-S7).
 

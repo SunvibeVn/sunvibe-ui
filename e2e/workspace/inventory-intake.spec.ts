@@ -26,8 +26,6 @@ import {
 // test), and 5 of the 10 owner POSTs to the property confirmations (/api/v1/me/property-confirmations/**) an IP may
 // send in 15 minutes, which only a restart of the API resets: a second run in a row can meet the limit. No trace, video or screenshot in
 // this project (playwright.workspace.config.ts): the code, the phrase and the password must not land in a file.
-// The owner POSTs to the agreements (/api/v1/me/brokerage-agreements/**) count in their own bucket, 10 per 15 minutes:
-// 4 of them per run (a rejection and two confirmations in the chain, one confirmation in E2E-1 of the listing tests).
 // The anonymous report POSTs (/api/v1/public/listing-reports) count in their own bucket, 5 an hour per address: 1 of them
 // per run (W-2), so five runs an hour fit; W-2's other answers are made up in the browser and never reach the API.
 //
@@ -484,20 +482,20 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(button(mainArea(admin), "Edit the draft")).toHaveCount(0);
   });
 
-  test("agreementSend_feePolicyThenSend_awaitingTheOwner (UF-6, brokerage-agreement US-1 AC-3, AC-5, BR-7, S4-D15)", async () => {
+  test("agreementLock_feePolicyThenLock_awaitingTheSignedAgreement (UF-6, E2E-1, brokerage-agreement US-1 AC-3, AC-5, BR-7, S4-D15, S11-D2, S11-D13)", async () => {
     // On the agreement page the previous test leaves open: its terms and consent are complete, its fee policy is not.
-    // The dev profile has the BR-19 switch on (S4-D8); the owner's notice row is written, and no spec reads the mail.
+    // The BR-19 switch is on in the dev profile; no notice is written, D9-25.
     const agreementPath = new URL(sale.url()).pathname;
     const agreement = mainArea(sale);
-    const sendDialog = sale.getByRole("dialog", { name: "Send this version to the owner", exact: true });
+    const sendDialog = sale.getByRole("dialog", { name: "Lock this version for signing", exact: true });
     const submissions = (calls: { method: string; url: URL }[]) =>
       calls.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/draft/submission"));
 
-    // Sending a version without its fee policy is refused with the five missing parts, in order; it stays a draft.
-    await button(agreement, "Send to the owner").click({ timeout: 20_000 });
+    // Locking a version without its fee policy is refused with the five missing parts, in order; it stays a draft.
+    await button(agreement, "Lock for signing").click({ timeout: 20_000 });
     await expect(sendDialog).toBeVisible();
-    await button(sendDialog, "Send").click();
-    await expect(sendDialog.getByText("This version cannot be sent yet. Missing:", { exact: true })).toBeVisible({
+    await button(sendDialog, "Lock").click();
+    await expect(sendDialog.getByText("This version cannot be locked yet. Missing:", { exact: true })).toBeVisible({
       timeout: 20_000,
     });
     await expect(sendDialog.getByRole("listitem")).toHaveText([
@@ -542,78 +540,64 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     for (const text of feeLines) await expect(agreement.getByText(text, { exact: true })).toBeVisible({ timeout: 20_000 });
     expect(saves.filter((call) => call.method === "PUT" && call.url.pathname.endsWith("/draft"))).toHaveLength(1);
 
-    // A double click on Send sends one request, with the data version of the read after the save (Review Focus 4).
+    // A double click on Lock sends one request, with the data version of the read after the save (Review Focus 4).
     const sends = recordApiCalls(sale);
-    await button(agreement, "Send to the owner").click();
+    await button(agreement, "Lock for signing").click();
     await expect(sendDialog).toContainText(
-      "Version 1 goes to the owner of this unit. After sending, it can no longer be edited. The owner gets an email that asks them to sign in and read it.",
+      "Version 1 is locked to be signed on paper with the owner of this unit. After locking, it can no longer be edited. Record the signed agreement within 7 days. Sunvibe sends the owner nothing.",
     );
-    await button(sendDialog, "Send").dblclick();
+    await button(sendDialog, "Lock").dblclick();
     await expect(sendDialog).toHaveCount(0, { timeout: 20_000 });
     const sentPage = [
       "Awaiting confirmation",
-      "Awaiting the owner",
+      "Awaiting the signed agreement",
       "Proposed terms: not confirmed by the owner yet.",
       "Proposed fee policy: not confirmed by the owner yet.",
       "From a lease term of 12 months: 100% of one month's rent",
     ];
     for (const text of sentPage) await expect(agreement.getByText(text, { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(agreement.getByText(/^Sent to the owner: /)).toBeVisible();
+    await expect(agreement.getByText(/^Locked for signing: /)).toBeVisible();
     await expect(button(agreement, "Edit the draft")).toHaveCount(0);
-    await expect(button(agreement, "Send to the owner")).toHaveCount(0);
+    await expect(button(agreement, "Lock for signing")).toHaveCount(0);
     expect(submissions(sends)).toHaveLength(1);
+    // The Sale, the lead's assignee, is offered the record of the signed agreement or that the owner did not sign (UF-1).
+    const signed = agreement.getByRole("region", { name: "Signed agreement", exact: true });
+    await expect(signed).toBeVisible();
+    await expect(button(signed, "Record the signed agreement")).toBeVisible();
+    await expect(button(signed, "Owner did not sign")).toBeVisible();
 
     // A manager reads the same at the same address, with no action (brokerage-agreement BR-16).
     await admin.goto(agreementPath);
     for (const text of sentPage) await expect(mainArea(admin).getByText(text, { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(mainArea(admin).getByText(/^Sent to the owner: /)).toBeVisible();
+    await expect(mainArea(admin).getByText(/^Locked for signing: /)).toBeVisible();
     await expect(button(mainArea(admin), "Edit the draft")).toHaveCount(0);
-    await expect(button(mainArea(admin), "Send to the owner")).toHaveCount(0);
+    await expect(button(mainArea(admin), "Lock for signing")).toHaveCount(0);
+    await expect(mainArea(admin).getByRole("region", { name: "Signed agreement", exact: true })).toHaveCount(0);
   });
 
-  test("agreementOwner_declineNewDraftConfirm_answeredVersions (E2E-1, brokerage-agreement US-2 AC-1 to AC-3, BR-5, BR-17)", async () => {
-    // The agreement page the previous test leaves open on the Sale's side; the owner is CUSTOMER, signed in at U-8 and the
-    // declared owner of L15's intake (spec A-2: the owner step above asks CUSTOMER's email, and CUSTOMER confirms it).
-    // Owner POSTs: one rejection and two confirmations, of the 10 per 15 minutes of the agreements' own bucket. One wrong
-    // password only: the account's re-authentication counter is the one U-8 used.
+  test("agreementPaper_notSignedNewDraftRecorded_awaitingActivation (E2E-2, brokerage-agreement US-2 AC-1, AC-3, AC-5, E-6, BR-17)", async () => {
+    // The agreement page the previous test leaves open on the Sale's side, version 1 locked for signing. The Sale, the
+    // lead's assignee, records that the owner did not sign it, opens version 2, locks it and records its signed agreement.
     const agreementPath = new URL(sale.url()).pathname;
     const agreement = mainArea(sale);
-    const ownerCard = owner.getByRole("listitem").filter({ has: owner.getByRole("heading", { level: 2 }) });
-    const declineDialog = owner.getByRole("dialog", { name: "Decline version 1", exact: true });
-    const password = CUSTOMER.password ?? "";
-    expect(password).not.toBe("");
+    const signed = agreement.getByRole("region", { name: "Signed agreement", exact: true });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
 
-    // The owner opens the agreements from the account overview and reads version 1, its unit and its terms.
-    await owner.goto("/account");
-    await owner.getByRole("link", { name: "Open your agreements", exact: true }).click({ timeout: 20_000 });
-    await expect(owner).toHaveURL(/\/account\/brokerage-agreements$/);
-    await expect(owner.getByRole("heading", { level: 1, name: "Brokerage agreements", exact: true })).toBeVisible();
-    await expect(ownerCard).toHaveCount(1, { timeout: 20_000 });
-    await expect(ownerCard.getByRole("heading", { level: 2 })).toHaveText(/^(Unit .+|A unit with no code)$/);
-    await expect(ownerCard.getByText("Long-term rental", { exact: true })).toBeVisible();
-    await expect(ownerCard.getByRole("heading", { name: "Version 1", exact: true })).toBeVisible();
-    await expect(ownerCard.getByText(/^Waiting for your answer until \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)).toBeVisible();
-    await expect(ownerCard.getByText(/^Version 1 of the brokerage agreement for unit /)).toBeVisible();
-    for (const text of ["8,000,000 VND per month", "From a lease term of 12 months: 100% of one month's rent"]) {
-      await expect(ownerCard.getByText(text, { exact: true })).toBeVisible();
-    }
-    await expect(owner.getByText("Proposed terms: not confirmed by the owner yet.", { exact: true })).toHaveCount(0);
-    await expect(owner.getByText("Proposed fee policy: not confirmed by the owner yet.", { exact: true })).toHaveCount(0);
-    await expectNoSidewaysScroll(owner);
-
-    // The owner declines version 1 with a reason; no password is asked.
-    await button(ownerCard, "Decline").click();
-    await declineDialog.getByLabel(/^Reason/).fill("The rent is too low.");
-    await button(declineDialog, "Decline").click();
-    await expect(declineDialog).toHaveCount(0, { timeout: 20_000 });
-    await expect(ownerCard.getByText(/^You declined it on /)).toBeVisible({ timeout: 20_000 });
-    await expect(ownerCard.getByText("Your reason: The rent is too low.", { exact: true })).toBeVisible();
-    await expect(ownerCard.getByRole("checkbox")).toHaveCount(0);
-
-    // The Sale reads the rejection, opens a new draft, a copy of version 1, and sends it.
+    // The Sale records that the owner did not sign version 1, with a reason.
     await sale.goto(agreementPath);
-    await expect(agreement.getByText("Rejected by the owner", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(agreement.getByText(/^Rejected by the owner on /)).toBeVisible();
+    await expect(signed).toBeVisible({ timeout: 20_000 });
+    await expect(button(signed, "Owner did not sign")).toBeVisible();
+    await button(signed, "Owner did not sign").click();
+    const notSignedDialog = sale.getByRole("dialog", { name: "Owner did not sign version 1", exact: true });
+    await expect(notSignedDialog).toBeVisible();
+    await notSignedDialog.getByLabel(/^Reason/).fill("The rent is too low.");
+    await expect(button(notSignedDialog, "Record")).toBeVisible();
+    await button(notSignedDialog, "Record").click();
+    await expect(notSignedDialog).toHaveCount(0, { timeout: 20_000 });
+
+    // The Sale reads the record, opens a new draft, a copy of version 1, and locks it.
+    await expect(agreement.getByText("Owner declined", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(agreement.getByText(/^Recorded as not signed by the owner on /)).toBeVisible();
     await expect(agreement.getByText("Reason: The rent is too low.", { exact: true })).toBeVisible();
     await expect(agreement.getByText("Drafting", { exact: true })).toBeVisible();
     const newDrafts = recordApiCalls(sale);
@@ -623,47 +607,58 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(button(agreement, "Edit the draft")).toBeVisible();
     expect(newDrafts.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/draft"))).toHaveLength(1);
 
-    const sendDialog = sale.getByRole("dialog", { name: "Send this version to the owner", exact: true });
-    await button(agreement, "Send to the owner").click();
-    await expect(sendDialog).toContainText("Version 2 goes to the owner of this unit.");
-    await button(sendDialog, "Send").click();
+    const sendDialog = sale.getByRole("dialog", { name: "Lock this version for signing", exact: true });
+    await expect(button(agreement, "Lock for signing")).toBeVisible();
+    await button(agreement, "Lock for signing").click();
+    await expect(sendDialog).toContainText("Version 2 is locked to be signed on paper with the owner of this unit.");
+    await expect(button(sendDialog, "Lock")).toBeVisible();
+    await button(sendDialog, "Lock").click();
     await expect(sendDialog).toHaveCount(0, { timeout: 20_000 });
-    await expect(agreement.getByText("Awaiting the owner", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(agreement.getByText(/^The owner may answer until /)).toBeVisible();
+    await expect(agreement.getByText("Awaiting the signed agreement", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(agreement.getByText(/^The signed agreement may be recorded until /)).toBeVisible();
 
-    // The owner reads again: only version 2 has a box; a wrong password says so, the right one confirms it.
-    await owner.reload();
-    const box = ownerCard.getByRole("checkbox", { name: "I have read version 2 and confirm it", exact: true });
-    await expect(box).toBeVisible({ timeout: 20_000 });
-    await expect(ownerCard.getByRole("checkbox")).toHaveCount(1);
-    await expect(ownerCard.getByText(/^Version 2 of the brokerage agreement for unit /)).toBeVisible();
-    await box.check();
-    await owner.getByLabel("Current password", { exact: true }).fill("not-the-password");
-    await button(owner, "Confirm the selected versions (1)").click();
-    await expect(owner.getByText("That password isn't right.", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(owner.getByLabel("Current password", { exact: true })).toHaveValue("");
+    // The Sale records the signed agreement of version 2: the document, version 2 shown in full and its statement ticked;
+    // a double click sends one request.
+    await expect(signed).toBeVisible();
+    await expect(button(signed, "Record the signed agreement")).toBeVisible();
+    await button(signed, "Record the signed agreement").click();
+    const recordDialog = sale.getByRole("dialog", { name: "Record the signed agreement", exact: true });
+    await expect(recordDialog).toBeVisible();
+    await expect(recordDialog.getByRole("radio", { name: "Contract", exact: true })).toBeChecked();
+    await recordDialog.getByLabel("Document number", { exact: true }).fill("HDMG-E2E/001");
+    await recordDialog.getByLabel("Signing date", { exact: true }).fill(today);
+    await recordDialog.getByLabel("Owner's signatory", { exact: true }).fill("E2E Owner");
+    await recordDialog.getByLabel("Sunvibe's signatory: name", { exact: true }).fill("E2E Signatory");
+    await recordDialog.getByLabel("Sunvibe's signatory: title", { exact: true }).fill("Director");
+    for (const text of ["8,000,000 VND per month", "From a lease term of 12 months: 100% of one month's rent"]) {
+      await expect(recordDialog.getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect(button(recordDialog, "Record")).toBeDisabled();
+    await recordDialog.getByRole("checkbox", { name: "I make the statement above for version 2.", exact: true }).check();
+    await expect(button(recordDialog, "Record")).toBeEnabled();
+    const records = recordApiCalls(sale);
+    await button(recordDialog, "Record").dblclick();
+    await expect(recordDialog).toHaveCount(0, { timeout: 20_000 });
+    expect(records.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/paper-records"))).toHaveLength(1);
 
-    await owner.getByLabel("Current password", { exact: true }).fill(password);
-    await button(owner, "Confirm the selected versions (1)").click();
-    await expect(ownerCard.getByText(/^You confirmed it on /)).toBeVisible({ timeout: 20_000 });
-    await expect(ownerCard.getByText(/^You declined it on /)).toBeVisible();
-    await expect(owner.getByLabel("Current password", { exact: true })).toHaveCount(0);
-    expect(await storedText(owner)).not.toContain(password);
-    expect(owner.url()).not.toContain(password);
-
-    // The Sale reads the confirmation; the agreement still awaits a manager's activation (the next test, E05-S6).
-    await sale.reload();
-    await expect(agreement.getByText("Confirmed by the owner", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(agreement.getByText(/^Confirmed by the owner on /)).toBeVisible();
+    // Version 2 awaits a manager's activation (the next test, E05-S6), with its signed document.
+    await expect(agreement.getByText("Awaiting activation", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(agreement.getByText(/^Signed agreement recorded on /)).toBeVisible();
+    const signedDocument = agreement.getByRole("group", { name: "The signed document", exact: true });
+    await expect(signedDocument).toHaveCount(1);
+    for (const text of ["Contract", "HDMG-E2E/001", "E2E Owner", "E2E Signatory, Director"]) {
+      await expect(signedDocument.getByText(text, { exact: true })).toBeVisible();
+    }
+    await expect(signed).toHaveCount(0);
     await expect(agreement.getByText("Awaiting confirmation", { exact: true })).toBeVisible();
     await expect(button(agreement, "Open a new draft")).toHaveCount(0);
   });
 
   test("agreementActivation_managerActivates_advertisingAnswer (E2E-1, brokerage-agreement US-3 AC-1, AC-2, AC-5, US-4 AC-1)", async () => {
-    // The agreement page the previous test leaves open on the Sale's side, version 2 confirmed by the owner. The manager is
-    // the chain's admin page (E2E Admin, seed ADMIN): it may see L15 and is neither its assignee (E2E Sale, never
-    // reassigned in the chain) nor an author of a version (every draft, edit, new draft and sending above is the Sale's),
-    // so it may decide (brokerage-agreement S6-D2, A-4, E05S6-P10). Version 2 is a copy of version 1, whose period is fixed
+    // The agreement page the previous test leaves open on the Sale's side, version 2's signed agreement recorded by the
+    // Sale. The manager is the chain's admin page (E2E Admin, seed ADMIN): it may see L15 and is neither its assignee (E2E
+    // Sale, never reassigned in the chain) nor an author of a version nor its recorder (every draft, edit, new draft, lock
+    // and record above is the Sale's), so it may decide (brokerage-agreement S6-D2, A-4, E05S6-P10, S11-D6). Version 2 is a copy of version 1, whose period is fixed
     // in agreementDraft_fromTheLeadPage_opensItsPage (1 Jan 2027 to 31 Dec 2027): the outcome follows today's date in
     // Vietnam, and once that period has passed the test fails before it activates, never skips. No login, no owner POST.
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
@@ -675,7 +670,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const beforeStart = today < "2027-01-01";
     const agreementPath = new URL(sale.url()).pathname;
     const agreement = mainArea(sale);
-    const DOCUMENT = /^Document HDMG-E2E\/001, signed on .+; signed for Sunvibe by E2E Signatory, Director\.$/;
+    /** The record's panel: the signed document as the Sale recorded it (brokerage-agreement S11-D6, S11-D12). */
+    const DOCUMENT = (scope: Locator): Locator =>
+      scope.getByRole("group", { name: "The signed document", exact: true }).getByText("HDMG-E2E/001", { exact: true });
+    /** The time of the call: the Vietnam wall time to the minute (A-2), not before the record and not after now. */
+    const calledAt = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 
     // The Sale, the lead's assignee, sees until when the version waits and no activation section.
     await expect(agreement.getByText(/^Waiting for a manager's activation until /)).toBeVisible({ timeout: 20_000 });
@@ -684,16 +683,15 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       agreement.getByRole("region", { name: "Advertising", exact: true }).getByText("The agreement is not in effect yet.", { exact: true }),
     ).toBeVisible();
 
-    // The manager opens the agreement, enters the signed document, makes the statement and activates once.
+    // The manager opens the agreement, reads when the signed agreement of version 2 was recorded and its document, enters
+    // the time of the call, makes the statement and activates once.
     await admin.goto(agreementPath);
     const page = mainArea(admin);
     const section = page.getByRole("region", { name: "Activation", exact: true });
     await expect(section).toBeVisible({ timeout: 20_000 });
-    await expect(section.getByText(/^The owner confirmed version 2 on .+\. Activate it by .+\.$/)).toBeVisible();
-    await section.getByLabel("Document number", { exact: true }).fill("HDMG-E2E/001");
-    await section.getByLabel("Signed on", { exact: true }).fill(today);
-    await section.getByLabel("Sunvibe's signatory: name", { exact: true }).fill("E2E Signatory");
-    await section.getByLabel("Sunvibe's signatory: title", { exact: true }).fill("Director");
+    await expect(section.getByText(/^The signed agreement of version 2 was recorded on .+\. Activate it by .+\.$/)).toBeVisible();
+    await expect(DOCUMENT(section)).toBeVisible();
+    await section.getByLabel("Time of the call", { exact: true }).fill(calledAt);
     await expect(button(section, "Activate")).toBeDisabled();
     await section.getByRole("checkbox", { name: "I make the statement above.", exact: true }).check();
     const activations = recordApiCalls(admin);
@@ -702,10 +700,9 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     expect(activations.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/activation"))).toHaveLength(1);
 
     await expect(page.getByText("Active", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(DOCUMENT)).toBeVisible();
+    await expect(DOCUMENT(page)).toBeVisible();
+    await expect(page.getByText(/^The owner was called at .+\.$/)).toBeVisible();
     const panel = page.getByRole("region", { name: "Advertising", exact: true });
-    const ownerCard = owner.getByRole("listitem").filter({ has: owner.getByRole("heading", { level: 2 }) });
-    await owner.reload();
     if (beforeStart) {
       await expect(page.getByText("Activated", { exact: true })).toBeVisible();
       await expect(page.getByText(/^Activated on .+; takes effect on 1 Jan 2027\.$/)).toBeVisible();
@@ -713,17 +710,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       await expect(panel).toHaveText(
         ["Advertising", "Sunvibe may not advertise this unit now:", "Advertising starts on 1 Jan 2027."].join(""),
       );
-      await expect(ownerCard.getByText("Signed and activated. It takes effect on 1 Jan 2027.", { exact: true })).toBeVisible({
-        timeout: 20_000,
-      });
     } else {
       await expect(page.getByText("In effect", { exact: true })).toBeVisible();
       await expect(page.getByText("In effect.", { exact: true })).toBeVisible();
       await expect(panel.getByText("Sunvibe may advertise this unit until the end of 31 Dec 2027.", { exact: true })).toBeVisible();
-      await expect(ownerCard.getByText("In effect until 31 Dec 2027.", { exact: true })).toBeVisible({ timeout: 20_000 });
     }
-    // The owner page shows no activation record (brokerage-agreement S6-D21, BR-17).
-    await expect(owner.getByText(/HDMG-E2E\/001|E2E Signatory/)).toHaveCount(0);
   });
 
   test("agreementList_activeRowAndHistory_saleAndLeader (E2E-1, brokerage-agreement US-4 AC-3, AC-4)", async ({ browser }) => {
@@ -812,8 +803,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const event = (text: string): Locator => history.getByRole("listitem").filter({ has: sale.getByText(text, { exact: true }) });
     await expect(event("Activated")).toHaveCount(1, { timeout: 20_000 });
     await expect(event("Activated").getByText(fixture.admin.name, { exact: true })).toBeVisible();
-    await expect(event("Confirmed by the owner")).toHaveCount(1);
-    await expect(event("Confirmed by the owner").getByText("The owner", { exact: true })).toBeVisible();
+    await expect(event("Signed agreement recorded")).toHaveCount(1);
+    await expect(event("Signed agreement recorded").getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(event("Agreement drafted")).toHaveCount(1);
     await expect(history.getByText("The rent is too low.")).toHaveCount(0);
     await expect(button(history, "Hide history")).toBeVisible();
@@ -834,11 +825,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     }
   });
 
-  test("agreementStop_suspendLiftTerminateCancel_staffAndOwner (E2E-1, brokerage-agreement US-5 AC-2, AC-4, AC-5, US-1 AC-5)", async () => {
+  test("agreementStop_suspendLiftTerminateCancel_staff (E2E-5, brokerage-agreement US-5 AC-2, AC-4, AC-5, US-1 AC-5)", async () => {
     // The agreement the chain activated above (version 2, 1 Jan 2027 to 31 Dec 2027, set in
     // agreementDraft_fromTheLeadPage_opensItsPage), open on the Sale's side. The manager is the chain's admin page (E2E
     // Admin: a manager who is not the lead's assignee, so it may suspend and lift, brokerage-agreement S8-D6); the Sale
-    // (the assignee) ends it as a let unit and cancels a new draft (S8-D5, S8-D7); the owner page reads the end. The lines
+    // (the assignee) ends it as a let unit and cancels a new draft (S8-D5, S8-D7). The lines
     // follow today's date in Vietnam as the tests above read it; once that period has passed the test fails with the same
     // message, never skips. No login, no owner POST (E05S8-P14): the header's budget is unchanged.
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
@@ -922,15 +913,6 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     // A history row holds no reason (brokerage-agreement BR-17, S8-D10).
     await expect(history.getByText(/complaint|not known/i)).toHaveCount(0);
 
-    // 4. The owner page, read again, says version 2 ended, with no staff reason (S8-D16, BR-17).
-    const ownerCard = owner.getByRole("listitem").filter({ has: owner.getByRole("heading", { level: 2 }) });
-    await owner.reload();
-    const ownerVersion2 = ownerCard
-      .getByRole("listitem")
-      .filter({ has: owner.getByRole("heading", { level: 3, name: "Version 2", exact: true }) });
-    await expect(ownerVersion2.getByText("Ended.", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(owner.getByText(/complaint|not known|checked with the owner/i)).toHaveCount(0);
-
     // 5. The unit's slot is free (BR-1): the Sale drafts a new agreement from the lead page and cancels it.
     await sale.goto(`/workspace/owner-leads/${L15.id}`);
     const unit = mainArea(sale).getByRole("region", { name: "Agreement eligibility", exact: true }).getByRole("listitem");
@@ -969,7 +951,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
   // Listing publication (listing-publish E06-S1, E2E-1 and E2E-2): an agreement in effect on the run date, then its listing.
   // Its dates follow the run date in Vietnam (E06S1-D13, SV-326 (2)), so these tests never meet a passed period. No login:
-  // the chain's three pages. One owner POST: the confirmation of E2E-1 (the header's agreements bucket).
+  // the chain's three pages. No owner POST: the Sale records the signed paper of E2E-1 (brokerage-agreement S11-D3).
 
   /** `date` (yyyy-mm-dd) plus `months` calendar months, the day clamped to the last day of the month it lands in. */
   function plusMonths(date: string, months: number): string {
@@ -985,14 +967,12 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
   test("listingAgreement_inEffectFromToday_activated (E2E-1, PLAN8-D3 (2), SV-326 (2))", async () => {
     // L15's unit is free again: the chain's agreement ended and its next draft was cancelled (the stop test above). The Sale
-    // drafts from today to today + 6 months, completes the terms and the fee policy and sends version 1 with the chain's
-    // inputs; the owner (CUSTOMER, signed in at U-8) confirms it; the chain's admin (not the assignee, author of no
-    // version) activates it, signed today, so it is in effect at once.
+    // drafts from today to today + 6 months, completes the terms and the fee policy, locks version 1 with the chain's
+    // inputs and records its signed paper, signed today; no owner POST is made. The chain's admin (not the assignee,
+    // author of no version, not its recorder) activates it, so it is in effect at once.
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
     const start = today;
     const end = plusMonths(today, 6);
-    const password = CUSTOMER.password ?? "";
-    expect(password).not.toBe("");
 
     // The draft, from the lead page.
     await sale.goto(`/workspace/owner-leads/${L15.id}`);
@@ -1045,7 +1025,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(agreement.getByRole("heading", { name: "Editing the draft", exact: true })).toHaveCount(0, { timeout: 20_000 });
     await expect(agreement.getByText("8,000,000 VND per month", { exact: true })).toBeVisible({ timeout: 20_000 });
 
-    // The fee policy, as agreementSend_feePolicyThenSend_awaitingTheOwner enters it.
+    // The fee policy, as agreementLock_feePolicyThenLock_awaitingTheSignedAgreement enters it.
     await button(agreement, "Edit the draft").click();
     await agreement.getByLabel("How the fee is set", { exact: true }).selectOption({ label: "Percentage of one month's rent" });
     await expect(agreement.getByLabel("Lease term from (months)", { exact: true })).toHaveValue("1");
@@ -1063,38 +1043,42 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       agreement.getByText("From a lease term of 12 months: 100% of one month's rent", { exact: true }),
     ).toBeVisible({ timeout: 20_000 });
 
-    // Sent to the owner.
-    const sendDialog = sale.getByRole("dialog", { name: "Send this version to the owner", exact: true });
-    await button(agreement, "Send to the owner").click();
-    await expect(sendDialog).toContainText("Version 1 goes to the owner of this unit.");
-    await button(sendDialog, "Send").click();
+    // Locked for signing.
+    const sendDialog = sale.getByRole("dialog", { name: "Lock this version for signing", exact: true });
+    await expect(button(agreement, "Lock for signing")).toBeVisible();
+    await button(agreement, "Lock for signing").click();
+    await expect(sendDialog).toContainText("Version 1 is locked to be signed on paper with the owner of this unit.");
+    await expect(button(sendDialog, "Lock")).toBeVisible();
+    await button(sendDialog, "Lock").click();
     await expect(sendDialog).toHaveCount(0, { timeout: 20_000 });
-    await expect(agreement.getByText("Awaiting the owner", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(agreement.getByText("Awaiting the signed agreement", { exact: true })).toBeVisible({ timeout: 20_000 });
 
-    // The owner confirms version 1 with the current password (the steps of agreementOwner_declineNewDraftConfirm_answeredVersions).
-    // The chain's own agreement is answered, so this version holds the only box.
-    await owner.goto("/account/brokerage-agreements");
-    const box = owner.getByRole("checkbox", { name: "I have read version 1 and confirm it", exact: true });
-    await expect(box).toBeVisible({ timeout: 20_000 });
-    await expect(owner.getByRole("checkbox")).toHaveCount(1);
-    await box.check();
-    await owner.getByLabel("Current password", { exact: true }).fill(password);
-    await button(owner, "Confirm the selected versions (1)").click();
-    await expect(owner.getByRole("checkbox")).toHaveCount(0, { timeout: 20_000 });
-    await expect(owner.getByLabel("Current password", { exact: true })).toHaveCount(0);
-    expect(await storedText(owner)).not.toContain(password);
-    await sale.reload();
-    await expect(agreement.getByText("Confirmed by the owner", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // The Sale records the signed paper, signed today (the steps of agreementPaper_notSignedNewDraftRecorded_awaitingActivation).
+    const signed = agreement.getByRole("region", { name: "Signed agreement", exact: true });
+    await expect(signed).toBeVisible();
+    await expect(button(signed, "Record the signed agreement")).toBeVisible();
+    await button(signed, "Record the signed agreement").click();
+    const recordDialog = sale.getByRole("dialog", { name: "Record the signed agreement", exact: true });
+    await expect(recordDialog).toBeVisible();
+    await recordDialog.getByLabel("Document number", { exact: true }).fill("HDMG-E2E/002");
+    await recordDialog.getByLabel("Signing date", { exact: true }).fill(today);
+    await recordDialog.getByLabel("Owner's signatory", { exact: true }).fill("E2E Owner");
+    await recordDialog.getByLabel("Sunvibe's signatory: name", { exact: true }).fill("E2E Signatory");
+    await recordDialog.getByLabel("Sunvibe's signatory: title", { exact: true }).fill("Director");
+    await recordDialog.getByRole("checkbox", { name: "I make the statement above for version 1.", exact: true }).check();
+    await expect(button(recordDialog, "Record")).toBeEnabled();
+    await button(recordDialog, "Record").click();
+    await expect(recordDialog).toHaveCount(0, { timeout: 20_000 });
+    await expect(agreement.getByText("Awaiting activation", { exact: true })).toBeVisible({ timeout: 20_000 });
 
-    // The admin activates it, signed today, as agreementActivation_managerActivates_advertisingAnswer does.
+    // The admin activates it, with the time of the call, as agreementActivation_managerActivates_advertisingAnswer does.
     await admin.goto(listingAgreementPath);
     const page = mainArea(admin);
     const section = page.getByRole("region", { name: "Activation", exact: true });
     await expect(section).toBeVisible({ timeout: 20_000 });
-    await section.getByLabel("Document number", { exact: true }).fill("HDMG-E2E/002");
-    await section.getByLabel("Signed on", { exact: true }).fill(today);
-    await section.getByLabel("Sunvibe's signatory: name", { exact: true }).fill("E2E Signatory");
-    await section.getByLabel("Sunvibe's signatory: title", { exact: true }).fill("Director");
+    await section
+      .getByLabel("Time of the call", { exact: true })
+      .fill(new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 16));
     await section.getByRole("checkbox", { name: "I make the statement above.", exact: true }).check();
     await expect(button(section, "Activate")).toBeEnabled();
     await button(section, "Activate").click();

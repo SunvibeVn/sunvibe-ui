@@ -74,7 +74,7 @@ describe("DraftSendDialog (brokerage-agreement E05-S4, S4-D14, UF-3, UF-4)", () 
     const dialog = screen.getByRole("dialog", { name: s.title });
     expect(
       within(dialog).getByText(
-        "Version 2 goes to the owner of this unit. After sending, it can no longer be edited. The owner gets an email that asks them to sign in and read it.",
+        "Version 2 is locked to be signed on paper with the owner of this unit. After locking, it can no longer be edited. Record the signed agreement within 7 days. Sunvibe sends the owner nothing.",
       ),
     ).toBeTruthy();
 

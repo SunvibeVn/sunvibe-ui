@@ -1,11 +1,17 @@
 import type { ApiResult } from "@/features/auth/client";
 
-import type { BrokerageAgreementDetail, BrokerageAgreementVersion, BrokerageAgreementVersionActivation } from "../types";
+import type {
+  ActivationRefusalType,
+  BrokerageAgreementDetail,
+  BrokerageAgreementVersion,
+  BrokerageAgreementVersionActivation,
+} from "../types";
 
 import { type ActivationModel, activationModel } from "./activation-model";
 import { type AdvertisingModel, advertisingModel } from "./advertising-model";
 import { calendarDateText } from "./date-text";
 import { type FeePolicyView, feePolicyModel } from "./fee-policy-model";
+import { type PaperRecordLines, type PaperRecordPart, paperRecordLines, paperRecordPart } from "./paper-record-model";
 import type { EligibilityKey } from "./reason-text";
 import { agreementStatusText, endedWithAgreement, transactionTypeText, versionBadgeText } from "./status-text";
 import { type StopModel, stopModel } from "./stop-model";
@@ -24,13 +30,14 @@ export type AgreementHeader = {
 };
 
 /**
- * The owner's answer to a sent version as the staff page shows it (brokerage-agreement E05-S5, S5-D13): until when the
- * owner may answer, when they confirmed or declined it (with their private reason, BR-17: staff who may read the
- * agreement see it), or by when they did not answer; or, for a version the owner confirmed and no manager activated in
- * 14 days, by when it was not activated (E05-S6, S6-D5). `time` is an instant in UTC.
+ * What became of a version locked for signing, as the staff page shows it (brokerage-agreement E05-S5, S5-D13; E05-S11,
+ * S11-D1, S11-D13): until when its signed agreement may be recorded, when staff recorded it signed or not signed (with
+ * the private reason, BR-17: staff who may read the agreement see it), or by when nothing was recorded; for an old-path
+ * version, when the owner confirmed or declined it online; or, for a version awaiting activation that no manager
+ * activated in 14 days, by when it was not activated (E05-S6, S6-D5). `time` is an instant in UTC.
  */
 export type VersionAnswer = {
-  kind: "awaiting" | "confirmed" | "rejected" | "lapsed" | "notActivated";
+  kind: "awaiting" | "recorded" | "notSigned" | "confirmed" | "rejected" | "lapsed" | "notActivated";
   time: string;
   reasonOrNull: string | null;
 };
@@ -39,22 +46,26 @@ export type VersionAnswer = {
  * A manager's activation decision on a version as the staff page shows it (brokerage-agreement E05-S6, S6-D3, S6-D4,
  * S6-D21). `first` (activated, with its start date, or in effect) and `refusal` (with the reason's text) hold every
  * value of their text but the time, which the list adds from `decidedAt` (an instant in UTC); both are null when the
- * answer holds no `decidedAt`, so no line has an empty time. `document` names the signed document's four values;
- * `note` the refusal's note when it is not blank. Private values (BR-17): shown only on the staff page, as text.
+ * answer holds no `decidedAt`, so no line has an empty time. `document` names the signed document's four values of an
+ * old record; `calledAt` (E05-S11, S11-D6) the instant the manager called the owner, set only when the record holds it,
+ * so an old record's lines read as before; `note` the refusal's note when it is not blank. Private values (BR-17):
+ * shown only on the staff page, as text.
  */
 export type VersionActivationLines = {
   decidedAt: string | null;
   first: Phrase | null;
   document: Phrase | null;
+  calledAt?: string;
   refusal: Phrase | null;
   note: string | null;
 };
 
 /**
  * One version of the agreement, its dates as calendar dates, its content (brokerage-agreement E05-S3), its fee policy,
- * when it was sent to the owner (E05-S4: an instant in UTC, null for a version never sent) and the owner's answer
- * (E05-S5: null for a version without one). `activation` (E05-S6) is set only when the answer holds the version's
- * activation decision.
+ * when it was locked for signing (E05-S4, S11-D2: an instant in UTC, null for a version never locked) and its answer
+ * line (E05-S5, E05-S11: null for a version without one). `activation` (E05-S6) is set only when the answer holds the version's
+ * activation decision; `paperRecord` (E05-S11, S11-D12) only when it holds a SIGNED record, in every later state, since
+ * the record stays with the version.
  */
 export type VersionRow = {
   versionNo: number;
@@ -66,6 +77,7 @@ export type VersionRow = {
   sentAt: string | null;
   answer: VersionAnswer | null;
   activation?: VersionActivationLines;
+  paperRecord?: PaperRecordLines;
 };
 
 /** What a read of the agreement leaves on screen. */
@@ -105,6 +117,12 @@ export type AgreementModel =
        * end or a suspension record.
        */
       stop?: StopModel;
+      /**
+       * The signed agreement's region (E05-S11, US-2 AC-1, BR-16): set only while the latest version awaits its record
+       * and the answer holds the recording statement; the region shows for the assigned Sale only (a hint, the server
+       * decides).
+       */
+      paperRecord?: { part: PaperRecordPart; viewerIsAssignedSale: boolean };
     };
 
 /** The workspace page of one agreement. */
@@ -129,19 +147,27 @@ const PENDING_STATUSES: ReadonlySet<string> = new Set(["DRAFT", "AWAITING_OWNER"
 const present = (value: string | null | undefined): value is string => typeof value === "string" && value !== "";
 
 /**
- * The owner's answer line of a version, from the effective state the detail answers (brokerage-agreement S5-D8, S5-D13):
- * the deadline while waiting or once lapsed, the answer's time once confirmed or declined; none for any other state or
- * when that time is absent. A lapsed version with `activateBy` is one the owner confirmed and no manager activated in 14
- * days (S6-D5, S6-D19): its line names that deadline; one without it keeps the owner's 7-day deadline. No time is
- * compared with the browser's clock (S5-D19 (5)).
+ * The answer line of a version, from the effective state the detail answers (brokerage-agreement S5-D8, S5-D13,
+ * S11-D1, S11-D13): the record's deadline while it awaits its signed agreement or once lapsed; the record's time once
+ * staff recorded it signed or not signed (with the reason); for an old-path version, the time of the owner's online
+ * answer; none for any other state or when that time is absent. A lapsed version with `activateBy` is one awaiting
+ * activation that no manager activated in 14 days (S6-D5, S6-D19): its line names that deadline; one without it keeps
+ * the 7-day deadline. No time is compared with the browser's clock (S5-D19 (5)).
  */
 function answerOf(version: BrokerageAgreementVersion): VersionAnswer | null {
-  const { status, answerBy, ownerAnsweredAt, activateBy } = version;
+  const { status, answerBy, ownerAnsweredAt, activateBy, paperRecord } = version;
+  const recordedAt = paperRecord?.recordedAt;
   if (status === "AWAITING_OWNER" && present(answerBy)) return { kind: "awaiting", time: answerBy, reasonOrNull: null };
   if (status === "LAPSED" && present(activateBy)) return { kind: "notActivated", time: activateBy, reasonOrNull: null };
   if (status === "LAPSED" && present(answerBy)) return { kind: "lapsed", time: answerBy, reasonOrNull: null };
+  if (status === "OWNER_CONFIRMED" && paperRecord?.outcome === "SIGNED" && present(recordedAt)) {
+    return { kind: "recorded", time: recordedAt, reasonOrNull: null };
+  }
   if (status === "OWNER_CONFIRMED" && present(ownerAnsweredAt)) {
     return { kind: "confirmed", time: ownerAnsweredAt, reasonOrNull: null };
+  }
+  if (status === "OWNER_REJECTED" && paperRecord?.outcome === "NOT_SIGNED" && present(recordedAt)) {
+    return { kind: "notSigned", time: recordedAt, reasonOrNull: paperRecord.notSignedReason ?? null };
   }
   if (status === "OWNER_REJECTED" && present(ownerAnsweredAt)) {
     return { kind: "rejected", time: ownerAnsweredAt, reasonOrNull: version.ownerRejectionReason ?? null };
@@ -149,10 +175,19 @@ function answerOf(version: BrokerageAgreementVersion): VersionAnswer | null {
   return null;
 }
 
+/** `Record` over the generated union: a refusal reason without a text fails `npm run typecheck` (S11-D7). */
+const REFUSAL_REASON_TEXT: Record<ActivationRefusalType, EligibilityKey> = {
+  DOCUMENT_DIFFERS: "activation.refusal.DOCUMENT_DIFFERS",
+  SIGNER_NOT_OWNER: "activation.refusal.SIGNER_NOT_OWNER",
+  RECORD_WRONG: "activation.refusal.RECORD_WRONG",
+  OWNER_DENIED: "activation.refusal.OWNER_DENIED",
+};
+
 /** The text of a refusal's reason type: the dialog's choice texts, "Another reason" for a type this UI does not know. */
 function refusalReason(type: string | null | undefined): Phrase {
-  if (type === "DOCUMENT_DIFFERS") return { key: "activation.refusal.DOCUMENT_DIFFERS" };
-  if (type === "SIGNER_NOT_OWNER") return { key: "activation.refusal.SIGNER_NOT_OWNER" };
+  if (typeof type === "string" && Object.hasOwn(REFUSAL_REASON_TEXT, type)) {
+    return { key: REFUSAL_REASON_TEXT[type as ActivationRefusalType] };
+  }
   return { key: "versionActivation.reasonOther" };
 }
 
@@ -160,7 +195,8 @@ function refusalReason(type: string | null | undefined): Phrase {
  * The activation lines of a version (brokerage-agreement E05-S6, S6-D3, S6-D4, S6-D22): activated with its start date,
  * or in effect, from its state; an EFFECTIVE version of an EXPIRED or TERMINATED agreement was in effect until the
  * agreement ended (E05-S8, S8-D16, E05S8-P11); the signed document's number, date and Sunvibe's signatory for an
- * activation; the reason and the note for a refusal. A line whose time or value the answer leaves out is not shown.
+ * old activation; the time of the manager's call to the owner for an activation on the paper record (E05-S11, S11-D6);
+ * the reason and the note for a refusal. A line whose time or value the answer leaves out is not shown.
  */
 function activationLines(
   version: BrokerageAgreementVersion,
@@ -194,7 +230,7 @@ function activationLines(
         }
       : null;
   const refused = activation.decision === "REFUSED";
-  return {
+  const lines: VersionActivationLines = {
     decidedAt,
     first,
     document,
@@ -204,6 +240,9 @@ function activationLines(
         : null,
     note: refused && present(refusalNote) && refusalNote.trim() !== "" ? refusalNote : null,
   };
+  // The key only when the record holds the call time, so an old record's lines read as before (section 6).
+  if (activation.decision === "ACTIVATED" && present(activation.ownerCalledAt)) lines.calledAt = activation.ownerCalledAt;
+  return lines;
 }
 
 /**
@@ -241,6 +280,9 @@ export function agreementAfter(result: ApiResult<BrokerageAgreementDetail>): Agr
         if (version.activation !== null && version.activation !== undefined) {
           row.activation = activationLines(version, version.activation, status);
         }
+        // The key only for a SIGNED record, so a version without one gives today's row (section 6).
+        const record = paperRecordLines(version.paperRecord);
+        if (record !== null) row.paperRecord = record;
         return row;
       })
       .sort((a, b) => a.versionNo - b.versionNo);
@@ -273,6 +315,9 @@ export function agreementAfter(result: ApiResult<BrokerageAgreementDetail>): Agr
     // An answer without the E05-S8 properties, or with none set, gives exactly today's model (S8-D11, S6-D8).
     const stop = stopModel(result.data);
     if (stop !== null) ready.stop = stop;
+    // Only while the latest version awaits its record with the statement (E05-S11), so other answers give today's model.
+    const part = paperRecordPart(result.data);
+    if (part !== null) ready.paperRecord = { part, viewerIsAssignedSale: viewerIsAssignedSale === true };
     return ready;
   }
   switch (result.kind) {

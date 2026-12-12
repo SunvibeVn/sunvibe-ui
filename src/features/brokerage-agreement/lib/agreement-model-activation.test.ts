@@ -90,7 +90,7 @@ describe("agreementAfter, activation and the advertising answer (brokerage-agree
       activationStatement: { version: "brokerage-activation-2026-11", text: "I compared every term." },
     });
     expect(withAll.advertising).toEqual({ allowed: false, lines: [{ key: "advertising.reasons.NOT_IN_EFFECT" }] });
-    expect(withAll.activation).toMatchObject({ kind: "decide", versionNo: 2, activateBy: "2026-12-03T03:15:00Z" });
+    expect(withAll.activation).toMatchObject({ kind: "refuseOnly", versionNo: 2, activateBy: "2026-12-03T03:15:00Z" });
     expect(Object.hasOwn(withAll.versions[0] as object, "activation")).toBe(true);
     expect(Object.hasOwn(withAll.versions[1] as object, "activation")).toBe(false);
 
@@ -178,5 +178,33 @@ describe("agreementAfter, activation and the advertising answer (brokerage-agree
     expect(noTime?.activation).toMatchObject({ decidedAt: null, first: null, refusal: null });
     const noTimeActivated = rowOf({ ...SENT, status: "ACTIVATED", activation: { ...ACTIVATED_RECORD, decidedAt: undefined } });
     expect(noTimeActivated?.activation).toMatchObject({ decidedAt: null, first: null });
+  });
+
+  it("agreementModel_versionActivation_callTimeNoDocument: an activation on the paper record holds the call time and no document line; an old record holds no call key (brokerage-agreement E05-S11, S11-D6, section 6)", () => {
+    const paper = rowOf({
+      ...SENT,
+      status: "ACTIVATED",
+      activation: {
+        ...ACTIVATED_RECORD,
+        documentNumber: null,
+        signedOn: null,
+        sunvibeSignatoryName: null,
+        sunvibeSignatoryTitle: null,
+        ownerCalledAt: "2026-12-10T02:30:00Z",
+      },
+    });
+    expect(paper?.activation).toEqual({
+      decidedAt: "2026-11-18T03:00:00Z",
+      first: { key: "versionActivation.activated", values: { date: "1 Jan 2027" } },
+      document: null,
+      calledAt: "2026-12-10T02:30:00Z",
+      refusal: null,
+      note: null,
+    });
+
+    for (const ownerCalledAt of [null, undefined, ""]) {
+      const old = rowOf({ ...SENT, status: "ACTIVATED", activation: { ...ACTIVATED_RECORD, ownerCalledAt } });
+      expect(Object.hasOwn(old?.activation as object, "calledAt")).toBe(false);
+    }
   });
 });

@@ -8,6 +8,7 @@ import type { EligibilityKey } from "../lib/reason-text";
 import { type Phrase, phraseText } from "../lib/version-terms-model";
 
 import { FeePolicyPanel } from "./fee-policy-panel";
+import { PaperRecordPanel } from "./paper-record-panel";
 import { VersionTermsPanel } from "./version-terms-panel";
 
 /** The answer's time is formatted as the sent time is (the page's provider sets the zone). */
@@ -15,6 +16,8 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
 
 const ANSWER_TEXT = {
   awaiting: "answer.awaiting",
+  recorded: "answer.recorded",
+  notSigned: "answer.notSigned",
   confirmed: "answer.confirmed",
   rejected: "answer.rejected",
   lapsed: "answer.lapsed",
@@ -22,16 +25,17 @@ const ANSWER_TEXT = {
 } as const satisfies Record<VersionAnswer["kind"], EligibilityKey>;
 
 /**
- * The owner's answer to a sent version (brokerage-agreement E05-S5, S5-D13): until when they may answer, when they
- * confirmed or declined it and why, or by when they did not answer; for a confirmed version no manager activated in 14
- * days, by when it was not activated (E05-S6, S6-D5).
+ * What became of a version locked for signing (brokerage-agreement E05-S5, S5-D13; E05-S11, S11-D13): until when its
+ * signed agreement may be recorded, when staff recorded it signed, or not signed and why, or by when nothing was
+ * recorded; for an old-path version, when the owner confirmed or declined it online and why; for a version awaiting
+ * activation that no manager activated in 14 days, by when it was not activated (E05-S6, S6-D5).
  */
 function AnswerLines({ answer, time }: { answer: VersionAnswer; time: string }) {
   const t = useTranslations("BrokerageAgreement");
   return (
     <>
       <p className="text-sm text-slate-700">{t(ANSWER_TEXT[answer.kind], { time })}</p>
-      {answer.kind === "rejected" && (
+      {(answer.kind === "rejected" || answer.kind === "notSigned") && (
         <p className="break-words text-sm text-slate-700">
           {answer.reasonOrNull === null ? t("answer.noReason") : t("answer.reason", { reason: answer.reasonOrNull })}
         </p>
@@ -42,8 +46,9 @@ function AnswerLines({ answer, time }: { answer: VersionAnswer; time: string }) 
 
 /**
  * A manager's activation decision on a version (brokerage-agreement E05-S6, S6-D3, S6-D4, S6-D22): activated with its
- * start date, or in effect, with the signed document's values; or refused with its reason and the note. Private values
- * (BR-17), shown as text only. The decision's time is formatted as the answer's time is.
+ * start date, or in effect, with the signed document's values of an old record or the time the manager called the
+ * owner (E05-S11, S11-D6); or refused with its reason and the note. Private values (BR-17), shown as text only. The
+ * decision's and the call's times are formatted as the answer's time is.
  */
 function ActivationLines({ lines }: { lines: VersionActivationLines }) {
   const t = useTranslations("BrokerageAgreement");
@@ -57,6 +62,11 @@ function ActivationLines({ lines }: { lines: VersionActivationLines }) {
     <>
       {first !== null && <p className="break-words text-sm text-slate-700">{first}</p>}
       {lines.document !== null && <p className="break-words text-sm text-slate-700">{phraseText(t, lines.document)}</p>}
+      {lines.calledAt !== undefined && (
+        <p className="break-words text-sm text-slate-700">
+          {t("versionActivation.called", { time: format.dateTime(new Date(lines.calledAt), TIME_FORMAT) })}
+        </p>
+      )}
       {refusal !== null && <p className="break-words text-sm text-slate-700">{refusal}</p>}
       {lines.note !== null && (
         <p className="break-words text-sm text-slate-700">{t("versionActivation.note", { note: lines.note })}</p>
@@ -72,9 +82,10 @@ type VersionListProps = {
 };
 
 /**
- * The versions of an agreement, by number: each with its state, its period as calendar dates, when it was sent to the
- * owner (brokerage-agreement E05-S4), the owner's answer (E05-S5), a manager's activation decision (E05-S6), its content
- * and its fee policy.
+ * The versions of an agreement, by number: each with its state, its period as calendar dates, when it was locked for
+ * signing (brokerage-agreement E05-S4, S11-D2), what was recorded of its signed agreement (E05-S11) or the owner's
+ * old online answer (E05-S5), the signed document of a SIGNED record in every later state (E05-S11, S11-D12), a
+ * manager's activation decision (E05-S6), its content and its fee policy.
  */
 export function AgreementVersionList({ versions, draftEditor }: VersionListProps) {
   const t = useTranslations("BrokerageAgreement");
@@ -112,6 +123,7 @@ export function AgreementVersionList({ versions, draftEditor }: VersionListProps
               {version.answer !== null && (
                 <AnswerLines answer={version.answer} time={format.dateTime(new Date(version.answer.time), TIME_FORMAT)} />
               )}
+              {version.paperRecord !== undefined && <PaperRecordPanel lines={version.paperRecord} />}
               {version.activation !== undefined && <ActivationLines lines={version.activation} />}
               <VersionTermsPanel content={version.content} />
               <FeePolicyPanel view={version.fee} />
