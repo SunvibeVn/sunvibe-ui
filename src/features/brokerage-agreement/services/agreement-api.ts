@@ -12,7 +12,9 @@ import type {
   BrokerageAgreementDraftSubmissionRequest,
   BrokerageAgreementHistory,
   BrokerageAgreementNewDraftRequest,
+  BrokerageAgreementNotSignedRequest,
   BrokerageAgreementPage,
+  BrokerageAgreementPaperRecordRequest,
   BrokerageAgreementSurveyTerms,
   BrokerageAgreementSuspensionReleaseRequest,
   BrokerageAgreementSuspensionRequest,
@@ -115,6 +117,35 @@ export function refuseActivation(
 ): Promise<ApiResult<undefined>> {
   return deps.callApi((client) =>
     client.POST("/api/v1/staff/brokerage-agreements/{agreementId}/activation-refusal", {
+      params: { path: { agreementId } },
+      body,
+    }),
+  );
+}
+
+/**
+ * POST the record of one signed paper document for 1 to 20 versions of one owner locked for signing, each with the data
+ * version the page read, all recorded or none (brokerage-agreement US-2 AC-1, AC-4, S11-D4); a 204 has no body, so the
+ * page reads the detail again. The server decides who may record (the lead's assigned Sale).
+ */
+export function recordPaper(
+  body: BrokerageAgreementPaperRecordRequest,
+  deps: AgreementDeps = DEFAULT_DEPS,
+): Promise<ApiResult<undefined>> {
+  return deps.callApi((client) => client.POST("/api/v1/staff/brokerage-agreements/paper-records", { body }));
+}
+
+/**
+ * POST "Owner did not sign" for the version locked for signing, with an optional private reason, against the data
+ * version the page read (brokerage-agreement US-2 AC-3, S11-D5); a 204 has no body, so the page reads the detail again.
+ */
+export function recordNotSigned(
+  agreementId: string,
+  body: BrokerageAgreementNotSignedRequest,
+  deps: AgreementDeps = DEFAULT_DEPS,
+): Promise<ApiResult<undefined>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/brokerage-agreements/{agreementId}/owner-refusal", {
       params: { path: { agreementId } },
       body,
     }),

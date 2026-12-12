@@ -101,6 +101,23 @@ export type BrokerageAgreementActivationRequest = Schemas["BrokerageAgreementAct
 export type BrokerageAgreementActivationRefusalRequest = Schemas["BrokerageAgreementActivationRefusalRequest"];
 export type ActivationRefusalType = NonNullable<BrokerageAgreementActivationRefusalRequest["reasonType"]>;
 
+// The signed paper agreement (brokerage-agreement E05-S11, S11-D3 to S11-D5, S11-D12).
+
+/**
+ * What staff recorded for a version locked for signing: SIGNED with the document's values, or NOT_SIGNED with a private
+ * reason; no user id (S11-D12). Private values (BR-17), on the staff detail only.
+ */
+export type BrokerageAgreementPaperRecord = Schemas["BrokerageAgreementPaperRecord"];
+/** Recording one signed document for 1 to 20 versions of one owner, all or nothing, with the statement version read. */
+export type BrokerageAgreementPaperRecordRequest = Schemas["BrokerageAgreementPaperRecordRequest"];
+/** The signed document as written on it: its type, number, signing date and both signatories. */
+export type BrokerageAgreementPaperDocumentInput = Schemas["BrokerageAgreementPaperDocumentInput"];
+/** One version the document covers, with the data version of its agreement the page read. */
+export type BrokerageAgreementPaperItemInput = Schemas["BrokerageAgreementPaperItemInput"];
+/** "Owner did not sign": the version, the data version the page read and an optional private reason (S11-D5). */
+export type BrokerageAgreementNotSignedRequest = Schemas["BrokerageAgreementNotSignedRequest"];
+export type PaperDocumentType = BrokerageAgreementPaperDocumentInput["type"];
+
 // Agreement list and history (brokerage-agreement E05-S7).
 
 /** One page of the agreements in the caller's scope; `totalElements` counts every match (S7-D1, S7-D2). */

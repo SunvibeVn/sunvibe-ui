@@ -2678,6 +2678,8 @@
         "TERMINATED": "Terminated",
         "EXPIRED": "Expired",
         "CANCELLED": "Cancelled",
+        "PAPER_RECORDED": "Signed agreement recorded",
+        "OWNER_NOT_SIGNED": "Owner did not sign",
         "OTHER": "Another event"
       },
       "actors": {

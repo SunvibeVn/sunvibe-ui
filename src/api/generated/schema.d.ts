@@ -271,7 +271,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in account's brokerage agreements with every version sent to them; each read is logged */
+        /**
+         * The signed-in account's brokerage agreements with every version sent to them; each read is logged
+         * @description Refused with 404 where the landlord's online answers are switched off, which is every deployed environment (brokerage-agreement BR-10); answered only in the dev, test and lan profiles.
+         */
         get: operations["listMyBrokerageAgreements"];
         put?: never;
         post?: never;
@@ -290,7 +293,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm one or several versions sent to the account, with the current password and the statement read; all or none */
+        /**
+         * Confirm one or several versions sent to the account, with the current password and the statement read; all or none
+         * @description Refused with 404 where the landlord's online answers are switched off, which is every deployed environment (brokerage-agreement BR-10); answered only in the dev, test and lan profiles.
+         */
         post: operations["confirmMyBrokerageAgreementVersions"];
         delete?: never;
         options?: never;
@@ -307,7 +313,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Decline the version waiting for the account's answer, with an optional private reason */
+        /**
+         * Decline the version waiting for the account's answer, with an optional private reason
+         * @description Refused with 404 where the landlord's online answers are switched off, which is every deployed environment (brokerage-agreement BR-10); answered only in the dev, test and lan profiles.
+         */
         post: operations["rejectMyBrokerageAgreementVersion"];
         delete?: never;
         options?: never;
@@ -677,6 +686,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/brokerage-agreements/paper-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record the signed paper agreement for one or several versions of one owner locked for signing, against the recording statement and the data versions read */
+        post: operations["recordBrokerageAgreementPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/brokerage-agreements/{agreementId}": {
         parameters: {
             query?: never;
@@ -703,7 +729,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Activate the version the owner confirmed, against the signed document, the activation statement and the data version read */
+        /**
+         * Activate the version awaiting activation, against the call to the owner (paper path) or the signed document (old path), the activation statement of its basis and the data version read
+         * @description On the paper path the body holds ownerCalledAt and no document field. The old path, with the document fields and without ownerCalledAt, is answered only where the landlord's online answers stay open (dev, test, lan); where they are switched off, which is every deployed environment, a body without ownerCalledAt is refused before any read
+         */
         post: operations["activateBrokerageAgreementVersion"];
         delete?: never;
         options?: never;
@@ -720,7 +749,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refuse to activate the version the owner confirmed, with a reason type and an optional note, against the data version read */
+        /** Refuse to activate the version awaiting activation, with a reason type and an optional note, against the data version read */
         post: operations["refuseBrokerageAgreementActivation"];
         delete?: never;
         options?: never;
@@ -772,7 +801,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send the agreement's complete draft to the owner, against the data version read */
+        /**
+         * Lock the draft for signing with the owner on paper
+         * @description Locks the agreement's complete draft against the data version read; the assigned Sale then records the signed paper agreement, or that the owner did not sign, within 7 days
+         */
         post: operations["submitBrokerageAgreementDraft"];
         delete?: never;
         options?: never;
@@ -791,6 +823,23 @@ export interface paths {
         get: operations["getBrokerageAgreementHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/brokerage-agreements/{agreementId}/owner-refusal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the owner did not sign the version locked for signing, with an optional private reason, against the data version read */
+        post: operations["recordBrokerageAgreementNotSigned"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2703,10 +2752,10 @@ export interface components {
              */
             note?: string | null;
             /**
-             * @description DOCUMENT_DIFFERS: the signed document differs from the version; SIGNER_NOT_OWNER: the owner's side was not signed by the owner who confirmed it
+             * @description DOCUMENT_DIFFERS: the signed document differs from the version; SIGNER_NOT_OWNER: the owner's side was not signed by the owner; RECORD_WRONG: the record differs from the signed document; OWNER_DENIED: the owner says they did not sign it or agreed other terms
              * @enum {string}
              */
-            reasonType: "DOCUMENT_DIFFERS" | "SIGNER_NOT_OWNER";
+            reasonType: "DOCUMENT_DIFFERS" | "SIGNER_NOT_OWNER" | "RECORD_WRONG" | "OWNER_DENIED";
             /**
              * Format: int32
              * @description The number of the version awaiting activation
@@ -2715,36 +2764,42 @@ export interface components {
         };
         BrokerageAgreementActivationRequest: {
             /**
-             * @description The signed document's number as written on it; private; 1 to 50 characters after trimming, no control or bidirectional formatting character
+             * @description Old path only, where online answers stay open (dev, test, lan); refused beside ownerCalledAt. The signed document's number as written on it; private; 1 to 50 characters after trimming, no control or bidirectional formatting character
              * @example HDMG-2026/014
              */
-            documentNumber: string;
+            documentNumber?: string | null;
             /**
              * Format: int64
              * @description The dataVersion of the detail the caller read
              */
             expectedDataVersion: number;
             /**
+             * Format: date-time
+             * @description The time the manager called the owner; required where online answers are refused, which is every deployed environment, and on a paper basis everywhere; private; not after now, not before the minute the signed paper was recorded
+             * @example 2026-12-09T03:15:00Z
+             */
+            ownerCalledAt?: string | null;
+            /**
              * Format: date
-             * @description The date the document was signed, a calendar date in Vietnam from 2000-01-01 to today
+             * @description Old path only, where online answers stay open (dev, test, lan); refused beside ownerCalledAt. The date the document was signed, a calendar date in Vietnam from 2000-01-01 to today
              * @example 2026-11-16
              */
-            signedOn: string;
+            signedOn?: string | null;
             /**
              * @description The activation statement version the manager made
-             * @example brokerage-activation-2026-11
+             * @example brokerage-activation-2026-12
              */
             statementVersion: string;
             /**
-             * @description Sunvibe's signatory's name as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
+             * @description Old path only, where online answers stay open (dev, test, lan); refused beside ownerCalledAt. Sunvibe's signatory's name as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
              * @example Nguyen Van A
              */
-            sunvibeSignatoryName: string;
+            sunvibeSignatoryName?: string | null;
             /**
-             * @description Sunvibe's signatory's title as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
+             * @description Old path only, where online answers stay open (dev, test, lan); refused beside ownerCalledAt. Sunvibe's signatory's title as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
              * @example Director
              */
-            sunvibeSignatoryTitle: string;
+            sunvibeSignatoryTitle?: string | null;
             /**
              * Format: int32
              * @description The number of the version awaiting activation the manager compared
@@ -2875,7 +2930,7 @@ export interface components {
             months?: number | null;
         };
         BrokerageAgreementDetail: {
-            /** @description The activation statement of the version awaiting activation now; null when none awaits activation */
+            /** @description The activation statement of the version awaiting activation now, the one of its basis: the paper statement after a signed paper record; on the old path the old statement where the landlord's online answers stay open and null where they are switched off, which is every deployed environment; null when none awaits activation */
             activationStatement?: components["schemas"]["BrokerageAgreementStatement"] | null;
             /** @description Whether Sunvibe may advertise the unit now under this agreement, computed at this read; always sent */
             advertising?: components["schemas"]["BrokerageAgreementAdvertising"];
@@ -2896,6 +2951,8 @@ export interface components {
             endedAt?: string | null;
             /** @description Whether older suspension records exist; their events stay in the paged history */
             moreSuspensions?: boolean;
+            /** @description The statement the basis lead's assigned Sale makes to record the signed paper of the latest version, while that version is locked for signing within its 7 days; null otherwise. Sent to every reader: the text is not private */
+            paperRecordStatement?: components["schemas"]["BrokerageAgreementStatement"] | null;
             /** @enum {string} */
             status?: "DRAFTING" | "AWAITING_CONFIRMATION" | "ACTIVE" | "SUSPENDED" | "EXPIRED" | "TERMINATED" | "CANCELLED";
             /** @description The suspension records, newest first, at most 20; an absent list reads as none */
@@ -3147,7 +3204,7 @@ export interface components {
              * @description The event; OTHER for one this version of the server does not know
              * @enum {string}
              */
-            type?: "CREATED" | "DRAFT_EDITED" | "VERSION_SENT" | "OWNER_CONFIRMED" | "OWNER_REJECTED" | "VERSION_LAPSED" | "DRAFT_OPENED" | "ACTIVATED" | "ACTIVATION_REFUSED" | "VERSION_STARTED" | "SUSPENDED" | "SUSPENSION_RELEASED" | "TERMINATED" | "EXPIRED" | "CANCELLED" | "OTHER";
+            type?: "CREATED" | "DRAFT_EDITED" | "VERSION_SENT" | "OWNER_CONFIRMED" | "OWNER_REJECTED" | "VERSION_LAPSED" | "DRAFT_OPENED" | "ACTIVATED" | "ACTIVATION_REFUSED" | "VERSION_STARTED" | "SUSPENDED" | "SUSPENSION_RELEASED" | "TERMINATED" | "EXPIRED" | "CANCELLED" | "PAPER_RECORDED" | "OWNER_NOT_SIGNED" | "OTHER";
             /**
              * Format: int32
              * @description The version the event is about; null for none
@@ -3207,6 +3264,23 @@ export interface components {
              */
             expectedDataVersion: number;
         };
+        BrokerageAgreementNotSignedRequest: {
+            /**
+             * Format: int64
+             * @description The dataVersion of the detail the caller read
+             */
+            expectedDataVersion: number;
+            /**
+             * @description Optional and private; trimmed, and stored only when not blank; no control or bidirectional formatting character
+             * @example The owner wants a higher rent.
+             */
+            reason?: string | null;
+            /**
+             * Format: int32
+             * @description The number of the version locked for signing
+             */
+            versionNo: number;
+        };
         BrokerageAgreementOwnerItem: {
             agreementId?: string;
             /** @description The statement of the version the owner may answer now; null when none */
@@ -3252,6 +3326,99 @@ export interface components {
              * @description Every agreement in the caller's scope that matches
              */
             totalElements?: number;
+        };
+        BrokerageAgreementPaperDocumentInput: {
+            /**
+             * @description The document's number as written on it; private; 1 to 50 characters after trimming, no control or bidirectional formatting character
+             * @example HDMG-2026/014
+             */
+            number: string;
+            /**
+             * @description The owner's signatory's name as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
+             * @example Tran Thi B
+             */
+            ownerSignatoryName: string;
+            /**
+             * Format: date
+             * @description The date the document was signed, a calendar date in Vietnam from 2000-01-01 to today
+             * @example 2026-12-08
+             */
+            signedOn: string;
+            /**
+             * @description Sunvibe's signatory's name as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
+             * @example Nguyen Van A
+             */
+            sunvibeSignatoryName: string;
+            /**
+             * @description Sunvibe's signatory's title as written on the document; private; 1 to 100 characters after trimming, no control or bidirectional formatting character
+             * @example Director
+             */
+            sunvibeSignatoryTitle: string;
+            /**
+             * @description CONTRACT: the brokerage agreement itself; ANNEX: an annex for a later version, never for version 1
+             * @enum {string}
+             */
+            type: "CONTRACT" | "ANNEX";
+        };
+        BrokerageAgreementPaperItemInput: {
+            /**
+             * @description The agreement's id; no agreement twice in one request
+             * @example 01JAGREEMENT00000000000000
+             */
+            agreementId: string;
+            /**
+             * Format: int64
+             * @description The agreement's dataVersion the caller read
+             */
+            expectedDataVersion: number;
+            /**
+             * Format: int32
+             * @description The number of the version locked for signing the caller compared
+             */
+            versionNo: number;
+        };
+        BrokerageAgreementPaperRecord: {
+            /** @description The signed document's number as written on it; set for SIGNED */
+            documentNumber?: string | null;
+            /**
+             * @description The signed document's kind; set for SIGNED
+             * @enum {string|null}
+             */
+            documentType?: "CONTRACT" | "ANNEX" | null;
+            /** @description Staff's private reason; set for NOT_SIGNED when one was given */
+            notSignedReason?: string | null;
+            /**
+             * @description SIGNED: the owner signed the document below; NOT_SIGNED: the owner did not sign the version
+             * @enum {string}
+             */
+            outcome?: "SIGNED" | "NOT_SIGNED";
+            /** @description The owner's signatory's name as written; set for SIGNED */
+            ownerSignatoryName?: string | null;
+            /**
+             * Format: date-time
+             * @description When staff recorded it
+             */
+            recordedAt?: string;
+            /**
+             * Format: date
+             * @description The signing date, a calendar date in Vietnam time; set for SIGNED
+             */
+            signedOn?: string | null;
+            /** @description Sunvibe's signatory's name as written; set for SIGNED */
+            sunvibeSignatoryName?: string | null;
+            /** @description Sunvibe's signatory's title as written; set for SIGNED */
+            sunvibeSignatoryTitle?: string | null;
+        };
+        BrokerageAgreementPaperRecordRequest: {
+            /** @description The signed document as written on it */
+            document: components["schemas"]["BrokerageAgreementPaperDocumentInput"];
+            /**
+             * @description The recording statement version the Sale made
+             * @example brokerage-paper-record-2026-12
+             */
+            statementVersion: string;
+            /** @description 1 to 20 versions of one owner the document covers, no agreement twice; all recorded or none */
+            versions: components["schemas"]["BrokerageAgreementPaperItemInput"][];
         };
         BrokerageAgreementRejectionRequest: {
             /**
@@ -3427,7 +3594,7 @@ export interface components {
         BrokerageAgreementVersion: {
             /**
              * Format: date-time
-             * @description Until when a manager may activate the version: 14 days after the owner's confirmation, exclusive, whatever its status now; null when the owner did not confirm it
+             * @description 14 days after the paper record (old path: after the landlord's online confirmation), exclusive, whatever the status now: until when a manager may activate the version; null when neither happened
              */
             activateBy?: string | null;
             /** @description A manager's activation decision; staff only, always null in the owner's read */
@@ -3439,7 +3606,7 @@ export interface components {
             advertisingScope?: "SUNVIBE_CHANNELS";
             /**
              * Format: date-time
-             * @description Until when the owner may answer: 7 days after the sending, exclusive; null for a version never sent
+             * @description 7 days after the lock: the paper record's deadline, exclusive; null for a version never locked
              */
             answerBy?: string | null;
             /** Format: date-time */
@@ -3454,16 +3621,18 @@ export interface components {
             feePolicy?: components["schemas"]["BrokerageAgreementFeePolicy"];
             /**
              * Format: date-time
-             * @description When the owner confirmed or declined the version; null otherwise
+             * @description Old path only: the landlord's online answer, when they confirmed or declined the version; null on the paper path
              */
             ownerAnsweredAt?: string | null;
-            /** @description The owner's private reason for declining; null when none was given */
+            /** @description Old path only: the landlord's online answer, their private reason for declining; null on the paper path or when none was given */
             ownerRejectionReason?: string | null;
+            /** @description What staff recorded for the signed paper, or that the owner did not sign; staff only, always null in the owner's read; null when nothing was recorded */
+            paperRecord?: components["schemas"]["BrokerageAgreementPaperRecord"] | null;
             /** @description Public photos of the interior and common areas; null = not answered yet */
             photoConsent?: boolean | null;
             /**
              * Format: date-time
-             * @description When the version was sent to the owner; null for a version never sent
+             * @description When the version was locked for signing; null for a version never locked
              */
             sentAt?: string | null;
             /**
@@ -3482,23 +3651,28 @@ export interface components {
             decidedAt?: string;
             /** @enum {string} */
             decision?: "ACTIVATED" | "REFUSED";
-            /** @description The signed document's number; set for ACTIVATED */
+            /** @description The signed document's number; set for an ACTIVATED version of the old path */
             documentNumber?: string | null;
+            /**
+             * Format: date-time
+             * @description When the manager called the owner; set for an ACTIVATED version of the paper path
+             */
+            ownerCalledAt?: string | null;
             /** @description The manager's note; set for REFUSED when one was given */
             refusalNote?: string | null;
             /**
              * @description Why the activation was refused; set for REFUSED
              * @enum {string|null}
              */
-            refusalType?: "DOCUMENT_DIFFERS" | "SIGNER_NOT_OWNER" | null;
+            refusalType?: "DOCUMENT_DIFFERS" | "SIGNER_NOT_OWNER" | "RECORD_WRONG" | "OWNER_DENIED" | null;
             /**
              * Format: date
-             * @description The signing date, a calendar date in Vietnam time; set for ACTIVATED
+             * @description The signing date, a calendar date in Vietnam time; set for an ACTIVATED version of the old path
              */
             signedOn?: string | null;
-            /** @description Sunvibe's signatory's name as written; set for ACTIVATED */
+            /** @description Sunvibe's signatory's name as written; set for an ACTIVATED version of the old path */
             sunvibeSignatoryName?: string | null;
-            /** @description Sunvibe's signatory's title as written; set for ACTIVATED */
+            /** @description Sunvibe's signatory's title as written; set for an ACTIVATED version of the old path */
             sunvibeSignatoryTitle?: string | null;
         };
         BrokerageEligibility: {
@@ -9406,6 +9580,15 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description NOT_FOUND: the landlord's online answers are switched off on this server; nothing read */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
@@ -11064,6 +11247,82 @@ export interface operations {
             };
         };
     };
+    recordBrokerageAgreementPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerageAgreementPaperRecordRequest"];
+            };
+        };
+        responses: {
+            /** @description Every version was recorded: each awaits activation, within 14 days of the record; all or none; no body (read the detail again) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED (one entry per field: statementVersion, document, document.type with its allowedValues, or without them for an ANNEX beside a version 1, document.number, document.signedOn (2000-01-01 to today in Vietnam), document.ownerSignatoryName, document.sunvibeSignatoryName, document.sunvibeSignatoryTitle, versions (1 to 20), versions[i].agreementId (also on an agreement named again), versions[i].versionNo, versions[i].expectedDataVersion) or MALFORMED_REQUEST (the body, the date or a number cannot be read) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller is not staff; AGREEMENT_ASSIGNEE_ONLY: the caller is not the assigned Sale of every item's basis lead (no entry) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: an agreement does not exist, its id is malformed or its basis lead is not visible: one answer for the whole request */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description AGREEMENT_NOT_AWAITING_PAPER_RECORD (one versions[i] entry per version not locked for signing or past its 7 days), CONCURRENT_MODIFICATION (one versions[i].expectedDataVersion entry per stale value, none for a change committed in between), AGREEMENT_STATEMENT_OUTDATED (the recording statement changed; no entry), AGREEMENT_PAPER_OWNERS_DIFFER (the versions are not for one owner; no entry) or AGREEMENT_NOT_ELIGIBLE (entries versions[i].reasonGroups.<GROUP>, in the order BASIS, PROPERTY, UNIT, OWNER) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getBrokerageAgreement: {
         parameters: {
             query?: never;
@@ -11135,7 +11394,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description VALIDATION_FAILED (one entry per field: expectedDataVersion, versionNo, statementVersion, documentNumber, signedOn (2000-01-01 to today in Vietnam), sunvibeSignatoryName, sunvibeSignatoryTitle) or MALFORMED_REQUEST (the body, the date or a number cannot be read) */
+            /** @description VALIDATION_FAILED, one entry per field of the body's own checks: expectedDataVersion, versionNo, statementVersion, the bounds of the document fields; then the entry ownerCalledAt: missing where online answers are switched off, after now, before the minute the signed paper was recorded, or missing on a paper basis; one entry per document field sent beside ownerCalledAt; without ownerCalledAt where online answers stay open, the entry of the first missing or refused document field in the order documentNumber, signedOn (2000-01-01 to today in Vietnam), sunvibeSignatoryName, sunvibeSignatoryTitle. Or MALFORMED_REQUEST (the body, a date, a time or a number cannot be read) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11153,7 +11412,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description FORBIDDEN: the caller is not a SALE_LEADER, SALES_MANAGER or ADMIN; AGREEMENT_ACTIVATOR_NOT_INDEPENDENT: the caller is the basis lead's assignee or an author of the version */
+            /** @description FORBIDDEN: the caller is not a SALE_LEADER, SALES_MANAGER or ADMIN; AGREEMENT_ACTIVATOR_NOT_INDEPENDENT: the caller is the basis lead's assignee, an author of the version or the one who recorded its signed paper */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11171,7 +11430,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the confirmed one awaiting activation, or its 14 days have passed; no entry), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_STATEMENT_OUTDATED (the activation statement changed; no entry), AGREEMENT_VERSION_PERIOD_ENDED (the end date has passed; no entry) or AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) */
+            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the one awaiting activation, or its 14 days have passed; no entry), AGREEMENT_PAPER_RECORD_REQUIRED (an ownerCalledAt for a version of the old path, so, where online answers are switched off, every activation of such a version; no entry), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_STATEMENT_OUTDATED (not the activation statement of the version's basis; no entry), AGREEMENT_VERSION_PERIOD_ENDED (the end date has passed; no entry) or AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11231,7 +11490,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description FORBIDDEN: the caller is not a SALE_LEADER, SALES_MANAGER or ADMIN; AGREEMENT_ACTIVATOR_NOT_INDEPENDENT: the caller is the basis lead's assignee or an author of the version */
+            /** @description FORBIDDEN: the caller is not a SALE_LEADER, SALES_MANAGER or ADMIN; AGREEMENT_ACTIVATOR_NOT_INDEPENDENT: the caller is the basis lead's assignee, an author of the version or the one who recorded its signed paper */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11249,7 +11508,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the confirmed one awaiting activation, or its 14 days have passed; no entry) or CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between) */
+            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the one awaiting activation, or its 14 days have passed; no entry) or CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11518,7 +11777,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The draft was sent: the version waits for the owner and its content is locked; no body (read the detail again) */
+            /** @description The draft was locked for signing: the version waits for its signed paper agreement and its content is locked; no body (read the detail again) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -11635,6 +11894,84 @@ export interface operations {
             };
             /** @description NOT_FOUND: the agreement does not exist, the id is malformed or its basis lead is not visible: one answer for all three */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recordBrokerageAgreementNotSigned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerageAgreementNotSignedRequest"];
+            };
+        };
+        responses: {
+            /** @description The version is OWNER_REJECTED and the agreement drafting again, so a new draft may be opened; no body (read the detail again) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED (one entry per field: expectedDataVersion, versionNo, reason) or MALFORMED_REQUEST (the body or a number cannot be read) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller is not staff; AGREEMENT_ASSIGNEE_ONLY: the caller is not the basis lead's assigned Sale (no entry) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the agreement does not exist, the id is malformed or its basis lead is not visible: one answer for all three */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description AGREEMENT_NOT_AWAITING_PAPER_RECORD (the version is not locked for signing or its 7 days have passed; no entry) or CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
