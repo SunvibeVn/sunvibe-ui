@@ -27,11 +27,8 @@ describe("activation calls (brokerage-agreement E05-S6, S6-D1, S6-D4)", () => {
     const body: BrokerageAgreementActivationRequest = {
       expectedDataVersion: 7,
       versionNo: 2,
-      statementVersion: "brokerage-activation-2026-11",
-      documentNumber: "HDMG-2026/014",
-      signedOn: "2026-11-16",
-      sunvibeSignatoryName: "Nguyen Van A",
-      sunvibeSignatoryTitle: "Director",
+      statementVersion: "brokerage-activation-2026-12",
+      ownerCalledAt: "2026-12-10T09:30:00+07:00",
     };
     const answer: ApiResult<undefined> = { ok: true, data: undefined, status: 204, replayed: false };
     const { calls, callApi } = recording(answer);

@@ -35,6 +35,11 @@ beforeAll(() => {
 const b = en.BrokerageAgreement;
 const AGREEMENT_ID = "01JF000000000000000000000A";
 const STATEMENT = { version: "brokerage-activation-2026-11", text: "I compared every term of version 1 with the signed document." };
+/** The activation statement of the paper basis (brokerage-agreement E05-S11, S11-D6). */
+const PAPER_STATEMENT = {
+  version: "brokerage-activation-2026-12",
+  text: "I looked at the original signed document Sunvibe holds and compared it with every term of version 1.",
+};
 
 /** An E05-S5 answer of this file's own: none of the three properties E05-S6 adds to the detail. */
 const DETAIL: BrokerageAgreementDetail = {
@@ -65,6 +70,22 @@ const CONFIRMED: BrokerageAgreementVersion = {
   ownerAnsweredAt: "2026-11-17T03:15:00Z",
   activateBy: "2026-12-01T03:15:00Z",
   activation: null,
+};
+
+/** A version awaiting activation on the paper basis: its signed agreement recorded (S11-D3), no online answer. */
+const RECORDED: BrokerageAgreementVersion = {
+  ...CONFIRMED,
+  ownerAnsweredAt: null,
+  paperRecord: {
+    outcome: "SIGNED",
+    recordedAt: "2026-11-17T03:15:00Z",
+    documentType: "CONTRACT",
+    documentNumber: "HDMG-2026/014",
+    signedOn: "2026-11-16",
+    ownerSignatoryName: "Tran Thi B",
+    sunvibeSignatoryName: "Nguyen Van A",
+    sunvibeSignatoryTitle: "Director",
+  },
 };
 
 const answered = (data: BrokerageAgreementDetail): ApiResult<BrokerageAgreementDetail> => ({
@@ -165,9 +186,9 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
       .mockResolvedValueOnce(
         answered({
           ...DETAIL,
-          versions: [CONFIRMED],
+          versions: [RECORDED],
           viewerMayDecideActivation: true,
-          activationStatement: STATEMENT,
+          activationStatement: PAPER_STATEMENT,
           advertising: { allowed: false, reasonGroups: ["NOT_IN_EFFECT"] },
         }),
       )
@@ -178,15 +199,12 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
           dataVersion: 8,
           versions: [
             {
-              ...CONFIRMED,
+              ...RECORDED,
               status: "ACTIVATED",
               activation: {
                 decision: "ACTIVATED",
                 decidedAt: "2026-11-18T03:00:00Z",
-                documentNumber: "HDMG-2026/014",
-                signedOn: "2026-11-16",
-                sunvibeSignatoryName: "Nguyen Van A",
-                sunvibeSignatoryTitle: "Director",
+                ownerCalledAt: "2026-11-18T02:30:00Z",
               },
             },
           ],
@@ -203,15 +221,12 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
     renderView();
 
     const section = await screen.findByRole("region", { name: b.activation.title });
-    fireEvent.change(within(section).getByLabelText(b.activation.documentNumber), { target: { value: "HDMG-2026/014" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signedOn), { target: { value: "2026-11-16" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signatoryName), { target: { value: "Nguyen Van A" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signatoryTitle), { target: { value: "Director" } });
+    fireEvent.change(within(section).getByLabelText(b.activation.calledAt), { target: { value: "2026-11-18T09:30" } });
     fireEvent.click(within(section).getByRole("checkbox", { name: b.activation.statementBox }));
     fireEvent.click(within(section).getByRole("button", { name: b.activation.activate }));
 
     expect(await screen.findByText(/^Activated on /)).toBeTruthy();
-    expect(screen.getByText("Document HDMG-2026/014, signed on 16 Nov 2026; signed for Sunvibe by Nguyen Van A, Director.")).toBeTruthy();
+    expect(screen.getByText(/^The owner was called at /).textContent).toMatch(/^The owner was called at Nov 18, 2026.*9:30.*\.$/);
     expect(screen.getByText("Advertising starts on 1 Jan 2027.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: b.activation.title })).toBeNull();
     expect(screen.queryByText(b.activation.changed)).toBeNull();
@@ -221,11 +236,8 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
       {
         expectedDataVersion: 7,
         versionNo: 1,
-        statementVersion: STATEMENT.version,
-        documentNumber: "HDMG-2026/014",
-        signedOn: "2026-11-16",
-        sunvibeSignatoryName: "Nguyen Van A",
-        sunvibeSignatoryTitle: "Director",
+        statementVersion: PAPER_STATEMENT.version,
+        ownerCalledAt: "2026-11-18T09:30:00+07:00",
       },
     ]);
     expect(getAgreement).toHaveBeenCalledTimes(2);
@@ -234,9 +246,9 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
   it("agreementDetailView_activationChanged_reloadsWithItsText: a statement that changed meanwhile makes the page read the detail again and say so after that read", async () => {
     const awaiting = answered({
       ...DETAIL,
-      versions: [CONFIRMED],
+      versions: [RECORDED],
       viewerMayDecideActivation: true,
-      activationStatement: STATEMENT,
+      activationStatement: PAPER_STATEMENT,
       advertising: { allowed: false, reasonGroups: ["NOT_IN_EFFECT"] },
     });
     vi.mocked(getAgreement).mockResolvedValueOnce(awaiting).mockResolvedValueOnce(awaiting);
@@ -250,10 +262,7 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
     renderView();
 
     const section = await screen.findByRole("region", { name: b.activation.title });
-    fireEvent.change(within(section).getByLabelText(b.activation.documentNumber), { target: { value: "HDMG-2026/014" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signedOn), { target: { value: "2026-11-16" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signatoryName), { target: { value: "Nguyen Van A" } });
-    fireEvent.change(within(section).getByLabelText(b.activation.signatoryTitle), { target: { value: "Director" } });
+    fireEvent.change(within(section).getByLabelText(b.activation.calledAt), { target: { value: "2026-11-18T09:30" } });
     fireEvent.click(within(section).getByRole("checkbox", { name: b.activation.statementBox }));
     fireEvent.click(within(section).getByRole("button", { name: b.activation.activate }));
 
@@ -261,7 +270,28 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
     expect(await within(versionsRegion()).findByText(b.activation.changed)).toBeTruthy();
     // The read replaced the section: its fields start empty again, and the text stays above the versions.
     const again = screen.getByRole("region", { name: b.activation.title });
-    expect((within(again).getByLabelText(b.activation.documentNumber) as HTMLInputElement).value).toBe("");
+    expect((within(again).getByLabelText(b.activation.calledAt) as HTMLInputElement).value).toBe("");
     expect(activate).toHaveBeenCalledTimes(1);
+  });
+
+  it("agreementDetailView_oldPathAwaiting_refuseOnly: a version the owner confirmed online shows the old-path line and Refuse activation only, whether the detail answers the old statement or none (S11-D16, E-19)", async () => {
+    for (const activationStatement of [STATEMENT, null]) {
+      vi.mocked(getAgreement).mockResolvedValueOnce(
+        answered({ ...DETAIL, versions: [CONFIRMED], viewerMayDecideActivation: true, activationStatement }),
+      );
+      const { unmount } = renderView();
+
+      const section = await screen.findByRole("region", { name: b.activation.title });
+      expect(within(section).getByText(/^The owner confirmed version 1 online on /).textContent).toMatch(
+        /^The owner confirmed version 1 online on Nov 17, 2026.*10:15.*\. It cannot be activated: refuse it, or it lapses on Dec 1, 2026.*10:15.*\.$/,
+      );
+      expect(within(section).getByRole("button", { name: b.activation.refuse })).toBeTruthy();
+      expect(within(section).queryByRole("button", { name: b.activation.activate })).toBeNull();
+      expect(within(section).queryByLabelText(b.activation.calledAt)).toBeNull();
+      expect(within(section).queryByRole("checkbox")).toBeNull();
+      expect(screen.queryByText(WAITING)).toBeNull();
+      unmount();
+    }
+    expect(activate).not.toHaveBeenCalled();
   });
 });

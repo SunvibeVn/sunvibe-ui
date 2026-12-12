@@ -90,7 +90,7 @@ describe("agreementAfter, activation and the advertising answer (brokerage-agree
       activationStatement: { version: "brokerage-activation-2026-11", text: "I compared every term." },
     });
     expect(withAll.advertising).toEqual({ allowed: false, lines: [{ key: "advertising.reasons.NOT_IN_EFFECT" }] });
-    expect(withAll.activation).toMatchObject({ kind: "decide", versionNo: 2, activateBy: "2026-12-03T03:15:00Z" });
+    expect(withAll.activation).toMatchObject({ kind: "refuseOnly", versionNo: 2, activateBy: "2026-12-03T03:15:00Z" });
     expect(Object.hasOwn(withAll.versions[0] as object, "activation")).toBe(true);
     expect(Object.hasOwn(withAll.versions[1] as object, "activation")).toBe(false);
 
