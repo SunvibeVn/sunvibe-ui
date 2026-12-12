@@ -2525,8 +2525,8 @@
       "reload": "Reload",
       "supportCode": "Support code: {code}",
       "panel": {
-        "documentType": "Document type",
-        "number": "Document number",
+        "documentType": "Type",
+        "number": "Number",
         "signedOn": "Signing date",
         "ownerSignatory": "Owner's signatory",
         "sunvibeSignatory": "Sunvibe's signatory",
@@ -2542,9 +2542,9 @@
         "unticked": "Tick the statement of every version.",
         "changed": "A version changed or no longer awaits its signed agreement. Reload and record again.",
         "ownersDiffer": "These versions are not for the same owner. Record each owner's document on its own.",
-        "notEligible": "Version {number} cannot be recorded now:",
+        "notEligible": "{version} cannot be recorded now:",
         "statementOutdated": "The statement changed since you opened this dialog. Reload and record again.",
-        "invalidVersion": "Version {number} cannot be recorded with this document.",
+        "invalidVersion": "{version} cannot be recorded with this document.",
         "notAssignee": "Only the Sale assigned to the lead records the signed agreement.",
         "notFound": "An agreement of this record is not available.",
         "failed": "The signed agreement could not be recorded."

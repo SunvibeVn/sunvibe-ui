@@ -254,4 +254,55 @@ describe("AgreementVersionList, the paper record lines (brokerage-agreement E05-
     );
     expect(within(activated).queryByText(/^Document /)).toBeNull();
   });
+
+  it("versionList_signedRecord_panelInEveryLaterState: a SIGNED record's document shows after the answer lines while the version awaits activation, once activated, in effect and lapsed; a NOT_SIGNED record and a version awaiting its record have none", () => {
+    const ACTIVATION = {
+      decision: "ACTIVATED",
+      decidedAt: "2026-12-10T03:00:00Z",
+      ownerCalledAt: "2026-12-10T02:30:00Z",
+      refusalType: null,
+      refusalNote: null,
+    } as const satisfies NonNullable<Version["activation"]>;
+    const rows = renderList(
+      rowsOf({
+        ...DETAIL,
+        status: "ACTIVE",
+        versions: [
+          { versionNo: 1, status: "OWNER_CONFIRMED", ...LOCKED, activateBy: "2026-12-16T03:15:00Z", paperRecord: SIGNED },
+          { versionNo: 2, status: "ACTIVATED", ...LOCKED, activateBy: "2026-12-16T03:15:00Z", paperRecord: SIGNED, activation: ACTIVATION },
+          { versionNo: 3, status: "EFFECTIVE", ...LOCKED, activateBy: "2026-12-16T03:15:00Z", paperRecord: SIGNED, activation: ACTIVATION },
+          { versionNo: 4, status: "LAPSED", ...LOCKED, activateBy: "2026-12-16T03:15:00Z", paperRecord: SIGNED },
+          {
+            versionNo: 5,
+            status: "OWNER_REJECTED",
+            ...LOCKED,
+            paperRecord: { outcome: "NOT_SIGNED", recordedAt: "2026-12-02T03:15:00Z", notSignedReason: null },
+          },
+          { versionNo: 6, status: "AWAITING_OWNER", ...LOCKED },
+        ],
+      }),
+    );
+    const following = (first: Node, second: Node) => (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const p = en.BrokerageAgreement.paperRecord;
+
+    for (const [index, answerLine] of [
+      [0, /^Signed agreement recorded on /],
+      [1, null],
+      [2, null],
+      [3, /^Not activated by /],
+    ] as const) {
+      const row = rows[index] as HTMLElement;
+      const panel = within(row).getByRole("group", { name: p.document });
+      expect(Array.from(panel.querySelectorAll("dd")).map((value) => value.textContent)).toEqual([
+        p.CONTRACT,
+        "HDMG-2026/021",
+        "1 Dec 2026",
+        "Tran Thi B",
+        "Nguyen Van A, Director",
+      ]);
+      if (answerLine !== null) expect(following(within(row).getByText(answerLine), panel)).toBe(true);
+      expect(following(panel, within(row).getByText(en.BrokerageAgreement.terms.rental))).toBe(true);
+    }
+    for (const row of rows.slice(4)) expect(within(row).queryByRole("group", { name: p.document })).toBeNull();
+  });
 });

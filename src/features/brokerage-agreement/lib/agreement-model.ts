@@ -11,6 +11,7 @@ import { type ActivationModel, activationModel } from "./activation-model";
 import { type AdvertisingModel, advertisingModel } from "./advertising-model";
 import { calendarDateText } from "./date-text";
 import { type FeePolicyView, feePolicyModel } from "./fee-policy-model";
+import { type PaperRecordLines, type PaperRecordPart, paperRecordLines, paperRecordPart } from "./paper-record-model";
 import type { EligibilityKey } from "./reason-text";
 import { agreementStatusText, endedWithAgreement, transactionTypeText, versionBadgeText } from "./status-text";
 import { type StopModel, stopModel } from "./stop-model";
@@ -63,7 +64,8 @@ export type VersionActivationLines = {
  * One version of the agreement, its dates as calendar dates, its content (brokerage-agreement E05-S3), its fee policy,
  * when it was locked for signing (E05-S4, S11-D2: an instant in UTC, null for a version never locked) and its answer
  * line (E05-S5, E05-S11: null for a version without one). `activation` (E05-S6) is set only when the answer holds the version's
- * activation decision.
+ * activation decision; `paperRecord` (E05-S11, S11-D12) only when it holds a SIGNED record, in every later state, since
+ * the record stays with the version.
  */
 export type VersionRow = {
   versionNo: number;
@@ -75,6 +77,7 @@ export type VersionRow = {
   sentAt: string | null;
   answer: VersionAnswer | null;
   activation?: VersionActivationLines;
+  paperRecord?: PaperRecordLines;
 };
 
 /** What a read of the agreement leaves on screen. */
@@ -114,6 +117,12 @@ export type AgreementModel =
        * end or a suspension record.
        */
       stop?: StopModel;
+      /**
+       * The signed agreement's region (E05-S11, US-2 AC-1, BR-16): set only while the latest version awaits its record
+       * and the answer holds the recording statement; the region shows for the assigned Sale only (a hint, the server
+       * decides).
+       */
+      paperRecord?: { part: PaperRecordPart; viewerIsAssignedSale: boolean };
     };
 
 /** The workspace page of one agreement. */
@@ -271,6 +280,9 @@ export function agreementAfter(result: ApiResult<BrokerageAgreementDetail>): Agr
         if (version.activation !== null && version.activation !== undefined) {
           row.activation = activationLines(version, version.activation, status);
         }
+        // The key only for a SIGNED record, so a version without one gives today's row (section 6).
+        const record = paperRecordLines(version.paperRecord);
+        if (record !== null) row.paperRecord = record;
         return row;
       })
       .sort((a, b) => a.versionNo - b.versionNo);
@@ -303,6 +315,9 @@ export function agreementAfter(result: ApiResult<BrokerageAgreementDetail>): Agr
     // An answer without the E05-S8 properties, or with none set, gives exactly today's model (S8-D11, S6-D8).
     const stop = stopModel(result.data);
     if (stop !== null) ready.stop = stop;
+    // Only while the latest version awaits its record with the statement (E05-S11), so other answers give today's model.
+    const part = paperRecordPart(result.data);
+    if (part !== null) ready.paperRecord = { part, viewerIsAssignedSale: viewerIsAssignedSale === true };
     return ready;
   }
   switch (result.kind) {

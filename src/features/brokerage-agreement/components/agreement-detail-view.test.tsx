@@ -1,19 +1,23 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
 import type { BrokerageAgreementDetail } from "../types";
 
-// The edge only: the detail call and the new-draft call, so no request leaves the test.
+// The edge only: the detail call, the new-draft call and the calls of the signed agreement's dialogs (E05-S11), so no
+// request leaves the test.
 vi.mock("../services/agreement-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/agreement-api")>()),
   getAgreement: vi.fn(),
   openDraft: vi.fn(),
+  listAgreements: vi.fn(),
+  recordPaper: vi.fn(),
+  recordNotSigned: vi.fn(),
 }));
 
-import { getAgreement, openDraft } from "../services/agreement-api";
+import { getAgreement, listAgreements, openDraft, recordNotSigned, recordPaper } from "../services/agreement-api";
 
 import { AgreementDetailView } from "./agreement-detail-view";
 
@@ -291,5 +295,113 @@ describe("AgreementDetailView, the owner's answer and a new draft (brokerage-agr
     expect(within(rows[2] as HTMLElement).getByText(/^Confirmed online by the owner on /).textContent).toMatch(/Nov 22, 2026.*10:15/);
     expect(within(rows[3] as HTMLElement).getByText(/^The signed agreement may be recorded until /).textContent).toMatch(/Nov 28, 2026.*10:15/);
     expect(screen.queryByRole("button", { name: en.BrokerageAgreement.newDraft.open })).toBeNull();
+  });
+});
+
+describe("AgreementDetailView, the signed agreement (brokerage-agreement E05-S11, US-2 AC-1, AC-3, UF-1, section 6)", () => {
+  const p = en.BrokerageAgreement.paperRecord;
+  const n = en.BrokerageAgreement.notSigned;
+  const LOCKED = {
+    versionNo: 1,
+    status: "AWAITING_OWNER",
+    startDate: "2027-01-01",
+    endDate: "2027-12-31",
+    createdAt: "2026-11-20T03:15:00Z",
+    sentAt: "2026-11-21T03:15:00Z",
+    answerBy: "2026-11-28T03:15:00Z",
+  } as const satisfies NonNullable<BrokerageAgreementDetail["versions"]>[number];
+  const AWAITING_RECORD: BrokerageAgreementDetail = {
+    ...DETAIL,
+    status: "AWAITING_CONFIRMATION",
+    dataVersion: 2,
+    viewerIsAssignedSale: true,
+    paperRecordStatement: { version: "brokerage-paper-record-2026-12", text: "I compared the signed paper document with version 1." },
+    versions: [LOCKED],
+  };
+
+  // jsdom has the dialog element but not its methods (see agreement-draft-dialog.test.tsx).
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      if (!this.open) return;
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+  });
+
+  beforeEach(() => {
+    for (const call of [getAgreement, listAgreements, recordPaper, recordNotSigned]) vi.mocked(call).mockReset();
+  });
+
+  it("detailView_versionAwaitsRecord_signedAgreementRegionAfterVersionList: the assignee's page shows the region with its deadline and both buttons after the list of versions", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(AWAITING_RECORD));
+    renderView();
+
+    await screen.findByRole("heading", { level: 1, name: m.title });
+    const versions = screen.getByRole("region", { name: m.versions });
+    const region = screen.getByRole("region", { name: p.title });
+    expect(versions.contains(region)).toBe(false);
+    expect(versions.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(region).getByText(/^Record the signed agreement by /).textContent).toMatch(/Nov 28, 2026.*10:15/);
+    expect(within(region).getByRole("button", { name: p.open })).toBeTruthy();
+    expect(within(region).getByRole("button", { name: n.open })).toBeTruthy();
+    expect(getAgreement).toHaveBeenCalledTimes(1);
+    for (const call of [listAgreements, recordPaper, recordNotSigned]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("detailView_noVersionAwaitsRecord_callCountsUnchanged: without the recording statement, for a reader who is not the assignee, and on a draft, no region and the one read of today", async () => {
+    for (const data of [
+      { ...AWAITING_RECORD, paperRecordStatement: null },
+      { ...AWAITING_RECORD, viewerIsAssignedSale: false },
+      DETAIL,
+    ]) {
+      vi.mocked(getAgreement).mockResolvedValue(answered(data));
+      const { unmount } = renderView();
+
+      await screen.findByRole("heading", { level: 1, name: m.title });
+      expect(screen.queryByRole("region", { name: p.title })).toBeNull();
+      expect(screen.queryByRole("button", { name: p.open })).toBeNull();
+      expect(screen.queryByRole("button", { name: n.open })).toBeNull();
+      expect(getAgreement).toHaveBeenCalledTimes(1);
+      for (const call of [listAgreements, recordPaper, recordNotSigned]) expect(call).not.toHaveBeenCalled();
+
+      unmount();
+      vi.mocked(getAgreement).mockReset();
+    }
+  });
+
+  it("detailView_notSignedRecorded_readsAgain: a recorded \"Owner did not sign\" reads the agreement again, which shows the version's lines and no region", async () => {
+    vi.mocked(getAgreement)
+      .mockResolvedValueOnce(answered(AWAITING_RECORD))
+      .mockResolvedValueOnce(
+        answered({
+          ...AWAITING_RECORD,
+          status: "DRAFTING",
+          dataVersion: 3,
+          paperRecordStatement: null,
+          versions: [
+            {
+              ...LOCKED,
+              status: "OWNER_REJECTED",
+              paperRecord: { outcome: "NOT_SIGNED", recordedAt: "2026-11-22T03:15:00Z", notSignedReason: "The rent is too low." },
+            },
+          ],
+        }),
+      );
+    vi.mocked(recordNotSigned).mockResolvedValueOnce({ ok: true, status: 204, replayed: false, data: undefined });
+    renderView();
+
+    fireEvent.click(await screen.findByRole("button", { name: n.open }));
+    const dialog = screen.getByRole("dialog", { name: "Owner did not sign version 1" });
+    fireEvent.click(within(dialog).getByRole("button", { name: n.submit }));
+
+    expect(await screen.findByText(/^Recorded as not signed by the owner on /)).toBeTruthy();
+    expect(vi.mocked(recordNotSigned).mock.calls).toEqual([[AGREEMENT_ID, { expectedDataVersion: 2, versionNo: 1 }]]);
+    expect(getAgreement).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("region", { name: p.title })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Reason: The rent is too low.")).toBeTruthy();
   });
 });

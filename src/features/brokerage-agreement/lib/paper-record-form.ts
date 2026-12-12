@@ -50,7 +50,7 @@ const TEXT_FIELDS = [
 ] as const satisfies readonly { field: PaperDocumentField & keyof PaperRecordValues; max: number; error: EligibilityKey }[];
 
 /** An annex is for a later version: it is not offered while a version 1 is among the versions (spec section 4.1). */
-export function annexAllowed(items: readonly PaperRecordItem[]): boolean {
+export function annexAllowed(items: readonly { versionNo: number }[]): boolean {
   return items.every((item) => item.versionNo !== 1);
 }
 

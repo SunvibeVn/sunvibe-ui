@@ -8,6 +8,7 @@ import type { EligibilityKey } from "../lib/reason-text";
 import { type Phrase, phraseText } from "../lib/version-terms-model";
 
 import { FeePolicyPanel } from "./fee-policy-panel";
+import { PaperRecordPanel } from "./paper-record-panel";
 import { VersionTermsPanel } from "./version-terms-panel";
 
 /** The answer's time is formatted as the sent time is (the page's provider sets the zone). */
@@ -83,7 +84,8 @@ type VersionListProps = {
 /**
  * The versions of an agreement, by number: each with its state, its period as calendar dates, when it was locked for
  * signing (brokerage-agreement E05-S4, S11-D2), what was recorded of its signed agreement (E05-S11) or the owner's
- * old online answer (E05-S5), a manager's activation decision (E05-S6), its content and its fee policy.
+ * old online answer (E05-S5), the signed document of a SIGNED record in every later state (E05-S11, S11-D12), a
+ * manager's activation decision (E05-S6), its content and its fee policy.
  */
 export function AgreementVersionList({ versions, draftEditor }: VersionListProps) {
   const t = useTranslations("BrokerageAgreement");
@@ -121,6 +123,7 @@ export function AgreementVersionList({ versions, draftEditor }: VersionListProps
               {version.answer !== null && (
                 <AnswerLines answer={version.answer} time={format.dateTime(new Date(version.answer.time), TIME_FORMAT)} />
               )}
+              {version.paperRecord !== undefined && <PaperRecordPanel lines={version.paperRecord} />}
               {version.activation !== undefined && <ActivationLines lines={version.activation} />}
               <VersionTermsPanel content={version.content} />
               <FeePolicyPanel view={version.fee} />
