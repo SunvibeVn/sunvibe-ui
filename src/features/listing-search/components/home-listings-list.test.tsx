@@ -182,7 +182,7 @@ describe("HomeListingsList", () => {
         expect(ALLOWED.some((pattern) => pattern.test(href)) || href === retry, href).toBe(true);
       }
       expect(container.textContent).not.toContain("Xem tất cả và lọc tin");
-      expect(container.textContent).not.toContain("Sunvibe kiểm tra những gì?");
+      expect(container.textContent).not.toContain("43Space kiểm tra những gì?");
       unmount();
     }
   });
