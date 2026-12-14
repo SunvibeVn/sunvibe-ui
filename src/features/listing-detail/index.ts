@@ -1,11 +1,12 @@
 // Public entry for Server Components: the public listing page (listing-detail E07-S1), and the text helpers and the
-// listing address the home list's cards reuse (listing-search E07S13-D17). The read service stays inside. The report
-// UI of E07-S2 is gone (E07S3-D17).
+// listing address the home list's cards reuse (listing-search E07S13-D17), and the trust policy page's body (E07S3-D15).
+// The read service stays inside. The report UI of E07-S2 is gone (E07S3-D17).
 export { ListingChecksSection } from "./components/listing-checks-section";
 export { ListingContactPanel } from "./components/listing-contact-panel";
 export { ListingDescriptionSection } from "./components/listing-description-section";
 export { ListingSummarySection } from "./components/listing-summary-section";
 export { ListingTermsSection } from "./components/listing-terms-section";
+export { TrustPolicySection } from "./components/trust-policy-section";
 export { placeText } from "./lib/listing-detail-model";
 export { lookupListing } from "./lib/listing-lookup.server";
 export { listingMetadata } from "./lib/listing-metadata-model";
