@@ -14,7 +14,7 @@ import {
   roomsText,
 } from "./listing-terms-text";
 
-/** What the three sections of a listing page show (listing-detail E07-S1 spec E07S1-D12). */
+/** What the sections of a listing page show (listing-detail E07-S1 spec E07S1-D12; E07-S3 spec E07S3-D13). */
 export type ListingDetailModel = {
   rentLine: string;
   feeSentence: string;
@@ -36,6 +36,12 @@ export type ListingDetailModel = {
   features: string[];
   updatedLine: string;
   code: string;
+  /** KT-3: the owner confirmed the unit is free to a 43Space staff member, on `lastConfirmedOn` as dd/MM/yyyy. */
+  confirmedLine: string;
+  /** KT-1: the visit with a reviewed survey, on `surveyVisitedOn` as dd/MM/yyyy; null when no source holds. */
+  surveyedLineOrNull: string | null;
+  /** KT-2: the signed agreement checked by a manager; every shown listing has it, so it has no date. */
+  agreementLine: string;
 };
 
 /** The parts of one line, between middle dots. */
@@ -76,8 +82,9 @@ function featuresText(t: ListingDetailTranslate, features: PublicListing["featur
 }
 
 /**
- * The answer as the page shows it: groups 1 to 7 and 9 of BR-2, no photo. It holds nothing of `lastConfirmedOn`: the
- * updated line is the date the shown version went live.
+ * The answer as the page shows it: groups 1 to 9 of BR-2, no photo. The updated line is the date the shown version went
+ * live; `lastConfirmedOn` shows only in the KT-3 line. Every date is dd/MM/yyyy: no ISO date reaches the page
+ * (E07S3-D21).
  */
 export function listingDetailModel(listing: PublicListing, t: ListingDetailTranslate): ListingDetailModel {
   const { terms } = listing;
@@ -109,5 +116,10 @@ export function listingDetailModel(listing: PublicListing, t: ListingDetailTrans
     features: featuresText(t, listing.features),
     updatedLine: t("updated", { date: formatDate(listing.liveOn) }),
     code: listing.code,
+    confirmedLine: t("checks.confirmed", { date: formatDate(listing.lastConfirmedOn) }),
+    surveyedLineOrNull: listing.surveyVisitedOn
+      ? t("checks.surveyed", { date: formatDate(listing.surveyVisitedOn) })
+      : null,
+    agreementLine: t("checks.agreement"),
   };
 }

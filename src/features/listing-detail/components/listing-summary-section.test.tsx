@@ -50,4 +50,18 @@ describe("ListingSummarySection", () => {
     expect(holders[0].parentElement?.closest("button, input")).toBeNull();
     expect(container.querySelector(".select-none")).toBeNull();
   });
+
+  it("listingSummarySection_kt3BetweenPlaceAndRooms", () => {
+    // US-1 AC-3, example 1 (E07S3-D13): the KT-3 sentence with its date after the type and place, before the rooms.
+    const { container } = render(<ListingSummarySection listing={PUBLIC_LISTING} t={t} />);
+
+    const lines = Array.from(container.querySelectorAll("p"), (line) => line.textContent);
+    const place = lines.indexOf("Căn hộ chung cư · Phường Hải Châu, Đà Nẵng");
+    expect(place).toBeGreaterThanOrEqual(0);
+    expect(lines.slice(place, place + 3)).toEqual([
+      "Căn hộ chung cư · Phường Hải Châu, Đà Nẵng",
+      "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.",
+      "2 phòng ngủ · 1 phòng tắm · 65 m²",
+    ]);
+  });
 });

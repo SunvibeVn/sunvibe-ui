@@ -8,8 +8,9 @@ import type { ListingDetailTranslate, PublicListing } from "../types";
 import { listingDetailModel } from "./listing-detail-model";
 import { PUBLIC_LISTING } from "./public-listing.test-support";
 
-// What the three sections of a listing page show (listing-detail E07-S1 spec E07S1-D12, BR-2 groups 1 to 7 and 9;
-// DP-2, U-2). The fixture's liveOn is 2026-12-01 and its lastConfirmedOn 2026-12-03.
+// What the sections of a listing page show (listing-detail E07-S1 spec E07S1-D12, BR-2 groups 1 to 9; DP-2, U-2; E07-S3
+// spec E07S3-D13, D21). The fixture's liveOn is 2026-12-01, its lastConfirmedOn 2026-12-03 (shown only in the KT-3
+// line) and its surveyVisitedOn 2026-11-20 (the KT-1 line).
 const t: ListingDetailTranslate = createTranslator({ locale: "vi", messages: vi, namespace: "ListingDetail" });
 
 const NO_PLACE = {
@@ -111,7 +112,24 @@ describe("listingDetailModel", () => {
 
     expect(model.updatedLine).toBe("Cập nhật ngày 01/12/2026");
     expect(JSON.stringify(model)).not.toContain("2026-12-03");
-    expect(JSON.stringify(model)).not.toContain("03/12/2026");
+    expect(model.updatedLine).not.toContain("03/12/2026");
+    expect(model.confirmedLine).toContain("03/12/2026");
+  });
+
+  it("listingDetailModel_checkLines", () => {
+    const model = listingDetailModel({ ...PUBLIC_LISTING, surveyVisitedOn: "2026-11-20", lastConfirmedOn: "2026-12-03" }, t);
+
+    expect(model.surveyedLineOrNull).toBe(
+      "Nhân viên 43Space đã đến xem căn tận nơi ngày 20/11/2026; biên bản khảo sát do một nhân viên khác của 43Space duyệt.",
+    );
+    expect(model.agreementLine).toBe(
+      "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+    );
+    expect(model.confirmedLine).toBe("Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.");
+    // E07S3-D21: the dates reach the page as dd/MM/yyyy only.
+    expect(JSON.stringify(model)).not.toContain("2026-11-20");
+
+    expect(listingDetailModel({ ...PUBLIC_LISTING, surveyVisitedOn: null }, t).surveyedLineOrNull).toBeNull();
   });
 
   it("listingDetailModel_modeAndCode", () => {
