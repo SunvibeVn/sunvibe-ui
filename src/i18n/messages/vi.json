@@ -332,46 +332,77 @@
       "feesSome": "có phí bắt buộc khác",
       "feesNone": "không có phí bắt buộc khác"
     },
-    "report": {
-      "open": "Báo cáo tin này",
-      "title": "Báo cáo tin này",
-      "close": "Đóng",
-      "categoryLegend": "Lý do báo cáo",
-      "categories": {
-        "WRONG_INFORMATION": "Thông tin sai",
-        "ALREADY_RENTED": "Căn đã cho thuê",
-        "SUSPECTED_SCAM": "Nghi lừa đảo",
-        "MONEY_REQUESTED": "Có người đòi tiền",
-        "PRIVACY_EXPOSURE": "Lộ thông tin riêng tư (ảnh hoặc nội dung)",
-        "OTHER": "Lý do khác"
+    "checks": {
+      "title": "43Space đã kiểm tra",
+      "surveyed": "Nhân viên 43Space đã đến xem căn tận nơi ngày {date}; biên bản khảo sát do một nhân viên khác của 43Space duyệt.",
+      "agreement": "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+      "confirmed": "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày {date}.",
+      "uncheckedTitle": "43Space chưa kiểm tra",
+      "unchecked": {
+        "ownership": "Giấy tờ sở hữu và quyền cho thuê theo pháp luật của người cho thuê.",
+        "condition": "Hiện trạng căn sau ngày nhân viên 43Space đến xem.",
+        "availability": "Căn còn trống sau ngày người cho thuê xác nhận: người cho thuê vẫn có thể tự cho thuê hoặc nhờ bên khác.",
+        "broker": "43Space là bên môi giới, không phải chủ căn."
       },
-      "descriptionLabel": "Mô tả (không bắt buộc)",
-      "descriptionHint": "Không ghi mật khẩu, mã OTP hay số thẻ.",
-      "contactLabel": "Số điện thoại hoặc email (không bắt buộc)",
-      "contactHint": "Để trống nếu bạn không muốn được liên hệ.",
-      "consent": "Tôi đồng ý để Sunvibe lưu số điện thoại hoặc email tôi để lại và chỉ dùng để liên hệ với tôi về báo cáo này.",
-      "submit": "Gửi báo cáo",
-      "notice": {
-        "received": "Sunvibe đã nhận báo cáo của bạn và sẽ xem xét. Nếu bạn để lại liên hệ, nhân viên Sunvibe có thể liên hệ để hỏi thêm.",
-        "noTransfer": "Đừng chuyển tiền cho bất kỳ ai trước khi xem căn tận nơi và ký hợp đồng thuê.",
-        "channel": "Cần gấp, gọi Sunvibe: {channel}.",
-        "close": "Đóng"
+      "warningTitle": "Cảnh báo",
+      "warning": "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space."
+    },
+    "contact": {
+      "line": "Cần hỏi về căn này? Gọi 43Space: {channel} ({hours}). Khi gọi, đọc mã tin: {code}.",
+      "call": "Gọi 43Space",
+      "trustLink": "43Space kiểm tra những gì?"
+    },
+    "trustPolicy": {
+      "title": "Chính sách niềm tin",
+      "description": "Những điều 43Space kiểm tra và chưa kiểm tra trên mỗi tin cho thuê.",
+      "brokerTitle": "43Space là bên môi giới",
+      "broker": "43Space là bên môi giới cho thuê, không phải chủ căn. Trang tin của 43Space không gắn nhãn chung nào nói rằng tin đã được 43Space chứng nhận hay người cho thuê là chủ căn: một nhãn như vậy nói nhiều hơn những gì 43Space đã kiểm, 43Space không xác minh quyền sở hữu căn, và một nhãn chung dễ bị người giả làm chủ căn lợi dụng. Thay vào đó, mỗi trang tin ghi từng điều 43Space đã kiểm tra, ai kiểm theo vai trò, ngày nào, và những điều 43Space chưa kiểm tra.",
+      "checksTitle": "43Space đã kiểm tra những gì",
+      "checksIntro": "Trên mỗi trang tin, mục \"43Space đã kiểm tra\" chỉ có các câu dưới đây. Một câu chỉ hiện khi nguồn của nó còn đúng lúc trang được dựng; ngày luôn là ngày cụ thể theo giờ Việt Nam.",
+      "whatLabel": "Điều đã kiểm",
+      "whoLabel": "Ai kiểm",
+      "dateLabel": "Ngày hiện trên trang",
+      "notMeaningLabel": "Không có nghĩa là",
+      "kt1": {
+        "what": "Nhân viên 43Space đã đến tận nơi xem căn.",
+        "who": "Nhân viên đi khảo sát; một nhân viên khác của 43Space duyệt biên bản khảo sát.",
+        "date": "Ngày nhân viên đến xem căn, trong lần khảo sát gần nhất có biên bản được duyệt.",
+        "notMeaning": "43Space không kiểm tra pháp lý của căn, và không hứa hiện trạng căn sau ngày đó."
       },
-      "errors": {
-        "category": "Chọn một lý do báo cáo.",
-        "descriptionShort": "Với “Lý do khác”, mô tả cần ít nhất 20 ký tự.",
-        "descriptionLong": "Mô tả tối đa 1.000 ký tự.",
-        "descriptionInvalid": "Mô tả có ký tự không hợp lệ.",
-        "contact": "Nhập số điện thoại Việt Nam hoặc email hợp lệ.",
-        "consent": "Cần đồng ý để Sunvibe lưu liên hệ, hoặc để trống ô liên hệ.",
-        "rateLimited": "Bạn đã gửi nhiều báo cáo trong thời gian ngắn. Vui lòng thử lại sau.",
-        "generic": "Chưa gửi được báo cáo. Vui lòng thử lại."
-      }
+      "kt2": {
+        "what": "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc.",
+        "who": "Nhân viên phụ trách ghi lại văn bản giấy mà người cho thuê và 43Space đã ký; một quản lý độc lập của 43Space (không phải người soạn thỏa thuận, người ghi văn bản hay nhân viên phụ trách) xem bản gốc, đối chiếu từng điều khoản và gọi điện cho người cho thuê trước khi cho phép quảng cáo. Người cho thuê không xác nhận gì trên website.",
+        "date": "Không có ngày: ngày ký và chi tiết của văn bản không công khai.",
+        "notMeaning": "43Space không xác minh người cho thuê có quyền sở hữu căn theo pháp luật và không kết luận thỏa thuận hợp lệ theo pháp luật. Đây không phải xác nhận trực tuyến, chữ ký hay đồng ý điện tử của người cho thuê, và 43Space không nói gì về giá trị pháp lý của văn bản giấy hay của bản ghi do nhân viên làm."
+      },
+      "kt3": {
+        "what": "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống.",
+        "who": "Nhân viên 43Space phụ trách tin ghi lại lời người cho thuê.",
+        "date": "Ngày của lần xác nhận gần nhất.",
+        "notMeaning": "43Space không hứa căn còn trống vào lúc bạn liên hệ."
+      },
+      "kt4": {
+        "what": "Ảnh do nhân viên 43Space chụp tại căn.",
+        "who": "Nhân viên 43Space chụp ảnh tại căn; câu này chỉ có khi 43Space đã ghi người chụp và ngày chụp.",
+        "date": "Ngày chụp sớm nhất trong các ảnh đang hiện.",
+        "notMeaning": "Ảnh không cho biết hiện trạng căn hôm nay."
+      },
+      "uncheckedTitle": "43Space chưa kiểm tra",
+      "warningTitle": "Cảnh báo",
+      "reportTitle": "Cách báo 43Space một vấn đề của tin",
+      "reportSet": "Nếu thấy một tin có thông tin sai, căn đã cho thuê, hoặc có người đòi bạn chuyển tiền, hãy gọi kênh của 43Space ở dưới và đọc mã tin ghi trên trang tin.",
+      "reportUnset": "Nếu thấy một tin có điều đáng ngờ, nhất là khi có người đòi bạn chuyển tiền trước, hãy làm theo lời cảnh báo ở trên.",
+      "handlingTitle": "43Space làm gì khi được báo",
+      "handling": "43Space không tự gỡ một tin chỉ vì một lời báo. Khi có căn cứ, 43Space gỡ khẩn tin ngay.",
+      "channelTitle": "Kênh liên hệ của 43Space",
+      "channel": "Gọi 43Space: {channel} ({hours}).",
+      "version": "Chính sách niềm tin, phiên bản 14/11/2026"
     }
   },
   "ListingSearch": {
     "home": {
       "title": "Tin cho thuê dài hạn",
+      "trustLink": "43Space kiểm tra những gì?",
       "loading": "Đang tải danh sách tin…",
       "count": "{count, number} tin",
       "countCapped": "Hơn 1.000 tin",

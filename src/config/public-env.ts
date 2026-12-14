@@ -22,6 +22,57 @@ export function resolveListingPublicRead(value: string | undefined, production: 
   return production ? value === "true" : value !== "false";
 }
 
+/** The company's contact on the listing page (listing-detail E07S3-D12, D20): a channel, its staffed hours, a number. */
+export type ListingCompanyContact = {
+  channel: string;
+  hours: string;
+  /** The number a "Gọi 43Space" link dials: the channel's digits, or null when the deployer gives none. */
+  telOrNull: string | null;
+};
+
+/** The longest channel or hours text, in UTF-16 units. */
+const CONTACT_TEXT_MAX = 40;
+const CONTROL_CHARACTER = /\p{Cc}/u;
+const DIALABLE = /^\+?[0-9]{8,15}$/;
+/** What the channel's text may hold around its digits: spaces, dots, dashes and parentheses. */
+const CHANNEL_SEPARATORS = /[\s.\-()]/g;
+
+/** The build error of an invalid value: it names the variable, never the value. */
+function invalidVariable(name: string): Error {
+  return new Error(`Invalid environment variable: ${name}`);
+}
+
+/** A trimmed contact text, or null when it is empty. */
+function contactText(value: string | undefined, name: string): string | null {
+  const text = value?.trim() ?? "";
+  if (text === "") return null;
+  if (text.length > CONTACT_TEXT_MAX || CONTROL_CHARACTER.test(text)) throw invalidVariable(name);
+  return text;
+}
+
+/**
+ * The contact the listing page shows (E07S3-D12): null unless the channel and the hours are both set. The number to dial
+ * must be 8 to 15 digits, with an optional leading +, and equal the channel without its separators; a number without a
+ * channel is invalid too.
+ */
+export function resolveListingCompanyContact(
+  channel: string | undefined,
+  hours: string | undefined,
+  tel: string | undefined,
+): ListingCompanyContact | null {
+  const channelText = contactText(channel, "NEXT_PUBLIC_LISTING_COMPANY_CHANNEL");
+  const hoursText = contactText(hours, "NEXT_PUBLIC_LISTING_COMPANY_HOURS");
+  const telText = tel?.trim() ?? "";
+  if (
+    telText !== "" &&
+    (!DIALABLE.test(telText) || channelText?.replace(CHANNEL_SEPARATORS, "") !== telText)
+  ) {
+    throw invalidVariable("NEXT_PUBLIC_LISTING_COMPANY_TEL");
+  }
+  if (channelText === null || hoursText === null) return null;
+  return { channel: channelText, hours: hoursText, telOrNull: telText === "" ? null : telText };
+}
+
 export const publicEnv = {
   /** Origin of the public API that the browser calls directly (ADR-001, ADR-008). */
   get apiUrl() {
@@ -30,5 +81,13 @@ export const publicEnv = {
   /** Whether the public listing pages answer at all (listing-detail BR-14); inlined at build time. */
   get listingPublicReadEnabled() {
     return resolveListingPublicRead(process.env.NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED, isProduction);
+  },
+  /** The company's contact on the listing page, or null (E07S3-D12); inlined at build time, an invalid value throws. */
+  get listingCompanyContact() {
+    return resolveListingCompanyContact(
+      process.env.NEXT_PUBLIC_LISTING_COMPANY_CHANNEL,
+      process.env.NEXT_PUBLIC_LISTING_COMPANY_HOURS,
+      process.env.NEXT_PUBLIC_LISTING_COMPANY_TEL,
+    );
   },
 };

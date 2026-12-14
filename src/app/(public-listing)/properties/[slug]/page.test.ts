@@ -11,6 +11,7 @@ vi.mock("@/config/public-env", () => ({
     get listingPublicReadEnabled() {
       return flag.enabled;
     },
+    listingCompanyContact: null,
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -28,7 +29,8 @@ vi.mock("@/features/listing-detail", () => ({
   ListingSummarySection: vi.fn(),
   ListingTermsSection: vi.fn(),
   ListingDescriptionSection: vi.fn(),
-  ListingReportSection: vi.fn(),
+  ListingChecksSection: vi.fn(),
+  ListingContactPanel: vi.fn(),
 }));
 vi.mock("next-intl/server", () => ({ getTranslations: vi.fn() }));
 

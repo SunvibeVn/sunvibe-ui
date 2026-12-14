@@ -31,8 +31,10 @@ import { HomeListingsList } from "./home-listings-list";
 import { HomeListingsSection } from "./home-listings-section";
 
 // The home page section of shown listings (listing-search E07-S13 spec E07S13-D1, D4; AC-1, AC-7, AC-11): nothing while
-// the switch is off; else the titled section, whose shell holds the title and the loading sentence only.
+// the switch is off; else the titled section, whose shell holds the title, the trust link (listing-detail E07-S3 spec
+// E07S3-D16) and the loading sentence only.
 const TITLE = "Tin cho thuê dài hạn";
+const LINK = "43Space kiểm tra những gì?";
 const LOADING = "Đang tải danh sách tin…";
 
 describe("HomeListingsSection", () => {
@@ -72,9 +74,28 @@ describe("HomeListingsSection", () => {
     expect(heading.id).not.toBe("");
     const loading = screen.getByText(LOADING);
     expect(loading.textContent?.trim()).toBe(LOADING);
-    expect(section?.textContent).toBe(`${TITLE}${LOADING}`);
-    expect(container.querySelector("h1, ul, li, nav, a")).toBeNull();
+    expect(section?.textContent).toBe(`${TITLE}${LINK}${LOADING}`);
+    expect(container.querySelector("h1, ul, li, nav")).toBeNull();
+    const links = Array.from(container.querySelectorAll("a"), (link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([[LINK, "/trust-policy"]]);
     expect(vi.mocked(HomeListingsList).mock.calls[0][0]).toEqual({ searchParams });
     expect(vi.mocked(HomeListingsList).mock.calls[0][0].searchParams).toBe(searchParams);
+  });
+
+  it("homeListingsSection_switchOn_trustLinkUnderTitle", async () => {
+    const element = await HomeListingsSection({ searchParams: Promise.resolve({}) });
+    const { container } = await act(async () => render(element));
+
+    const heading = screen.getByRole("heading", { level: 2 });
+    const link = screen.getByRole("link", { name: LINK });
+    expect(link.getAttribute("href")).toBe("/trust-policy");
+    // Right under the title, before the list's place: shown while the list is still loading, so outside the Suspense.
+    expect(heading.nextElementSibling?.contains(link)).toBe(true);
+    const loading = screen.getByText(LOADING);
+    expect(Boolean(link.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    // A plain text link in the design system's link colour, underlined, never a button or a success tone.
+    expect(link.className).toContain("text-link");
+    expect(link.className).toContain("underline");
+    expect(container.querySelector("button")).toBeNull();
   });
 });

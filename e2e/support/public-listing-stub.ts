@@ -51,6 +51,7 @@ export const STUB_LISTING = {
   },
   liveOn: "2026-12-01",
   lastConfirmedOn: "2026-12-03",
+  surveyVisitedOn: "2026-11-20",
 } as const;
 
 /** The codes the stub answers, each with one kind of answer. */
