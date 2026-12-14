@@ -127,10 +127,12 @@ async function linkTexts(links: Locator): Promise<Array<[string, string]>> {
   );
 }
 
+/** The links the block may hold: the cards, its own pages, and the trust policy page (listing-detail E07S3-D16). */
 const ALLOWED = [
   /^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/,
   /^\/#home-listings$/,
   /^\/\?page=([2-9]|[1-4][0-9]|50)#home-listings$/,
+  /^\/trust-policy$/,
 ];
 
 test.use({ trace: "off" });
