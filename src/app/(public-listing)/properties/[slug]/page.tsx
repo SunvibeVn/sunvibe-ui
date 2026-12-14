@@ -5,6 +5,8 @@ import { getTranslations } from "next-intl/server";
 import { publicEnv } from "@/config/public-env";
 import { siteConfig } from "@/config/site";
 import {
+  ListingChecksSection,
+  ListingContactPanel,
   ListingDescriptionSection,
   ListingSummarySection,
   ListingTermsSection,
@@ -78,11 +80,15 @@ export default async function ListingPage({ params }: PageProps<"/properties/[sl
   if (outcome.kind === "not-found") notFound();
   if (outcome.kind === "redirect") permanentRedirect(outcome.path);
   const t = await getTranslations("ListingDetail");
+  // E07S3-D13: the first screen, then group 10 (the contact, from build-time values, and the trust link), the terms,
+  // the description, and what 43Space checked last. Server components only: no listing object reaches the browser.
   return (
     <article className="mx-auto flex w-full max-w-page flex-col gap-4 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <ListingSummarySection listing={outcome.listing} t={t} />
+      <ListingContactPanel code={outcome.listing.code} contact={publicEnv.listingCompanyContact} t={t} />
       <ListingTermsSection listing={outcome.listing} t={t} />
       <ListingDescriptionSection listing={outcome.listing} t={t} />
+      <ListingChecksSection listing={outcome.listing} t={t} />
     </article>
   );
 }
