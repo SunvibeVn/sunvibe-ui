@@ -4,7 +4,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 // The first two tests run on `next dev` with the local API (dev profile) and are data-independent: the shared database
 // may hold any number of shown listings, or the API may fail, so they wait for a settled state (a card link, the empty
 // sentence or the failure sentence), never for a given card. List reads of the API: one per opening, so three on
-// `next dev` (one in the first test, two in the second); the third test reads none (the switch is off).
+// `next dev` (one in the first test, two in the second); the third test reads none (the switch is off). The first test
+// also opens the trust policy page from the block's link (listing-detail E07S3-D16), which reads no API.
 //
 // The third runs only against a build, the CI one (switch off): E2E_SERVER=production npm run e2e -- --grep @production.
 // It signs nobody in and sends no cookie.
@@ -13,6 +14,8 @@ const TITLE = "Tin cho thuê dài hạn";
 const LOADING = "Đang tải danh sách tin…";
 const EMPTY = "Hiện chưa có tin cho thuê nào.";
 const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
+const TRUST_LINK = "43Space kiểm tra những gì?";
+const TRUST_TITLE = "Chính sách niềm tin";
 /** The first assertion of an opening waits for the hole: the read may take up to 10 s (BR-16). */
 const SETTLE = { timeout: 15_000 };
 
@@ -60,6 +63,13 @@ test("homeListings_switchOn_sectionPlacedAndSettles (AC-1, AC-7)", async ({ page
 
   // (5) DOM, after (4): the loading sentence is gone.
   await expect(block.getByText(LOADING, { exact: true }), "(5) no loading sentence").toHaveCount(0);
+
+  // (6) DOM: the link to the trust policy page in the block (listing-detail E07S3-D16), and it opens that page.
+  const trustLink = block.getByRole("link", { name: TRUST_LINK, exact: true });
+  await expect(trustLink, "(6) the trust link").toHaveAttribute("href", "/trust-policy");
+  await trustLink.click();
+  await expect(page, "(6) the trust page's address").toHaveURL(/\/trust-policy$/);
+  await expect(page.getByRole("heading", { level: 1, name: TRUST_TITLE }), "(6) the trust page's title").toBeVisible();
 });
 
 test("homeListings_otherParams_200WithBlock (AC-10, E07S13-D2)", async ({ page, baseURL }) => {
@@ -83,7 +93,7 @@ test("homeListings_switchOffBuild_noSectionNoCanonical (E07S13-D3, E-20) @produc
   // (2) DOM over the page: no section.
   await expect(page.locator("#home-listings"), "(2) no section").toHaveCount(0);
   // (3) VISIBLE: none of the section's sentences; the messages travel in the page data, which getByText does not read.
-  for (const sentence of [TITLE, LOADING, EMPTY, FAILED]) {
+  for (const sentence of [TITLE, LOADING, EMPTY, FAILED, TRUST_LINK]) {
     await expect(page.getByText(sentence), `(3) ${sentence}`).toHaveCount(0);
   }
   // (4) RAW head: no canonical link.

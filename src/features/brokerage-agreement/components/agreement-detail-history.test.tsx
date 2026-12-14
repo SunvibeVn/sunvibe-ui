@@ -121,7 +121,7 @@ describe("AgreementDetailView, the history section (brokerage-agreement E05-S7, 
     renderView();
 
     fireEvent.click(await screen.findByRole("button", { name: h.show }));
-    expect(await within(historyRegion()).findByText("Declined by the owner")).toBeTruthy();
+    expect(await within(historyRegion()).findByText("Declined online by the owner (old path)")).toBeTruthy();
     expect(vi.mocked(getAgreementHistory).mock.calls.map((call) => call.slice(0, 2))).toEqual([[AGREEMENT_ID, { page: 0, size: 50 }]]);
 
     fireEvent.click(screen.getByRole("button", { name: en.BrokerageAgreement.newDraft.open }));
@@ -159,7 +159,7 @@ describe("AgreementDetailView, the history section (brokerage-agreement E05-S7, 
 
     expect(historyEntries()).toHaveLength(1);
     expect(within(historyRegion()).queryByText("Agreement drafted")).toBeNull();
-    expect(within(historyRegion()).queryByText("Declined by the owner")).toBeNull();
+    expect(within(historyRegion()).queryByText("Declined online by the owner (old path)")).toBeNull();
     expect(vi.mocked(getAgreementHistory).mock.calls.map((call) => call[1])).toEqual([
       { page: 0, size: 50 },
       { page: 1, size: 50 },

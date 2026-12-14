@@ -21,6 +21,8 @@ const EVENT_TEXT: Record<EventType, EligibilityKey> = {
   TERMINATED: "history.events.TERMINATED",
   EXPIRED: "history.events.EXPIRED",
   CANCELLED: "history.events.CANCELLED",
+  PAPER_RECORDED: "history.events.PAPER_RECORDED",
+  OWNER_NOT_SIGNED: "history.events.OWNER_NOT_SIGNED",
   OTHER: "history.events.OTHER",
 };
 

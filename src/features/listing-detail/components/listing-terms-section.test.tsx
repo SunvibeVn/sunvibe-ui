@@ -73,8 +73,10 @@ describe("the three sections together", () => {
     const { container } = renderAll(PUBLIC_LISTING);
 
     // The answer's values as the page shows them: rent, deposit months, the fee amount, term, rooms, area, the code's
-    // digit groups and the date the shown version went live. No total, no converted deposit, no brokerage fee.
-    const answers = new Set(["8.000.000", "2", "3.500", "12", "1", "65", "2222", "01", "2026"]);
+    // digit groups, the date the shown version went live and the KT-3 date (03/12/2026). "43" is not a value of the
+    // answer: it is the digits of the company name 43Space in the KT-3 sentence. No total, no converted deposit, no
+    // brokerage fee.
+    const answers = new Set(["8.000.000", "2", "3.500", "12", "1", "65", "2222", "01", "2026", "03", "43"]);
     const numbers = (container.textContent ?? "").match(/\d+(?:[.,]\d+)*/g) ?? [];
     expect(numbers.length).toBeGreaterThan(0);
     expect(numbers.filter((number) => !answers.has(number))).toEqual([]);

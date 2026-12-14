@@ -103,7 +103,7 @@ describe("AgreementHistorySection (brokerage-agreement E05-S7, S7-D12, UH-1, UH-
     expect(within(activated!).getByText("Version 2")).toBeTruthy();
     expect(within(activated!).getByText("Tran Thi B")).toBeTruthy();
     expect(within(activated!).getByText("2026-12-20 09:00")).toBeTruthy();
-    expect(within(confirmed!).getByText("Confirmed by the owner")).toBeTruthy();
+    expect(within(confirmed!).getByText("Confirmed online by the owner (old path)")).toBeTruthy();
     expect(within(confirmed!).getByText("The owner")).toBeTruthy();
     expect(within(confirmed!).getByText("2026-12-18 16:30")).toBeTruthy();
     expect(within(lapsed!).getByText("Lapsed")).toBeTruthy();

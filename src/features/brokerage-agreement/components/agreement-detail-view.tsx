@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 import { agreementAfter, type AgreementModel } from "../lib/agreement-model";
+import type { EligibilityKey } from "../lib/reason-text";
 import { stopErrorKey } from "../lib/stop-text";
 import { getAgreement } from "../services/agreement-api";
 
@@ -19,6 +20,7 @@ import { AgreementVersionList } from "./agreement-version-list";
 import { DraftEditForm } from "./draft-edit-form";
 import { DraftOpenNotice } from "./draft-open-notice";
 import { DraftSendDialog } from "./draft-send-dialog";
+import { PaperRecordSection } from "./paper-record-section";
 
 const LOADING: AgreementModel = { kind: "loading" };
 
@@ -30,14 +32,17 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * type, unit, creation time and versions with their content, and a way back to its basis lead. No owner, intake,
  * property or person (BR-17). Below the header, "Advertising" (E05-S6, US-4 AC-1, S6-D7) says whether Sunvibe may
  * advertise the unit now, when the answer holds it; then, for a manager who may decide (a hint, the server decides),
- * "Activation" (US-3 AC-1 to AC-3, S6-D1, S6-D4) activates the version the owner confirmed or refuses it, while any
- * other reader sees until when it waits. The assigned Sale edits the draft in place (E05-S3, S3-D18): "Edit the draft"
- * shows the form and the survey reference instead of the draft's content. Beside it, "Send to the owner" (E05-S4,
- * S4-D14) asks for a confirmation and sends the draft with the data version the page read. Once the latest version did
- * not take effect, its line in the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the next one.
- * Every read is one opening that the server logs (S2-D9): one on mount, one per "Try again", one after a save, a send, a
- * new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a termination or a
- * cancellation, E05-S8) or a "Reload".
+ * "Activation" (US-3 AC-1 to AC-3, S6-D1, S6-D4, S11-D6) activates the version whose signed agreement was recorded or
+ * refuses it, and only refuses a version the owner confirmed online before (S11-D16), while any other reader sees until
+ * when it waits. The assigned Sale edits the draft in place (E05-S3, S3-D18): "Edit the draft"
+ * shows the form and the survey reference instead of the draft's content. Beside it, "Lock for signing" (E05-S4,
+ * S4-D14, S11-D2) asks for a confirmation and locks the draft with the data version the page read. After the list of
+ * versions, while the latest one is locked for signing, "Signed agreement" (E05-S11, US-2 AC-1, AC-3) lets the assigned
+ * Sale record the signed paper or that the owner did not sign. Once the latest version did not take effect, its line in
+ * the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the next one. Every read is one opening that the
+ * server logs (S2-D9): one on mount, one per "Try again", one after a save, a lock, a record of the signed agreement or of
+ * "Owner did not sign", a new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a
+ * termination or a cancellation, E05-S8) or a "Reload".
  */
 export function AgreementDetailView({
   agreementId,
@@ -57,8 +62,11 @@ export function AgreementDetailView({
   const [confirmingSend, setConfirmingSend] = useState(false);
   /** "A version is still pending. The page was reloaded.": kept across the read it causes. */
   const [stillPending, setStillPending] = useState(false);
-  /** "Something changed. The page was reloaded.", after an activation or a refusal met a changed state (E05S6-P14). */
-  const [activationChanged, setActivationChanged] = useState(false);
+  /**
+   * "Something changed. The page was reloaded.", after an activation or a refusal met a changed state (E05S6-P14), or the
+   * text the activation gave (a version without a recorded signed agreement, S11-D16): kept across the read it causes.
+   */
+  const [activationChanged, setActivationChanged] = useState<EligibilityKey | null>(null);
   /** The code of a refused stop (E05S8-P15): kept across the read it causes, so its sentence shows after it. */
   const [stopChanged, setStopChanged] = useState<string | null>(null);
   const versionsId = useId();
@@ -82,7 +90,7 @@ export function AgreementDetailView({
       setHistoryOpen(false);
       setConfirmingSend(false);
       setStillPending(false);
-      setActivationChanged(false);
+      setActivationChanged(null);
       setStopChanged(null);
     },
     [],
@@ -98,7 +106,7 @@ export function AgreementDetailView({
     setEditing(false);
     setConfirmingSend(false);
     setStillPending(false);
-    setActivationChanged(false);
+    setActivationChanged(null);
     setStopChanged(null);
     retry();
   };
@@ -107,10 +115,11 @@ export function AgreementDetailView({
     reread();
     setStillPending(true);
   };
-  // The activation or its refusal met a version no longer awaiting it, or a changed statement: say so and read again.
-  const rereadChanged = () => {
+  // The activation or its refusal met a version no longer awaiting it, a changed statement, or a version without a
+  // recorded signed agreement: say so (the text given, else the default) and read again.
+  const rereadChanged = (key?: EligibilityKey) => {
     reread();
-    setActivationChanged(true);
+    setActivationChanged(key ?? "activation.changed");
   };
   // A stop was refused because the state changed (a 403 or a 409 code): read again, then say why (E05S8-P15).
   const rereadStopChanged = (code: string) => {
@@ -148,7 +157,8 @@ export function AgreementDetailView({
         </div>
       );
     case "ready": {
-      const { agreement, versions, canEditDraft, canOpenDraft, draft, dataVersion, advertising, activation, stop } = model;
+      const { agreement, versions, canEditDraft, canOpenDraft, draft, dataVersion, advertising, activation, stop, paperRecord } =
+        model;
       const draftEditor =
         editing && canEditDraft && draft !== null && dataVersion !== null
           ? {
@@ -214,7 +224,7 @@ export function AgreementDetailView({
               onReload={reread}
             />
           )}
-          {activation?.kind === "decide" && dataVersion !== null && (
+          {(activation?.kind === "decide" || activation?.kind === "refuseOnly") && dataVersion !== null && (
             <ActivationForm
               agreementId={agreementId}
               dataVersion={dataVersion}
@@ -244,7 +254,7 @@ export function AgreementDetailView({
               )}
             </div>
             {stillPending && <Alert tone="info">{t("newDraft.pending")}</Alert>}
-            {activationChanged && <Alert tone="info">{t("activation.changed")}</Alert>}
+            {activationChanged !== null && <Alert tone="info">{t(activationChanged)}</Alert>}
             {activation?.kind === "waiting" && (
               <p className="text-sm text-slate-700">
                 {t("activation.waiting", { time: format.dateTime(new Date(activation.activateBy), TIME_FORMAT) })}
@@ -261,6 +271,14 @@ export function AgreementDetailView({
             )}
             <AgreementVersionList versions={versions} draftEditor={draftEditor} />
           </section>
+          {paperRecord !== undefined && (
+            <PaperRecordSection
+              part={paperRecord.part}
+              viewerIsAssignedSale={paperRecord.viewerIsAssignedSale}
+              onRecorded={reread}
+              onReload={reread}
+            />
+          )}
           <AgreementHistorySection
             agreementId={agreementId}
             dataVersion={dataVersion}

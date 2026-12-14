@@ -38,8 +38,16 @@ const INITIAL: RefusalState = { outcome: null, round: 0 };
 /** The server's bound on the note, in UTF-16 units as the field counts them (brokerage-agreement S6-D4). */
 const NOTE_MAX = 500;
 
-/** The two reasons, in the order the dialog offers them, with no default choice (E05S6-P9 (f)). */
-const REASON_TYPES = ["DOCUMENT_DIFFERS", "SIGNER_NOT_OWNER"] as const satisfies readonly ActivationRefusalType[];
+/**
+ * The four reasons, in the order the dialog offers them, with no default choice (E05S6-P9 (f)); the last two compare the
+ * record with the original and the owner's word on the call (E05-S11, S11-D7).
+ */
+const REASON_TYPES = [
+  "DOCUMENT_DIFFERS",
+  "SIGNER_NOT_OWNER",
+  "RECORD_WRONG",
+  "OWNER_DENIED",
+] as const satisfies readonly ActivationRefusalType[];
 
 const REFUSAL_TEXT = {
   notIndependent: "activation.errors.notIndependent",
@@ -48,8 +56,8 @@ const REFUSAL_TEXT = {
 } as const satisfies Record<string, EligibilityKey>;
 
 /**
- * "Refuse activation" of the version the owner confirmed (brokerage-agreement US-3 AC-3, S6-D4): one of two reasons,
- * picked by the manager, an optional private note (BR-17), then "Refuse" or "Keep it". It sends one request per click.
+ * "Refuse activation" of the version awaiting activation (brokerage-agreement US-3 AC-3, S6-D4, S11-D7): one of four
+ * reasons, picked by the manager, an optional private note (BR-17), then "Refuse" or "Keep it". It sends one request per click.
  * The note is checked by the server only: its refusal shows on the field. A 204 hands back, so the page reads the
  * agreement again and the assigned Sale may open a new draft.
  */

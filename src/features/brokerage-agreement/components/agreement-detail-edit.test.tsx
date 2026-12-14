@@ -214,7 +214,7 @@ describe("AgreementDetailView, sending the draft to the owner (brokerage-agreeme
 
     fireEvent.click(await screen.findByRole("button", { name: m.send.open }));
     const dialog = screen.getByRole("dialog", { name: m.send.title });
-    expect(within(dialog).getByText(/^Version 1 goes to the owner of this unit\./)).toBeTruthy();
+    expect(within(dialog).getByText(/^Version 1 is locked to be signed on paper with the owner of this unit\./)).toBeTruthy();
     expect(editButton()).toBeTruthy();
 
     vi.mocked(getAgreement).mockResolvedValueOnce(
@@ -232,12 +232,12 @@ describe("AgreementDetailView, sending the draft to the owner (brokerage-agreeme
     expect(vi.mocked(submitDraft).mock.calls[0]?.slice(0, 2)).toEqual([AGREEMENT_ID, { expectedDataVersion: 3 }]);
     expect(getAgreement).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText(/^Sent to the owner: /)).toBeTruthy();
+    expect(screen.getByText(/^Locked for signing: /)).toBeTruthy();
     expect(sendButton()).toBeNull();
     expect(editButton()).toBeNull();
   });
 
-  it("agreementDetailEdit_formOpenOrCannotEdit_noSendButton: no Send to the owner while the form is open, nor for a manager, a version past its draft or a cancelled agreement", async () => {
+  it("agreementDetailEdit_formOpenOrCannotEdit_noSendButton: no Lock for signing while the form is open, nor for a manager, a version past its draft or a cancelled agreement", async () => {
     vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
     const { unmount } = renderView();
 

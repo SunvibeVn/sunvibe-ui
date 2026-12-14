@@ -157,6 +157,11 @@ function leaves(node: unknown, path = ""): [string, string][] {
   return Object.entries(node).flatMap(([key, child]) => leaves(child, path ? `${path}.${key}` : key));
 }
 
+/** A message tree read by key, untyped, so that a test can name a key the JSON does not hold yet. */
+function tree(node: unknown): Record<string, unknown> {
+  return typeof node === "object" && node !== null ? (node as Record<string, unknown>) : {};
+}
+
 /** Every dotted key path of a message tree (leaves only). */
 function keyPaths(node: unknown): string[] {
   return leaves(node).map(([path]) => path).sort();
@@ -582,8 +587,121 @@ describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)
   });
 
   it("listingDetailTexts_noVerifiedOwnerOrAvailabilityClaim", () => {
-    const claims = leaves(m).filter(([, text]) => /đã kiểm chứng|chính chủ|còn trống|đã xác minh/i.test(text));
-    expect(claims).toEqual([]);
+    // Listing BR-11's whole list plus "bảo đảm", and "còn trống": only the brief's KT-3 and its third point say the
+    // unit is free, each with its date or its limit (E07S3-D14, LE-U6).
+    const claim =
+      /đã kiểm chứng|đã xác minh|xác thực|verified|chính chủ|uy tín|an toàn|đảm bảo|bảo đảm|cam kết|100%|còn trống/gi;
+    const claims = leaves(m).filter(([, text]) => new RegExp(claim.source, "i").test(text));
+    expect(claims.map(([key]) => key)).toEqual([
+      "checks.confirmed",
+      "checks.unchecked.availability",
+      "trustPolicy.kt3.what",
+      "trustPolicy.kt3.notMeaning",
+    ]);
+    for (const [key, text] of claims) {
+      expect([...text.matchAll(claim)].map((match) => match[0].toLowerCase()), key).toEqual(["còn trống"]);
+    }
+  });
+
+  it("listingDetailTexts_checksVerbatim", () => {
+    // Spec 6.3: the brief's words (BR-2 group 8, BR-4, BR-5), the company named 43Space ([owner 2026-12-13]).
+    expect(tree(m).checks).toEqual({
+      title: "43Space đã kiểm tra",
+      surveyed:
+        "Nhân viên 43Space đã đến xem căn tận nơi ngày {date}; biên bản khảo sát do một nhân viên khác của 43Space duyệt.",
+      agreement:
+        "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+      confirmed: "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày {date}.",
+      uncheckedTitle: "43Space chưa kiểm tra",
+      unchecked: {
+        ownership: "Giấy tờ sở hữu và quyền cho thuê theo pháp luật của người cho thuê.",
+        condition: "Hiện trạng căn sau ngày nhân viên 43Space đến xem.",
+        availability:
+          "Căn còn trống sau ngày người cho thuê xác nhận: người cho thuê vẫn có thể tự cho thuê hoặc nhờ bên khác.",
+        broker: "43Space là bên môi giới, không phải chủ căn.",
+      },
+      warningTitle: "Cảnh báo",
+      warning:
+        "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space.",
+    });
+    expect(tree(m).contact).toEqual({
+      line: "Cần hỏi về căn này? Gọi 43Space: {channel} ({hours}). Khi gọi, đọc mã tin: {code}.",
+      call: "Gọi 43Space",
+      trustLink: "43Space kiểm tra những gì?",
+    });
+  });
+
+  it("listingDetailTexts_trustPolicyVerbatim", () => {
+    // Spec 6.4: BR-13's eight parts; parts 1, 2, 5 and 6 and the headings are the spec's wording (E07S3-D14).
+    expect(tree(m).trustPolicy).toEqual({
+      title: "Chính sách niềm tin",
+      description: "Những điều 43Space kiểm tra và chưa kiểm tra trên mỗi tin cho thuê.",
+      brokerTitle: "43Space là bên môi giới",
+      broker:
+        "43Space là bên môi giới cho thuê, không phải chủ căn. Trang tin của 43Space không gắn nhãn chung nào nói rằng tin đã được 43Space chứng nhận hay người cho thuê là chủ căn: một nhãn như vậy nói nhiều hơn những gì 43Space đã kiểm, 43Space không xác minh quyền sở hữu căn, và một nhãn chung dễ bị người giả làm chủ căn lợi dụng. Thay vào đó, mỗi trang tin ghi từng điều 43Space đã kiểm tra, ai kiểm theo vai trò, ngày nào, và những điều 43Space chưa kiểm tra.",
+      checksTitle: "43Space đã kiểm tra những gì",
+      checksIntro:
+        'Trên mỗi trang tin, mục "43Space đã kiểm tra" chỉ có các câu dưới đây. Một câu chỉ hiện khi nguồn của nó còn đúng lúc trang được dựng; ngày luôn là ngày cụ thể theo giờ Việt Nam.',
+      whatLabel: "Điều đã kiểm",
+      whoLabel: "Ai kiểm",
+      dateLabel: "Ngày hiện trên trang",
+      notMeaningLabel: "Không có nghĩa là",
+      kt1: {
+        what: "Nhân viên 43Space đã đến tận nơi xem căn.",
+        who: "Nhân viên đi khảo sát; một nhân viên khác của 43Space duyệt biên bản khảo sát.",
+        date: "Ngày nhân viên đến xem căn, trong lần khảo sát gần nhất có biên bản được duyệt.",
+        notMeaning: "43Space không kiểm tra pháp lý của căn, và không hứa hiện trạng căn sau ngày đó.",
+      },
+      kt2: {
+        what: "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc.",
+        who: "Nhân viên phụ trách ghi lại văn bản giấy mà người cho thuê và 43Space đã ký; một quản lý độc lập của 43Space (không phải người soạn thỏa thuận, người ghi văn bản hay nhân viên phụ trách) xem bản gốc, đối chiếu từng điều khoản và gọi điện cho người cho thuê trước khi cho phép quảng cáo. Người cho thuê không xác nhận gì trên website.",
+        date: "Không có ngày: ngày ký và chi tiết của văn bản không công khai.",
+        notMeaning:
+          "43Space không xác minh người cho thuê có quyền sở hữu căn theo pháp luật và không kết luận thỏa thuận hợp lệ theo pháp luật. Đây không phải xác nhận trực tuyến, chữ ký hay đồng ý điện tử của người cho thuê, và 43Space không nói gì về giá trị pháp lý của văn bản giấy hay của bản ghi do nhân viên làm.",
+      },
+      kt3: {
+        what: "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống.",
+        who: "Nhân viên 43Space phụ trách tin ghi lại lời người cho thuê.",
+        date: "Ngày của lần xác nhận gần nhất.",
+        notMeaning: "43Space không hứa căn còn trống vào lúc bạn liên hệ.",
+      },
+      kt4: {
+        what: "Ảnh do nhân viên 43Space chụp tại căn.",
+        who: "Nhân viên 43Space chụp ảnh tại căn; câu này chỉ có khi 43Space đã ghi người chụp và ngày chụp.",
+        date: "Ngày chụp sớm nhất trong các ảnh đang hiện.",
+        notMeaning: "Ảnh không cho biết hiện trạng căn hôm nay.",
+      },
+      uncheckedTitle: "43Space chưa kiểm tra",
+      warningTitle: "Cảnh báo",
+      reportTitle: "Cách báo 43Space một vấn đề của tin",
+      reportSet:
+        "Nếu thấy một tin có thông tin sai, căn đã cho thuê, hoặc có người đòi bạn chuyển tiền, hãy gọi kênh của 43Space ở dưới và đọc mã tin ghi trên trang tin.",
+      reportUnset:
+        "Nếu thấy một tin có điều đáng ngờ, nhất là khi có người đòi bạn chuyển tiền trước, hãy làm theo lời cảnh báo ở trên.",
+      handlingTitle: "43Space làm gì khi được báo",
+      handling: "43Space không tự gỡ một tin chỉ vì một lời báo. Khi có căn cứ, 43Space gỡ khẩn tin ngay.",
+      channelTitle: "Kênh liên hệ của 43Space",
+      channel: "Gọi 43Space: {channel} ({hours}).",
+      version: "Chính sách niềm tin, phiên bản 14/11/2026",
+    });
+  });
+
+  it("listingDetailTexts_sliceTexts_43SpaceNeverSunvibe", () => {
+    // S3-AC-24: every text the slice adds names 43Space and never "Sunvibe". Scoped to these keys:
+    // ListingDetail.notFound.message keeps "Sunvibe" until SV-369.
+    const search = tree(tree(vi).ListingSearch);
+    const texts = [
+      ...leaves(tree(m).checks, "checks"),
+      ...leaves(tree(m).contact, "contact"),
+      ...leaves(tree(m).trustPolicy, "trustPolicy"),
+      ...leaves(tree(search.home).trustLink, "ListingSearch.home.trustLink"),
+    ];
+    expect(texts.length).toBeGreaterThan(40);
+    for (const [key, text] of texts) expect(text, key).not.toMatch(/sunvibe/i);
+    const named = Object.fromEntries(texts);
+    for (const key of ["checks.title", "checks.uncheckedTitle", "contact.call", "contact.trustLink"]) {
+      expect(named[key], key).toContain("43Space");
+    }
   });
 
   it("listingDetailTexts_vietnameseOnly", () => {
@@ -599,6 +717,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
     expect(m).toEqual({
       home: {
         title: "Tin cho thuê dài hạn",
+        trustLink: "43Space kiểm tra những gì?",
         loading: "Đang tải danh sách tin…",
         count: "{count, number} tin",
         countCapped: "Hơn 1.000 tin",
@@ -623,7 +742,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(17);
+    expect(texts).toHaveLength(18);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

@@ -26,6 +26,37 @@ const NOT_FOUND = {
 } as const;
 const FAILURE_MESSAGE = "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.";
 
+/** What 43Space checked, as the page shows it for the stub listing (listing-detail E07-S3 spec 6.3, E07S3-D13, D21). */
+const CHECKS = {
+  title: "43Space đã kiểm tra",
+  agreement:
+    "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+  confirmed: "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.",
+  warning:
+    "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space.",
+} as const;
+const TRUST_LINK = "43Space kiểm tra những gì?";
+
+/**
+ * The trust policy page of a build with no company channel (E07S3-D15, spec 6.4): BR-13's parts as the unset state
+ * shows them, part 5 in its unset form and no part 7.
+ */
+const TRUST_POLICY = {
+  path: "/trust-policy",
+  title: "Chính sách niềm tin",
+  parts: [
+    "43Space là bên môi giới",
+    "43Space đã kiểm tra những gì",
+    "43Space chưa kiểm tra",
+    "Cảnh báo",
+    "Cách báo 43Space một vấn đề của tin",
+    "43Space làm gì khi được báo",
+  ],
+  reportUnset:
+    "Nếu thấy một tin có điều đáng ngờ, nhất là khi có người đòi bạn chuyển tiền trước, hãy làm theo lời cảnh báo ở trên.",
+  version: "Chính sách niềm tin, phiên bản 14/11/2026",
+} as const;
+
 /** The sign-in hint cookie of a production build (browser-cookies.ts), as e2e/home-prerender.spec.ts builds it. */
 const HINT_COOKIE = "__Host-sv_signed_in=throwaway-generation";
 const LOG_IN = 'aria-label="Log in"';
@@ -107,22 +138,32 @@ test.describe("the listing page on a production build with a stub API (listing-d
     expect(metaContent(html, "name", "twitter:image")).toBeTruthy();
     expect(html).not.toContain("application/ld+json");
 
-    // DP-6: the whole answer, its RSC payload included, holds the date the version went live and never lastConfirmedOn.
+    // DP-6 as E07S3-D21 amends it: the whole answer, its RSC payload included, holds the page's dates only as it shows
+    // them, dd/MM/yyyy (the date the version went live, KT-3's last confirmation, KT-1's visit), and never an ISO value.
     expect(raw).not.toContain("2026-12-03");
-    expect(raw).not.toContain("03/12/2026");
+    expect(raw).not.toContain("2026-11-20");
+    expect(raw).toContain("03/12/2026");
     expect(raw).toContain("01/12/2026");
+    expect(raw).toContain("20/11/2026");
 
     // The stored page: a second GET reads nothing more.
     expect((await request.get(CANONICAL)).status()).toBe(200);
     expect(stub.calls(STUB_CODES.shown)).toBe(readsAfterFirst);
 
-    // The document: one main holding the article, no image and no button in it; every script from this origin.
+    // The document: one main holding the article, with no image, no button and no call link in it (the build sets no
+    // company channel; the report UI is gone, E07S3-D17); every script from this origin.
     await page.goto(CANONICAL);
     const main = page.locator("main");
     await expect(main).toHaveCount(1);
     await expect(main.locator("article")).toHaveCount(1);
     await expect(main.locator("img, svg image, picture")).toHaveCount(0);
     await expect(main.locator("button")).toHaveCount(0);
+    await expect(main.locator('a[href^="tel:"]')).toHaveCount(0);
+    expect(raw).not.toContain("Báo cáo tin này");
+    // What 43Space checked (spec 6.3): its heading, KT-2 and the warning, verbatim.
+    await expect(main.getByRole("heading", { level: 2, name: CHECKS.title, exact: true })).toHaveCount(1);
+    await expect(main.getByText(CHECKS.agreement, { exact: true })).toHaveCount(1);
+    await expect(main.getByText(CHECKS.warning, { exact: true })).toHaveCount(1);
     const foreignScripts = await page.evaluate(() =>
       Array.from(document.querySelectorAll<HTMLScriptElement>("script[src]"))
         .map((script) => script.src)
@@ -196,28 +237,95 @@ test.describe("the listing page on a production build with a stub API (listing-d
     }
   });
 
-  test("listingBuild_firstScreen_phoneAndDesktop (B-6, DP-3)", async ({ page }) => {
+  test("listingBuild_firstScreen_phoneAndDesktop (B-6, DP-3, E07S3-D13)", async ({ page }) => {
     for (const viewport of [PHONE, DESKTOP]) {
+      const size = `${viewport.width}x${viewport.height}`;
       await page.setViewportSize(viewport);
       await page.goto(CANONICAL);
       const main = page.getByRole("main");
+      // The checks section repeats the KT-3 sentence, the terms the rent and the fee sentence: each is located by its
+      // first match, the first screen's.
+      const placeLine = main.getByText("Căn hộ chung cư · Phường Hải Châu, Đà Nẵng", { exact: true });
+      const confirmed = main.getByText(CHECKS.confirmed, { exact: true }).first();
+      const roomsLine = main.getByText("2 phòng ngủ · 1 phòng tắm · 65 m²", { exact: true });
       const firstScreen = [
         main.getByText("8.000.000 ₫/tháng", { exact: true }).first(),
         main.getByText("Có phí bắt buộc khác", { exact: true }).first(),
         main.getByRole("heading", { level: 1 }),
-        main.getByText("Căn hộ chung cư · Phường Hải Châu, Đà Nẵng", { exact: true }),
-        main.getByText("2 phòng ngủ · 1 phòng tắm · 65 m²", { exact: true }),
+        placeLine,
+        confirmed,
+        roomsLine,
+        main.getByRole("link", { name: TRUST_LINK, exact: true }),
       ];
       for (const part of firstScreen) {
         const box = await part.boundingBox();
-        expect(box, `${viewport.width}x${viewport.height}`).not.toBeNull();
-        expect(box!.y + box!.height, `${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(viewport.height);
+        expect(box, size).not.toBeNull();
+        expect(box!.y + box!.height, size).toBeLessThanOrEqual(viewport.height);
       }
+      // US-1 AC-3: KT-3 between the type/place line and the rooms line.
+      const [placeBox, confirmedBox, roomsBox] = await Promise.all([
+        placeLine.boundingBox(),
+        confirmed.boundingBox(),
+        roomsLine.boundingBox(),
+      ]);
+      expect(confirmedBox!.y, size).toBeGreaterThan(placeBox!.y);
+      expect(roomsBox!.y, size).toBeGreaterThan(confirmedBox!.y);
+      // The build sets no company channel: no contact sentence and no call link (US-4 AC-3).
+      await expect(main.getByText("Cần hỏi về căn này?", { exact: false }), size).toHaveCount(0);
+      await expect(main.locator('a[href^="tel:"]'), size).toHaveCount(0);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       );
-      expect(overflow, `${viewport.width}x${viewport.height}`).toBeLessThanOrEqual(0);
+      expect(overflow, size).toBeLessThanOrEqual(0);
     }
+  });
+
+  test("listingBuild_trustPolicy_200IndexableNoListing (B-8, E07S3-D15, D22, S3-AC-24)", async ({ page, request }) => {
+    const readsBefore = stub.total();
+    const response = await request.get(TRUST_POLICY.path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["x-robots-tag"] ?? "").not.toContain("noindex");
+    const raw = await response.text();
+    const html = unescapeHtml(raw);
+
+    // The head: the page's own title, then the site's suffix, whatever site.ts holds (E07S3-D22); its canonical
+    // address; indexable.
+    expect(html).toMatch(/<title>Chính sách niềm tin \| [^<|]+<\/title>/);
+    const canonicalLink = /<link\b[^>]*\brel="canonical"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(/\bhref="([^"]*)"/.exec(canonicalLink)?.[1] ?? "").toMatch(/\/trust-policy$/);
+    expect(noindex(html)).toBe(false);
+
+    // No listing in the whole answer: no code, none of the stub's values (not its bare numbers: the page's own texts,
+    // its markup and the root messages hold digits), and no report entry.
+    expect(raw).not.toContain("TD-");
+    const listingValues = [
+      STUB_LISTING.title,
+      STUB_LISTING.description.split("\n")[0],
+      "8.000.000",
+      "3.500",
+      "Tiền điện",
+      "Hải Châu",
+      "2026-12-01",
+      "01/12/2026",
+      "2026-12-03",
+      "03/12/2026",
+    ];
+    for (const value of listingValues) expect(raw, value).not.toContain(value);
+    expect(raw).not.toContain("Báo cáo tin này");
+
+    // The document: the title, then exactly the parts of the unset state in BR-13's order (an extra heading, part 7's
+    // included, is red), part 5 in its unset form, the version line, and 43Space, never Sunvibe (S3-AC-24).
+    await page.goto(TRUST_POLICY.path);
+    const main = page.locator("main");
+    await expect(main).toHaveCount(1);
+    await expect(main.getByRole("heading", { level: 1 })).toHaveText(TRUST_POLICY.title);
+    await expect(main.locator("h2")).toHaveText([...TRUST_POLICY.parts]);
+    await expect(main.getByText(TRUST_POLICY.reportUnset, { exact: true })).toHaveCount(1);
+    await expect(main.getByText(TRUST_POLICY.version, { exact: true })).toHaveCount(1);
+    expect(await main.innerText()).not.toContain("Sunvibe");
+
+    // A static page built from build-time values: the request reads no listing.
+    expect(stub.total()).toBe(readsBefore);
   });
 
   test("listingBuild_hintCookie_sameStoredPage (B-7, DP-1, DP-24)", async ({ request }) => {

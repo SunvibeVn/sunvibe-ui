@@ -39,10 +39,10 @@ const REFUSAL_TEXT = {
 } as const satisfies Record<string, EligibilityKey>;
 
 /**
- * "Send to the owner" (brokerage-agreement US-1 AC-5, BR-5, S4-D14): what sending does, then "Send" with the data
- * version the page read. It sends one request per click: a click while it runs sends nothing, and "Keep editing" is
- * disabled meanwhile. Every refusal stays in the dialog, read by its code (S4-D11): the missing parts, the reason
- * groups, a change made meanwhile with "Reload", sending switched off on this server (BR-19). A sent version closes it.
+ * "Lock for signing" (brokerage-agreement US-1 AC-5, BR-5, S4-D14, S11-D2): what locking does, then "Lock" with the
+ * data version the page read. It sends one request per click: a click while it runs sends nothing, and "Keep editing"
+ * is disabled meanwhile. Every refusal stays in the dialog, read by its code (S4-D11): the missing parts, the reason
+ * groups, a change made meanwhile with "Reload", locking switched off on this server (BR-19). A locked version closes it.
  */
 export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, onSent, onReload }: DraftSendDialogProps) {
   const t = useTranslations("BrokerageAgreement");

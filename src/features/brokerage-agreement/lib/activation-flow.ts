@@ -11,14 +11,18 @@ export type ActivationOutcome =
   | { kind: "activated" }
   /** The unit cannot get an agreement now: one text per reason group, in the answer's order. */
   | { kind: "refused"; reason: "notEligible"; groupKeys: EligibilityKey[] }
-  /** The server refused a value of the document: one text per field. */
+  /** The server refused the call time (its window): its text on the field. */
   | { kind: "refused"; reason: "fields"; fields: Partial<Record<ActivationField, EligibilityKey>> }
   /**
-   * `notIndependent`: the viewer drafted a version or is the lead's assignee; `reload`: the version no longer awaits
-   * activation or the statement changed (the page is out of date); `periodEnded`: the version's end has passed;
+   * `notIndependent`: the viewer drafted or recorded a version or is the lead's assignee; `reload`: the version no longer
+   * awaits activation or the statement changed (the page is out of date); `paperRecordRequired`: the version has no
+   * recorded signed agreement (S11-D16: the page reads it again); `periodEnded`: the version's end has passed;
    * `concurrent`: a change at the same time; `notFound`: unknown, not visible or a role that may not decide.
    */
-  | { kind: "refused"; reason: "notIndependent" | "reload" | "periodEnded" | "concurrent" | "notFound" }
+  | {
+      kind: "refused";
+      reason: "notIndependent" | "reload" | "paperRecordRequired" | "periodEnded" | "concurrent" | "notFound";
+    }
   | { kind: "failed"; correlationId?: string };
 
 export type ActivationFlowDeps = {
@@ -29,24 +33,21 @@ const DEFAULT_DEPS: ActivationFlowDeps = { activate: (agreementId, body) => post
 
 const GROUP_PREFIX = "reasonGroups.";
 
-/** A server 400 entry on a field of the document, read after the browser's checks passed (E05S6-P9 (e)). */
+/** A server 400 entry on the call time, read after the browser's checks passed: its window (S6-D22, S11-D6). */
 const FIELD_TEXT: Record<ActivationField, EligibilityKey> = {
-  documentNumber: "activation.errors.characters",
-  signedOn: "activation.errors.signedOn",
-  sunvibeSignatoryName: "activation.errors.characters",
-  sunvibeSignatoryTitle: "activation.errors.characters",
+  ownerCalledAt: "activation.errors.calledAt",
 };
 
-const isDocumentField = (field: string): field is ActivationField => Object.hasOwn(FIELD_TEXT, field);
+const isFormField = (field: string): field is ActivationField => Object.hasOwn(FIELD_TEXT, field);
 
 /**
- * Activates the confirmed version once (brokerage-agreement US-3 AC-1, AC-2, S6-D1, S6-D16) and reads the answer by
- * kind, status, `code` and field, never by message: 204 → `activated`; 403 `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` →
- * `notIndependent`; 409 `AGREEMENT_NOT_AWAITING_ACTIVATION` or `AGREEMENT_STATEMENT_OUTDATED` → `reload`; 409
+ * Activates the version awaiting activation once (brokerage-agreement US-3 AC-1, AC-2, S6-D1, S6-D16, S11-D6) and reads
+ * the answer by kind, status, `code` and field, never by message: 204 → `activated`; 403
+ * `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` → `notIndependent`; 409 `AGREEMENT_NOT_AWAITING_ACTIVATION` or
+ * `AGREEMENT_STATEMENT_OUTDATED` → `reload`; 409 `AGREEMENT_PAPER_RECORD_REQUIRED` → `paperRecordRequired`; 409
  * `AGREEMENT_VERSION_PERIOD_ENDED` → `periodEnded`; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts;
- * 409 `CONCURRENT_MODIFICATION`, a stale data version or a lost race alike → `concurrent`; 400 whose entries all name a
- * field of the document → `fields` (a text field's entry is the character rule, since the browser holds the lengths;
- * the date's is its window); 404 and 403 `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code.
+ * 409 `CONCURRENT_MODIFICATION`, a stale data version or a lost race alike → `concurrent`; 400 whose entries all name
+ * the call time → `fields`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code.
  * No value of the body is part of an outcome (BR-17).
  */
 export async function activateVersion(
@@ -63,6 +64,7 @@ export async function activateVersion(
   if (status === 409 && (code === "AGREEMENT_NOT_AWAITING_ACTIVATION" || code === "AGREEMENT_STATEMENT_OUTDATED")) {
     return { kind: "refused", reason: "reload" };
   }
+  if (status === 409 && code === "AGREEMENT_PAPER_RECORD_REQUIRED") return { kind: "refused", reason: "paperRecordRequired" };
   if (status === 409 && code === "AGREEMENT_VERSION_PERIOD_ENDED") return { kind: "refused", reason: "periodEnded" };
   if (status === 409 && code === "AGREEMENT_NOT_ELIGIBLE") {
     const groupKeys = fieldErrors
@@ -75,7 +77,7 @@ export async function activateVersion(
     status === 400 &&
     code === "VALIDATION_FAILED" &&
     fieldErrors.length > 0 &&
-    fieldErrors.every((entry) => isDocumentField(entry.field))
+    fieldErrors.every((entry) => isFormField(entry.field))
   ) {
     const fields: Partial<Record<ActivationField, EligibilityKey>> = {};
     for (const entry of fieldErrors) {

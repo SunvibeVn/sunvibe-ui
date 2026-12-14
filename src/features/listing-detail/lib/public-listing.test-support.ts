@@ -44,4 +44,5 @@ export const PUBLIC_LISTING: PublicListing = {
   },
   liveOn: "2026-12-01",
   lastConfirmedOn: "2026-12-03",
+  surveyVisitedOn: "2026-11-20",
 };
