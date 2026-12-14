@@ -6,7 +6,6 @@ import { publicEnv } from "@/config/public-env";
 import { siteConfig } from "@/config/site";
 import {
   ListingDescriptionSection,
-  ListingReportSection,
   ListingSummarySection,
   ListingTermsSection,
   decideListingPage,
@@ -84,7 +83,6 @@ export default async function ListingPage({ params }: PageProps<"/properties/[sl
       <ListingSummarySection listing={outcome.listing} t={t} />
       <ListingTermsSection listing={outcome.listing} t={t} />
       <ListingDescriptionSection listing={outcome.listing} t={t} />
-      <ListingReportSection code={outcome.listing.code} />
     </article>
   );
 }
