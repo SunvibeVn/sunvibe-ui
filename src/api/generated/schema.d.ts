@@ -972,7 +972,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The listings the caller may read, newest first, 50 a page, with their display conditions
+         * @description One answer reads at most the 1,000 newest listings that pass the filters applied in SQL. Those window-narrowing filters are: state other than ARCHIVED, visible=true, reason other than LISTING_STATE, reconfirmationDue=true, and takedownMarked (true or false). The other filters (state=ARCHIVED, visible=false, reason=LISTING_STATE, reconfirmationDue=false, agreementEndFrom, agreementEndTo) read the agreement's data and are applied only to the rows read. hasMore with no nextCursor: none of a SALE's own listings lies among the listings read; narrow with one of the window-narrowing filters. A SALE reads only the listings of their own agreements.
+         */
+        get: operations["getListings"];
         put?: never;
         /** Create a listing under an agreement whose advertising answer allows it, for its assigned Sale */
         post: operations["createListing"];
@@ -1113,6 +1117,23 @@ export interface paths {
         put?: never;
         /** Record a contact with the person letting the unit; dated today in Vietnam time by the server */
         post: operations["recordListingFreshness"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened to a listing, newest first, 50 a page, with who acted */
+        get: operations["getListingHistory"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6874,6 +6895,32 @@ export interface components {
             /** @description Still available with both answers yes (listing-publish BR-9) */
             valid: boolean;
         };
+        ListingHistory: {
+            /** @description More rows follow the last one */
+            hasMore: boolean;
+            /** @description At most 50 rows, newest first, then by row */
+            items: components["schemas"]["ListingHistoryItem"][];
+            /** @description The cursor of the next page; null when hasMore is false */
+            nextCursor: string | null;
+        };
+        ListingHistoryItem: {
+            /** @enum {string} */
+            action: "CREATED" | "REVISION_STARTED" | "REVISION_SAVED" | "TERMS_CAPTURED" | "REVISION_SUBMITTED" | "REVISION_WITHDRAWN" | "FRESHNESS_RECORDED" | "REVISION_APPROVED" | "REVISION_RETURNED" | "REVISION_REJECTED" | "APPROVAL_CANCELLED" | "REVISION_COPIED" | "REVISION_PUT_LIVE" | "REVISION_PUT_LIVE_ON_APPROVAL" | "REVISION_PUT_LIVE_ON_CONFIRMATION" | "REVISION_REPLACED" | "LISTING_PAUSED" | "LISTING_RESUMED" | "LISTING_TAKEN_DOWN" | "LISTING_REINSTATED" | "REVISION_PUT_LIVE_ON_RESUME" | "REVISION_PUT_LIVE_ON_REINSTATEMENT" | "LISTING_ARCHIVED" | "REVISION_CANCELLED_ON_ARCHIVE" | "TAKEDOWN_MARKS_HANDLED";
+            /** @description The staff actor's display name; null for SYSTEM, for an account the directory does not know, and on LISTING_TAKEN_DOWN for a caller who is not SALE_LEADER, SALES_MANAGER, ADMIN or LISTING_REVIEWER */
+            actorName: string | null;
+            /**
+             * @description SYSTEM for an automatic try or the system's archive
+             * @enum {string}
+             */
+            actorType: "STAFF" | "SYSTEM";
+            /** Format: date-time */
+            occurredAt: string;
+            /**
+             * Format: int32
+             * @description The revision the event acts on; null on FRESHNESS_RECORDED, LISTING_PAUSED, LISTING_RESUMED, LISTING_TAKEN_DOWN, LISTING_REINSTATED and LISTING_ARCHIVED
+             */
+            revisionNo: number | null;
+        };
         ListingItem: {
             /** @description The public code */
             code: string;
@@ -6885,6 +6932,43 @@ export interface components {
              * @enum {string}
              */
             state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+        };
+        ListingList: {
+            /** @description More rows may match after the last one this answer read */
+            hasMore: boolean;
+            /** @description At most 50 rows of the caller's scope that match every filter, newest listing id first */
+            items: components["schemas"]["ListingListItem"][];
+            /** @description The cursor of the next answer: the 50th row's id when a 51st matched; null when the listings ended. When 1,000 listings were read first: the last listing read for a caller who reads every listing, the last row's id for any other caller, or null when this answer has no row, so hasMore without nextCursor asks for narrower filters */
+            nextCursor: string | null;
+        };
+        ListingListItem: {
+            /**
+             * Format: date
+             * @description E05's end date of the agreement, as its review answer gives it; null without one
+             */
+            agreementEndDate: string | null;
+            /** @description The listing's public code */
+            code: string;
+            /** @description False only for a row not ARCHIVED whose facts could not be read: its reasons then hold LISTING_STATE alone, or nothing when PUBLISHED */
+            conditionsRead: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            listingId: string;
+            /** @description E05's reason groups, in E05's order; empty unless reasons holds ADVERTISING_RIGHT */
+            reasonGroups: ("NO_AGREEMENT" | "NOT_IN_EFFECT" | "NOT_STARTED" | "SUSPENDED" | "ENDED" | "BASIS" | "PROPERTY" | "UNIT" | "OWNER")[];
+            /** @description What stops the live revision from being shown, in this order, as in ListingDisplayAnswer; LISTING_STATE alone for an ARCHIVED row */
+            reasons: ("LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS")[];
+            /** @description Reconfirmation is due (listing-publish BR-10). Always false for an ARCHIVED row, which Listings to reconfirm leaves out, unlike ListingFreshness.reconfirmationDue */
+            reconfirmationDue: boolean;
+            /**
+             * @description The effective state: ARCHIVED also once the agreement has ended
+             * @enum {string}
+             */
+            state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+            /** @description An earlier listing of the unit and mode left an urgent unpublish no approval has handled, as in ListingReviewQueueItem */
+            takedownMarked: boolean;
+            /** @description True when the listing meets every display condition now and has public data. It does not read the API's switch app.listing.public-read.enabled nor the web app's switch: while either is off, the public read answers 404 for a listing that reads true here */
+            visible: boolean;
         };
         ListingLiveDifference: {
             /** @description The parts of the asked revision that differ from the live one by value, in this order; TERMS when the values of the two snapshots differ, not their source or capture time; empty unless comparison is COMPARED */
@@ -12430,6 +12514,71 @@ export interface operations {
             };
         };
     };
+    getListings: {
+        parameters: {
+            query?: {
+                state?: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+                visible?: boolean;
+                reason?: "LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS";
+                reconfirmationDue?: boolean;
+                takedownMarked?: boolean;
+                agreementEndFrom?: string;
+                agreementEndTo?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 50 listings, newest first, and the position to load more from */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingList"];
+                };
+            };
+            /** @description VALIDATION_FAILED: one entry naming the parameter whose value is unreadable, never the value; also for a cursor that names no listing of a SALE's own (read the first answer again) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     createListing: {
         parameters: {
             query?: never;
@@ -13033,6 +13182,75 @@ export interface operations {
                 };
             };
             /** @description INTERNAL_ERROR (also when the put live a valid confirmation tries meets an E05 group or availability code listing does not know; nothing is written) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getListingHistory: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 50 rows, newest first, and the position to load more from; a cursor that names no row of this listing gives an empty page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingHistory"];
+                };
+            };
+            /** @description VALIDATION_FAILED: one entry, cursor, when it is not 26 characters of 0-9 and A-Z; never the value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, the id is malformed, or the caller may not read it: one answer for all three */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
             500: {
                 headers: {
                     [name: string]: unknown;

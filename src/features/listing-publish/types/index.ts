@@ -1,4 +1,4 @@
-import type { components } from "@/api/generated/schema";
+import type { components, operations } from "@/api/generated/schema";
 
 type Schemas = components["schemas"];
 
@@ -114,3 +114,16 @@ export type ListingEarlierListings = Schemas["ListingEarlierListings"];
 export type ListingEarlierListing = Schemas["ListingEarlierListing"];
 export type ListingEarlierArchive = Schemas["ListingEarlierArchive"];
 export type ListingEarlierTakedown = Schemas["ListingEarlierTakedown"];
+
+// The internal listing list and the listing history (listing-publish E06-S16a, spec section 4). Every property is
+// required; nullable: the two `nextCursor`, a row's `agreementEndDate`, and a history row's `revisionNo` and
+// `actorName`. No user id, reason or note in either.
+
+/** At most 50 listings of the caller's scope that match every filter, newest first, and the position to load more from. */
+export type ListingList = Schemas["ListingList"];
+export type ListingListItem = Schemas["ListingListItem"];
+/** The seven optional filters of the list and the cursor of the answer before (E06S16a-D5, D4). */
+export type ListingListQuery = NonNullable<operations["getListings"]["parameters"]["query"]>;
+/** At most 50 rows of a listing's history, newest first, and the cursor of the next page (E06S16a-D6). */
+export type ListingHistory = Schemas["ListingHistory"];
+export type ListingHistoryItem = Schemas["ListingHistoryItem"];
