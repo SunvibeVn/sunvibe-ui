@@ -113,3 +113,24 @@ describe("WorkspaceShell for a user whose only workspace role is LISTING_REVIEWE
     expect(screen.queryByText(FORBIDDEN_TITLE)).toBeNull();
   });
 });
+
+/** The names of the menu links that carry `aria-current="page"`. */
+const currentMenuLinks = () =>
+  within(screen.getByRole("navigation", { name: MENU }))
+    .getAllByRole("link")
+    .filter((link) => link.getAttribute("aria-current") === "page")
+    .map((link) => link.textContent);
+
+describe("WorkspaceShell: one current menu link on the listing pages (listing-publish E06-S16a, E06S16a-D11 pins)", () => {
+  it("workspaceShell_saleAtReconfirmations_oneCurrentLink: a SALE at the listings to reconfirm has RECONFIRMATIONS as the only current link", () => {
+    showAs(["SALE"], "/workspace/listings/reconfirmations");
+
+    expect(currentMenuLinks()).toEqual(["RECONFIRMATIONS"]);
+  });
+
+  it("workspaceShell_reviewerOnlyAtReviewQueue_oneCurrentLink: a reviewer-only user at the review queue has LISTING REVIEWS as the only current link", () => {
+    showAs(["LISTING_REVIEWER"], "/workspace/listings/reviews");
+
+    expect(currentMenuLinks()).toEqual(["LISTING REVIEWS"]);
+  });
+});
