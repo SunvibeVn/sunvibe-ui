@@ -1,12 +1,24 @@
-// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it, and those of section
+// 8.3 of E06-S16a's spec (2026-12-18-listing-publish-e06-s16a-internal-list-spec.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
-import type { ListingDetail, ListingFreshness, ListingFreshnessRecorded, ListingRevisionDetail } from "../types";
+import type {
+  ListingArchive,
+  ListingDetail,
+  ListingFreshness,
+  ListingFreshnessRecorded,
+  ListingPublication,
+  ListingRevisionDecision,
+  ListingRevisionDetail,
+  ListingStops,
+  ListingTakedownMarks,
+  ListingTermsSources,
+} from "../types";
 
 // The edge only: the listing read, the revision read, the start and the save, the terms sources, the freshness read
 // and the record, so no request leaves the test. The reads a case does not answer never settle.
@@ -54,13 +66,19 @@ vi.mock("../services/takedown-api", async (importOriginal) => ({
   getListingTakedownMarks: vi.fn(() => new Promise<never>(() => undefined)),
   getListingEarlierListings: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The history read of "History" (E06-S16a), which never settles here: the section stays loading under its heading.
+vi.mock("../services/history-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/history-api")>()),
+  getListingHistory: vi.fn(() => new Promise<never>(() => undefined)),
+}));
 
 import { getListingArchive } from "../services/archive-api";
 import { getListingFreshness, recordListingFreshness } from "../services/freshness-api";
+import { getListingHistory } from "../services/history-api";
 import { getListingPublication, getListingRevisionPublicPreview } from "../services/publication-api";
 import { getListingRevisionDecision } from "../services/review-api";
 import { getListing } from "../services/listing-api";
-import { getListingRevision, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
+import { getListingRevision, getListingTermsSources, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
 import { getListingStops } from "../services/stop-api";
 import { getListingEarlierListings, getListingTakedownMarks } from "../services/takedown-api";
 
@@ -807,5 +825,190 @@ describe("ListingDetailView and the archive (listing-publish E06-S9, spec sectio
     await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID));
     await waitFor(() => expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID));
     expect(getListingEarlierListings).not.toHaveBeenCalled();
+  });
+});
+
+describe("ListingDetailView and the history (listing-publish US-10 AC-1, spec section 6, E06S16a-D11, UT-8)", () => {
+  const h = en.ListingPublish.history;
+  /** A listing whose revision 2 was returned and whose revision 3 is the open Draft: every section of the page mounts. */
+  const OPEN: ListingDetail = {
+    ...DETAIL,
+    openRevisionNo: 3,
+    revisions: [
+      { revisionNo: 3, status: "DRAFT", createdAt: "2026-11-22T04:00:00Z" },
+      { revisionNo: 2, status: "NEEDS_CHANGES", createdAt: "2026-11-21T03:15:00Z" },
+    ],
+  };
+  const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, replayed: false, data });
+  // Each section's ready answer, in the form of its own test (freshness-panel, publication-section, listing-stop-section,
+  // listing-archive-section, takedown-mark-section, revision-panel and revision-decision-section .test.tsx).
+  const FRESHNESS: ListingFreshness = {
+    listingId: LISTING_ID,
+    confirmedOn: "2027-03-01",
+    reconfirmFrom: "2027-03-11",
+    validThrough: "2027-03-15",
+    reconfirmationDue: true,
+    deadlinePassed: true,
+    latest: {
+      contactDate: "2027-03-01",
+      recordedAt: "2027-03-01T02:10:00Z",
+      channel: "CALL",
+      outcome: "AVAILABLE",
+      termsStillApply: true,
+      unitUnchanged: true,
+      valid: true,
+      note: null,
+    },
+  };
+  const PUBLICATION: ListingPublication = {
+    listingId: LISTING_ID,
+    state: "PUBLISHED",
+    dataVersion: 9,
+    live: { revisionNo: 2, wentLiveAt: "2026-11-22T03:00:00Z", display: { holds: true, reasons: [], reasonGroups: [] } },
+    approved: { revisionNo: 3, termsSource: "IN_EFFECT", display: { holds: false, reasons: ["FRESHNESS"], reasonGroups: [] } },
+    viewerMayPutLive: true,
+    viewerMayCopy: false,
+  };
+  const STOPS: ListingStops = {
+    listingId: LISTING_ID,
+    state: "PUBLISHED",
+    dataVersion: 7,
+    pause: null,
+    takedown: null,
+    liveRevisionNo: 1,
+    approvedRevisionNo: null,
+    viewerMayPause: true,
+    viewerMayResume: false,
+    viewerMayTakeDown: true,
+    viewerMayReinstate: false,
+    reinstateNotEligibleReasons: [],
+  };
+  const ARCHIVE: ListingArchive = {
+    archived: false,
+    reasonGroup: null,
+    note: null,
+    archivedAt: null,
+    bySystem: null,
+    stateBefore: null,
+    viewerMayArchive: true,
+  };
+  const MARKS: ListingTakedownMarks = { count: 1, detailsShown: false, marks: [] };
+  const REVISION: ListingRevisionDetail = {
+    listingId: LISTING_ID,
+    revisionNo: 3,
+    status: "DRAFT",
+    createdAt: "2026-11-22T04:00:00Z",
+    updatedAt: "2026-11-22T05:00:00Z",
+    title: "Phòng trọ",
+    description: null,
+    features: {
+      furnishing: null,
+      airConditioner: true,
+      waterHeater: false,
+      fridge: false,
+      washingMachine: null,
+      kitchen: null,
+      balcony: false,
+      elevator: false,
+      motorbikeParking: false,
+      carParking: false,
+      internet: false,
+      pets: null,
+      noSharedLandlord: false,
+    },
+    termsSnapshot: null,
+    unitSnapshot: null,
+    submittedAt: null,
+    dataVersion: 4,
+    problems: [{ part: "TITLE", rule: "TOO_SHORT", position: null }],
+  };
+  const SOURCES: ListingTermsSources = {
+    ended: false,
+    inEffect: {
+      monthlyRent: { amount: 4500000, currency: "VND", unit: "MONTH" },
+      deposit: { basis: "MONTHS", months: 2, amount: null, currency: null },
+      minimumTermMonths: 6,
+      paymentPeriodMonths: 1,
+      mandatoryFees: [],
+    },
+    pending: null,
+  };
+  const DECISION: ListingRevisionDecision = {
+    outcome: "NEEDS_CHANGES",
+    decidedAt: "2026-11-22T03:00:00Z",
+    checklistVersion: null,
+    changeReasons: ["MISSING_INFORMATION", "OTHER"],
+    rejectionGroup: null,
+    note: "Thiếu diện tích.",
+  };
+  /** Every read of the sections above "History"; each never settles unless a case answers it. */
+  const sectionReads = [
+    getListingTakedownMarks,
+    getListingFreshness,
+    getListingPublication,
+    getListingStops,
+    getListingArchive,
+    getListingRevision,
+    getListingTermsSources,
+    getListingRevisionDecision,
+  ];
+
+  beforeEach(() => {
+    vi.mocked(getListing).mockReset();
+    vi.mocked(getListingHistory).mockClear();
+    for (const call of sectionReads) vi.mocked(call).mockReset();
+  });
+
+  afterEach(() => {
+    // The factory's reads that never settle come back for the cases after this one.
+    for (const call of sectionReads) vi.mocked(call).mockReset();
+  });
+
+  it("listingDetailView_history_afterRevisionsReadOnce: 'History' sits right after 'Revisions', at the id the History link names, and reads the first page once", async () => {
+    vi.mocked(getListing).mockResolvedValueOnce(answered(DETAIL));
+    renderView();
+
+    const history = await screen.findByRole("region", { name: h.title });
+    const revisions = screen.getByRole("region", { name: p.revisions });
+    expect(revisions.nextElementSibling).toBe(history);
+    expect(history.id).toBe("history");
+    expect(within(history).getByRole("heading", { level: 2, name: h.title })).toBeTruthy();
+    await waitFor(() => expect(getListingHistory).toHaveBeenCalledTimes(1));
+    expect(getListingHistory).toHaveBeenCalledWith(LISTING_ID, null);
+  });
+
+  it("listingDetailView_atHistoryHash_focusStaysAfterSectionsAnswer: at #history the History heading holds the focus after every section above it has answered", async () => {
+    const address = window.location.href;
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+    try {
+      vi.mocked(getListing).mockResolvedValueOnce(answered(OPEN));
+      vi.mocked(getListingTakedownMarks).mockResolvedValue(ok(MARKS));
+      vi.mocked(getListingFreshness).mockResolvedValue(ok(FRESHNESS));
+      vi.mocked(getListingPublication).mockResolvedValue(ok(PUBLICATION));
+      vi.mocked(getListingStops).mockResolvedValue(ok(STOPS));
+      vi.mocked(getListingArchive).mockResolvedValue(ok(ARCHIVE));
+      vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+      vi.mocked(getListingTermsSources).mockResolvedValue(ok(SOURCES));
+      vi.mocked(getListingRevisionDecision).mockResolvedValue(ok(DECISION));
+      window.location.hash = "#history";
+      renderView();
+
+      const history = await screen.findByRole("region", { name: h.title });
+      for (const call of sectionReads) await waitFor(() => expect(call).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByRole("status")
+            .filter((node) => !history.contains(node) && (node.textContent ?? "").startsWith("Loading"))
+            .map((node) => node.textContent),
+        ).toEqual([]),
+      );
+
+      expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title }));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      window.history.replaceState(null, "", address);
+    }
   });
 });

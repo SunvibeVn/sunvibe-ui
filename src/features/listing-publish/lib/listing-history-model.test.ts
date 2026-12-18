@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import type { ListingHistoryItem } from "../types";
+import type { ApiResult } from "@/features/auth/client";
 
-import { listingHistoryRows } from "./listing-history-model";
+import type { ListingHistory, ListingHistoryItem } from "../types";
+
+import { listingHistoryOutcome, listingHistoryRows } from "./listing-history-model";
 
 const at = (over: Partial<ListingHistoryItem> & Pick<ListingHistoryItem, "action">): ListingHistoryItem => ({
   revisionNo: null,
@@ -61,5 +63,28 @@ describe("listing history model (listing-publish E06-S16a, spec section 6, E06S1
         occurredAt: "2026-12-17T20:00:00Z",
       },
     ]);
+  });
+
+  it("listingHistoryModel_results_kindsFromApi: a page with its rows and cursor, nothing for a session answer, an error for any other failure", () => {
+    const page: ApiResult<ListingHistory> = {
+      ok: true,
+      status: 200,
+      replayed: false,
+      data: { items: [at({ action: "CREATED" })], hasMore: true, nextCursor: "01JH000000000000000000000H" },
+    };
+    const http = (status: number, code: string): ApiResult<ListingHistory> => ({ ok: false, kind: "http", status, code, fieldErrors: [] });
+
+    expect(listingHistoryOutcome(page)).toEqual({
+      kind: "page",
+      rows: [{ key: "history.actions.CREATED", revisionNo: null, actor: { kind: "name", name: "Mai Pham" }, occurredAt: "2026-12-17T20:00:00Z" }],
+      hasMore: true,
+      nextCursor: "01JH000000000000000000000H",
+    });
+    expect(listingHistoryOutcome({ ok: false, kind: "signed-out" })).toEqual({ kind: "hidden" });
+    expect(listingHistoryOutcome({ ok: false, kind: "unavailable" })).toEqual({ kind: "hidden" });
+    expect(listingHistoryOutcome({ ok: false, kind: "network" })).toEqual({ kind: "error" });
+    for (const answer of [http(400, "VALIDATION_FAILED"), http(403, "FORBIDDEN"), http(404, "NOT_FOUND"), http(500, "INTERNAL_ERROR")]) {
+      expect(listingHistoryOutcome(answer)).toEqual({ kind: "error" });
+    }
   });
 });

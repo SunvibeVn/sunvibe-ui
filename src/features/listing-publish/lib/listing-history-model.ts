@@ -1,3 +1,5 @@
+import type { ApiResult } from "@/features/auth/client";
+
 import type { ListingHistory } from "../types";
 
 import { historyActionKey, type HistoryActionKey } from "./listing-history-text";
@@ -34,4 +36,21 @@ export function listingHistoryRows(history: ListingHistory): ListingHistoryRow[]
     actor: actorOf(item.actorType, item.actorName),
     occurredAt: item.occurredAt,
   }));
+}
+
+/**
+ * What one read of a page of the history answers (spec section 6), by kind, never by message: `page` with its rows and
+ * the cursor of the next page; `hidden` for a session answer (signed out or unavailable, which the session screens show);
+ * `error` for any other failure, which the section offers to read again.
+ */
+export type ListingHistoryOutcome =
+  | { kind: "page"; rows: ListingHistoryRow[]; hasMore: boolean; nextCursor: string | null }
+  | { kind: "hidden" }
+  | { kind: "error" };
+
+export function listingHistoryOutcome(result: ApiResult<ListingHistory>): ListingHistoryOutcome {
+  if (result.ok) {
+    return { kind: "page", rows: listingHistoryRows(result.data), hasMore: result.data.hasMore, nextCursor: result.data.nextCursor };
+  }
+  return result.kind === "signed-out" || result.kind === "unavailable" ? { kind: "hidden" } : { kind: "error" };
 }
