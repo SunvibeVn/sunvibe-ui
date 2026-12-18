@@ -229,7 +229,7 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
       }),
     );
     expect(await within(current).findByText(r.loading)).toBeTruthy();
-    expect(getListingRevision).toHaveBeenCalledWith(LISTING_ID, 2);
+    await waitFor(() => expect(getListingRevision).toHaveBeenCalledWith(LISTING_ID, 2));
     expect(within(current).queryByRole("button")).toBeNull();
     expect(startListingRevision).toHaveBeenCalledTimes(1);
   });
@@ -404,8 +404,8 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
         Boolean(panel.compareDocumentPosition(publication) & Node.DOCUMENT_POSITION_FOLLOWING),
         Boolean(publication.compareDocumentPosition(revision) & Node.DOCUMENT_POSITION_FOLLOWING),
       ]).toEqual([true, true]);
-      expect(getListingPublication).toHaveBeenCalledWith(LISTING_ID);
-      expect(getListingPublication).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(getListingPublication).toHaveBeenCalledWith(LISTING_ID));
+      await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(1));
       // The freshness read's 404 reads the listing again: the section reads its publication again, still in place.
       freshnessAnswer.resolve(refusedWith(404, "NOT_FOUND"));
       await waitFor(() => expect(getListing).toHaveBeenCalledTimes(2));
@@ -677,7 +677,7 @@ describe("ListingDetailView and the latest review (listing-publish E06-S4, spec 
     const revisions = screen.getByRole("region", { name: p.revisions });
     expect(current.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section.compareDocumentPosition(revisions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(getListingRevisionDecision).toHaveBeenCalledWith(LISTING_ID, 2);
+    await waitFor(() => expect(getListingRevisionDecision).toHaveBeenCalledWith(LISTING_ID, 2));
     expect(await within(section).findByText("Thiếu diện tích.")).toBeTruthy();
     expect(within(section).queryByRole("button", { name: en.ListingPublish.decision.copy })).toBeNull();
   });
@@ -777,8 +777,8 @@ describe("ListingDetailView and the stop section (listing-publish US-8, spec sec
       publication.nextElementSibling === stops,
     ]).toEqual([true, true, true]);
     expect(within(stops).getByRole("status").textContent).toBe(en.ListingPublish.stops.loading);
-    expect(getListingStops).toHaveBeenCalledTimes(1);
-    expect(getListingStops).toHaveBeenCalledWith(LISTING_ID);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledWith(LISTING_ID));
   });
 });
 
@@ -804,8 +804,8 @@ describe("ListingDetailView and the archive (listing-publish E06-S9, spec sectio
     ]).toEqual([true, true, true]);
     expect(within(mark).getByRole("status").textContent).toBe(en.ListingPublish.takedownMarks.loading);
     expect(within(archive).getByRole("status").textContent).toBe(en.ListingPublish.archive.loading);
-    expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID);
-    expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID);
+    await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID));
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID));
     expect(getListingEarlierListings).not.toHaveBeenCalled();
   });
 });
