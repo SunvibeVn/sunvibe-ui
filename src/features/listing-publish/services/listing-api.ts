@@ -1,6 +1,6 @@
 import { callApi, type ApiResult, type CallApi } from "@/features/auth/client";
 
-import type { AgreementListings, ListingCreated, ListingDetail } from "../types";
+import type { AgreementListings, ListingCreated, ListingDetail, ListingList, ListingListQuery } from "../types";
 
 export type ListingDeps = { callApi: CallApi };
 
@@ -27,4 +27,15 @@ export function getAgreementListings(
   return deps.callApi((client) =>
     client.GET("/api/v1/staff/listings/by-agreement/{agreementId}", { params: { path: { agreementId } } }),
   );
+}
+
+/**
+ * GET the listings of the caller's scope that match every set filter, newest first, 50 at a time (listing-publish
+ * US-7 AC-5, E06-S16a). The query holds only the filters that are set and the cursor of the answer before.
+ */
+export function getListings(query: ListingListQuery, deps: ListingDeps = DEFAULT_DEPS): Promise<ApiResult<ListingList>> {
+  const set = Object.fromEntries(
+    Object.entries(query).filter(([, value]) => value !== undefined && value !== null),
+  ) as ListingListQuery;
+  return deps.callApi((client) => client.GET("/api/v1/staff/listings", { params: { query: set } }));
 }

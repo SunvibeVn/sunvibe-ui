@@ -15,6 +15,7 @@ import { getListing } from "../services/listing-api";
 
 import { FreshnessPanel } from "./freshness-panel";
 import { ListingArchiveSection } from "./listing-archive-section";
+import { ListingHistorySection } from "./listing-history-section";
 import { ListingStopSection } from "./listing-stop-section";
 import { PublicationSection } from "./publication-section";
 import { PublicPreviewSection } from "./public-preview-section";
@@ -40,6 +41,8 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * "Takedown mark" (E06-S9) follows the header and "Archive" (E06-S9) follows "Pause and urgent unpublish"; both read
  * again on each re-read of the page, and the archive reads the page again. The earlier listings are the review page's.
  * "Public preview" (E06-S7) follows "Current revision" for the open revision only, and reads on its own buttons.
+ * "History" (E06-S16a) follows "Revisions" and reads again on each re-read of the page; at `#history` its heading takes
+ * the focus once when it mounts, which is only after the listing read (E06S16a-D11).
  * The "Current revision" panel (E06-S2) sits above the revisions; after each of its commands the page reads the listing
  * again in place, keeping what it shows until the answer, so the panel and its alert stay (E06S2-P11 (2)): a 404 shows
  * the not-found state, and a failed re-read keeps the page as it is. Until that answer the panel's commands wait, since
@@ -223,6 +226,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             </ol>
             {model.olderRevisions && <p className="text-sm text-slate-500">{t("page.olderRevisions")}</p>}
           </section>
+          <ListingHistorySection listingId={listingId} refresh={refresh} />
           <p className="text-sm text-slate-700">{t("page.publicRule")}</p>
         </div>
       );
