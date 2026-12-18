@@ -13,7 +13,7 @@ export const SURVEYS_PATH = "/workspace/surveys";
 /** The brokerage agreement list; each agreement's page is below it (brokerage-agreement E05-S7, S7-D12). */
 export const BROKERAGE_AGREEMENTS_PATH = "/workspace/brokerage-agreements";
 
-/** Each listing's page is below it (listing-publish E06-S1, E06S1-D12); the listing list itself is E06-S16's. */
+/** The listing list (listing-publish E06-S16a, E06S16a-D11); each listing's page is below it (E06-S1, E06S1-D12). */
 export const LISTINGS_PATH = "/workspace/listings";
 
 /** The listings whose freshness confirmation is due again (listing-publish E06-S3, E06S3-D13). */

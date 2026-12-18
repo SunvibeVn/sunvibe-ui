@@ -3,17 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type WorkspaceNavItem } from "../lib/nav";
+import { currentNavHref, type WorkspaceNavItem } from "../lib/nav";
 
-/** The left menu of the workspace; `onNavigate` lets the phone drawer close itself. */
+/**
+ * The left menu of the workspace; `onNavigate` lets the phone drawer close itself. One item at most is current: the
+ * longest href the address holds (E06S16a-D11).
+ */
 export function WorkspaceNav({ items, onNavigate }: { items: readonly WorkspaceNavItem[]; onNavigate?: () => void }) {
   const t = useTranslations("Workspace.menu");
   const pathname = usePathname();
+  const currentHref = currentNavHref(items, pathname);
   return (
     <nav aria-label={t("label")}>
       <ul className="space-y-1">
         {items.map((item) => {
-          const current = pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const current = item.href === currentHref;
           return (
             <li key={item.href}>
               <Link

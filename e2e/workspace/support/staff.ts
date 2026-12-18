@@ -148,6 +148,7 @@ export const T = {
   menuOwnerLeads: "SUPPLY LEADS",
   menuSurveys: "SURVEYS",
   menuAgreements: "AGREEMENTS",
+  menuListings: "LISTINGS",
   menuReconfirmations: "RECONFIRMATIONS",
   menuListingReviews: "LISTING REVIEWS",
   menuInventoryCases: "INVENTORY CASES",
