@@ -1367,6 +1367,41 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(list.getByRole("link", { name: listingCode, exact: true })).toHaveCount(0);
   });
 
+  test("listings_menuFilterAndHistoryLink_historyFocused (listing-publish US-7 AC-5, US-10 AC-1, E06S16a-D11, D13)", async () => {
+    // The menu item leads to the list, the current link; this listing was validly confirmed today, so "Not due" keeps it.
+    expect(listingCode).toMatch(/^TD-/);
+    await sale.goto("/workspace/owner-leads");
+    const menu = sale.getByRole("navigation", { name: T.menuLabel });
+    const item = menu.getByRole("link", { name: T.menuListings, exact: true });
+    await expect(item).toBeVisible({ timeout: 20_000 });
+    await item.click();
+    await expect(sale).toHaveURL(/\/workspace\/listings$/, { timeout: 20_000 });
+    await expect(item).toHaveAttribute("aria-current", "page");
+    const list = mainArea(sale);
+    await expect(list.getByRole("heading", { level: 1, name: "Listings", exact: true })).toBeVisible({ timeout: 20_000 });
+    const code = list.getByRole("link", { name: listingCode, exact: true });
+    await expect(code).toBeVisible({ timeout: 20_000 });
+
+    await list.getByRole("combobox", { name: "Reconfirmation", exact: true }).selectOption({ label: "Not due" });
+    await expect(sale).toHaveURL(/[?&]reconfirmationDue=false(&|$)/, { timeout: 20_000 });
+    await expect(code).toBeVisible({ timeout: 20_000 });
+    const listingHref = await code.getAttribute("href");
+    expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
+    const historyAddress = new RegExp(`${listingHref}#history$`);
+
+    // The History link promises the address and the focus on the History heading, not a place on the screen.
+    await list.getByRole("link", { name: `History of ${listingCode}`, exact: true }).click();
+    await expect(sale).toHaveURL(historyAddress, { timeout: 20_000 });
+    const history = mainArea(sale).getByRole("region", { name: "History", exact: true });
+    const heading = history.getByRole("heading", { level: 2, name: "History", exact: true });
+    await expect(heading).toBeFocused({ timeout: 20_000 });
+    await expect(history.getByText("Listing created", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // Every section above "History" has answered: no loading line is left on the page.
+    await expect(sale.getByRole("status").filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 20_000 });
+    await expect(heading).toBeFocused();
+    await expect(sale).toHaveURL(historyAddress);
+  });
+
   // The independent review of a submitted revision (listing-publish E06-S4, RV-18, E06S4-P15), on the listing E2E-2
   // created: the SALE completes and submits the open Draft, E2E Admin (neither an author nor the assigned Sale) returns
   // it from "LISTING REVIEWS" after opening the real location, the SALE copies it into a new Draft and submits the copy,
