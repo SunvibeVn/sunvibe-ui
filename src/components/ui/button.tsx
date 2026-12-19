@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from "react";
 
-/** `inverse` is the action on the brand surface only (the site header and footer, the CTA box). */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "action";
+type ButtonSize = "default" | "action";
 
 type VariantLook = {
   /** The normal background and text colours. */
@@ -20,7 +20,7 @@ type VariantLook = {
 const looks: Record<ButtonVariant, VariantLook> = {
   primary: {
     normal: "bg-primary text-ink-inverse",
-    interactive: "hover:bg-primary-hover active:bg-primary-hover",
+    interactive: "hover:bg-primary-hover active:bg-primary-active",
     disabled: "bg-disabled-surface text-disabled-ink",
     disabledVariant: "disabled:bg-disabled-surface disabled:text-disabled-ink",
     edge: "forced-colors:border",
@@ -28,28 +28,41 @@ const looks: Record<ButtonVariant, VariantLook> = {
   },
   secondary: {
     normal: "bg-surface text-ink",
-    interactive: "hover:bg-brand-tint active:bg-brand-tint",
+    interactive: "hover:bg-surface-muted active:bg-surface-muted",
     disabled: "bg-disabled-surface text-disabled-ink",
     disabledVariant: "disabled:bg-disabled-surface disabled:text-disabled-ink",
     edge: "border border-line-strong",
     focus: "focus-visible:outline-focus",
   },
   ghost: {
-    normal: "bg-transparent text-link",
-    interactive: "hover:bg-brand-tint active:bg-brand-tint",
+    normal: "bg-transparent text-ink",
+    interactive: "hover:bg-surface-muted active:bg-surface-muted",
     disabled: "bg-transparent text-disabled-ink",
     disabledVariant: "disabled:bg-transparent disabled:text-disabled-ink",
     edge: "forced-colors:border",
     focus: "focus-visible:outline-focus",
   },
   inverse: {
-    normal: "bg-surface text-brand",
-    interactive: "hover:bg-brand-tint active:bg-brand-tint",
+    normal: "bg-surface text-ink",
+    interactive: "hover:bg-surface-muted active:bg-surface-muted",
     disabled: "bg-disabled-surface text-disabled-ink",
     disabledVariant: "disabled:bg-disabled-surface disabled:text-disabled-ink",
     edge: "forced-colors:border",
     focus: "focus-visible:outline-focus-inverse",
   },
+  action: {
+    normal: "action-gradient text-ink-inverse",
+    interactive: "hover:brightness-110 active:brightness-95",
+    disabled: "bg-disabled-surface text-disabled-ink",
+    disabledVariant: "disabled:bg-disabled-surface disabled:text-disabled-ink disabled:bg-none disabled:before:hidden disabled:filter-none",
+    edge: "forced-colors:border",
+    focus: "focus-visible:outline-focus",
+  },
+};
+
+const sizeClass: Record<ButtonSize, string> = {
+  default: "px-6 py-3 text-small",
+  action: "h-13 tablet:h-14 [@media(max-width:350px)_and_(max-height:650px)]:h-12 px-6 text-button",
 };
 
 /**
@@ -60,10 +73,11 @@ const looks: Record<ButtonVariant, VariantLook> = {
  */
 export function buttonClass({
   variant = "primary",
+  size = "default",
   fullWidth = false,
   pending = false,
   disabled = false,
-}: { variant?: ButtonVariant; fullWidth?: boolean; pending?: boolean; disabled?: boolean } = {}): string {
+}: { variant?: ButtonVariant; size?: ButtonSize; fullWidth?: boolean; pending?: boolean; disabled?: boolean } = {}): string {
   const look = looks[variant];
   const state = pending
     ? `${look.normal} cursor-progress`
@@ -71,8 +85,9 @@ export function buttonClass({
       ? `${look.disabled} cursor-not-allowed`
       : `${look.normal} ${look.interactive} ${look.disabledVariant} disabled:cursor-not-allowed`;
   return [
-    "inline-flex items-center justify-center gap-2 rounded-control px-6 py-3 text-small font-semibold",
-    "transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2",
+    `inline-flex items-center justify-center gap-2 rounded-control ${sizeClass[size]} font-semibold`,
+    variant === "action" ? "" : "transition-colors",
+    "motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2",
     look.focus,
     look.edge,
     fullWidth ? "w-full" : "",
@@ -84,12 +99,14 @@ export function buttonClass({
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
+  size?: ButtonSize;
   pending?: boolean;
   fullWidth?: boolean;
 };
 
 export function Button({
   variant = "primary",
+  size = "default",
   pending = false,
   fullWidth = false,
   disabled,
@@ -103,7 +120,7 @@ export function Button({
       type={type}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
-      className={`${buttonClass({ variant, fullWidth, pending, disabled: Boolean(disabled) })} ${className}`}
+      className={`${buttonClass({ variant, size, fullWidth, pending, disabled: Boolean(disabled) })} ${className}`}
       {...props}
     >
       {pending && (

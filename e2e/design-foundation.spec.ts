@@ -1,5 +1,7 @@
 import { expect, type Locator, test, type Page } from "@playwright/test";
 
+import { ACTION_BUTTON_CLASS } from "./fixtures/action-button-class";
+import { minimumWhiteTextContrast } from "./support/gradient-contrast";
 import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
 import { PATH as LIST_WITH_US, submitButton } from "./support/owner-intake-page";
 
@@ -401,4 +403,47 @@ test("fonts_vietnameseSubsetLoaded", async ({ page }) => {
       faces.some((face) => face.family.toLowerCase().replaceAll("_", " ").includes(family)),
     );
   })).toEqual(["noto sans", "noto serif"]);
+});
+
+test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
+  // Button widths measured on the V9-19 prototype. Its search icon is 19 px and precedes the label.
+  const examples = [
+    { viewport: 375, width: 317, height: 52 },
+    { viewport: 820, width: 699, height: 56 },
+    { viewport: 1440, width: 198, height: 56 },
+  ];
+  for (const { viewport, width, height } of examples) {
+    await page.setViewportSize({ width: viewport, height: 812 });
+    await page.goto("/");
+    await page.evaluate(({ className, width }) => {
+      const button = document.createElement("button");
+      button.className = className;
+      Object.assign(button.style, { position: "fixed", top: "8px", left: "8px", zIndex: "100", width: `${width}px` });
+      const icon = document.createElement("span");
+      icon.style.width = "19px";
+      icon.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = "Tìm kiếm";
+      button.append(icon, label);
+      document.body.append(button);
+    }, { className: ACTION_BUTTON_CLASS, width });
+
+    const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+    const label = button.getByText("Tìm kiếm", { exact: true });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect((await button.boundingBox())?.height).toBe(height);
+    expect(await minimumWhiteTextContrast(label), `search label at ${viewport}px`).toBeGreaterThanOrEqual(4.5);
+  }
+
+  const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+  await button.evaluate((element) => {
+    Object.assign(element.style, { width: "184px", height: "44px", fontSize: "13px" });
+    const label = element.lastElementChild;
+    if (!label) throw new Error("The contrast fixture has no label.");
+    label.textContent = "Gửi nhu cầu tìm nhà";
+    // The support button's arrow comes after its label.
+    element.append(element.firstElementChild!);
+  });
+  const label = page.getByText("Gửi nhu cầu tìm nhà", { exact: true });
+  expect(await minimumWhiteTextContrast(label)).toBeLessThan(4.5);
 });
