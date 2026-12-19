@@ -33,9 +33,12 @@ export type ListingListRow = {
 /**
  * The lines of a row not shown (E06S16a-D2): the reasons in the answer's order, E05's groups after "Advertising right";
  * then "Conditions could not be read." when the facts could not be read, never on an Archived row (D2 (1)); or "No
- * public data yet." when no reason stops it and its facts were read (D2 (4)).
+ * public data yet." when no reason stops it and its facts were read (D2 (4)). The code lookup shows the same lines for
+ * a found listing (listing-detail E07S15b-D4), so it reads only the fields both answers hold.
  */
-function linesOf(item: ListingListItem): ListingRowLine[] {
+export function listingRowLines(
+  item: Pick<ListingListItem, "visible" | "reasons" | "reasonGroups" | "conditionsRead" | "state">,
+): ListingRowLine[] {
   if (item.visible) return [];
   const lines: ListingRowLine[] = item.reasons.map((reason) => ({
     kind: "reason",
@@ -65,7 +68,7 @@ export function listingListRows(list: ListingList): ListingListRow[] {
     code: item.code,
     stateKey: listingStateKey(item.state),
     shownKey: item.visible ? "list.shown" : "list.notShown",
-    lines: linesOf(item),
+    lines: listingRowLines(item),
     badgeKeys: badgesOf(item),
     agreementEndDate: item.agreementEndDate,
     createdAt: item.createdAt,

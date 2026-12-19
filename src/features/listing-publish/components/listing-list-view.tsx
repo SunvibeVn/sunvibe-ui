@@ -22,6 +22,7 @@ import {
 import { listingHistoryPath } from "../lib/listing-model";
 import { getListings } from "../services/listing-api";
 
+import { CodeLookupPanel } from "./code-lookup-panel";
 import { ListingFilterPanel } from "./listing-filter-panel";
 
 const LINK_CLASS =
@@ -180,6 +181,7 @@ export function ListingListView() {
         {t("list.title")}
       </h1>
       <p className="text-sm text-slate-600">{t("list.note")}</p>
+      <CodeLookupPanel />
       <ListingFilterPanel
         filters={filters}
         onChange={(change) => replaceWith(withListingFilter(filters, change))}

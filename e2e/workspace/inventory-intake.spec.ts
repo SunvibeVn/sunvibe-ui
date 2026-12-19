@@ -1847,6 +1847,73 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     }
   });
 
+  // The staff lookup by code (listing-detail E07-S15b, E2E-1, US-12 AC-1 to AC-3, AC-6; E07S15b-D19, P4), on `next dev`
+  // with the real API: the SALE, on /workspace/listings, finds W-1's live listing from its code as a caller reads it out
+  // and from its public link, then a well-formed code no listing has and an owner request code. Every locator sits inside
+  // the box's region, so a row or a filter of the list page can neither satisfy nor confuse an assertion. No rate-limited
+  // path and no owner POST; it asserts no position on the screen.
+  test("codeLookup_liveListingAndMisses_resultMarksAndUniformSentence (LK-E2E, listing-detail US-12 AC-1 to AC-3, AC-6)", async () => {
+    await openRevisionPanel(sale);
+    const code = ((await mainArea(sale).getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingHref = new URL(sale.url()).pathname;
+    expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
+    const { baseURL } = test.info().project.use;
+    /** The two caller lines of spec 5.2, by their English rule (E07S15b-D14). */
+    const READ_BACK =
+      "Use the read-back: read back the code, the type and the ward of this listing, then say only what its public page says. Quote a price only with its fee sentence.";
+    const CHANNEL_LINE =
+      "Use the general channel line: read back only the code you typed. Do not say the type, the ward, the state, a reason, the history, that the listing existed, or the Sale's name or number.";
+
+    await sale.goto("/workspace/listings");
+    await expect(mainArea(sale).getByRole("heading", { level: 1, name: "Listings", exact: true })).toBeVisible({ timeout: 20_000 });
+    const lookup = mainArea(sale).getByRole("region", { name: "Find a listing by code", exact: true });
+    const box = lookup.getByRole("textbox", { name: "Listing code or link", exact: true });
+    const marks = lookup.getByRole("heading", { name: "Which line to use", exact: true });
+    const readBack = lookup.getByText(READ_BACK, { exact: true });
+    const channelLine = lookup.getByText(CHANNEL_LINE, { exact: true });
+    const openListing = lookup.getByRole("link", { name: "Open listing", exact: true });
+
+    /** Types the text and presses Find; Find clears the answer before it, and the running line goes when it answers. */
+    async function find(text: string) {
+      await box.fill(text);
+      await lookup.getByRole("button", { name: "Find", exact: true }).click();
+      await expect(lookup.getByRole("status")).toHaveCount(0, { timeout: 20_000 });
+    }
+
+    // 1. The code as a caller reads it out: lower case, spaces in place of the dashes.
+    await find(code.toLowerCase().replaceAll("-", " "));
+    await expect(lookup.getByText(code, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(lookup.getByText("Shown", { exact: true })).toBeVisible();
+    await expect(lookup.getByText("You are the assigned Sale.", { exact: true })).toBeVisible();
+    await expect(openListing).toHaveAttribute("href", listingHref);
+    await expect(lookup.getByRole("link", { name: "Open history", exact: true })).toHaveAttribute("href", `${listingHref}#history`);
+    await expect(marks).toBeVisible();
+    await expect(readBack).toBeVisible();
+    await expect(channelLine).toHaveCount(0);
+
+    // 2. The listing's canonical public address, pasted: the same listing.
+    await find(`${baseURL}/properties/${LISTING_WORDS}-${code.toLowerCase()}`);
+    await expect(lookup.getByText(code, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(openListing).toHaveAttribute("href", listingHref);
+
+    // 3. A well-formed code no listing has: the uniform sentence and the general channel line, no listing.
+    await find("TD-2222-2222");
+    await expect(lookup.getByText("No listing matches this code.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(marks).toBeVisible();
+    await expect(channelLine).toBeVisible();
+    await expect(readBack).toHaveCount(0);
+    await expect(openListing).toHaveCount(0);
+
+    // 4. An owner request code: the pointer to the owner lead queue, and no caller line.
+    await find("SV-2222-2222");
+    await expect(
+      lookup.getByText("This is an owner request code. Look it up in the owner lead queue.", { exact: true }),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(marks).toHaveCount(0);
+    await expect(openListing).toHaveCount(0);
+  });
+
   // The report entry is hidden (listing-detail E07-S3, W-2', E07S3-D1, E07S3-D17; US-8 AC-2): on `next dev` with the real
   // API, L15's listing page holds no report entry, in its document or its HTML, and the report route gives every request
   // the same answer: one real POST without a category, a body the old route refused, answers 202 with no channel (none in
