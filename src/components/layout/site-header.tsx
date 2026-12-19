@@ -32,7 +32,7 @@ export function SiteHeader({ actions }: { actions?: ReactNode }) {
         <Link href="/" aria-label={`${siteConfig.name} home`} className="col-start-2 inline-flex min-h-11 items-center rounded-base">
           <Logo tone="image" imageSizeClassName="h-auto w-[116px] tablet:w-[150px] [@media(max-width:350px)]:w-[108px]" />
         </Link>
-        <div className="col-start-3 flex min-w-0 max-w-full items-center justify-self-end gap-1 sm:gap-2">
+        <div className="col-start-3 flex min-w-0 max-w-full items-center justify-self-end gap-0.5 sm:gap-2">
           {actions}
         </div>
       </nav>

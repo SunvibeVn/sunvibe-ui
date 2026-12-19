@@ -45,8 +45,8 @@ describe("WorkspaceLink: the public header's way into the workspace, unchanged b
     const staff = renderLink(signedIn(["SALE"]));
     const link = screen.getByRole("link", { name: "message:link" });
     expect(link.getAttribute("href")).toBe("/workspace/owner-leads");
-    const reservedWidth = [...link.classList].find((name) => name.startsWith("w-"));
-    expect(reservedWidth).toBeTruthy();
+    const reservedWidth = [...link.classList].filter((name) => /^(max-sm:)?w-/.test(name));
+    expect(reservedWidth).toEqual(["w-24", "max-sm:w-11"]);
     staff.unmount();
 
     const otherSessions: SessionSnapshot[] = [
@@ -60,7 +60,7 @@ describe("WorkspaceLink: the public header's way into the workspace, unchanged b
       expect(screen.queryByRole("link")).toBeNull();
       const placeholder = container.querySelector("span[aria-hidden='true']");
       expect(placeholder?.textContent).toBe("");
-      expect([...placeholder!.classList]).toContain(reservedWidth);
+      expect([...placeholder!.classList]).toEqual(expect.arrayContaining(reservedWidth));
       unmount();
     }
   });

@@ -6,7 +6,7 @@ import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME, isStaff } from "../lib/nav";
 
 // Same box for the placeholder and the link, so the header does not shift when the session is restored.
-const boxClass = "inline-flex w-24 min-w-0 items-center justify-end text-right text-xs leading-tight font-medium max-sm:w-auto sm:whitespace-nowrap sm:text-sm";
+const boxClass = "inline-flex w-24 shrink-0 items-center justify-end text-right text-xs leading-tight font-medium max-sm:w-11 sm:whitespace-nowrap sm:text-sm";
 const linkClass =
   "text-ink-muted transition-colors motion-reduce:transition-none hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus";
 
