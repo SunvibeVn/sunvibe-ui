@@ -191,10 +191,12 @@ and visible focus in forced colours, and respect reduced motion.
 
 ### Action gradient
 
-The `action-gradient` utility owns the three gradient layers, the isolated sheen behind the text, and hover and
-active filters. It drops its transition under reduced motion. Measure the entire text box of every proposed label
-against the rendered gradient at 375, 820 and 1440 px. `Tìm kiếm` clears 4.5:1 in the prototype.
-Use the primary button for a label below 4.5:1.
+The `action-gradient` utility owns the three gradient layers and the isolated sheen behind the text. The approved
+hover filter is `brightness(1.05)` and the active filter is `brightness(.95)`. The action button classes use the
+same values. The utility drops its transition under reduced motion.
+
+Measure the entire text box of each proposed label at rest and on hover against the rendered gradient at 375,
+820 and 1440 px. `Tìm kiếm` clears 4.5:1 at all three widths. Use the primary button for a label below 4.5:1.
 
 ## Logo and name
 

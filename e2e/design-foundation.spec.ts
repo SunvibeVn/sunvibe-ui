@@ -518,9 +518,19 @@ test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     expect((await button.boundingBox())?.height).toBe(height);
     expect(await minimumWhiteTextContrast(label), `search label at ${viewport}px`).toBeGreaterThanOrEqual(4.5);
+
+    await button.hover();
+    await expect.poll(() => button.evaluate((element) => {
+      const filter = getComputedStyle(element).filter;
+      const match = /^brightness\(([\d.]+)(%)?\)$/.exec(filter);
+      return match ? Number(match[1]) / (match[2] ? 100 : 1) : null;
+    }), { message: `settled hover brightness at ${viewport}px` }).toBe(1.05);
+    expect(await minimumWhiteTextContrast(label), `hovered search label at ${viewport}px`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.move(0, 0);
   }
 
   const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+  await expect.poll(() => button.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
   await button.evaluate((element) => {
     Object.assign(element.style, { width: "184px", height: "44px", fontSize: "13px" });
     const label = element.lastElementChild;

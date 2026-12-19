@@ -112,7 +112,7 @@ describe("buttonClass", () => {
     render(<Button variant="action">Tìm kiếm</Button>);
     const tokens = classTokens(screen.getByRole("button", { name: "Tìm kiếm" }));
     expect(tokens).toEqual(expect.arrayContaining([
-      "action-gradient", "text-ink-inverse", "hover:brightness-110", "active:brightness-95",
+      "action-gradient", "text-ink-inverse", "hover:brightness-105", "active:brightness-95",
     ]));
   });
 

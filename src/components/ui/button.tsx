@@ -52,7 +52,7 @@ const looks: Record<ButtonVariant, VariantLook> = {
   },
   action: {
     normal: "action-gradient text-ink-inverse",
-    interactive: "hover:brightness-110 active:brightness-95",
+    interactive: "hover:brightness-105 active:brightness-95",
     disabled: "bg-disabled-surface text-disabled-ink",
     disabledVariant: "disabled:bg-disabled-surface disabled:text-disabled-ink disabled:bg-none disabled:before:hidden disabled:filter-none",
     edge: "forced-colors:border",
