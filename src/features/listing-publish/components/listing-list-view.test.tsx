@@ -158,6 +158,23 @@ describe("ListingListView (listing-publish E06-S16a, US-7 AC-5, spec section 6, 
     expect(await screen.findByRole("link", { name: ITEM.code })).toBeTruthy();
   });
 
+  it("listingListView_codeLookup_betweenNoteAndFilters: the heading Listings, the note, the heading Find a listing by code, then the first filter control (listing-detail E07-S15b, UT-4, E07S15b-D12)", async () => {
+    vi.mocked(getListings).mockResolvedValue(answered(listOf([ITEM])));
+
+    renderView();
+    await screen.findByRole("link", { name: ITEM.code });
+
+    const order = [
+      screen.getByRole("heading", { level: 1, name: l.title }),
+      screen.getByText(l.note, { exact: true }),
+      screen.getByRole("heading", { level: 2, name: "Find a listing by code" }),
+      screen.getByRole("combobox", { name: f.state }),
+    ];
+    order.slice(1).forEach((element, index) => {
+      expect(order[index].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
   it("listingListView_rows_codeAndHistoryLinks: the code opens the listing's page; the link History, named History of <code>, opens it at #history", async () => {
     const second = item(2, "TD-8P2Q-R4ST");
     vi.mocked(getListings).mockResolvedValue(answered(listOf([ITEM, second])));
