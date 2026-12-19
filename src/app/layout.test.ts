@@ -33,7 +33,7 @@ describe("root layout metadata and fonts (pins)", () => {
   });
 
   it("rootLayout_loadsNotoFonts", async () => {
-    const element = await RootLayout({ children: null });
+    const element = await RootLayout({ children: null, params: Promise.resolve({}) });
 
     const classes = element.props.className.split(" ");
     expect(classes).toEqual(expect.arrayContaining(["noto-sans-variable", "noto-serif-variable"]));

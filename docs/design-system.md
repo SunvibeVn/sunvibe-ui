@@ -61,21 +61,21 @@ public frame, `text-ink` is the default text colour, and `border-line-strong` id
 | `--text-heading--line-height` | `2rem` | line height of `text-heading` | existing scale |
 | `--text-display` | `2.25rem` | the largest headings of public pages | existing scale |
 | `--text-display--line-height` | `2.5rem` | line height of `text-display` | existing scale |
-| `--text-fine` | `.6875rem` | footer bottom line, card meta | V9-19 prototype |
+| `--text-fine` | `0.6875rem` | footer bottom line, card meta | V9-19 prototype |
 | `--text-fine--line-height` | `1.5` | Line height of text-fine | V9-19 prototype |
-| `--text-footer` | `.75rem` | footer links and headings | V9-19 prototype |
+| `--text-footer` | `0.75rem` | footer links and headings | V9-19 prototype |
 | `--text-footer--line-height` | `1.5` | Line height of text-footer | V9-19 prototype |
-| `--text-meta` | `.8125rem` | account line, pagination, small links | V9-19 prototype |
+| `--text-meta` | `0.8125rem` | account line, pagination, small links | V9-19 prototype |
 | `--text-meta--line-height` | `1.5` | Line height of text-meta | V9-19 prototype |
-| `--text-public` | `.875rem` | body text of the public pages | V9-19 prototype |
+| `--text-public` | `0.875rem` | body text of the public pages | V9-19 prototype |
 | `--text-public--line-height` | `1.5` | Line height of text-public | V9-19 prototype |
-| `--text-button` | `.9375rem` | action buttons | V9-19 prototype |
+| `--text-button` | `0.9375rem` | action buttons | V9-19 prototype |
 | `--text-button--line-height` | `1.25` | Line height of text-button | V9-19 prototype |
-| `--text-price` | `.1875rem` | card price | V9-19 prototype |
+| `--text-price` | `1.1875rem` | card price | V9-19 prototype |
 | `--text-price--line-height` | `1.3` | Line height of text-price | V9-19 prototype |
-| `--text-card-title` | `.25rem` | card title | V9-19 prototype |
+| `--text-card-title` | `1.25rem` | card title | V9-19 prototype |
 | `--text-card-title--line-height` | `1.35` | Line height of text-card-title | V9-19 prototype |
-| `--text-section` | `.375rem` | section titles | V9-19 prototype |
+| `--text-section` | `1.375rem` | section titles | V9-19 prototype |
 | `--text-section--line-height` | `1.3` | Line height of text-section | V9-19 prototype |
 | `--text-hero` | `clamp(1.125rem, 5.15vw, 1.5625rem)` | hero title on phones | V9-19 prototype |
 | `--text-hero--line-height` | `1.38` | Line height of text-hero | V9-19 prototype |

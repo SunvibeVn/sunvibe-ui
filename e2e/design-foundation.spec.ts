@@ -216,6 +216,24 @@ test.describe("header scroll and focus", () => {
   });
 });
 
+test("header_focusReturnsWithoutAnimation", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+  await expect.poll(() => settledHeaderBottom(page)).toBeLessThanOrEqual(TOLERANCE);
+
+  const logo = header(page).getByRole("link", { name: /43space home/i });
+  await logo.evaluate((element) => {
+    element.addEventListener("focusin", () => {
+      element.setAttribute("data-top-on-focus", String(element.getBoundingClientRect().top));
+    }, { once: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(logo).toBeFocused();
+  expect(Number.parseFloat((await logo.getAttribute("data-top-on-focus")) ?? "")).toBeGreaterThanOrEqual(0);
+});
+
 test.describe("keyboard", () => {
   test.use({ viewport: DESKTOP });
 

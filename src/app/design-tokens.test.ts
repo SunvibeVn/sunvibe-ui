@@ -180,6 +180,22 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     linear-gradient(125deg, #6D973C 0%, #426D35 30%, #28552D 50%, #477A38 76%, #94B94C 100%);`);
   });
 
+  it("designTokens_typeScaleMatchesPrototype", () => {
+    const tokens = cssTokens(css());
+    expect(Object.fromEntries(tokens)).toMatchObject({
+      "--text-fine": "0.6875rem",
+      "--text-footer": "0.75rem",
+      "--text-meta": "0.8125rem",
+      "--text-public": "0.875rem",
+      "--text-button": "0.9375rem",
+      "--text-price": "1.1875rem",
+      "--text-card-title": "1.25rem",
+      "--text-section": "1.375rem",
+      "--text-hero": "clamp(1.125rem, 5.15vw, 1.5625rem)",
+      "--text-hero-wide": "clamp(1.75rem, 3.1vw, 2.875rem)",
+    });
+  });
+
   it("designTokens_retiredTokensAbsent", () => {
     expect(css()).not.toMatch(/--color-(brand|brand-tint|ink-subtle|ink-inverse-muted|line-inverse)(?![\w-])/);
   });

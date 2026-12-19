@@ -69,7 +69,7 @@ describe("SiteHeader on the page surface", () => {
     const header = screen.getByRole("banner");
     expect(header.hasAttribute("data-site-header")).toBe(true);
     const tokens = classTokens(header);
-    expect(tokens).toEqual(expect.arrayContaining(["bg-page", "border-b", "border-line", "sticky", "top-0", ...DESCENDANT_RULES]));
+    expect(tokens).toEqual(expect.arrayContaining(["bg-page", "border-b", "border-line", "sticky", "top-0", "focus-within:transition-none", ...DESCENDANT_RULES]));
     expect(tokens.some((token) => token.includes("outline-focus-inverse"))).toBe(false);
     expect(tokens.filter((token) => token.includes("[&_") && DISPLAY.test(token))).toEqual([]);
     const logoLink = screen.getByRole("link", { name: `${siteConfig.name} home` });

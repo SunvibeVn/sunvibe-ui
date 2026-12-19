@@ -26,7 +26,7 @@ export function SiteHeader({ actions }: { actions?: ReactNode }) {
       ref={ref}
       data-site-header
       data-header-hidden={hidden}
-      className={`sticky top-0 z-50 h-(--site-header-height) border-b border-line bg-page transition-transform duration-[220ms] motion-reduce:transition-none ${hidden ? "site-header-hidden" : ""} ${DESCENDANTS}`}
+      className={`sticky top-0 z-50 h-(--site-header-height) border-b border-line bg-page transition-transform duration-[220ms] focus-within:transition-none motion-reduce:transition-none ${hidden ? "site-header-hidden" : ""} ${DESCENDANTS}`}
     >
       <nav className="mx-auto grid h-full max-w-site grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-(--layout-gutter)">
         <Link href="/" aria-label={`${siteConfig.name} home`} className="col-start-2 inline-flex min-h-11 items-center rounded-base">
