@@ -18,8 +18,8 @@ const t: ListingDetailTranslate = createTranslator({ locale: "vi", messages: vi,
 const CODE = "TD-2222-2222";
 const SET: ListingCompanyContact = { channel: "0236 3 888 999", hours: "8:00 - 20:00 hằng ngày", telOrNull: null };
 const SET_WITH_TEL: ListingCompanyContact = { ...SET, telOrNull: "02363888999" };
-const SENTENCE = "Cần hỏi về căn này? Gọi 43Space: 0236 3 888 999 (8:00 - 20:00 hằng ngày). Khi gọi, đọc mã tin: TD-2222-2222.";
-const TRUST_LINK = "43Space kiểm tra những gì?";
+const SENTENCE = "Cần hỏi về căn này? Gọi 43space: 0236 3 888 999 (8:00 - 20:00 hằng ngày). Khi gọi, đọc mã tin: TD-2222-2222.";
+const TRUST_LINK = "43space kiểm tra những gì?";
 
 function before(first: Node, second: Node): boolean {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -46,7 +46,7 @@ describe("ListingContactPanel", () => {
     expect(calls).toHaveLength(1);
     const call = calls[0];
     expect(call.getAttribute("href")).toBe("tel:02363888999");
-    expect(call.textContent).toBe("Gọi 43Space");
+    expect(call.textContent).toBe("Gọi 43space");
     expect(call.tagName).toBe("A");
     const classes = (call.getAttribute("class") ?? "").split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(buttonClass().split(/\s+/)));

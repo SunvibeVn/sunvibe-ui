@@ -1703,15 +1703,15 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   /** The fixed sentences of the checks section (listing-detail E07-S3 spec 6.3). */
   const CHECKS = {
     agreement:
-      "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+      "Người cho thuê đã ký thỏa thuận cho 43space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43space đã đối chiếu với văn bản đã ký.",
     unchecked: [
       "Giấy tờ sở hữu và quyền cho thuê theo pháp luật của người cho thuê.",
-      "Hiện trạng căn sau ngày nhân viên 43Space đến xem.",
+      "Hiện trạng căn sau ngày nhân viên 43space đến xem.",
       "Căn còn trống sau ngày người cho thuê xác nhận: người cho thuê vẫn có thể tự cho thuê hoặc nhờ bên khác.",
-      "43Space là bên môi giới, không phải chủ căn.",
+      "43space là bên môi giới, không phải chủ căn.",
     ],
     warning:
-      "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space.",
+      "43space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43space.",
   } as const;
 
   test("listingPage_liveListing_canonicalRedirectAndNotFound (W-1, listing-detail DP-1 in part, DP-2 in part, DP-6 in part, DP-14, DP-15 in part, DP-19, DP-20 in part, DP-21 in part)", async ({ browser }) => {
@@ -1790,19 +1790,19 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
       // What 43Space checked (spec 6.3): KT-1, KT-2 and KT-3; the KT-3 sentence exactly twice, so that losing either
       // place turns this red.
-      await expect(main.getByRole("heading", { level: 2, name: "43Space đã kiểm tra", exact: true })).toBeVisible();
+      await expect(main.getByRole("heading", { level: 2, name: "43space đã kiểm tra", exact: true })).toBeVisible();
       await expect(
         main.getByText(
-          /^Nhân viên 43Space đã đến xem căn tận nơi ngày \d{2}\/\d{2}\/\d{4}; biên bản khảo sát do một nhân viên khác của 43Space duyệt\.$/,
+          /^Nhân viên 43space đã đến xem căn tận nơi ngày \d{2}\/\d{2}\/\d{4}; biên bản khảo sát do một nhân viên khác của 43space duyệt\.$/,
         ),
       ).toBeVisible();
       await expect(main.getByText(CHECKS.agreement, { exact: true })).toBeVisible();
       await expect(
-        main.getByText(/^Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày \d{2}\/\d{2}\/\d{4}\.$/),
+        main.getByText(/^Người cho thuê xác nhận với nhân viên 43space là căn còn trống, ngày \d{2}\/\d{2}\/\d{4}\.$/),
       ).toHaveCount(2);
       for (const point of CHECKS.unchecked) await expect(main.getByText(point, { exact: true })).toBeVisible();
       await expect(main.getByText(CHECKS.warning, { exact: true })).toBeVisible();
-      await expect(main.getByRole("link", { name: "43Space kiểm tra những gì?", exact: true })).toHaveAttribute(
+      await expect(main.getByRole("link", { name: "43space kiểm tra những gì?", exact: true })).toHaveAttribute(
         "href",
         "/trust-policy",
       );

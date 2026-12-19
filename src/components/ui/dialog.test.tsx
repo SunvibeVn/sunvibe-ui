@@ -23,6 +23,14 @@ beforeEach(() => {
 
 // Pins (design-system-foundation spec 6.4): the behaviour of every Dialog caller.
 describe("Dialog (pins)", () => {
+  it("dialog_controlRadiusAndSerifTitle", () => {
+    render(<Dialog open onClose={() => {}} title="Assign the lead">Body</Dialog>);
+
+    const dialog = screen.getByRole("dialog", { name: "Assign the lead" });
+    expect([...dialog.classList]).toEqual(expect.arrayContaining(["rounded-control", "border-line"]));
+    expect(screen.getByRole("heading", { name: "Assign the lead" }).classList.contains("font-serif")).toBe(true);
+  });
+
   it("dialog_opensModalLabelledByTitle", () => {
     const { container } = render(
       <Dialog open onClose={() => {}} title="Assign the lead">

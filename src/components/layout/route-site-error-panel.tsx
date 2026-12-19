@@ -14,8 +14,8 @@ import { useScreenLanguage } from "./use-screen-language";
 export function RouteSiteErrorPanel({ retry }: { retry: () => void }) {
   const lang = useScreenLanguage();
   return (
-    <div className="flex flex-col items-center gap-6">
-      <Logo />
+    <div className="flex flex-col items-center gap-6 [&_h1]:font-serif [&_h1]:leading-[1.35] [&_h1]:font-normal">
+      <Logo tone="image" size="lg" />
       <SiteErrorPanel texts={siteErrorText(lang)} retry={retry} lang={lang} />
     </div>
   );

@@ -34,7 +34,7 @@ import { HomeListingsSection } from "./home-listings-section";
 // the switch is off; else the titled section, whose shell holds the title, the trust link (listing-detail E07-S3 spec
 // E07S3-D16) and the loading sentence only.
 const TITLE = "Tin cho thuê dài hạn";
-const LINK = "43Space kiểm tra những gì?";
+const LINK = "43space kiểm tra những gì?";
 const LOADING = "Đang tải danh sách tin…";
 
 describe("HomeListingsSection", () => {

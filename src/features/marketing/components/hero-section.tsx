@@ -12,14 +12,14 @@ export function HeroSection() {
     <section className="relative overflow-hidden">
       <div className="mx-auto grid max-w-page grid-cols-1 items-center gap-16 px-4 pb-20 pt-16 sm:px-6 sm:pt-24 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:pb-28 lg:pt-28">
         <div className="text-center lg:text-left">
-          <span className="inline-flex items-center gap-2 rounded-pill bg-brand-tint px-3.5 py-1.5 text-caption font-medium text-brand sm:text-small">
-            <span className="h-1.5 w-1.5 rounded-pill bg-brand" />
+          <span className="inline-flex items-center gap-2 rounded-pill bg-surface-muted px-3.5 py-1.5 text-caption font-medium text-ink sm:text-small">
+            <span className="h-1.5 w-1.5 rounded-pill bg-primary" />
             AI-native property rental platform
           </span>
 
           <h2 className="mt-6 text-4xl font-semibold leading-[1.1] tracking-tight text-ink sm:text-5xl lg:text-6xl">
             Effortless property rentals,{" "}
-            <span className="text-brand">
+            <span className="text-ink">
               powered by intelligent automation.
             </span>
           </h2>

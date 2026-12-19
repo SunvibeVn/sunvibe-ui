@@ -1,5 +1,7 @@
 import { expect, type Locator, test, type Page } from "@playwright/test";
 
+import { ACTION_BUTTON_CLASS } from "./fixtures/action-button-class";
+import { minimumWhiteTextContrast } from "./support/gradient-contrast";
 import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
 import { PATH as LIST_WITH_US, submitButton } from "./support/owner-intake-page";
 
@@ -95,6 +97,14 @@ async function walkTo(page: Page, target: Locator, limit: number) {
   expect(await hasFocus(), `Tab reached the target within ${limit} presses`).toBe(true);
 }
 
+/** The scroll handler updates the header on the next animation frame. */
+async function settledHeaderBottom(page: Page) {
+  await expect(header(page)).toHaveAttribute("data-header-hidden", /^(true|false)$/);
+  return header(page).evaluate((element) => new Promise<number>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(element.getBoundingClientRect().bottom)));
+  }));
+}
+
 /** /list-with-us with its catalogs loaded: the submit button is enabled only then. */
 async function openListWithUs(page: Page) {
   await page.goto(LIST_WITH_US);
@@ -131,7 +141,7 @@ test("header_phoneTargets", async ({ page }) => {
   await page.goto("/");
 
   for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeHidden();
+    await expect(header(page).getByRole("link", { name })).toHaveCount(0);
   }
   const sizes = await header(page)
     .locator("a, button")
@@ -150,9 +160,78 @@ test("header_phoneTargets", async ({ page }) => {
   }
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeVisible();
-  }
+  await expect(header(page).getByRole("link", { name: /43space home/i })).toBeVisible();
+});
+
+test.describe("header scroll and focus", () => {
+  test.use({ viewport: DESKTOP, reducedMotion: "reduce" });
+
+  test("header_hidesOnScrollDownShowsOnScrollUp", async ({ page }) => {
+    await page.goto("/");
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+    expect(await settledHeaderBottom(page)).toBeLessThanOrEqual(TOLERANCE);
+    await page.evaluate(() => window.scrollTo(0, 270));
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    expect(await settledHeaderBottom(page)).toBeGreaterThan(0);
+  });
+
+  test("header_staysWithFocusInside", async ({ page }) => {
+    await page.goto("/");
+    const logo = header(page).getByRole("link", { name: /43space home/i });
+    await logo.focus();
+    await page.evaluate(() => window.scrollTo(0, 300));
+    expect(await settledHeaderBottom(page)).toBeGreaterThan(0);
+    await expect(logo).toBeFocused();
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+  });
+
+  test("header_shiftTabUpNeverUnderHeader", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("main").evaluate((main) => {
+      const create = (text: string, gap: number) => {
+        const button = document.createElement("button");
+        button.textContent = text;
+        Object.assign(button.style, { display: "block", marginTop: `${gap}px`, height: "32px" });
+        return button;
+      };
+      const fixture = document.createElement("div");
+      fixture.style.display = "flow-root";
+      fixture.append(create("First focus target", 180), create("Second focus target", 400));
+      main.prepend(fixture);
+    });
+    const first = page.getByRole("button", { name: "First focus target" });
+    await page.getByRole("button", { name: "Second focus target" }).focus();
+    await first.evaluate((element) => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, top + 40);
+    });
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+    await page.keyboard.press("Shift+Tab");
+    await expect(first).toBeFocused();
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    const headerBottom = await settledHeaderBottom(page);
+    expect((await first.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(headerBottom - TOLERANCE);
+  });
+});
+
+test("header_focusReturnsWithoutAnimation", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+  await expect.poll(() => settledHeaderBottom(page)).toBeLessThanOrEqual(TOLERANCE);
+
+  const logo = header(page).getByRole("link", { name: /43space home/i });
+  await logo.evaluate((element) => {
+    element.addEventListener("focusin", () => {
+      element.setAttribute("data-top-on-focus", String(element.getBoundingClientRect().top));
+    }, { once: true });
+  });
+  await page.keyboard.press("Tab");
+  await expect(logo).toBeFocused();
+  expect(Number.parseFloat((await logo.getAttribute("data-top-on-focus")) ?? "")).toBeGreaterThanOrEqual(0);
 });
 
 test.describe("keyboard", () => {
@@ -178,34 +257,41 @@ test.describe("keyboard", () => {
 
   test("keyboard_focusFromAboveClearsHeader", async ({ page }) => {
     test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openListWithUs(page);
     await submitButton(page).focus();
     const first = page.locator("#contactName");
-    const headerBottom = await header(page).evaluate((element) => element.getBoundingClientRect().bottom);
+    const initialHeaderBottom = await settledHeaderBottom(page);
+    const headerHeight = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--site-header-height")),
+    );
     // Precondition: from the submit button the first field lies above the header's bottom edge.
-    expect((await first.boundingBox())?.y ?? 0).toBeLessThan(headerBottom);
+    expect((await first.boundingBox())?.y ?? 0).toBeLessThan(initialHeaderBottom);
 
     for (let press = 0; press < 60; press += 1) {
       if (await first.evaluate((element) => element === document.activeElement)) return;
+      const headerBottom = await settledHeaderBottom(page);
       // Bring the focused element's top to the header's bottom edge, so the next one starts above the visible area.
       await page.evaluate((bottom) => {
         const element = document.activeElement as HTMLElement;
         window.scrollBy({ top: element.getBoundingClientRect().top - bottom, behavior: "instant" });
       }, headerBottom);
+      await settledHeaderBottom(page);
       if ((await focused(page))?.description.startsWith("input#phone")) {
-        // The step that needs the top scroll padding: without it the first field stays under the header.
+        // Check the obstruction that will exist when the header comes back on the upward scroll.
         const box = await first.evaluate((element) => {
           const rect = element.getBoundingClientRect();
           return { top: rect.top, bottom: rect.bottom };
         });
         expect(box.top, "the first field starts above the window").toBeLessThan(0);
         expect(box.bottom, "the first field ends under the header").toBeGreaterThan(0);
-        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerBottom);
+        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerHeight);
       }
       await page.keyboard.press("Shift+Tab");
+      const headerBottomAfterTab = await settledHeaderBottom(page);
       const state = await focused(page);
       expect(state).not.toBeNull();
-      if (!state?.inHeader) expect(state?.top ?? 0, `top of ${state?.description}`).toBeGreaterThanOrEqual(headerBottom - TOLERANCE);
+      if (!state?.inHeader) expect(state?.top ?? 0, `top of ${state?.description}`).toBeGreaterThanOrEqual(headerBottomAfterTab - TOLERANCE);
     }
     expect(await first.evaluate((element) => element === document.activeElement), "Shift+Tab reached the first field").toBe(true);
   });
@@ -252,8 +338,9 @@ async function cutOptions(page: Page) {
 
 async function expectHeaderFits(page: Page) {
   expect(await cutElements(page, "header[data-site-header] a, header[data-site-header] button", "header[data-site-header]")).toEqual([]);
-  for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeVisible();
+  await expect(header(page).getByRole("link", { name: /43space home/i })).toBeVisible();
+  for (const action of await header(page).getByRole("link", { name: /^(log in|account|khu làm việc)$/i }).all()) {
+    await expect(action).toBeVisible();
   }
 }
 
@@ -371,7 +458,7 @@ test("focus_forcedColors_outlineStays", async ({ page }) => {
   await page.goto("/");
 
   // In forced colours the white image would vanish on the replaced background: the name shows as text instead.
-  await expect(header(page).getByText("43Space", { exact: true })).toBeVisible();
+  await expect(header(page).getByText("43space", { exact: true })).toBeVisible();
   await walk(page, (state) => state.inHeader, { limit: 10 });
   await page.locator("#search-area").focus();
   expectVisibleAndNotHidden(await focused(page));
@@ -389,15 +476,69 @@ test("controls_phone16px", async ({ page }) => {
 });
 
 test("fonts_vietnameseSubsetLoaded", async ({ page }) => {
-  // Needs the dev server to reach Google Fonts (spec R-4).
-  await page.goto(LIST_WITH_US);
+  // The Vietnamese 404 uses both families, including Serif for its title.
+  await page.goto(NOT_FOUND);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Array.from(document.fonts).some((face) => face.status === "loaded" && face.unicodeRange.includes("U+1EA0")),
-      ),
-    )
-    .toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const faces = Array.from(document.fonts).filter(
+      (face) => face.status === "loaded" && face.unicodeRange.includes("U+1EA0"),
+    );
+    return ["noto sans", "noto serif"].filter((family) =>
+      faces.some((face) => face.family.toLowerCase().replaceAll("_", " ").includes(family)),
+    );
+  })).toEqual(["noto sans", "noto serif"]);
+});
+
+test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
+  // Button widths measured on the V9-19 prototype. Its search icon is 19 px and precedes the label.
+  const examples = [
+    { viewport: 375, width: 317, height: 52 },
+    { viewport: 820, width: 699, height: 56 },
+    { viewport: 1440, width: 198, height: 56 },
+  ];
+  for (const { viewport, width, height } of examples) {
+    await page.setViewportSize({ width: viewport, height: 812 });
+    await page.goto("/");
+    await page.evaluate(({ className, width }) => {
+      const button = document.createElement("button");
+      button.className = className;
+      Object.assign(button.style, { position: "fixed", top: "8px", left: "8px", zIndex: "100", width: `${width}px` });
+      const icon = document.createElement("span");
+      icon.style.width = "19px";
+      icon.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span");
+      label.textContent = "Tìm kiếm";
+      button.append(icon, label);
+      document.body.append(button);
+    }, { className: ACTION_BUTTON_CLASS, width });
+
+    const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+    const label = button.getByText("Tìm kiếm", { exact: true });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    expect((await button.boundingBox())?.height).toBe(height);
+    expect(await minimumWhiteTextContrast(label), `search label at ${viewport}px`).toBeGreaterThanOrEqual(4.5);
+
+    await button.hover();
+    await expect.poll(() => button.evaluate((element) => {
+      const filter = getComputedStyle(element).filter;
+      const match = /^brightness\(([\d.]+)(%)?\)$/.exec(filter);
+      return match ? Number(match[1]) / (match[2] ? 100 : 1) : null;
+    }), { message: `settled hover brightness at ${viewport}px` }).toBe(1.05);
+    expect(await minimumWhiteTextContrast(label), `hovered search label at ${viewport}px`).toBeGreaterThanOrEqual(4.5);
+    await page.mouse.move(0, 0);
+  }
+
+  const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+  await expect.poll(() => button.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
+  await button.evaluate((element) => {
+    Object.assign(element.style, { width: "184px", height: "44px", fontSize: "13px" });
+    const label = element.lastElementChild;
+    if (!label) throw new Error("The contrast fixture has no label.");
+    label.textContent = "Gửi nhu cầu tìm nhà";
+    // The support button's arrow comes after its label.
+    element.append(element.firstElementChild!);
+  });
+  const label = page.getByText("Gửi nhu cầu tìm nhà", { exact: true });
+  expect(await minimumWhiteTextContrast(label)).toBeLessThan(4.5);
 });

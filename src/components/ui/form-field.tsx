@@ -25,7 +25,7 @@ export function FormField({ id, label, error, hint, optional, required, labelAct
               *
             </span>
           )}
-          {optional && <span className="ml-1 font-normal text-ink-subtle">(optional)</span>}
+          {optional && <span className="ml-1 font-normal text-ink-muted">(optional)</span>}
         </label>
         {labelAction}
       </div>

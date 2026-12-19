@@ -1,16 +1,24 @@
 import type { ReactNode } from "react";
+
 import { SiteFooter } from "./site-footer";
 import { SiteHeader } from "./site-header";
 
-/** Header, main and footer of the public site. `headerActions` lets features add header items. */
-export function SiteShell({ headerActions, children }: { headerActions?: ReactNode; children: ReactNode }) {
+type SiteShellProps = {
+  headerActions?: ReactNode;
+  children: ReactNode;
+  language?: "vi" | "en";
+  publicBaseText?: boolean;
+};
+
+/** Header, main and footer of the site. Features supply the header actions. */
+export function SiteShell({ headerActions, children, language = "vi", publicBaseText = false }: SiteShellProps) {
   return (
-    <div id="top" className="flex min-h-screen flex-col bg-surface text-ink">
+    <div id="top" className="flex min-h-screen flex-col bg-page font-sans text-ink">
       <SiteHeader actions={headerActions} />
-      <main className="flex-1">
+      <main className={publicBaseText ? "flex-1 text-public" : "flex-1"}>
         {children}
       </main>
-      <SiteFooter />
+      <SiteFooter language={language} />
     </div>
   );
 }

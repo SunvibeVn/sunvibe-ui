@@ -14,7 +14,7 @@ import {
 /** `prompt` goes under the search card; the page decides whether to show it (e.g. guests only). */
 export function SearchHero({ prompt }: { prompt?: ReactNode }) {
   return (
-    <section aria-label="Property search" className="rounded-b-2xl bg-brand text-ink-inverse">
+    <section aria-label="Property search" className="rounded-b-2xl bg-primary text-ink-inverse">
       <div className="mx-auto flex max-w-page flex-col px-4 pt-8 pb-8 sm:px-6 sm:pt-11 sm:pb-11 lg:px-8 lg:pt-13 lg:pb-13">
         <h1 className="text-center text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
           This is where we start
@@ -52,7 +52,7 @@ export function SearchHero({ prompt }: { prompt?: ReactNode }) {
                 <div className="relative">
                   <MapPinIcon
                     size={18}
-                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-brand"
+                    className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink"
                   />
                   <Select id="search-area" name="area" defaultValue="" compact className="min-h-11 pl-9">
                     <option value="" disabled>
@@ -120,7 +120,7 @@ export function SearchHero({ prompt }: { prompt?: ReactNode }) {
 /** "Find the right home faster: sign up or log in", meant for visitors who are not signed in. */
 export function SignUpPrompt() {
   const link =
-    "underline underline-offset-2 hover:text-ink-inverse-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-inverse";
+    "underline underline-offset-2 hover:text-ink-inverse focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-inverse";
   return (
     <p className="mt-5 text-center text-small font-medium text-ink-inverse sm:text-body">
       Find the right home faster:{" "}

@@ -24,7 +24,7 @@ export function ListingDescriptionSection({ listing, t }: { listing: PublicListi
           </ul>
         </>
       ) : null}
-      <p className="mt-6 text-small text-ink-subtle">{model.updatedLine}</p>
+      <p className="mt-6 text-small text-ink-muted">{model.updatedLine}</p>
     </Card>
   );
 }

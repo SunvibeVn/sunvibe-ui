@@ -17,17 +17,17 @@ const t: ListingDetailTranslate = createTranslator({ locale: "vi", messages: vi,
 
 const SET: ListingCompanyContact = { channel: "0236 3 888 999", hours: "8:00 - 20:00 hằng ngày", telOrNull: "02363888999" };
 const PARTS_UNSET = [
-  "43Space là bên môi giới",
-  "43Space đã kiểm tra những gì",
-  "43Space chưa kiểm tra",
+  "43space là bên môi giới",
+  "43space đã kiểm tra những gì",
+  "43space chưa kiểm tra",
   "Cảnh báo",
-  "Cách báo 43Space một vấn đề của tin",
-  "43Space làm gì khi được báo",
+  "Cách báo 43space một vấn đề của tin",
+  "43space làm gì khi được báo",
 ];
-const PART_7 = "Kênh liên hệ của 43Space";
+const PART_7 = "Kênh liên hệ của 43space";
 const VERSION = "Chính sách niềm tin, phiên bản 14/11/2026";
 const REPORT_SET =
-  "Nếu thấy một tin có thông tin sai, căn đã cho thuê, hoặc có người đòi bạn chuyển tiền, hãy gọi kênh của 43Space ở dưới và đọc mã tin ghi trên trang tin.";
+  "Nếu thấy một tin có thông tin sai, căn đã cho thuê, hoặc có người đòi bạn chuyển tiền, hãy gọi kênh của 43space ở dưới và đọc mã tin ghi trên trang tin.";
 const REPORT_UNSET =
   "Nếu thấy một tin có điều đáng ngờ, nhất là khi có người đòi bạn chuyển tiền trước, hãy làm theo lời cảnh báo ở trên.";
 
@@ -77,7 +77,7 @@ describe("TrustPolicySection", () => {
     expect(screen.getByText(REPORT_UNSET).tagName).toBe("P");
     expect(container.textContent).not.toContain(REPORT_SET);
     expect(container.textContent).not.toContain(PART_7);
-    expect(container.textContent).not.toContain("Gọi 43Space:");
+    expect(container.textContent).not.toContain("Gọi 43space:");
     expect(screen.getByText(VERSION)).toBeTruthy();
   });
 
@@ -89,7 +89,7 @@ describe("TrustPolicySection", () => {
     const part7 = screen.getByRole("heading", { level: 2, name: PART_7 });
     const channel = part7.nextElementSibling;
     expect(channel?.tagName).toBe("P");
-    expect(channel?.textContent).toBe("Gọi 43Space: 0236 3 888 999 (8:00 - 20:00 hằng ngày).");
+    expect(channel?.textContent).toBe("Gọi 43space: 0236 3 888 999 (8:00 - 20:00 hằng ngày).");
     // The channel is plain text here too (E07S3-D20).
     expect(container.querySelector("a, button")).toBeNull();
   });

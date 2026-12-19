@@ -38,7 +38,7 @@
       "inventoryCases": "INVENTORY CASES"
     },
     "header": {
-      "home": "43Space home",
+      "home": "43space home",
       "signOut": "Sign Out"
     },
     "skipToContent": "Skip to main content",
@@ -3555,6 +3555,14 @@
   },
   "TestEnvironment": {
     "notice": "Sunvibe test environment. Use fake data only; data may be deleted at any time."
+  },
+  "SiteFooter": {
+    "tagline": "A place to live, your way.",
+    "support": "Customer support",
+    "findApartments": "Find an apartment",
+    "information": "Information",
+    "legal": "© 2026 {name}",
+    "contact": "Contact: {email}"
   },
   "NotFound": {
     "title": "Page not found",

@@ -5,6 +5,7 @@ import { WorkspaceLink } from "@/features/workspace/public";
 export default function MarketingLayout({ children }: LayoutProps<"/">) {
   return (
     <SiteShell
+      publicBaseText
       headerActions={
         <>
           <WorkspaceLink />
