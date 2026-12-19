@@ -1003,6 +1003,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/listings/code-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finds one listing of the caller's scope by the code a caller reads out or the public link they send; nothing of it is public
+         * @description The code is read in any case, with or without TD, dashes or spaces; a link is read by the code at the end of its last segment. A code no listing holds, a text that is no listing code and a listing outside the caller's scope give the same NO_MATCH answer; an owner request code (SV-) gives OWNER_REQUEST_CODE. A SALE finds only the listings of their own agreements.
+         */
+        get: operations["getListingCodeLookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/listings/reconfirmations": {
         parameters: {
             query?: never;
@@ -6608,6 +6628,52 @@ export interface components {
             note?: string | null;
             /** @enum {string} */
             reasonGroup: "UNIT_LET" | "CREATED_IN_ERROR" | "ADVERTISING_ENDED" | "OTHER";
+        };
+        ListingCodeLookup: {
+            /** @description The found listing; null unless outcome is FOUND */
+            listing: components["schemas"]["ListingCodeLookupListing"] | null;
+            /**
+             * @description FOUND exactly when listing is not null
+             * @enum {string}
+             */
+            outcome: "FOUND" | "NO_MATCH" | "OWNER_REQUEST_CODE";
+        };
+        ListingCodeLookupListing: {
+            /** @description The current Sale's display name; null when the listing has none or the directory does not know it */
+            assignedSaleName: string | null;
+            /** @description The caller is the current Sale */
+            assignedToViewer: boolean;
+            /** @description The listing code, TD-XXXX-XXXX */
+            code: string;
+            /** @description As the internal list's: false only when a fact of a listing not ARCHIVED could not be read */
+            conditionsRead: boolean;
+            /** @description The listing's id, for the workspace links */
+            listingId: string;
+            /**
+             * @description From the publication, else the unit; null when neither gives one
+             * @enum {string|null}
+             */
+            propertyType: "HOUSE" | "WHOLE_BUILDING" | "VILLA" | "HOMESTAY" | "CONDOTEL" | "APARTMENT" | null;
+            /** @description The catalog's province name; null exactly when wardName is */
+            provinceName: string | null;
+            /** @description E05's reason groups, as the internal list's; empty unless reasons holds ADVERTISING_RIGHT */
+            reasonGroups: ("NO_AGREEMENT" | "NOT_IN_EFFECT" | "NOT_STARTED" | "SUSPENDED" | "ENDED" | "BASIS" | "PROPERTY" | "UNIT" | "OWNER")[];
+            /** @description What stops the live revision from being shown, as the internal list's */
+            reasons: ("LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS")[];
+            /**
+             * @description The effective state, as the internal list's: ARCHIVED also once the agreement has ended
+             * @enum {string}
+             */
+            state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+            /** @description The internal list's verdict: the listing meets every display condition now and has public data. It reads neither the API's switch app.listing.public-read.enabled nor the web app's switch */
+            visible: boolean;
+            /** @description The catalog's ward name; null when the catalog does not hold the ward in its province */
+            wardName: string | null;
+            /**
+             * @description The catalog's ward kind; null exactly when wardName is
+             * @enum {string|null}
+             */
+            wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
         };
         ListingCreateRequest: {
             /** @description The agreement the listing is bound to for life; its unit and transaction type come from it */
@@ -12705,6 +12771,64 @@ export interface operations {
                 };
             };
             /** @description INTERNAL_ERROR, also for a reason group of the advertising answer this server does not know */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getListingCodeLookup: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lookup ran: FOUND with the listing, NO_MATCH, or OWNER_REQUEST_CODE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingCodeLookup"];
+                };
+            };
+            /** @description VALIDATION_FAILED: code is missing, blank or longer than 300 characters; one entry naming code, never the value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
             500: {
                 headers: {
                     [name: string]: unknown;

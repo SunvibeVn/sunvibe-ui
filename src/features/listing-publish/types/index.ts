@@ -127,3 +127,11 @@ export type ListingListQuery = NonNullable<operations["getListings"]["parameters
 /** At most 50 rows of a listing's history, newest first, and the cursor of the next page (E06S16a-D6). */
 export type ListingHistory = Schemas["ListingHistory"];
 export type ListingHistoryItem = Schemas["ListingHistoryItem"];
+
+// The staff lookup by code (listing-detail E07-S15b, spec section 3.2). Every property is required; nullable: `listing`
+// (null unless `outcome` is FOUND), and the found listing's `propertyType`, `wardName`, `wardType`, `provinceName` and
+// `assignedSaleName`. No staff id, real location or line to say.
+
+/** One lookup's answer: FOUND with the listing, NO_MATCH (one answer for every miss) or OWNER_REQUEST_CODE. */
+export type ListingCodeLookup = Schemas["ListingCodeLookup"];
+export type ListingCodeLookupListing = Schemas["ListingCodeLookupListing"];
