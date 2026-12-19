@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Noto_Sans, Noto_Serif } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 import { TestEnvironmentNotice } from "@/components/layout/test-environment-notice";
@@ -8,15 +8,21 @@ import { SessionProvider } from "@/features/auth/public";
 import { DraftSessionSync } from "@/features/lead-shared/session-sync";
 import "./globals.css";
 
-// Both subsets, so that every Vietnamese character renders in the standard font (design-system-foundation BR-11).
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// V9-19 typography uses both Latin and Vietnamese subsets.
+const notoSans = Noto_Sans({
+  variable: "--font-noto-sans",
+  weight: ["400", "500", "600"],
   subsets: ["latin", "vietnamese"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const notoSerif = Noto_Serif({
+  variable: "--font-noto-serif",
+  weight: "400",
+  style: ["normal", "italic"],
   subsets: ["latin", "vietnamese"],
+  display: "swap",
+  preload: false,
 });
 
 // Share images come from opengraph-image.jpg and twitter-image.jpg in this
@@ -49,7 +55,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${notoSans.variable} ${notoSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <NextIntlClientProvider>

@@ -389,15 +389,16 @@ test("controls_phone16px", async ({ page }) => {
 });
 
 test("fonts_vietnameseSubsetLoaded", async ({ page }) => {
-  // Needs the dev server to reach Google Fonts (spec R-4).
-  await page.goto(LIST_WITH_US);
+  // The Vietnamese 404 uses both families, including Serif for its title.
+  await page.goto(NOT_FOUND);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        Array.from(document.fonts).some((face) => face.status === "loaded" && face.unicodeRange.includes("U+1EA0")),
-      ),
-    )
-    .toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const faces = Array.from(document.fonts).filter(
+      (face) => face.status === "loaded" && face.unicodeRange.includes("U+1EA0"),
+    );
+    return ["noto sans", "noto serif"].filter((family) =>
+      faces.some((face) => face.family.toLowerCase().replaceAll("_", " ").includes(family)),
+    );
+  })).toEqual(["noto sans", "noto serif"]);
 });
