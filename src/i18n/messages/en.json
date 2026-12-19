@@ -3604,6 +3604,44 @@
         "clear": "Clear filters"
       }
     },
+    "codeLookup": {
+      "title": "Find a listing by code",
+      "label": "Listing code or link",
+      "hint": "Type the code a caller reads out, with or without TD, dashes or spaces, or paste the listing's public link.",
+      "find": "Find",
+      "running": "Looking up the code…",
+      "failed": "The lookup failed. Press Find to try again.",
+      "noMatch": "No listing matches this code.",
+      "ownerRequest": "This is an owner request code. Look it up in the owner lead queue.",
+      "internal": "The state, the reasons and the assigned Sale are for staff only. Never tell them to a caller.",
+      "labels": {
+        "code": "Code",
+        "type": "Type",
+        "ward": "Ward",
+        "state": "State",
+        "publicPage": "Public page",
+        "sale": "Assigned Sale"
+      },
+      "place": "{ward} ({kind}), {province}",
+      "wardTypes": {
+        "WARD": "Ward",
+        "COMMUNE": "Commune",
+        "SPECIAL_ZONE": "Special zone",
+        "OTHER": "Another kind"
+      },
+      "notRecorded": "Not recorded",
+      "noSale": "None",
+      "youAreTheSale": "You are the assigned Sale.",
+      "openListing": "Open listing",
+      "openHistory": "Open history",
+      "lines": {
+        "title": "Which line to use",
+        "readBack": "Use the read-back: read back the code, the type and the ward of this listing, then say only what its public page says. Quote a price only with its fee sentence.",
+        "channelLine": "Use the general channel line: read back only the code you typed. Do not say the type, the ward, the state, a reason, the history, that the listing existed, or the Sale's name or number.",
+        "ifReported": "If the caller reports a problem, use the caller confirmation, the same in every case. If they suspect a scam or someone asked them for money, add the no-transfer reminder. Record nothing about the caller or what they report.",
+        "exactWords": "Say each line in the exact words of the operations document. Do not translate from this screen."
+      }
+    },
     "history": {
       "title": "History",
       "loading": "Loading the history…",
