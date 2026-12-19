@@ -21,7 +21,7 @@ const LEGACY_GRADIENT = `@utility bg-brand-gradient {
   );
 }`;
 
-describe("design tokens: the legacy palette (pin)", () => {
+describe("design tokens: the legacy palette kept for the workspace's owner looks", () => {
   it("designTokens_legacyPaletteKept", () => {
     const text = css();
     for (const declaration of LEGACY_PALETTE) expect(text).toContain(declaration);
@@ -50,7 +50,7 @@ function rows(text: string) {
     );
 }
 
-const CHECKED_TOKEN = /^--(color-[\w-]+|text-[\w-]+|radius-[\w-]+|shadow-[\w-]+|container-[\w-]+|spacing)$/;
+const CHECKED_TOKEN = /^--(color-[\w-]+|text-[\w-]+|radius-[\w-]+|shadow-[\w-]+|container-[\w-]+|font-[\w-]+|breakpoint-[\w-]+|spacing)$/;
 
 /** Every checked token declared in an `@theme` block of the CSS (design-system-foundation spec 4.11 rule 1). */
 function cssTokens(text: string) {
@@ -109,46 +109,50 @@ function colour(tokens: Map<string, string>, name: string) {
   return value;
 }
 
-// The 38 pairs of the table of design-system-foundation spec 4.3 (foreground, background, kind).
+// The pairs of the V9-19 identity spec 5.4 (foreground, background, kind).
 const SPEC_PAIRS = [
+  ["ink", "page", "text"],
   ["ink", "surface", "text"],
   ["ink", "surface-muted", "text"],
-  ["ink", "brand-tint", "text"],
+  ["ink-muted", "page", "text"],
   ["ink-muted", "surface", "text"],
   ["ink-muted", "surface-muted", "text"],
-  ["ink-subtle", "surface", "text"],
-  ["ink-subtle", "surface-muted", "text"],
-  ["ink-inverse", "brand", "text"],
-  ["ink-inverse-muted", "brand", "text"],
   ["ink-inverse", "primary", "text"],
   ["ink-inverse", "primary-hover", "text"],
+  ["ink-inverse", "primary-active", "text"],
+  ["link", "page", "text"],
   ["link", "surface", "text"],
-  ["link", "surface-muted", "text"],
-  ["link", "brand-tint", "text"],
-  ["brand", "surface", "text"],
-  ["brand", "surface-muted", "text"],
-  ["brand", "brand-tint", "text"],
   ["disabled-ink", "disabled-surface", "text"],
-  ["error", "surface", "text"],
-  ["error", "error-surface", "text"],
-  ["warning", "surface", "text"],
-  ["warning", "warning-surface", "text"],
-  ["success", "surface", "text"],
-  ["success", "success-surface", "text"],
-  ["info", "surface", "text"],
-  ["info", "info-surface", "text"],
-  ["ink-inverse", "navy-950", "text"],
   ["line-strong", "surface", "ui"],
+  ["line-strong", "page", "ui"],
   ["line-strong", "surface-muted", "ui"],
+  ["focus", "page", "ui"],
   ["focus", "surface", "ui"],
   ["focus", "surface-muted", "ui"],
-  ["focus-inverse", "brand", "ui"],
+  ["focus-inverse", "primary", "ui"],
+  ["accent", "page", "ui"],
+  ["accent", "surface", "ui"],
+  ["focus", "surface", "pair"],
+  ["error", "page", "text"],
+  ["error", "surface", "text"],
+  ["error", "error-surface", "text"],
+  ["warning", "page", "text"],
+  ["warning", "surface", "text"],
+  ["warning", "warning-surface", "text"],
+  ["success", "page", "text"],
+  ["success", "surface", "text"],
+  ["success", "success-surface", "text"],
+  ["info", "page", "text"],
+  ["info", "surface", "text"],
+  ["info", "info-surface", "text"],
+  ["ink", "error-surface", "text"],
+  ["ink", "warning-surface", "text"],
+  ["ink", "success-surface", "text"],
+  ["ink", "info-surface", "text"],
   ["error", "surface", "ui"],
   ["primary", "surface", "ui"],
-  ["primary", "surface-muted", "ui"],
-  ["surface", "brand", "ui"],
+  ["ink-inverse", "navy-950", "text"],
   ["surface", "navy-950", "ui"],
-  ["focus", "surface", "pair"],
 ] as const;
 
 describe("design tokens: the document equals the CSS (spec 4.11)", () => {
@@ -163,10 +167,21 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
   });
 
   it("designTokens_ownerValuesExact", () => {
-    // BR-1, DSF-D14: the owner's two colours (2026-11-29), exact.
-    const tokens = cssTokens(css());
-    expect(tokens.get("--color-brand")).toBe("#07452E");
-    expect(tokens.get("--color-primary")).toBe("#16241F");
+    // Owner 2026-12-19: V9-19 page, ink and primary colours and the prototype action gradient.
+    const text = css();
+    const tokens = cssTokens(text);
+    expect(tokens.get("--color-page")).toBe("#F8F7F4");
+    expect(tokens.get("--color-ink")).toBe("#171717");
+    expect(tokens.get("--color-primary")).toBe("#171717");
+    const utility = text.match(/@utility action-gradient\s*\{([^}]+)/)?.[1];
+    expect(utility).toContain(`background:
+    radial-gradient(ellipse 75% 140% at 4% -45%, #F1F9B4 0%, #C7E579 24%, #8CB946 43%, transparent 75%),
+    radial-gradient(ellipse 80% 130% at 100% 155%, #EFF5AF 0%, #BCD66C 30%, #81AF43 50%, transparent 75%),
+    linear-gradient(125deg, #6D973C 0%, #426D35 30%, #28552D 50%, #477A38 76%, #94B94C 100%);`);
+  });
+
+  it("designTokens_retiredTokensAbsent", () => {
+    expect(css()).not.toMatch(/--color-(brand|brand-tint|ink-subtle|ink-inverse-muted|line-inverse)(?![\w-])/);
   });
 
   it("designTokens_contrastPairsMeetTheirThreshold", () => {
@@ -200,7 +215,7 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
   it("designTokens_stickyPartsReserveScrollPadding", () => {
     // Spec 4.5 "Sticky parts": a focused element scrolled into view clears the sticky header and the test banner.
     const text = css();
-    expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*5rem;?\s*\}/);
+    expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*var\(--site-header-height\);?\s*\}/);
     expect(text).toMatch(/html:has\(\[data-test-environment-notice\]\)\s*\{\s*scroll-padding-bottom:\s*6rem;?\s*\}/);
   });
 });
@@ -307,6 +322,44 @@ describe("design tokens: the normalized surfaces use tokens only (spec 4.11 rule
   });
 });
 
+// Public source and the one workspace variant allowed in a shared component (V9-19 spec AC-A2).
+const V919_PUBLIC_FOLDERS = [
+  "app/(marketing)",
+  "app/(public-listing)",
+  "features/marketing",
+  "features/listing-search",
+  "features/listing-detail",
+  "features/owner-intake",
+  "components",
+];
+const V919_PUBLIC_FILES = [
+  "features/auth/components/user-menu.tsx",
+  "features/auth/components/user-menu-panel.tsx",
+  "features/workspace/components/workspace-link.tsx",
+];
+const V919_RETIRED_COLOUR_CLASSES = [
+  /\b(bg|text|border|ring|outline|fill|stroke|from|via|to|divide|placeholder|decoration)-(brand|brand-tint|ink-subtle|ink-inverse-muted|line-inverse)(?![\w-])/,
+  /-(navy|orange|amber|cyan|sky|slate|indigo|violet|purple|emerald|rose|red|green|blue|gray)-\d{2,3}\b/,
+  /bg-brand-gradient/,
+  /\b(text|bg|border|outline)-white(?![\w-])/,
+  /-\[#/,
+];
+
+describe("design tokens: the V9-19 public surfaces", () => {
+  it("designTokens_publicFilesUseV919TokensOnly", () => {
+    const files = [...V919_PUBLIC_FOLDERS.flatMap((folder) => sourceFiles(folder, /\.(tsx?|css)$/)), ...V919_PUBLIC_FILES];
+    const matches = files.flatMap((file) =>
+      readSource(file).split(/\r?\n/).flatMap((line, index) => {
+        const source = file === TABS_EXCEPTION.file && /^\s*workspace:/.test(line)
+          ? TABS_EXCEPTION.classes.reduce((text, allowed) => text.replace(allowed, ""), line)
+          : line;
+        return V919_RETIRED_COLOUR_CLASSES.some((pattern) => pattern.test(source)) ? [`${file}:${index + 1}: ${source.trim()}`] : [];
+      }),
+    );
+    expect(matches).toEqual([]);
+  });
+});
+
 describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
   it("designTokens_nothingMovesOnHover", () => {
     // BR-6, spec 4.4: no lift, translate, scale or rotation on hover, hover: and group-hover: alike. A translate without
@@ -356,7 +409,7 @@ const ORDERED_PAIRS = [
   ["text-ink", "read-only:text-ink-muted"],
   ["read-only:bg-surface-muted", "disabled:bg-disabled-surface"],
   ["read-only:text-ink-muted", "disabled:text-disabled-ink"],
-  ["hover:bg-brand-tint", "disabled:bg-disabled-surface"],
+  ["hover:bg-surface-muted", "disabled:bg-disabled-surface"],
   ["inline-flex", "max-sm:hidden"],
 ] as const;
 const IMPORTANT = ["px-4!", "py-2!", "px-7!", "py-3.5!", "text-base!", "px-8!", "sm:px-0!", "py-1.5!"];
