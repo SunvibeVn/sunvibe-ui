@@ -1,41 +1,34 @@
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { buttonClass } from "@/components/ui/button";
-import { footerNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
+import messages from "@/i18n/messages/vi.json";
 
 import { SiteFooter } from "./site-footer";
 
-const PARAGRAPH =
-  "Sunvibe is an AI-native platform for leasing apartments, houses, and offices, combining real estate expertise " +
-  "with intelligent automation to make renting seamless for landlords and tenants.";
+afterEach(() => vi.unstubAllEnvs());
 
-// Pins (design-system-foundation spec 6.4, U-18): every text, link and target of the footer, which DSF-D12 keeps.
-describe("SiteFooter (pins)", () => {
-  it("siteFooter_textsTagsAndCta", () => {
+describe("SiteFooter", () => {
+  it("siteFooter_logoAndTagline", () => {
     render(<SiteFooter />);
-
-    expect(screen.getByText(PARAGRAPH)).toBeTruthy();
-    for (const tag of ["AI Matchmaking", "Agentic Workflows", "24/7 Assistant"]) {
-      expect(screen.getAllByText(tag).filter((element) => !element.closest("a"))).toHaveLength(1);
-    }
-    expect(screen.getByRole("link", { name: "Request Early Access" }).getAttribute("href")).toBe(
-      siteConfig.links.waitlist,
-    );
+    const home = screen.getByRole("link", { name: `${siteConfig.name} home` });
+    expect(home.getAttribute("href")).toBe("/");
+    const image = within(home).getByRole("img", { name: siteConfig.name });
+    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain("/images/brand/43space-logo-dark.png");
+    expect(screen.getByText(messages.SiteFooter.tagline)).toBeTruthy();
   });
 
-  it("siteFooter_linkGroups", () => {
-    render(<SiteFooter />);
+  it("siteFooter_onlyLinksWithDestination", () => {
+    vi.stubEnv("NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED", "true");
+    const footer = render(<SiteFooter />);
+    expect(screen.getByRole("link", { name: messages.SiteFooter.findApartments }).getAttribute("href")).toBe("/#home-listings");
+    expect(screen.queryByRole("navigation", { name: messages.SiteFooter.information })).toBeNull();
+    footer.unmount();
 
-    expect(footerNav.map((group) => group.title)).toEqual(["Platform", "Solutions", "Company"]);
-    for (const group of footerNav) {
-      const heading = screen.getByRole("heading", { name: group.title });
-      const links = within(heading.parentElement as HTMLElement).getAllByRole("link");
-      expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual(
-        group.links.map((link) => [link.label, link.href]),
-      );
-    }
+    vi.stubEnv("NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED", "false");
+    render(<SiteFooter />);
+    expect(screen.queryByRole("link", { name: messages.SiteFooter.findApartments })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: messages.SiteFooter.support })).toBeNull();
   });
 
   it("siteFooter_showsLegalNameAndContact", () => {
@@ -51,33 +44,25 @@ describe("SiteFooter (pins)", () => {
     render(<SiteFooter />);
 
     expect(screen.getByText("© 2026 SunVibe")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Contact us: admin@sunvibe.vn" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Liên hệ: admin@sunvibe.vn" }).getAttribute("href")).toBe(
       siteConfig.links.contact,
     );
-    expect(screen.getByRole("link", { name: "Back to top" }).getAttribute("href")).toBe("#top");
   });
-});
 
-const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
-
-// design-system-foundation spec 4.8, DSF-S9: the footer on the brand surface with the owner's logo; its two actions the
-// inverse button at the default size.
-describe("SiteFooter on the 43Space frame", () => {
-  it("siteFooter_brandSurfaceWithLogo", () => {
+  it("siteFooter_pageSurfaceWithLogo", () => {
     render(<SiteFooter />);
-
     const footer = screen.getByRole("contentinfo");
-    expect(classTokens(footer)).toContain("bg-brand");
-    const image = footer.querySelector("img") as HTMLImageElement;
-    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain(siteConfig.logo);
+    expect([...footer.classList]).toEqual(expect.arrayContaining(["bg-page", "border-t", "border-line"]));
+    const image = footer.querySelector("img");
+    expect(decodeURIComponent(image?.getAttribute("src") ?? "")).toContain("/images/brand/43space-logo-dark.png");
     for (const link of screen.getAllByRole("link")) {
-      expect(classTokens(link)).toContain("focus-visible:outline-focus-inverse");
+      expect(link.classList.contains("focus-visible:outline-focus")).toBe(true);
+      expect(link.classList.contains("focus-visible:outline-focus-inverse")).toBe(false);
     }
-    const inverse = buttonClass({ variant: "inverse" }).split(" ");
-    for (const name of ["Request Early Access", "Back to top"]) {
-      const tokens = classTokens(screen.getByRole("link", { name }));
-      expect(tokens).toEqual(expect.arrayContaining(inverse));
-      expect(tokens.filter((token) => /^(px|py|p)-/.test(token) || token.endsWith("!"))).toEqual(["px-6", "py-3"]);
-    }
+  });
+
+  it("siteFooter_noPrototypeLine", () => {
+    render(<SiteFooter />);
+    expect(screen.queryByText(/prototype/i)).toBeNull();
   });
 });

@@ -3556,6 +3556,14 @@
   "TestEnvironment": {
     "notice": "Sunvibe test environment. Use fake data only; data may be deleted at any time."
   },
+  "SiteFooter": {
+    "tagline": "A place to live, your way.",
+    "support": "Customer support",
+    "findApartments": "Find an apartment",
+    "information": "Information",
+    "legal": "© 2026 {name}",
+    "contact": "Contact: {email}"
+  },
   "NotFound": {
     "title": "Page not found",
     "message": "The link may be wrong, or the page is no longer on Sunvibe.",

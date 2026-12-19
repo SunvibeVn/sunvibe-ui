@@ -7,6 +7,7 @@ import { WorkspaceLink } from "@/features/workspace/public";
 export default function PublicListingLayout({ children }: LayoutProps<"/">) {
   return (
     <SiteShell
+      publicBaseText
       headerActions={
         <>
           <WorkspaceLink />

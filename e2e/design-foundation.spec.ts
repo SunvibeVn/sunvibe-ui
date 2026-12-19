@@ -97,6 +97,14 @@ async function walkTo(page: Page, target: Locator, limit: number) {
   expect(await hasFocus(), `Tab reached the target within ${limit} presses`).toBe(true);
 }
 
+/** The scroll handler updates the header on the next animation frame. */
+async function settledHeaderBottom(page: Page) {
+  await expect(header(page)).toHaveAttribute("data-header-hidden", /^(true|false)$/);
+  return header(page).evaluate((element) => new Promise<number>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(element.getBoundingClientRect().bottom)));
+  }));
+}
+
 /** /list-with-us with its catalogs loaded: the submit button is enabled only then. */
 async function openListWithUs(page: Page) {
   await page.goto(LIST_WITH_US);
@@ -133,7 +141,7 @@ test("header_phoneTargets", async ({ page }) => {
   await page.goto("/");
 
   for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeHidden();
+    await expect(header(page).getByRole("link", { name })).toHaveCount(0);
   }
   const sizes = await header(page)
     .locator("a, button")
@@ -152,9 +160,60 @@ test("header_phoneTargets", async ({ page }) => {
   }
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeVisible();
-  }
+  await expect(header(page).getByRole("link", { name: /43space home/i })).toBeVisible();
+});
+
+test.describe("header scroll and focus", () => {
+  test.use({ viewport: DESKTOP, reducedMotion: "reduce" });
+
+  test("header_hidesOnScrollDownShowsOnScrollUp", async ({ page }) => {
+    await page.goto("/");
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+    expect(await settledHeaderBottom(page)).toBeLessThanOrEqual(TOLERANCE);
+    await page.evaluate(() => window.scrollTo(0, 270));
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    expect(await settledHeaderBottom(page)).toBeGreaterThan(0);
+  });
+
+  test("header_staysWithFocusInside", async ({ page }) => {
+    await page.goto("/");
+    const logo = header(page).getByRole("link", { name: /43space home/i });
+    await logo.focus();
+    await page.evaluate(() => window.scrollTo(0, 300));
+    expect(await settledHeaderBottom(page)).toBeGreaterThan(0);
+    await expect(logo).toBeFocused();
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+  });
+
+  test("header_shiftTabUpNeverUnderHeader", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("main").evaluate((main) => {
+      const create = (text: string, gap: number) => {
+        const button = document.createElement("button");
+        button.textContent = text;
+        Object.assign(button.style, { display: "block", marginTop: `${gap}px`, height: "32px" });
+        return button;
+      };
+      const fixture = document.createElement("div");
+      fixture.style.display = "flow-root";
+      fixture.append(create("First focus target", 180), create("Second focus target", 400));
+      main.prepend(fixture);
+    });
+    const first = page.getByRole("button", { name: "First focus target" });
+    await page.getByRole("button", { name: "Second focus target" }).focus();
+    await first.evaluate((element) => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, top + 40);
+    });
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "true");
+    await page.keyboard.press("Shift+Tab");
+    await expect(first).toBeFocused();
+    await expect(header(page)).toHaveAttribute("data-header-hidden", "false");
+    const headerBottom = await settledHeaderBottom(page);
+    expect((await first.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(headerBottom - TOLERANCE);
+  });
 });
 
 test.describe("keyboard", () => {
@@ -180,20 +239,23 @@ test.describe("keyboard", () => {
 
   test("keyboard_focusFromAboveClearsHeader", async ({ page }) => {
     test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openListWithUs(page);
     await submitButton(page).focus();
     const first = page.locator("#contactName");
-    const headerBottom = await header(page).evaluate((element) => element.getBoundingClientRect().bottom);
+    const initialHeaderBottom = await settledHeaderBottom(page);
     // Precondition: from the submit button the first field lies above the header's bottom edge.
-    expect((await first.boundingBox())?.y ?? 0).toBeLessThan(headerBottom);
+    expect((await first.boundingBox())?.y ?? 0).toBeLessThan(initialHeaderBottom);
 
     for (let press = 0; press < 60; press += 1) {
       if (await first.evaluate((element) => element === document.activeElement)) return;
+      const headerBottom = await settledHeaderBottom(page);
       // Bring the focused element's top to the header's bottom edge, so the next one starts above the visible area.
       await page.evaluate((bottom) => {
         const element = document.activeElement as HTMLElement;
         window.scrollBy({ top: element.getBoundingClientRect().top - bottom, behavior: "instant" });
       }, headerBottom);
+      const headerBottomAfterScroll = await settledHeaderBottom(page);
       if ((await focused(page))?.description.startsWith("input#phone")) {
         // The step that needs the top scroll padding: without it the first field stays under the header.
         const box = await first.evaluate((element) => {
@@ -202,12 +264,13 @@ test.describe("keyboard", () => {
         });
         expect(box.top, "the first field starts above the window").toBeLessThan(0);
         expect(box.bottom, "the first field ends under the header").toBeGreaterThan(0);
-        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerBottom);
+        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerBottomAfterScroll);
       }
       await page.keyboard.press("Shift+Tab");
+      const headerBottomAfterTab = await settledHeaderBottom(page);
       const state = await focused(page);
       expect(state).not.toBeNull();
-      if (!state?.inHeader) expect(state?.top ?? 0, `top of ${state?.description}`).toBeGreaterThanOrEqual(headerBottom - TOLERANCE);
+      if (!state?.inHeader) expect(state?.top ?? 0, `top of ${state?.description}`).toBeGreaterThanOrEqual(headerBottomAfterTab - TOLERANCE);
     }
     expect(await first.evaluate((element) => element === document.activeElement), "Shift+Tab reached the first field").toBe(true);
   });
@@ -254,8 +317,9 @@ async function cutOptions(page: Page) {
 
 async function expectHeaderFits(page: Page) {
   expect(await cutElements(page, "header[data-site-header] a, header[data-site-header] button", "header[data-site-header]")).toEqual([]);
-  for (const name of ["Features", "Contact", "Get early access"]) {
-    await expect(header(page).getByRole("link", { name })).toBeVisible();
+  await expect(header(page).getByRole("link", { name: /43space home/i })).toBeVisible();
+  for (const action of await header(page).getByRole("link", { name: /^(log in|account|khu làm việc)$/i }).all()) {
+    await expect(action).toBeVisible();
   }
 }
 

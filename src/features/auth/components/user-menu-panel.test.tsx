@@ -37,7 +37,7 @@ describe("UserMenuPanel", () => {
 
     const html = renderToString(<UserMenuPanel />);
 
-    expect(html).toBe('<span aria-hidden="true" class="inline-block h-5 w-5 animate-pulse rounded bg-white/10"></span>');
+    expect(html).toBe('<span aria-hidden="true" class="inline-block size-11 animate-pulse rounded-control bg-surface-muted motion-reduce:animate-none"></span>');
     expect(html).not.toContain("Log in");
     expect(html).not.toContain("Account");
     expect(html).not.toContain("<a");

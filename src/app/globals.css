@@ -138,6 +138,13 @@
   }
 }
 
+/* SiteHeader keeps focus reachable while its sticky bar moves out of view. */
+@utility site-header-hidden {
+  &:not(:focus-within) {
+    transform: translateY(-100%);
+  }
+}
+
 :root {
   --layout-gutter: 20px;
   --site-header-height: 64px;

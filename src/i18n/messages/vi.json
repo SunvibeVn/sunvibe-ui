@@ -211,6 +211,14 @@
   "TestEnvironment": {
     "notice": "Môi trường thử nghiệm của Sunvibe. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào."
   },
+  "SiteFooter": {
+    "tagline": "Không gian sống, theo cách của bạn.",
+    "support": "Hỗ trợ khách hàng",
+    "findApartments": "Tìm căn hộ",
+    "information": "Thông tin",
+    "legal": "© 2026 {name}",
+    "contact": "Liên hệ: {email}"
+  },
   "NotFound": {
     "title": "Không tìm thấy trang",
     "message": "Đường dẫn có thể không đúng, hoặc trang không còn trên Sunvibe.",

@@ -196,7 +196,7 @@ describe("en.json, the staff workspace messages (W14-20, W14-21)", () => {
   });
 
   it("workspace namespaces only in en", () => {
-    expect(Object.keys(en).sort()).toEqual([...WORKSPACE_NAMESPACES, "Session", "TestEnvironment", "NotFound", "SiteError"].sort());
+    expect(Object.keys(en).sort()).toEqual([...WORKSPACE_NAMESPACES, "Session", "TestEnvironment", "NotFound", "SiteError", "SiteFooter"].sort());
     for (const namespace of WORKSPACE_NAMESPACES) expect(vi).not.toHaveProperty(namespace);
   });
 

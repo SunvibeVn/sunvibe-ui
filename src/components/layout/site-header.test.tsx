@@ -1,26 +1,16 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { buttonClass } from "@/components/ui/button";
-import { headerNav } from "@/config/navigation";
+import { UserMenuPanel } from "@/features/auth/public";
 import { siteConfig } from "@/config/site";
 
 import { SiteHeader } from "./site-header";
 
 const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
 
-const SM_DISPLAY = ["sm:inline", "sm:inline-block", "sm:inline-flex", "sm:flex", "sm:block"];
-
-/** Hidden below `sm` in either form of spec 6.4: `hidden` with one `sm:` display class, or `max-sm:hidden`. */
-function hiddenBelowSm(element: Element) {
-  const tokens = classTokens(element);
-  if (tokens.includes("max-sm:hidden")) return true;
-  return tokens.includes("hidden") && tokens.filter((token) => SM_DISPLAY.includes(token)).length === 1;
-}
-
 const actions = <span data-testid="header-actions">Account</span>;
 
-// Pins (design-system-foundation spec 6.4, U-1, U-17): the header's links, their order and their hiding on phones.
+// Header destinations and the action slot (V9-19 spec 2.1).
 describe("SiteHeader (pins)", () => {
   it("siteHeader_rendersGivenActions", () => {
     render(<SiteHeader actions={<button type="button">Account</button>} />);
@@ -36,49 +26,30 @@ describe("SiteHeader (pins)", () => {
     expect(screen.getByRole("link", { name: `${siteConfig.name} home` })).toBe(homeLinks[0]);
   });
 
-  it("siteHeader_navItemsTargetsAndVisibility", () => {
+  it("siteHeader_noNavItems", () => {
     render(<SiteHeader actions={actions} />);
-
-    expect(headerNav.map((link) => [link.label, link.href])).toEqual([
-      ["Features", "/#features"],
-      ["Contact", siteConfig.links.contact],
-    ]);
-    for (const item of headerNav) {
-      const link = screen.getByRole("link", { name: item.label });
-      expect(link.getAttribute("href")).toBe(item.href);
-      expect(hiddenBelowSm(link)).toBe(true);
+    for (const name of ["Features", "Contact", "Get early access"]) {
+      expect(screen.queryByRole("link", { name })).toBeNull();
     }
-    const cta = screen.getByRole("link", { name: "Get early access" });
-    expect(cta.getAttribute("href")).toBe(siteConfig.links.waitlist);
-    expect(hiddenBelowSm(cta)).toBe(true);
   });
 
-  it("siteHeader_actionsBetweenNavAndCta", () => {
+  it("siteHeader_actionsAtTheRight", () => {
     render(<SiteHeader actions={actions} />);
-
-    const ordered = [
-      screen.getByRole("link", { name: "Features" }),
-      screen.getByRole("link", { name: "Contact" }),
-      screen.getByTestId("header-actions"),
-      screen.getByRole("link", { name: "Get early access" }),
-    ];
-    const header = screen.getByRole("banner");
-    ordered.forEach((element) => expect(header.contains(element)).toBe(true));
-    for (let index = 1; index < ordered.length; index += 1) {
-      expect(ordered[index - 1].compareDocumentPosition(ordered[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
+    const action = screen.getByTestId("header-actions");
+    expect(screen.getByRole("banner").contains(action)).toBe(true);
+    expect(classTokens(action.parentElement!)).toContain("justify-self-end");
   });
 });
 
-// The header's rules for every link and button inside it, those of `actions` included (spec 4.8): the inverse focus
+// The header's rules for every link and button inside it, those of `actions` included (spec 4.8): the ink focus
 // outline, 44x44 below `sm` and 24x24 from `sm`. None sets a display, which would beat the items' own `hidden`.
 const DESCENDANT_RULES = [
   "[&_a:focus-visible]:outline-2",
   "[&_a:focus-visible]:outline-offset-2",
-  "[&_a:focus-visible]:outline-focus-inverse",
+  "[&_a:focus-visible]:outline-focus",
   "[&_button:focus-visible]:outline-2",
   "[&_button:focus-visible]:outline-offset-2",
-  "[&_button:focus-visible]:outline-focus-inverse",
+  "[&_button:focus-visible]:outline-focus",
   "max-sm:[&_a]:min-h-11",
   "max-sm:[&_a]:min-w-11",
   "max-sm:[&_button]:min-h-11",
@@ -90,38 +61,27 @@ const DESCENDANT_RULES = [
 ];
 const DISPLAY = /:(block|inline|inline-block|inline-flex|flex|grid|inline-grid|hidden|contents|table)$/;
 
-// design-system-foundation spec 4.8, DSF-S9: the green frame with the owner's logo.
-describe("SiteHeader on the 43Space frame", () => {
-  it("siteHeader_brandSurfaceWithLogoLink", () => {
+// V9-19 spec 2.1: the page-coloured frame with the owner's logo.
+describe("SiteHeader on the page surface", () => {
+  it("siteHeader_pageSurfaceWithLine", () => {
     render(<SiteHeader actions={actions} />);
 
     const header = screen.getByRole("banner");
     expect(header.hasAttribute("data-site-header")).toBe(true);
     const tokens = classTokens(header);
-    expect(tokens).toEqual(expect.arrayContaining(["bg-brand", "sticky", "top-0", ...DESCENDANT_RULES]));
+    expect(tokens).toEqual(expect.arrayContaining(["bg-page", "border-b", "border-line", "sticky", "top-0", ...DESCENDANT_RULES]));
+    expect(tokens.some((token) => token.includes("outline-focus-inverse"))).toBe(false);
     expect(tokens.filter((token) => token.includes("[&_") && DISPLAY.test(token))).toEqual([]);
     const logoLink = screen.getByRole("link", { name: `${siteConfig.name} home` });
     expect(classTokens(logoLink)).toContain("inline-flex");
     const image = logoLink.querySelector("img") as HTMLImageElement;
-    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain(siteConfig.logo);
+    expect(decodeURIComponent(image.getAttribute("src") ?? "")).toContain("/images/brand/43space-logo-dark.png");
   });
 
-  it("siteHeader_itemsGapNarrowBelowMd", () => {
-    render(<SiteHeader actions={actions} />);
-
-    const group = screen.getByTestId("header-actions").parentElement as HTMLElement;
-    expect(group.contains(screen.getByRole("link", { name: "Features" }))).toBe(true);
-    expect(group.contains(screen.getByRole("link", { name: "Get early access" }))).toBe(true);
-    expect(classTokens(group)).toEqual(expect.arrayContaining(["gap-4", "md:gap-6"]));
-    expect(classTokens(group)).not.toContain("sm:gap-6");
-  });
-
-  it("siteHeader_ctaKeepsItsSmallerPadding", () => {
-    render(<SiteHeader />);
-
-    const tokens = classTokens(screen.getByRole("link", { name: "Get early access" }));
-    expect(tokens).toEqual(
-      expect.arrayContaining([...buttonClass({ variant: "inverse" }).split(" "), "px-4!", "py-2!", "max-sm:hidden"]),
-    );
+  it("siteHeader_actionsVisibleOnPage", () => {
+    const { container } = render(<SiteHeader actions={<UserMenuPanel />} />);
+    const link = screen.getByRole("link", { name: "Log in" });
+    expect(classTokens(link)).toEqual(expect.arrayContaining(["size-11", "text-ink", "hover:bg-surface-muted"]));
+    expect(container.querySelector('[class*="text-white"], [class*="bg-white"]')).toBeNull();
   });
 });
