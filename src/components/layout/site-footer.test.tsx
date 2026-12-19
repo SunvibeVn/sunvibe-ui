@@ -38,6 +38,15 @@ describe("SiteFooter (pins)", () => {
     }
   });
 
+  it("siteFooter_showsLegalNameAndContact", () => {
+    render(<SiteFooter />);
+
+    const footer = within(screen.getByRole("contentinfo"));
+    expect(footer.getByText((text) => text.endsWith(siteConfig.legalName))).toBeTruthy();
+    const contact = footer.getByRole("link", { name: (name) => name.includes(siteConfig.contactEmail) });
+    expect(contact.getAttribute("href")).toBe(siteConfig.links.contact);
+  });
+
   it("siteFooter_legalContactAndBackToTop", () => {
     render(<SiteFooter />);
 

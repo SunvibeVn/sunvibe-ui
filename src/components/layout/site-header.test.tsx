@@ -22,6 +22,12 @@ const actions = <span data-testid="header-actions">Account</span>;
 
 // Pins (design-system-foundation spec 6.4, U-1, U-17): the header's links, their order and their hiding on phones.
 describe("SiteHeader (pins)", () => {
+  it("siteHeader_rendersGivenActions", () => {
+    render(<SiteHeader actions={<button type="button">Account</button>} />);
+
+    expect(screen.getByRole("banner").contains(screen.getByRole("button", { name: "Account" }))).toBe(true);
+  });
+
   it("siteHeader_logoLinkToHome", () => {
     render(<SiteHeader />);
 
