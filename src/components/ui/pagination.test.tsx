@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { numberedPageTokens } from "./pagination-range";
 import { Pagination } from "./pagination";
 
 const props = {
@@ -90,5 +91,52 @@ describe("Pagination inactive ends", () => {
     expect(within(nav).queryByRole("link", { name: "Next" })).toBeNull();
     expect(within(nav).getByText("Next").getAttribute("aria-disabled")).toBe("true");
     expect(within(nav).getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/list?page=2");
+  });
+});
+
+describe("Pagination numbered mode", () => {
+  it("pagination_numberedCurrentPageIsInk", () => {
+    render(<Pagination {...props} display="numbered" page={4} totalPages={9} summary="Page 4 / 9" pageLabel={(page) => `Trang ${page}`} />);
+
+    const link = screen.getByRole("link", { name: "Trang 4" });
+    expect(link.getAttribute("aria-current")).toBe("page");
+    expect(link.getAttribute("href")).toBe("/list?page=4");
+    expect(classTokens(link)).toEqual(expect.arrayContaining(["bg-primary", "text-ink-inverse", "rounded-base"]));
+    expect(screen.getAllByText("…").map((gap) => gap.getAttribute("aria-hidden"))).toEqual(["true", "true"]);
+  });
+
+  it("pagination_numberedEndsKeepTheirWords", () => {
+    render(<Pagination {...props} display="numbered" page={2} totalPages={4} summary="Trang 2 / 4" previousLabel="Trước" nextLabel="Sau" />);
+
+    for (const name of ["Trước", "Sau"]) {
+      const link = screen.getByRole("link", { name });
+      expect(link.textContent).toBe(name);
+      expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    }
+    expect(screen.getByText("Trang 2 / 4").getAttribute("aria-live")).toBe("polite");
+  });
+
+  const allSeven = [1, 2, 3, 4, 5, 6, 7];
+  const cases = [
+    [1, 1, [1]],
+    [7, 1, allSeven],
+    [7, 3, allSeven],
+    [7, 4, allSeven],
+    [7, 5, allSeven],
+    [7, 7, allSeven],
+    [8, 1, [1, 2, 3, 4, "…", 8]],
+    [8, 3, [1, 2, 3, 4, "…", 8]],
+    [8, 4, [1, "…", 3, 4, 5, "…", 8]],
+    [8, 6, [1, "…", 5, 6, 7, 8]],
+    [8, 8, [1, "…", 5, 6, 7, 8]],
+    [50, 1, [1, 2, 3, 4, "…", 50]],
+    [50, 3, [1, 2, 3, 4, "…", 50]],
+    [50, 4, [1, "…", 3, 4, 5, "…", 50]],
+    [50, 25, [1, "…", 24, 25, 26, "…", 50]],
+    [50, 48, [1, "…", 47, 48, 49, 50]],
+    [50, 50, [1, "…", 47, 48, 49, 50]],
+  ] as const;
+  it.each(cases)("pagination_numberedTokensMatchPrototype (%i pages, current %i)", (total, current, expected) => {
+    expect(numberedPageTokens(total, current)).toEqual(expected);
   });
 });

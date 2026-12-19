@@ -41,7 +41,7 @@ describe("Card", () => {
       expect.arrayContaining([
         "rounded-card",
         "border-line",
-        "hover:border-brand",
+        "hover:border-ink",
         "focus-visible:outline-2",
         "focus-visible:outline-offset-2",
         "focus-visible:outline-focus",
@@ -55,6 +55,14 @@ describe("Card", () => {
     const tokens = classTokens(screen.getByRole("link"));
     expect(tokens).toEqual(expect.arrayContaining(["transition-colors", "motion-reduce:transition-none"]));
     expect(tokens.filter((token) => /(^|:)-?(translate|scale|rotate)-/.test(token))).toEqual([]);
+  });
+
+  it("card_tileRadiusAndShadowOption", () => {
+    const { container } = render(<Card radius="tile" shadow="card">Listing</Card>);
+    const tokens = classTokens(container.firstElementChild!);
+    expect(tokens).toEqual(expect.arrayContaining(["rounded-tile", "shadow-card"]));
+    expect(tokens).not.toContain("rounded-card");
+    expect(tokens).not.toContain("shadow-raised");
   });
 
   it("card_tonePaddingAndElevationExclusive", () => {

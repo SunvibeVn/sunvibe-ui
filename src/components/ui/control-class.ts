@@ -3,9 +3,9 @@ const VALID_BORDER = "border-line-strong hover:border-ink-muted focus:border-foc
 const INVALID_BORDER = "border-error focus:border-error";
 
 /**
- * The two-colour focus of every control (design-system-foundation spec 4.5): a 2px green outline next to the control
+ * The two-colour focus of every control (design-system-foundation spec 4.5): a 2px ink outline next to the control
  * covers the inner half of a 4px white ring, so it reads on light surfaces and the white band on dark ones (the navy
- * filter bar, the brand surface). In forced colours the ring is dropped and the outline stays. The same indicator is
+ * filter bar). In forced colours the ring is dropped and the outline stays. The same indicator is
  * written for :focus-within, because a date or datetime-local input has a focus stop inside the control (Chromium's
  * calendar button) where the input matches :focus-within but not :focus; on every other control the two match together.
  */
@@ -24,7 +24,7 @@ export function controlClass({
   readOnly = false,
 }: { invalid?: boolean; compact?: boolean; readOnly?: boolean } = {}) {
   return [
-    "block w-full rounded-control border bg-surface text-ink placeholder:text-ink-subtle text-body sm:text-small",
+    "block w-full rounded-control border bg-surface text-ink placeholder:text-ink-muted text-body sm:text-small",
     "transition-colors motion-reduce:transition-none",
     compact ? "px-3 py-2" : "px-4 py-3",
     invalid ? INVALID_BORDER : VALID_BORDER,

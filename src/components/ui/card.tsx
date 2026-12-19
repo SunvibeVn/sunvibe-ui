@@ -11,6 +11,10 @@ export type CardProps = {
   padding?: "none" | "md" | "lg";
   /** The raised elevation, for the search card and the illustrative card of the home page. */
   raised?: boolean;
+  /** The square tile option follows the listing card's geometry. */
+  radius?: "card" | "tile";
+  /** Use the listing card shadow instead of the raised elevation. */
+  shadow?: "card";
   /** The whole card is one link; only then does it have hover and focus states. */
   href?: string;
   /** Layout classes of the caller (spacing, width, display), on the outer element; never a colour. */
@@ -30,10 +34,19 @@ export function Card({
   tone = "default",
   padding = "md",
   raised = false,
+  radius = "card",
+  shadow,
   href,
   className = "",
 }: CardProps) {
-  const look = ["rounded-card border border-line text-ink", TONE[tone], PADDING[padding], raised ? "shadow-raised" : ""]
+  const elevation = shadow === "card" ? "shadow-card" : raised ? "shadow-raised" : "";
+  const look = [
+    radius === "tile" ? "rounded-tile" : "rounded-card",
+    "border border-line text-ink",
+    TONE[tone],
+    PADDING[padding],
+    elevation,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -43,7 +56,7 @@ export function Card({
         <Link
           href={href}
           prefetch={false}
-          className={`block ${look} transition-colors motion-reduce:transition-none hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+          className={`block ${look} transition-colors motion-reduce:transition-none hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
         >
           {children}
         </Link>
