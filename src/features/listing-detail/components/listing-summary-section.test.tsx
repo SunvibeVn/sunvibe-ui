@@ -60,7 +60,7 @@ describe("ListingSummarySection", () => {
     expect(place).toBeGreaterThanOrEqual(0);
     expect(lines.slice(place, place + 3)).toEqual([
       "Căn hộ chung cư · Phường Hải Châu, Đà Nẵng",
-      "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.",
+      "Người cho thuê xác nhận với nhân viên 43space là căn còn trống, ngày 03/12/2026.",
       "2 phòng ngủ · 1 phòng tắm · 65 m²",
     ]);
   });

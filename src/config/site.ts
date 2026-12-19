@@ -7,7 +7,7 @@ export const siteConfig = {
   // The name the page frame shows: the logo or name of the header, footer, auth, workspace, 404 and error frames, and
   // the "{name} home" link (design-system-foundation DSF-D2 revised). Page titles and share cards use `metadataName`,
   // never `name`.
-  name: "43Space",
+  name: "43space",
   // The tab-title suffix and the share card's siteName stay "Sunvibe" (DSF-D2 revised; the listing-detail and
   // listing-search briefs fix it, Q-5).
   metadataName: "Sunvibe",

@@ -20,7 +20,7 @@ describe("Logo", () => {
     expect(decodedSrc(image)).toContain(siteConfig.logoDark);
     expect(image.getAttribute("width")).toBe("1342");
     expect(image.getAttribute("height")).toBe("440");
-    expect(image.getAttribute("alt")).toBe("43Space");
+    expect(image.getAttribute("alt")).toBe("43space");
     const tokens = classTokens(image);
     expect(tokens).toEqual(expect.arrayContaining(["h-8", "w-auto"]));
     expect(tokens).not.toContain("h-9");
@@ -39,7 +39,7 @@ describe("Logo", () => {
 
     expect(classTokens(container.querySelector("img") as HTMLImageElement)).toContain("forced-colors:hidden");
     const names = Array.from(container.querySelectorAll("span")).filter(
-      (span) => span.childElementCount === 0 && span.textContent === "43Space",
+      (span) => span.childElementCount === 0 && span.textContent === "43space",
     );
     expect(names).toHaveLength(1);
     expect(classTokens(names[0])).toEqual(expect.arrayContaining(["hidden", "forced-colors:inline"]));
@@ -48,7 +48,7 @@ describe("Logo", () => {
   it("logo_textTones_nameWithoutImage", () => {
     const dark = render(<Logo tone="dark" />);
     expect(dark.container.querySelector("img")).toBeNull();
-    const darkName = screen.getByText("43Space");
+    const darkName = screen.getByText("43space");
     expect(classTokens(darkName)).toContain("text-ink");
     expect(classTokens(darkName)).not.toContain("text-ink-inverse");
     expect(classTokens(darkName)).toContain("text-heading");
@@ -57,13 +57,13 @@ describe("Logo", () => {
 
     const light = render(<Logo tone="light" />);
     expect(light.container.querySelector("img")).toBeNull();
-    const lightName = screen.getByText("43Space");
+    const lightName = screen.getByText("43space");
     expect(classTokens(lightName)).toContain("text-ink-inverse");
     expect(classTokens(lightName)).not.toContain("text-ink");
     light.unmount();
 
     render(<Logo compactBelowSm />);
-    const compact = classTokens(screen.getByText("43Space"));
+    const compact = classTokens(screen.getByText("43space"));
     expect(compact).toEqual(expect.arrayContaining(["text-title", "sm:text-heading"]));
     expect(compact).not.toContain("text-heading");
   });

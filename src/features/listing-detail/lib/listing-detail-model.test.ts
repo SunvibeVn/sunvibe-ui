@@ -120,12 +120,12 @@ describe("listingDetailModel", () => {
     const model = listingDetailModel({ ...PUBLIC_LISTING, surveyVisitedOn: "2026-11-20", lastConfirmedOn: "2026-12-03" }, t);
 
     expect(model.surveyedLineOrNull).toBe(
-      "Nhân viên 43Space đã đến xem căn tận nơi ngày 20/11/2026; biên bản khảo sát do một nhân viên khác của 43Space duyệt.",
+      "Nhân viên 43space đã đến xem căn tận nơi ngày 20/11/2026; biên bản khảo sát do một nhân viên khác của 43space duyệt.",
     );
     expect(model.agreementLine).toBe(
-      "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
+      "Người cho thuê đã ký thỏa thuận cho 43space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43space đã đối chiếu với văn bản đã ký.",
     );
-    expect(model.confirmedLine).toBe("Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.");
+    expect(model.confirmedLine).toBe("Người cho thuê xác nhận với nhân viên 43space là căn còn trống, ngày 03/12/2026.");
     // E07S3-D21: the dates reach the page as dd/MM/yyyy only.
     expect(JSON.stringify(model)).not.toContain("2026-11-20");
 

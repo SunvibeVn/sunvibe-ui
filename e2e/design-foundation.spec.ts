@@ -437,7 +437,7 @@ test("focus_forcedColors_outlineStays", async ({ page }) => {
   await page.goto("/");
 
   // In forced colours the white image would vanish on the replaced background: the name shows as text instead.
-  await expect(header(page).getByText("43Space", { exact: true })).toBeVisible();
+  await expect(header(page).getByText("43space", { exact: true })).toBeVisible();
   await walk(page, (state) => state.inHeader, { limit: 10 });
   await page.locator("#search-area").focus();
   expectVisibleAndNotHidden(await focused(page));

@@ -14,7 +14,7 @@ const TITLE = "Tin cho thuê dài hạn";
 const LOADING = "Đang tải danh sách tin…";
 const EMPTY = "Hiện chưa có tin cho thuê nào.";
 const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
-const TRUST_LINK = "43Space kiểm tra những gì?";
+const TRUST_LINK = "43space kiểm tra những gì?";
 const TRUST_TITLE = "Chính sách niềm tin";
 /** The first assertion of an opening waits for the hole: the read may take up to 10 s (BR-16). */
 const SETTLE = { timeout: 15_000 };

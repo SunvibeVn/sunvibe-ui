@@ -38,7 +38,7 @@ describe("siteConfig legal name and contact", () => {
 describe("siteConfig frame name and metadata name", () => {
   it("siteConfig_frameNameAndMetadataName", async () => {
     const site = await loadSiteConfig();
-    expect(site.name).toBe("43Space");
+    expect(site.name).toBe("43space");
     expect((site as { metadataName?: string }).metadataName).toBe("Sunvibe");
     expect(site.logo).toBe("/images/brand/43space-logo-white.png");
   });
