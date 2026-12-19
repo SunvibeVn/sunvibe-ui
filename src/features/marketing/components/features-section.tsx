@@ -7,7 +7,7 @@ export function FeaturesSection() {
     <section id="features" className="border-t border-line bg-surface-muted py-20 sm:py-28">
       <div className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
-          <p className="text-small font-semibold uppercase tracking-widest text-brand">
+          <p className="text-small font-semibold uppercase tracking-widest text-ink">
             AI at the core
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
@@ -24,7 +24,7 @@ export function FeaturesSection() {
           {features.map((feature) => (
             // Not links (DSF-D9): no hover state, nothing moves.
             <Card key={feature.title} as="article" padding="lg" className="flex flex-col">
-              <div className="flex h-12 w-12 items-center justify-center rounded-card bg-brand-tint text-brand">
+              <div className="flex h-12 w-12 items-center justify-center rounded-card bg-surface-muted text-ink">
                 {feature.icon}
               </div>
               <h3 className="mt-6 text-title font-semibold text-ink">

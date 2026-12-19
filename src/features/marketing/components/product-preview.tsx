@@ -9,7 +9,7 @@ export function ProductPreview() {
       <Card raised>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="flex h-2.5 w-2.5 rounded-pill bg-brand" />
+            <span className="flex h-2.5 w-2.5 rounded-pill bg-primary" />
             <span className="text-small font-medium text-ink">
               Sunvibe AI is matching
             </span>
@@ -38,7 +38,7 @@ export function ProductPreview() {
               className="flex items-center justify-between gap-3 rounded-card border border-line p-3"
             >
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-brand-tint text-small font-semibold text-brand">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-surface-muted text-small font-semibold text-ink">
                   {tenant.name[0]}
                 </span>
                 <div className="min-w-0">
@@ -50,15 +50,15 @@ export function ProductPreview() {
                   </p>
                 </div>
               </div>
-              <span className="shrink-0 rounded-pill bg-brand-tint px-2.5 py-1 text-caption font-semibold text-brand">
+              <span className="shrink-0 rounded-pill bg-surface-muted px-2.5 py-1 text-caption font-semibold text-ink">
                 {tenant.score}% match
               </span>
             </li>
           ))}
         </ul>
 
-        <div className="mt-4 flex items-start gap-3 rounded-card bg-brand p-4 text-small text-ink-inverse">
-          <SparkleIcon size={18} className="mt-0.5 shrink-0 text-ink-inverse-muted" />
+        <div className="mt-4 flex items-start gap-3 rounded-card bg-primary p-4 text-small text-ink-inverse">
+          <SparkleIcon size={18} className="mt-0.5 shrink-0 text-ink-inverse" />
           <p>
             Viewing scheduled with Linh for Sat, 10:00 AM. Lease draft and
             background check started automatically.

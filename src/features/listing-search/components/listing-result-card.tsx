@@ -33,7 +33,7 @@ export function ListingResultCard({
         <p className="mt-2 line-clamp-2 break-words text-body font-medium text-ink">{model.title}</p>
         {model.typeAndPlace ? <p className="mt-2 text-small text-ink-muted">{model.typeAndPlace}</p> : null}
         <p className="mt-1 text-small text-ink-muted">{model.roomsAndArea}</p>
-        {model.confirmedOrNull ? <p className="mt-3 text-caption text-ink-subtle">{model.confirmedOrNull}</p> : null}
+        {model.confirmedOrNull ? <p className="mt-3 text-caption text-ink-muted">{model.confirmedOrNull}</p> : null}
       </div>
     </Card>
   );
