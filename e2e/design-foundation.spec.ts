@@ -262,6 +262,9 @@ test.describe("keyboard", () => {
     await submitButton(page).focus();
     const first = page.locator("#contactName");
     const initialHeaderBottom = await settledHeaderBottom(page);
+    const headerHeight = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--site-header-height")),
+    );
     // Precondition: from the submit button the first field lies above the header's bottom edge.
     expect((await first.boundingBox())?.y ?? 0).toBeLessThan(initialHeaderBottom);
 
@@ -273,16 +276,16 @@ test.describe("keyboard", () => {
         const element = document.activeElement as HTMLElement;
         window.scrollBy({ top: element.getBoundingClientRect().top - bottom, behavior: "instant" });
       }, headerBottom);
-      const headerBottomAfterScroll = await settledHeaderBottom(page);
+      await settledHeaderBottom(page);
       if ((await focused(page))?.description.startsWith("input#phone")) {
-        // The step that needs the top scroll padding: without it the first field stays under the header.
+        // Check the obstruction that will exist when the header comes back on the upward scroll.
         const box = await first.evaluate((element) => {
           const rect = element.getBoundingClientRect();
           return { top: rect.top, bottom: rect.bottom };
         });
         expect(box.top, "the first field starts above the window").toBeLessThan(0);
         expect(box.bottom, "the first field ends under the header").toBeGreaterThan(0);
-        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerBottomAfterScroll);
+        expect(box.bottom, "the first field ends under the header").toBeLessThanOrEqual(headerHeight);
       }
       await page.keyboard.press("Shift+Tab");
       const headerBottomAfterTab = await settledHeaderBottom(page);
