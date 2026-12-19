@@ -44,6 +44,11 @@ describe("siteConfig frame name and metadata name", () => {
   });
 });
 
+it("siteConfig_logoDarkPath", async () => {
+  const site = await loadSiteConfig();
+  expect(site.logoDark).toBe("/images/brand/43space-logo-dark.png");
+});
+
 describe("siteConfig.url", () => {
   it("defaultsToTheWwwHost (G2 D-44, SV-024: www.sunvibe.vn serves the pages, the apex redirects to it)", async () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_URL", undefined);
