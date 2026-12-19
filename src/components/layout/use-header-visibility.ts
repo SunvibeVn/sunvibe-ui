@@ -19,8 +19,8 @@ export function useHeaderVisibility(ref: RefObject<HTMLElement | null>) {
     if (!header) return;
 
     let frame: number | undefined;
-    let previousY = window.scrollY;
-    let directionStart = previousY;
+    let previousY = 0;
+    let directionStart = 0;
     let direction = 0;
 
     function update() {
@@ -69,6 +69,8 @@ export function useHeaderVisibility(ref: RefObject<HTMLElement | null>) {
 
     window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("focusin", onFocus);
+    // A restored scroll position can precede hydration and send no new scroll event.
+    frame = window.requestAnimationFrame(update);
     return () => {
       window.removeEventListener("scroll", onScroll);
       document.removeEventListener("focusin", onFocus);
