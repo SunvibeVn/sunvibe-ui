@@ -261,8 +261,10 @@ test.describe("keyboard", () => {
     // The /list-with-us walk needs the catalogs: without the API the case skips, as e2e/list-with-us.spec.ts does.
     test.skip(!(await isApiAvailable()), API_UNAVAILABLE_REASON);
 
+    // The V9-19 home has no search form (OP-1 a): the walk goes to the hero's photo button, rendered after hydration.
     await page.goto("/");
-    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Search"));
+    await expect(page.getByRole("button", { name: "Ảnh sau" })).toBeVisible();
+    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Ảnh sau"));
 
     await page.goto("/login");
     await page.locator("main form input").first().focus();
@@ -341,21 +343,6 @@ async function cutElements(page: Page, selector: string, container?: string) {
   );
 }
 
-/** Each option of each select, measured in the select's own font, fits the closed select with its arrow. */
-async function cutOptions(page: Page) {
-  return page.evaluate((tolerance) => {
-    const context = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
-    return Array.from(document.querySelectorAll<HTMLSelectElement>("form[role=search] select")).flatMap((select) => {
-      const style = getComputedStyle(select);
-      context.font = style.font;
-      const padding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
-      return Array.from(select.options)
-        .filter((option) => context.measureText(option.text).width + padding + 24 > select.clientWidth + tolerance)
-        .map((option) => `${select.name}: ${option.text}`);
-    });
-  }, TOLERANCE);
-}
-
 async function expectHeaderFits(page: Page) {
   expect(await cutElements(page, "header[data-site-header] a, header[data-site-header] button", "header[data-site-header]")).toEqual([]);
   await expect(header(page).getByRole("link", { name: /43space home/i })).toBeVisible();
@@ -371,10 +358,8 @@ test.describe("200% zoom", () => {
     await page.goto("/");
     expect(await noSidewaysScroll(page), "/ as a guest").toBe(true);
     await expectHeaderFits(page);
-    expect(
-      await cutElements(page, "form[role=search] label > span, form[role=search] label[for], form[role=search] select, form[role=search] button"),
-    ).toEqual([]);
-    expect(await cutOptions(page)).toEqual([]);
+    // The V9-19 home's texts (no search form or select there, OP-1 a): the h1, the account line and the service band.
+    expect(await cutElements(page, "main h1, #home-search p, #home-service h2, #home-service strong")).toEqual([]);
 
     // A signed-in visitor's header ("Account"), from the hint cookie only, on a page of its own.
     const signedIn = await browser.newContext({ baseURL, viewport: ZOOM_200 });
@@ -405,7 +390,8 @@ test.describe("200% zoom", () => {
 
   test("zoom200_focusVisibleAndNotHidden", async ({ page }) => {
     await page.goto("/");
-    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Search"));
+    await expect(page.getByRole("button", { name: "Ảnh sau" })).toBeVisible();
+    await walk(page, (state) => state.description.startsWith("button#") && state.description.includes("Ảnh sau"));
 
     await page.goto(NOT_FOUND);
     await walk(page, (state) => state.description.startsWith("a#") && state.description.includes("Về trang chủ"));
@@ -480,19 +466,23 @@ test("focus_forcedColors_outlineStays", async ({ page }) => {
   // In forced colours the white image would vanish on the replaced background: the name shows as text instead.
   await expect(header(page).getByText("43space", { exact: true })).toBeVisible();
   await walk(page, (state) => state.inHeader, { limit: 10 });
-  await page.locator("#search-area").focus();
+  const nextPhoto = page.getByRole("button", { name: "Ảnh sau" });
+  await expect(nextPhoto).toBeVisible();
+  await nextPhoto.focus();
   expectVisibleAndNotHidden(await focused(page));
 });
 
 test("controls_phone16px", async ({ page }) => {
   // iOS Safari zooms a control under 16px: the shared controls are 16px below `sm` (UF-11).
   await page.setViewportSize(PHONE);
-  const fontSize = (selector: string) => page.locator(selector).evaluate((element) => getComputedStyle(element).fontSize);
+  const fontSize = (selector: string) =>
+    page.locator(selector).first().evaluate((element) => getComputedStyle(element).fontSize);
 
   await page.goto(LIST_WITH_US);
   expect(await fontSize("#contactName")).toBe("16px");
-  await page.goto("/");
-  expect(await fontSize("#search-area")).toBe("16px");
+  // The V9-19 home has no control (OP-1 a): the shared input of /login stands in for it.
+  await page.goto("/login");
+  expect(await fontSize("main form input")).toBe("16px");
 });
 
 test("fonts_vietnameseSubsetLoaded", async ({ page }) => {

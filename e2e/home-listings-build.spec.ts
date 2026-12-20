@@ -375,4 +375,40 @@ test.describe("the home list on a production build with a stub API (listing-sear
       expect(await (await request.get(source)).text(), `(4) the key in ${source}`).not.toContain(STUB_KEY);
     }
   });
+
+  test("homeListingsBuild_gridColumnsAndKeyboard (HOME-V9 AC-B8, AC-B9)", async ({ page }) => {
+    // marketing-landing home V9-19 spec 2.4: one, two and three columns at 375, 820 and 1000 px, with a count above 20
+    // so the pager shows; then Tab from the account line reaches the trust link, the first card, and after the cards
+    // the first page link.
+    const cards = twentyCards();
+    const block = homeListings(page);
+    for (const [width, columns] of [
+      [375, 1],
+      [820, 2],
+      [1000, 3],
+    ] as const) {
+      stub.setListAnswers([ok(cards, 142, { hasNext: true })]);
+      await page.setViewportSize({ width, height: 900 });
+      expect((await page.goto("/"))?.status(), `status of / at ${width}px`).toBe(200);
+      await expect(cardLinks(block), `20 cards at ${width}px`).toHaveCount(20, SETTLE);
+      const lefts = await block
+        .locator("ul")
+        .first()
+        .locator(":scope > li")
+        .evaluateAll((items) => [...new Set(items.map((item) => Math.round(item.getBoundingClientRect().left)))]);
+      expect(lefts, `columns at ${width}px`).toHaveLength(columns);
+    }
+
+    const isFocused = (target: Locator) => target.evaluate((element) => element === document.activeElement);
+    await page.getByRole("link", { name: "đăng nhập", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    expect(await isFocused(block.getByRole("link", { name: "43space kiểm tra những gì?", exact: true })), "the trust link").toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await isFocused(cardLinks(block).first()), "the first card").toBe(true);
+    for (let press = 1; press < cards.length; press += 1) await page.keyboard.press("Tab");
+    expect(await isFocused(cardLinks(block).last()), "the last card").toBe(true);
+    await page.keyboard.press("Tab");
+    const pager = block.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    expect(await isFocused(pager.getByRole("link").first()), "the first page link").toBe(true);
+  });
 });
