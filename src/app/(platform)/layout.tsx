@@ -5,6 +5,7 @@ import { WorkspaceLink } from "@/features/workspace";
 export default function PlatformLayout({ children }: LayoutProps<"/">) {
   return (
     <SiteShell
+      language="en"
       headerActions={
         <>
           <WorkspaceLink />

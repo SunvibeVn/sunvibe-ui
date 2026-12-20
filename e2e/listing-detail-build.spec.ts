@@ -28,14 +28,14 @@ const FAILURE_MESSAGE = "Trang tạm thời chưa tải được. Vui lòng th�
 
 /** What 43Space checked, as the page shows it for the stub listing (listing-detail E07-S3 spec 6.3, E07S3-D13, D21). */
 const CHECKS = {
-  title: "43Space đã kiểm tra",
+  title: "43space đã kiểm tra",
   agreement:
-    "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.",
-  confirmed: "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.",
+    "Người cho thuê đã ký thỏa thuận cho 43space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43space đã đối chiếu với văn bản đã ký.",
+  confirmed: "Người cho thuê xác nhận với nhân viên 43space là căn còn trống, ngày 03/12/2026.",
   warning:
-    "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space.",
+    "43space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43space.",
 } as const;
-const TRUST_LINK = "43Space kiểm tra những gì?";
+const TRUST_LINK = "43space kiểm tra những gì?";
 
 /**
  * The trust policy page of a build with no company channel (E07S3-D15, spec 6.4): BR-13's parts as the unset state
@@ -45,12 +45,12 @@ const TRUST_POLICY = {
   path: "/trust-policy",
   title: "Chính sách niềm tin",
   parts: [
-    "43Space là bên môi giới",
-    "43Space đã kiểm tra những gì",
-    "43Space chưa kiểm tra",
+    "43space là bên môi giới",
+    "43space đã kiểm tra những gì",
+    "43space chưa kiểm tra",
     "Cảnh báo",
-    "Cách báo 43Space một vấn đề của tin",
-    "43Space làm gì khi được báo",
+    "Cách báo 43space một vấn đề của tin",
+    "43space làm gì khi được báo",
   ],
   reportUnset:
     "Nếu thấy một tin có điều đáng ngờ, nhất là khi có người đòi bạn chuyển tiền trước, hãy làm theo lời cảnh báo ở trên.",

@@ -1,61 +1,47 @@
-import { ArrowRightIcon } from "@/components/icons";
-import { buttonClass } from "@/components/ui/button";
-import { siteConfig } from "@/config/site";
-import { heroStats } from "../data/content";
-import { ProductPreview } from "./product-preview";
+import { getTranslations } from "next-intl/server";
 
-/** Today's larger size of the hero links, over buttonClass's default (design-system-foundation spec 4.6 "Caller classes"). */
-const LINK_SIZE = "w-full px-7! py-3.5! text-base! sm:w-auto";
+import { HeroPhotoPanel } from "./hero-photo-panel";
 
-export function HeroSection() {
+/** The three hero photos (OP-6), copies of the prototype's photos, with their alt-text keys. */
+const PHOTOS = [
+  { src: "/images/home/hero-1.jpg", alt: "first" },
+  { src: "/images/home/hero-2.jpg", alt: "second" },
+  { src: "/images/home/hero-3.jpg", alt: "third" },
+] as const;
+
+const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+/**
+ * The V9-19 hero (marketing-landing home V9-19 spec 2.1): the photo carousel, the eyebrow and the page's one h1. Phones:
+ * the photo on top, then the text with the photo buttons in its row; from 760 px a `1.35fr 1fr` grid within 1440 px,
+ * the photo left, the text right, the buttons over the photo.
+ */
+export async function HeroSection() {
+  const t = await getTranslations("Home");
+  const total = twoDigits(PHOTOS.length);
+
   return (
-    <section className="relative overflow-hidden">
-      <div className="mx-auto grid max-w-page grid-cols-1 items-center gap-16 px-4 pb-20 pt-16 sm:px-6 sm:pt-24 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:pb-28 lg:pt-28">
-        <div className="text-center lg:text-left">
-          <span className="inline-flex items-center gap-2 rounded-pill bg-brand-tint px-3.5 py-1.5 text-caption font-medium text-brand sm:text-small">
-            <span className="h-1.5 w-1.5 rounded-pill bg-brand" />
-            AI-native property rental platform
-          </span>
-
-          <h2 className="mt-6 text-4xl font-semibold leading-[1.1] tracking-tight text-ink sm:text-5xl lg:text-6xl">
-            Effortless property rentals,{" "}
-            <span className="text-brand">
-              powered by intelligent automation.
-            </span>
-          </h2>
-
-          <p className="mx-auto mt-6 max-w-xl text-body leading-relaxed text-ink-muted sm:text-lg lg:mx-0">
-            The next-generation platform for leasing apartments, houses, and
-            offices. We blend real estate expertise with advanced AI to make
-            renting seamless for everyone.
+    <section
+      aria-label={t("hero.label")}
+      className="grid grid-cols-1 tablet:mx-auto tablet:w-full tablet:max-w-hero tablet:grid-cols-[1.35fr_1fr] tablet:border-b tablet:border-line"
+    >
+      <HeroPhotoPanel
+        photos={PHOTOS.map((photo) => ({ src: photo.src, alt: t(`hero.photos.${photo.alt}`) }))}
+        positions={PHOTOS.map((_, index) => t("hero.position", { current: twoDigits(index + 1), total }))}
+        previousLabel={t("hero.previous")}
+        nextLabel={t("hero.next")}
+      />
+      <div className="col-start-1 row-start-2 min-w-0 px-(--layout-gutter) pt-1 tablet:col-start-2 tablet:row-start-1 tablet:flex tablet:flex-col tablet:justify-center tablet:px-12 tablet:py-11 tablet:max-compact:p-8">
+        <div className="flex min-h-11 items-center tablet:min-h-0">
+          <p className="flex items-center gap-2 text-small font-normal text-ink">
+            <span aria-hidden className="block h-px w-5 bg-current" />
+            <span className="tracking-[0.18em]">{t("hero.eyebrow")}</span>
           </p>
-
-          <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
-            <a href={siteConfig.links.waitlist} className={`${buttonClass({ variant: "primary" })} ${LINK_SIZE}`}>
-              Request Early Access
-              <ArrowRightIcon size={18} />
-            </a>
-            <a href="#features" className={`${buttonClass({ variant: "secondary" })} ${LINK_SIZE}`}>
-              Explore features
-            </a>
-          </div>
-
-          <dl className="mx-auto mt-12 grid max-w-md grid-cols-3 gap-6 border-t border-line pt-8 lg:mx-0">
-            {heroStats.map((stat) => (
-              <div key={stat.label}>
-                <dt className="sr-only">{stat.label}</dt>
-                <dd className="text-2xl font-semibold text-ink">
-                  {stat.value}
-                </dd>
-                <dd className="mt-1 text-caption text-ink-muted sm:text-small">
-                  {stat.label}
-                </dd>
-              </div>
-            ))}
-          </dl>
         </div>
-
-        <ProductPreview />
+        <h1 className="mt-[3px] font-serif text-hero font-normal tracking-[-0.025em] text-ink tablet:mt-4 tablet:text-hero-wide">
+          <span className="block text-balance">{t("hero.titleStart")}</span>{" "}
+          <span className="block text-balance">{t("hero.titleEnd")}</span>
+        </h1>
       </div>
     </section>
   );

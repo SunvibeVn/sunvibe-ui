@@ -30,3 +30,14 @@ test("the first response of / has the header button the hint cookie asks for @pr
   expect(signedIn, "a visitor with the hint").toContain(ACCOUNT);
   expect(signedIn, "a visitor with the hint").not.toContain(LOG_IN);
 });
+
+// HOME-V9 Task B0 (marketing-landing home V9-19 spec AC-B4): the visitor-only sign-up link of / is decided in the
+// first response, from the same hint cookie, across the page rewrite. Needs no API.
+test("homePrerender_signUpLinkOnlyWithoutHint @production", async ({ request }) => {
+  const SIGN_UP = 'href="/sign-up"';
+  const guest = await (await request.get("/")).text();
+  expect(guest, "a visitor without the hint").toContain(SIGN_UP);
+
+  const signedIn = await (await request.get("/", { headers: { cookie: HINT_COOKIE } })).text();
+  expect(signedIn, "a visitor with the hint").not.toContain(SIGN_UP);
+});

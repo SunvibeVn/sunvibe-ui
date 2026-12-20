@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { ACTION_BUTTON_CLASS } from "../../../e2e/fixtures/action-button-class";
+
 import { Button, buttonClass, type ButtonVariant } from "./button";
 
 const classTokens = (element: Element) => (element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
@@ -77,27 +79,55 @@ describe("Button: behaviour kept by the 43Space standard (pins)", () => {
 });
 
 const tokensOf = (classes: string) => classes.split(/\s+/).filter(Boolean);
-const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "inverse"];
+const VARIANTS: ButtonVariant[] = ["primary", "secondary", "ghost", "inverse", "action"];
 
 // Spec 4.6 "Button and buttonClass": each variant's normal colour pair, and the pairs' classes it must not hold.
 const NORMAL_PAIR: Record<ButtonVariant, string[]> = {
   primary: ["bg-primary", "text-ink-inverse"],
   secondary: ["bg-surface", "text-ink"],
-  ghost: ["bg-transparent", "text-link"],
-  inverse: ["bg-surface", "text-brand"],
+  ghost: ["bg-transparent", "text-ink"],
+  inverse: ["bg-surface", "text-ink"],
+  action: ["action-gradient", "text-ink-inverse"],
 };
 const NEVER: Record<ButtonVariant, string[]> = {
-  primary: ["bg-surface", "bg-transparent", "text-ink", "text-link", "text-brand"],
-  secondary: ["bg-primary", "bg-transparent", "text-ink-inverse", "text-link", "text-brand"],
-  ghost: ["bg-primary", "bg-surface", "text-ink-inverse", "text-ink", "text-brand"],
-  inverse: ["bg-primary", "bg-transparent", "text-ink-inverse", "text-ink", "text-link"],
+  primary: ["bg-surface", "bg-transparent", "text-ink", "text-link", "action-gradient"],
+  secondary: ["bg-primary", "bg-transparent", "text-ink-inverse", "text-link", "action-gradient"],
+  ghost: ["bg-primary", "bg-surface", "text-ink-inverse", "text-link", "action-gradient"],
+  inverse: ["bg-primary", "bg-transparent", "text-ink-inverse", "text-link", "action-gradient"],
+  action: ["bg-primary", "bg-surface", "bg-transparent", "text-ink", "text-link"],
 };
-const VARIANT_COLOURS = ["bg-primary", "bg-surface", "text-ink-inverse", "text-ink", "text-link", "text-brand"];
+const VARIANT_COLOURS = ["bg-primary", "bg-surface", "text-ink-inverse", "text-ink", "text-link", "action-gradient"];
 const DISABLED_LOOK = ["bg-disabled-surface", "text-disabled-ink", "cursor-not-allowed"];
 const withVariantOf = (tokens: string[], prefix: string) => tokens.filter((token) => token.startsWith(prefix));
 
 // design-system-foundation spec 4.6, 6.4: the 43Space looks of the button, one class per property in each output.
 describe("buttonClass", () => {
+  it("button_primaryIsInkWithHoverAndActive", () => {
+    expect(tokensOf(buttonClass())).toEqual(expect.arrayContaining([
+      "bg-primary", "text-ink-inverse", "hover:bg-primary-hover", "active:bg-primary-active",
+    ]));
+  });
+
+  it("button_actionUsesGradient", () => {
+    render(<Button variant="action">Tìm kiếm</Button>);
+    const tokens = classTokens(screen.getByRole("button", { name: "Tìm kiếm" }));
+    expect(tokens).toEqual(expect.arrayContaining([
+      "action-gradient", "text-ink-inverse", "hover:brightness-105", "active:brightness-95",
+    ]));
+  });
+
+  it("button_actionSizeHeights", () => {
+    render(<Button size="action">Tìm kiếm</Button>);
+    const tokens = classTokens(screen.getByRole("button", { name: "Tìm kiếm" }));
+    expect(tokens).toEqual(expect.arrayContaining([
+      "h-13", "tablet:h-14", "[@media(max-width:350px)_and_(max-height:650px)]:h-12", "text-button",
+    ]));
+  });
+
+  it("actionButtonClassFixture_matchesButtonClass", () => {
+    expect(ACTION_BUTTON_CLASS).toBe(buttonClass({ variant: "action", size: "action" }));
+  });
+
   it("buttonClass_variantsUseTheTokens", () => {
     for (const variant of VARIANTS) {
       const tokens = tokensOf(buttonClass({ variant }));
@@ -113,7 +143,7 @@ describe("buttonClass", () => {
     const inverse = tokensOf(buttonClass({ variant: "inverse" }));
     expect(inverse).toContain("focus-visible:outline-focus-inverse");
     expect(inverse).not.toContain("focus-visible:outline-focus");
-    for (const variant of ["primary", "secondary", "ghost"] as const) {
+    for (const variant of ["primary", "secondary", "ghost", "action"] as const) {
       const tokens = tokensOf(buttonClass({ variant }));
       expect(tokens).toContain("focus-visible:outline-focus");
       expect(tokens).not.toContain("focus-visible:outline-focus-inverse");

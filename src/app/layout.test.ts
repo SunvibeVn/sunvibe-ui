@@ -6,13 +6,13 @@ const fonts = vi.hoisted(() => ({ options: {} as Record<string, FontOptions> }))
 
 // The root layout calls the font loaders when it loads: capture their options.
 vi.mock("next/font/google", () => ({
-  Geist: (options: FontOptions) => {
-    fonts.options.Geist = options;
-    return { variable: "geist-sans-variable", className: "geist-sans" };
+  Noto_Sans: (options: FontOptions) => {
+    fonts.options.Noto_Sans = options;
+    return { variable: "noto-sans-variable", className: "noto-sans" };
   },
-  Geist_Mono: (options: FontOptions) => {
-    fonts.options.Geist_Mono = options;
-    return { variable: "geist-mono-variable", className: "geist-mono" };
+  Noto_Serif: (options: FontOptions) => {
+    fonts.options.Noto_Serif = options;
+    return { variable: "noto-serif-variable", className: "noto-serif" };
   },
 }));
 vi.mock("next-intl/server", () => ({ getLocale: async () => "vi" }));
@@ -21,7 +21,7 @@ vi.mock("@/features/lead-shared/session-sync", () => ({ DraftSessionSync: () => 
 
 import { siteConfig } from "@/config/site";
 
-import { metadata } from "./layout";
+import RootLayout, { metadata } from "./layout";
 
 // Pins (design-system-foundation spec 6.4, U-10, U-11): the tab-title suffix and the share card keep "Sunvibe" (DSF-D2
 // revised), and both fonts keep their variables and the latin subset.
@@ -32,16 +32,24 @@ describe("root layout metadata and fonts (pins)", () => {
     expect(metadata.openGraph?.siteName).toBe("Sunvibe");
   });
 
+  it("rootLayout_loadsNotoFonts", async () => {
+    const element = await RootLayout({ children: null, params: Promise.resolve({}) });
+
+    const classes = element.props.className.split(" ");
+    expect(classes).toEqual(expect.arrayContaining(["noto-sans-variable", "noto-serif-variable"]));
+    expect(classes.join(" ")).not.toContain("geist");
+  });
+
   it("rootLayout_fonts_loadLatin", () => {
-    expect(fonts.options.Geist?.variable).toBe("--font-geist-sans");
-    expect(fonts.options.Geist_Mono?.variable).toBe("--font-geist-mono");
-    expect(fonts.options.Geist?.subsets).toContain("latin");
-    expect(fonts.options.Geist_Mono?.subsets).toContain("latin");
+    expect(fonts.options.Noto_Sans?.variable).toBe("--font-noto-sans");
+    expect(fonts.options.Noto_Serif?.variable).toBe("--font-noto-serif");
+    expect(fonts.options.Noto_Sans?.subsets).toContain("latin");
+    expect(fonts.options.Noto_Serif?.subsets).toContain("latin");
   });
 
   // BR-11, DSF-D7 (revised): every Vietnamese character renders in the standard font.
   it("rootLayout_fonts_loadVietnamese", () => {
-    expect(fonts.options.Geist?.subsets).toContain("vietnamese");
-    expect(fonts.options.Geist_Mono?.subsets).toContain("vietnamese");
+    expect(fonts.options.Noto_Sans?.subsets).toContain("vietnamese");
+    expect(fonts.options.Noto_Serif?.subsets).toContain("vietnamese");
   });
 });

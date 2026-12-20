@@ -59,11 +59,11 @@ export function SignUpVerifyForm({
 
   return (
     <div className="space-y-5">
-      <p className="text-center text-sm break-words text-slate-600">
-        We sent a 6-digit code to <span className="font-semibold text-slate-800">{sentTo}</span>.{" "}
+      <p className="text-center text-sm break-words text-ink-muted">
+        We sent a 6-digit code to <span className="font-semibold text-ink">{sentTo}</span>.{" "}
         <Link
           href={channel === "EMAIL" ? AUTH_ROUTES.signUp : AUTH_ROUTES.signUpPhone}
-          className="font-semibold text-violet-700 hover:text-violet-800"
+          className="font-semibold text-link underline underline-offset-2 hover:decoration-2"
         >
           {channel === "EMAIL" ? "Wrong email?" : "Wrong number?"}
         </Link>

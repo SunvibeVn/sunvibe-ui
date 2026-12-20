@@ -1,44 +1,39 @@
+"use client";
+
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
+
 import { Logo } from "@/components/brand/logo";
-import { buttonClass } from "@/components/ui/button";
-import { headerNav } from "@/config/navigation";
 import { siteConfig } from "@/config/site";
 
-/**
- * Rules for every link and button inside the header, those of `actions` included (design-system-foundation spec 4.8):
- * the inverse focus outline on the brand surface, and a target of at least 44x44 below `sm` (24x24 from `sm`). They set
- * no display: a descendant rule would beat the `hidden` of the items that hide below `sm`.
- */
+import { useHeaderVisibility } from "./use-header-visibility";
+
+// Keep usable target sizes and ink outlines for the logo and every caller-provided action.
 const DESCENDANTS = [
-  "[&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-focus-inverse",
-  "[&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-focus-inverse",
+  "[&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2 [&_a:focus-visible]:outline-focus",
+  "[&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-focus",
   "max-sm:[&_a]:min-h-11 max-sm:[&_a]:min-w-11 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11",
   "sm:[&_a]:min-h-6 sm:[&_a]:min-w-6 sm:[&_button]:min-h-6 sm:[&_button]:min-w-6",
 ].join(" ");
 
-/** `actions` are extra header items supplied by features, e.g. the auth user menu. */
+/** `actions` contains extra header items supplied by features, including the user menu. */
 export function SiteHeader({ actions }: { actions?: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  const hidden = useHeaderVisibility(ref);
+
   return (
-    <header data-site-header className={`sticky top-0 z-50 bg-brand ${DESCENDANTS}`}>
-      <nav className="mx-auto flex h-16 max-w-page items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" aria-label={`${siteConfig.name} home`} className="inline-flex items-center">
-          <Logo tone="brand" size="lg" />
+    <header
+      ref={ref}
+      data-site-header
+      data-header-hidden={hidden}
+      className={`sticky top-0 z-50 h-(--site-header-height) border-b border-line bg-page transition-transform duration-[220ms] focus-within:transition-none motion-reduce:transition-none ${hidden ? "site-header-hidden" : ""} ${DESCENDANTS}`}
+    >
+      <nav className="grid h-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-3 tablet:px-6 compact:px-10">
+        <Link href="/" aria-label={`${siteConfig.name} home`} className="col-start-2 inline-flex min-h-11 items-center rounded-base">
+          <Logo tone="image" imageSizeClassName="h-auto w-[116px] tablet:w-[150px] [@media(max-width:350px)]:w-[108px]" />
         </Link>
-        <div className="flex items-center gap-4 md:gap-6">
-          {headerNav.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              className="hidden text-small font-medium text-ink-inverse-muted transition-colors motion-reduce:transition-none hover:text-ink-inverse sm:inline-flex sm:items-center"
-            >
-              {link.label}
-            </a>
-          ))}
+        <div className="col-start-3 flex min-w-0 max-w-full items-center justify-self-end gap-0 tablet:gap-2.5 compact:gap-6">
           {actions}
-          <a href={siteConfig.links.waitlist} className={`${buttonClass({ variant: "inverse" })} px-4! py-2! max-sm:hidden`}>
-            Get early access
-          </a>
         </div>
       </nav>
     </header>

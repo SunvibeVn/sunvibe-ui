@@ -14,7 +14,7 @@ const TITLE = "Tin cho thuê dài hạn";
 const LOADING = "Đang tải danh sách tin…";
 const EMPTY = "Hiện chưa có tin cho thuê nào.";
 const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
-const TRUST_LINK = "43Space kiểm tra những gì?";
+const TRUST_LINK = "43space kiểm tra những gì?";
 const TRUST_TITLE = "Chính sách niềm tin";
 /** The first assertion of an opening waits for the hole: the read may take up to 10 s (BR-16). */
 const SETTLE = { timeout: 15_000 };
@@ -41,19 +41,19 @@ test("homeListings_switchOn_sectionPlacedAndSettles (AC-1, AC-7)", async ({ page
   // (1) DOM: the section's title.
   await expect(block.getByRole("heading", { level: 2, name: TITLE }), "(1) the title").toBeVisible(SETTLE);
 
-  // (2) DOM: after the features section and before the call to action (E07S13-D1).
+  // (2) DOM: after the service band and before the page's footer (E07S13-D1 as redesigned by the owner on 2026-12-19).
   const placement = await page.evaluate(() => {
     const section = document.getElementById("home-listings");
-    const features = document.getElementById("features");
-    const cta = Array.from(document.querySelectorAll("a")).find((link) => link.textContent?.trim() === "Join the Waitlist");
-    if (!section || !features || !cta) return { found: false, afterFeatures: false, beforeCta: false };
+    const service = document.getElementById("home-service");
+    const footer = document.querySelector("footer");
+    if (!section || !service || !footer) return { found: false, afterService: false, beforeFooter: false };
     return {
       found: true,
-      afterFeatures: Boolean(features.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING),
-      beforeCta: Boolean(section.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING),
+      afterService: Boolean(service.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING),
+      beforeFooter: Boolean(section.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING),
     };
   });
-  expect(placement, "(2) the placement").toEqual({ found: true, afterFeatures: true, beforeCta: true });
+  expect(placement, "(2) the placement").toEqual({ found: true, afterService: true, beforeFooter: true });
 
   // (3) DOM: the page keeps its one h1.
   await expect(page.locator("h1"), "(3) one h1").toHaveCount(1);

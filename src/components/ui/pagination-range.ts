@@ -17,3 +17,21 @@ export function paginationRange(page: number, size: number, total: number): Pagi
     outOfRange,
   };
 }
+
+/** The V9-19 pager shows all small ranges and expands the range near either end of a long list. */
+export function numberedPageTokens(total: number, current: number): (number | "…")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  if (current <= 3) {
+    pages.add(2).add(3).add(4);
+  }
+  if (current >= total - 2) {
+    pages.add(total - 3).add(total - 2).add(total - 1);
+  }
+
+  const sorted = [...pages].filter((page) => page > 0 && page <= total).sort((a, b) => a - b);
+  return sorted.flatMap<number | "…">((page, index) =>
+    index > 0 && page - sorted[index - 1] > 1 ? ["…", page] : [page],
+  );
+}
