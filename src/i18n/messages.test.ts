@@ -784,6 +784,7 @@ describe("vi.json Home, the V9-19 home page (marketing-landing home V9-19 spec 2
         viewing: { title: "Hỗ trợ xem nhà", description: "Đội ngũ 43space hỗ trợ đặt lịch." },
         renting: { title: "Hỗ trợ thủ tục thuê", description: "Đồng hành cùng bạn trong quá trình thuê nhà." },
       },
+      listings: { pageLabel: "Trang {page}" },
     });
   });
 

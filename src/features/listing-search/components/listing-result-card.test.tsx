@@ -50,4 +50,39 @@ describe("ListingResultCard", () => {
     }
     expect(container.querySelector("img, button, input, script")).toBeNull();
   });
+
+  it("listingResultCard_rentAndFeeOnOneRow", () => {
+    render(<ListingResultCard card={PUBLIC_LISTING_CARD} t={t} s={s} />);
+
+    const rent = screen.getByText(TEXTS[1]);
+    const fee = screen.getByText(TEXTS[2]);
+    // BR-7 "ngay cạnh": one row that wraps as a whole on a narrow card.
+    expect(rent.parentElement).toBe(fee.parentElement);
+    expect(rent.parentElement?.className).toContain("flex-wrap");
+    expect([...rent.classList]).toEqual(expect.arrayContaining(["text-price", "font-semibold"]));
+    expect([...fee.classList]).toEqual(expect.arrayContaining(["text-meta", "text-ink-muted"]));
+  });
+
+  it("listingResultCard_specsStripHoldsRoomsAndArea", () => {
+    render(<ListingResultCard card={PUBLIC_LISTING_CARD} t={t} s={s} />);
+
+    const specs = screen.getByText(TEXTS[5]);
+    expect(specs.textContent).toBe(TEXTS[5]);
+    expect(specs.className).toContain("bg-surface-muted");
+    // The text's own separators; the prototype's area, bed and bath icons are not used (D-17).
+    expect(specs.querySelector("svg")).toBeNull();
+  });
+
+  it("listingResultCard_noCodeNoChipsNoExtraText", () => {
+    const { container } = render(<ListingResultCard card={PUBLIC_LISTING_CARD} t={t} s={s} />);
+
+    expect(container.textContent).toBe(TEXTS.join(""));
+    expect(container.textContent).not.toContain(PUBLIC_LISTING_CARD.code);
+    expect(container.querySelector("button, input, [aria-pressed]")).toBeNull();
+    expect(container.innerHTML).not.toMatch(/success/);
+    const title = screen.getByText(TEXTS[3]);
+    expect([...title.classList]).toEqual(expect.arrayContaining(["font-serif", "text-card-title", "line-clamp-2"]));
+    const tile = container.querySelector("a");
+    expect([...(tile?.classList ?? [])]).toEqual(expect.arrayContaining(["rounded-tile", "shadow-card", "bg-surface"]));
+  });
 });

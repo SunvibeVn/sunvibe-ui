@@ -464,6 +464,9 @@
         "title": "Hỗ trợ thủ tục thuê",
         "description": "Đồng hành cùng bạn trong quá trình thuê nhà."
       }
+    },
+    "listings": {
+      "pageLabel": "Trang {page}"
     }
   }
 }
