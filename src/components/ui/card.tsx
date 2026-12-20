@@ -17,6 +17,8 @@ export type CardProps = {
   shadow?: "card";
   /** The whole card is one link; only then does it have hover and focus states. */
   href?: string;
+  /** The card fills the height of its cell, so the tiles of one grid row are as tall as the row (the home list). */
+  fill?: boolean;
   /** Layout classes of the caller (spacing, width, display), on the outer element; never a colour. */
   className?: string;
 };
@@ -37,8 +39,10 @@ export function Card({
   radius = "card",
   shadow,
   href,
+  fill = false,
   className = "",
 }: CardProps) {
+  const height = fill ? "h-full" : "";
   const elevation = shadow === "card" ? "shadow-card" : raised ? "shadow-raised" : "";
   const look = [
     radius === "tile" ? "rounded-tile" : "rounded-card",
@@ -52,11 +56,11 @@ export function Card({
 
   if (href) {
     return (
-      <Outer className={className || undefined}>
+      <Outer className={`${height} ${className}`.trim() || undefined}>
         <Link
           href={href}
           prefetch={false}
-          className={`block ${look} transition-colors motion-reduce:transition-none hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+          className={`block ${height} ${look} transition-colors motion-reduce:transition-none hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
         >
           {children}
         </Link>
@@ -64,5 +68,5 @@ export function Card({
     );
   }
 
-  return <Outer className={`${look} ${className}`.trim()}>{children}</Outer>;
+  return <Outer className={`${look} ${height} ${className}`.trim()}>{children}</Outer>;
 }

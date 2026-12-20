@@ -23,7 +23,7 @@ export function ListingResultCard({
 }) {
   const model = listingCardModel(card, t, s);
   return (
-    <Card href={model.href} padding="none" radius="tile" shadow="card">
+    <Card href={model.href} padding="none" radius="tile" shadow="card" fill>
       <div className="flex aspect-video items-center justify-center bg-surface-muted">
         <p className="text-meta text-ink-muted">{s("card.noPhoto")}</p>
       </div>

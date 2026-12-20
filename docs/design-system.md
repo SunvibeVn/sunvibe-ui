@@ -177,7 +177,7 @@ text in marketing and public listing shell content. Other shells use the existin
 | Ghost button | Transparent with ink text and a muted surface on hover. |
 | Inverse button | White surface and ink text on primary or photo surfaces, muted surface on hover and inverse focus. |
 | Inputs, selects and textareas | White surface, 1 px strong border, control radius and muted placeholder. Use two-colour focus and the error token for invalid controls. |
-| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow. |
+| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow; `fill` makes a card as tall as its grid cell, so a row of listing tiles lines up. |
 | Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. |
 | Tabs | Standard uses ink for the selected label and underline. Workspace keeps its violet selection. |
 | Dialog | Control radius, line border and a serif title. |

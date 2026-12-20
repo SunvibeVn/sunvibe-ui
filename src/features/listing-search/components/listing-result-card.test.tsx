@@ -83,6 +83,6 @@ describe("ListingResultCard", () => {
     const title = screen.getByText(TEXTS[3]);
     expect([...title.classList]).toEqual(expect.arrayContaining(["font-serif", "text-card-title", "line-clamp-2"]));
     const tile = container.querySelector("a");
-    expect([...(tile?.classList ?? [])]).toEqual(expect.arrayContaining(["rounded-tile", "shadow-card", "bg-surface"]));
+    expect([...(tile?.classList ?? [])]).toEqual(expect.arrayContaining(["rounded-tile", "shadow-card", "bg-surface", "h-full"]));
   });
 });
