@@ -10,7 +10,8 @@ import { PATH as LIST_WITH_US, submitButton } from "./support/owner-intake-page"
 // Proves: UF-1, UF-2 (header_logoLinkNamed43Space, header_phoneTargets), UF-4 (phoneWidths_noSidewaysScroll), UF-5 and
 // UF-10 (keyboard_focusVisibleAndNotHidden, keyboard_focusFromAboveClearsHeader, focus_forcedColors_outlineStays),
 // UF-11 (controls_phone16px), UF-17 (home_answers200), UF-30 (fonts_vietnameseSubsetLoaded), UF-38
-// (zoom200_noSidewaysScrollNoCutText, zoom200_focusVisibleAndNotHidden), UF-41 (targets_atLeast24pxOrSpaced).
+// (zoom200_noSidewaysScrollNoCutText, zoom200_focusVisibleAndNotHidden), UF-41 (targets_atLeast24pxOrSpaced), V9-19
+// AC-A7 and SV-382 (header_actionsInsetMatchesPrototype).
 // Like every suite it runs as www, so no case sees the test banner (spec R-7).
 //
 // No sign-in, no seed, no POST: it reads rendered pages only. The /list-with-us cases that need the province and ward

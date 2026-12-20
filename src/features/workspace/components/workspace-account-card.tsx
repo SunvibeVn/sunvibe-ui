@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { buttonClass } from "@/components/ui/button";
 import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME, isStaff } from "../lib/nav";
 
@@ -18,7 +19,7 @@ export function WorkspaceAccountCard() {
       <Link
         href={WORKSPACE_HOME}
         prefetch={false}
-        className="mt-4 inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-ink-inverse hover:bg-primary-hover active:bg-primary-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className={`mt-4 ${buttonClass({ variant: "primary" })}`}
       >
         Open workspace
       </Link>

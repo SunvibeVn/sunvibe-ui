@@ -16,10 +16,10 @@ export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen bg-page">
       <aside className="relative hidden w-[44%] max-w-xl flex-col overflow-hidden bg-surface-muted p-10 text-ink lg:flex xl:p-14">
-        <Link href="/" className="relative w-fit" aria-label={`${siteConfig.name} home`}>
+        <Link href="/" className="w-fit" aria-label={`${siteConfig.name} home`}>
           <Logo tone="image" />
         </Link>
-        <div className="relative my-auto py-10">
+        <div className="my-auto py-10">
           <h2 className="max-w-sm text-3xl font-semibold leading-tight tracking-tight">
             Renting, made effortless by AI.
           </h2>
@@ -27,7 +27,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <ul className="mt-10 space-y-4">
             {highlights.map((item) => (
               <li key={item.text} className="flex items-center gap-3 text-sm text-ink">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-accent">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-ink">
                   {item.icon}
                 </span>
                 {item.text}
@@ -35,7 +35,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-ink-muted">© 2026 {siteConfig.legalName}</p>
+        <p className="text-xs text-ink-muted">© 2026 {siteConfig.legalName}</p>
       </aside>
 
       <main id="top" className="flex flex-1 flex-col">
@@ -49,7 +49,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </div>
         <p className="px-4 pb-6 text-center text-xs text-ink-muted sm:px-8">
           Need help?{" "}
-          <a href={siteConfig.links.contact} className="font-medium text-ink-muted underline underline-offset-2 hover:text-ink">
+          <a href={siteConfig.links.contact} className="font-medium text-link underline underline-offset-2 hover:decoration-2">
             {siteConfig.contactEmail}
           </a>
         </p>

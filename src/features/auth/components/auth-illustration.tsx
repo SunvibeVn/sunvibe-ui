@@ -1,18 +1,18 @@
 /**
  * Brand illustration for the auth pages: buildings, an AI chat bubble and a match card. Drawn in the V9-19 tokens only
- * (design-system-foundation spec 5.6): fills and strokes are token utilities, the gradient stops token variables.
+ * (design-system-foundation spec 5.6): fills and strokes are token utilities, the gradient stops token variables in classes.
  */
 export function AuthIllustration({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 0 400 300" className={className} role="img" aria-label="Apartments matched to tenants by Sunvibe AI">
       <defs>
         <linearGradient id="auth-illus-brand" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--color-accent)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--color-ink)" }} />
+          <stop offset="0%" className="[stop-color:var(--color-accent)]" />
+          <stop offset="100%" className="[stop-color:var(--color-ink)]" />
         </linearGradient>
         <linearGradient id="auth-illus-cool" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" style={{ stopColor: "var(--color-ink-muted)" }} />
-          <stop offset="100%" style={{ stopColor: "var(--color-accent)" }} />
+          <stop offset="0%" className="[stop-color:var(--color-ink-muted)]" />
+          <stop offset="100%" className="[stop-color:var(--color-accent)]" />
         </linearGradient>
       </defs>
 
