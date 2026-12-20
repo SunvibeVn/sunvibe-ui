@@ -21,6 +21,12 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const subscribeNever = () => () => {};
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+/**
+ * Phones: a plain ink chevron in the text row. From 760 px: an opaque white chevron on a translucent ink disc over the
+ * photo's side, so it keeps 3:1 on a bright photo, and the two-colour focus (ink band under the white outline) [DEL-11,
+ * R-6 measured at the Task B7 review].
+ */
+const PHOTO_BUTTON = `grid size-11 place-items-center rounded-xs text-ink hover:bg-surface-muted ${FOCUS} tablet:pointer-events-auto tablet:rounded-full tablet:bg-ink/55 tablet:text-ink-inverse tablet:transition-colors tablet:duration-[180ms] tablet:hover:bg-ink/75 tablet:focus-visible:bg-ink/75 tablet:focus-visible:outline-focus-inverse tablet:focus-visible:ring-4 tablet:focus-visible:ring-focus motion-reduce:transition-none`;
 
 function ChevronIcon({ direction }: { direction: "left" | "right" }) {
   return (
@@ -101,7 +107,7 @@ export function HeroPhotoPanel({ photos, positions, previousLabel, nextLabel }: 
           src={active.src}
           alt={active.alt}
           fill
-          priority={view.moves === 0}
+          preload={view.moves === 0}
           sizes="(min-width: 760px) 58vw, 100vw"
           onAnimationEnd={() => setView((current) => ({ ...current, previous: null }))}
           style={enter ? ({ "--hero-photo-from": `${view.direction * 8}%` } as CSSProperties) : undefined}
@@ -118,7 +124,7 @@ export function HeroPhotoPanel({ photos, positions, previousLabel, nextLabel }: 
               type="button"
               aria-label={previousLabel}
               onClick={() => move(-1)}
-              className={`grid size-11 place-items-center rounded-xs text-ink hover:bg-surface-muted ${FOCUS} tablet:pointer-events-auto tablet:rounded-none tablet:text-ink-inverse tablet:opacity-50 tablet:transition-opacity tablet:duration-[180ms] tablet:hover:bg-transparent tablet:hover:opacity-100 tablet:focus-visible:opacity-100 tablet:focus-visible:outline-focus-inverse motion-reduce:transition-none [@media(hover:none)]:tablet:opacity-85`}
+              className={PHOTO_BUTTON}
             >
               <ChevronIcon direction="left" />
             </button>
@@ -126,7 +132,7 @@ export function HeroPhotoPanel({ photos, positions, previousLabel, nextLabel }: 
               type="button"
               aria-label={nextLabel}
               onClick={() => move(1)}
-              className={`grid size-11 place-items-center rounded-xs text-ink hover:bg-surface-muted ${FOCUS} tablet:pointer-events-auto tablet:rounded-none tablet:text-ink-inverse tablet:opacity-50 tablet:transition-opacity tablet:duration-[180ms] tablet:hover:bg-transparent tablet:hover:opacity-100 tablet:focus-visible:opacity-100 tablet:focus-visible:outline-focus-inverse motion-reduce:transition-none [@media(hover:none)]:tablet:opacity-85`}
+              className={PHOTO_BUTTON}
             >
               <ChevronIcon direction="right" />
             </button>

@@ -480,6 +480,8 @@ test("controls_phone16px", async ({ page }) => {
 
   await page.goto(LIST_WITH_US);
   expect(await fontSize("#contactName")).toBe("16px");
+  // The shared Select, which the removed home search form held before V9-19 (code review of HOME-V9, Minor 2).
+  expect(await fontSize("main form select")).toBe("16px");
   // The V9-19 home has no control (OP-1 a): the shared input of /login stands in for it.
   await page.goto("/login");
   expect(await fontSize("main form input")).toBe("16px");

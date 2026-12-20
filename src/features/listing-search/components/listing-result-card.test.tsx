@@ -85,4 +85,16 @@ describe("ListingResultCard", () => {
     const tile = container.querySelector("a");
     expect([...(tile?.classList ?? [])]).toEqual(expect.arrayContaining(["rounded-tile", "shadow-card", "bg-surface", "h-full"]));
   });
+
+  // UI/UX review of HOME-V9, n-3 (prototype `.listing-bottom { margin-top: auto }`): in a row of equal tiles the
+  // confirmation line sits at the tile's bottom.
+  it("listingResultCard_confirmationAtTileBottom", () => {
+    const { container } = render(<ListingResultCard card={PUBLIC_LISTING_CARD} t={t} s={s} />);
+
+    const column = container.querySelector("a > div");
+    expect([...(column?.classList ?? [])]).toEqual(expect.arrayContaining(["flex", "h-full", "flex-col"]));
+    const body = screen.getByText(TEXTS[3]).parentElement;
+    expect([...(body?.classList ?? [])]).toContain("flex-1");
+    expect([...screen.getByText(TEXTS[TEXTS.length - 1]).classList]).toContain("mt-auto");
+  });
 });

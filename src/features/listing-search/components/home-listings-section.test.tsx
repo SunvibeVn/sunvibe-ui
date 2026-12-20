@@ -106,6 +106,6 @@ describe("HomeListingsSection", () => {
     // US-11 AC-1, AC-9, BR-19: the block keeps its visible title, in the service band's serif style (spec 2.4).
     const heading = screen.getByRole("heading", { level: 2, name: TITLE });
     expect(heading.className).not.toContain("sr-only");
-    expect([...heading.classList]).toEqual(expect.arrayContaining(["font-serif", "text-xl", "tablet:text-[1.375rem]"]));
+    expect([...heading.classList]).toEqual(expect.arrayContaining(["font-serif", "text-xl", "tablet:text-section"]));
   });
 });

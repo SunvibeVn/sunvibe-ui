@@ -41,7 +41,7 @@ export async function ServiceSection() {
       <div className="grid grid-cols-1 items-center gap-[9px] border-y border-line py-3 tablet:gap-y-2.5 tablet:py-3.5 min-[1051px]:grid-cols-[minmax(170px,0.85fr)_minmax(0,3fr)] min-[1051px]:gap-[18px]">
         <h2
           id="home-service-title"
-          className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] text-ink tablet:text-[1.375rem]"
+          className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] text-ink tablet:text-section"
         >
           {t("service.title")}
         </h2>

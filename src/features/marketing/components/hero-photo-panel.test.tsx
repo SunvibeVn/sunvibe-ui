@@ -119,4 +119,26 @@ describe("HeroPhotoPanel", () => {
     expect(liveRegion().textContent).toBe("01 / 03");
     expect(shownAlt()).toBe("Ảnh một");
   });
+
+  // R-6 of the impact assessment, measured at the Task B7 review [DEL-11]: a white chevron at 50 % opacity on the photo
+  // fell under 3:1 and a white-only focus outline was not visible on the bright window. From 760 px each button is an
+  // opaque white chevron on a translucent ink disc, and its focus is the two-colour pair (ink band, white band).
+  it("heroPhotoPanel_buttonsReadableOnPhoto", () => {
+    renderPanel();
+
+    for (const name of ["Ảnh trước", "Ảnh sau"]) {
+      const classes = [...screen.getByRole("button", { name }).classList];
+      expect(classes).toEqual(
+        expect.arrayContaining([
+          "tablet:rounded-full",
+          "tablet:bg-ink/55",
+          "tablet:text-ink-inverse",
+          "tablet:focus-visible:outline-focus-inverse",
+          "tablet:focus-visible:ring-4",
+          "tablet:focus-visible:ring-focus",
+        ]),
+      );
+      expect(classes.filter((token) => /opacity-(50|85)$/.test(token))).toEqual([]);
+    }
+  });
 });

@@ -29,7 +29,7 @@ export async function HomeListingsSection({
       aria-labelledby={TITLE_ID}
       className="mx-auto w-full max-w-site px-(--layout-gutter) pt-4 pb-2.5 tablet:pt-[22px]"
     >
-      <h2 id={TITLE_ID} className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] text-ink tablet:text-[1.375rem]">
+      <h2 id={TITLE_ID} className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] text-ink tablet:text-section">
         {s("home.title")}
       </h2>
       <p className="mt-1 text-meta">
