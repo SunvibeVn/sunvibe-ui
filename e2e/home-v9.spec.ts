@@ -66,12 +66,37 @@ test("homeV9_photoButtonsAndLiveRegion", async ({ page }) => {
   await expect(hero.getByRole("img")).toHaveAttribute("alt", "Căn hộ với cửa kính và ban công");
 });
 
-test("homeV9_noSearchFormOrSort", async ({ page }) => {
+test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
+  // HOME-V9 AC-B3 as replaced for the place form (listing-search E07-S8 spec 3.6, S8-AC-36): at most one form in main,
+  // inside #home-search, with at most the two place selects and "Tìm kiếm", no other control, no search role or
+  // combobox role, no sort. The form streams into its hole; goto waits for the load event, after the whole answer.
   await page.goto("/");
 
   const main = page.locator("main");
-  await expect(main.locator("form, select, [role=search], [role=combobox]")).toHaveCount(0);
-  expect(await mainText(page)).not.toMatch(/Sắp xếp:|Tìm kiếm/);
+  const forms = await main.locator("form").evaluateAll((elements) =>
+    elements.map((form) => ({
+      inSearchSection: form.closest("#home-search") !== null,
+      selects: Array.from(form.querySelectorAll("select")).map((select) =>
+        Array.from(select.labels ?? []).map((label) => label.textContent?.trim() ?? "").join(" "),
+      ),
+      buttons: Array.from(form.querySelectorAll("button")).map((button) => button.textContent?.trim() ?? ""),
+      otherControls: form.querySelectorAll("input:not([type=hidden]), textarea, [contenteditable]").length,
+    })),
+  );
+  expect(forms.length, "forms in main").toBeLessThanOrEqual(1);
+  for (const form of forms) {
+    expect(form.inSearchSection, "the form sits in #home-search").toBe(true);
+    expect(form.selects.length, "at most two selects").toBeLessThanOrEqual(2);
+    for (const name of form.selects) expect(["Tỉnh/thành", "Xã/phường"], name).toContain(name);
+    expect(form.buttons, "the one button").toEqual(["Tìm kiếm"]);
+    expect(form.otherControls, "no other control").toBe(0);
+  }
+  const strays = await main
+    .locator("select")
+    .evaluateAll((selects) => selects.filter((select) => !select.closest("#home-search form")).length);
+  expect(strays, "no select outside the form").toBe(0);
+  await expect(main.locator("[role=search], [role=combobox]")).toHaveCount(0);
+  expect(await mainText(page)).not.toMatch(/Sắp xếp:/);
   await expect(main.locator("a[href^='/search'], a[href*='/tim-kiem']")).toHaveCount(0);
 });
 
