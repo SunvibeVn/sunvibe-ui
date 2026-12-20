@@ -587,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the shown listings, newest confirmation first */
+        /** One page of the shown listings, filtered by place, in one of three orders */
         get: operations["listPublicListings"];
         put?: never;
         post?: never;
@@ -10966,6 +10966,12 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Only the listings published in the province of this catalog code */
+                province?: string;
+                /** @description Only the listings published in one of these catalog ward codes, sent as ward=a&ward=b; a code given twice counts once */
+                ward?: string[];
+                /** @description LATEST_CONFIRMED: the latest confirmation first, then the latest put live; RENT_ASC and RENT_DESC: the monthly rent ascending or descending, then as LATEST_CONFIRMED */
+                sort?: "LATEST_CONFIRMED" | "RENT_ASC" | "RENT_DESC";
             };
             header?: {
                 /** @description The web server's key for the list; a caller without it is limited per address */
@@ -10978,7 +10984,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 20 cards of shown listings, newest confirmation first, with the count of shown listings up to 1,000 and whether a next page exists */
+            /** @description Up to 20 cards of the shown listings in the province and the wards asked, when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists */
             200: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -10989,7 +10995,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingPublicList"];
                 };
             };
-            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50; one entry names page, never the value */
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward or sort), never the value */
             400: {
                 headers: {
                     /** @description no-store on every answer of the path */
