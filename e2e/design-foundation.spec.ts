@@ -126,6 +126,25 @@ test("header_logoLinkNamed43Space", async ({ page }) => {
   await expect(logoLink.getByRole("img", { name: "43Space" })).toBeVisible();
 });
 
+// V9-19 spec 2.1, revision 4 (SV-382): the actions sit at the prototype's inline padding from the right edge. Measured
+// against clientWidth, so that a classic scrollbar does not shift the result.
+test("header_actionsInsetMatchesPrototype", async ({ page }) => {
+  for (const [width, inset] of [[375, 12], [820, 24], [1440, 40]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const actions = page.locator("header[data-site-header] nav > :last-child");
+    await expect(actions).toBeVisible();
+    // Polled: the first read of a page compiled on demand can come before its styles apply.
+    await expect
+      .poll(() => actions.evaluate((element) => document.documentElement.clientWidth - element.getBoundingClientRect().right), {
+        message: `actions inset at ${width}px (expected ${inset}px)`,
+      })
+      .toBeGreaterThanOrEqual(inset - TOLERANCE);
+    const measured = await actions.evaluate((element) => document.documentElement.clientWidth - element.getBoundingClientRect().right);
+    expect(Math.abs(measured - inset), `inset ${measured}px at ${width}px (expected ${inset}px)`).toBeLessThanOrEqual(TOLERANCE);
+  }
+});
+
 test("phoneWidths_noSidewaysScroll", async ({ page }) => {
   for (const width of [320, 375, 390, 430]) {
     await page.setViewportSize({ width, height: 800 });

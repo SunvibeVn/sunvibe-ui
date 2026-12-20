@@ -89,7 +89,7 @@ public frame, `text-ink` is the default text colour, and `border-line-strong` id
 | `--radius-pill` | `9999px` | Badges and chips | V9-19 spec 4.5 |
 | `--spacing` | `0.25rem` | Spacing base | V9-19 spec 4.5 |
 | `--container-page` | `72rem` | Listing detail, trust policy and workspace | V9-19 spec 4.5 |
-| `--container-site` | `82.5rem` | Header, footer and home sections | V9-19 spec 4.5 |
+| `--container-site` | `82.5rem` | Footer and home sections | V9-19 spec 4.5 |
 | `--container-hero` | `90rem` | Hero | V9-19 spec 4.5 |
 | `--breakpoint-tablet` | `47.5rem` | 760 px | V9-19 spec 4.5 |
 | `--breakpoint-compact` | `56.3125rem` | 901 px | V9-19 spec 4.5 |
@@ -181,7 +181,7 @@ text in marketing and public listing shell content. Other shells use the existin
 | Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. |
 | Tabs | Standard uses ink for the selected label and underline. Workspace keeps its violet selection. |
 | Dialog | Control radius, line border and a serif title. |
-| Header | Sticky page-coloured bar with a line border, centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
+| Header | Sticky page-coloured bar with a line border, full width with 12 px inline padding (24 px from 760 px, 40 px from 901 px), centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
 | Footer | Page background and top rule, linked logo, tagline, links to available destinations, and legal name and contact in the site's language. |
 | Error and not-found panels | Light surfaces, image logo and serif headings. |
 
