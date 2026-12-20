@@ -43,7 +43,7 @@ src/
 │   ├── (marketing)/        # "/" landing page, with site header + footer
 │   ├── (auth)/             # /login, /sign-up, /forgot-password, /reset-password
 │   ├── (onboarding)/       # /verify-phone (phone channel on only: signed in, phone not verified yet)
-│   ├── (public-listing)/   # /properties/<words>-<code>: the public listing page, site header and footer; reads nothing of the request
+│   ├── (public-listing)/   # /properties/<words>-<code> (reads nothing of the request), /trust-policy, and the rental search: /rentals/long-term (reads the query, and the request headers through the listing-search loader) and /rentals (a redirect that keeps the query); site header and footer
 │   └── (platform)/         # /account and future signed-in pages
 │
 ├── features/               # One folder per business domain; backend-facing ones mirror a service

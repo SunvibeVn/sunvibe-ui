@@ -21,7 +21,12 @@ import type { AppliedSearch, SearchPageOutcome } from "../lib/search-page-flow";
 import { DA_NANG, HAI_CHAU, HA_NOI, HOA_VANG, SON_TRA, appliedOf } from "../lib/search-place.test-support";
 import type { PublicListingList } from "../types";
 
+import { SearchFilterForm } from "./search-filter-form";
 import { SearchPageSection } from "./search-page-section";
+import { SearchSortForm } from "./search-sort-form";
+
+/** The two client forms, as the route hands them in from the feature's client entry. */
+const FORMS = { Filter: SearchFilterForm, Sort: SearchSortForm };
 
 // The body of the search page (listing-search E07-S8 spec 3.4; BR-4, BR-5, BR-8, BR-9; E07S8-D12, D13; S8-AC-12): in
 // order the title, the trust link, the filter panel, the chips when a filter applies, the count line with the order
@@ -43,7 +48,7 @@ function empty(applied: AppliedSearch): Settled {
 }
 
 async function show(outcome: Settled) {
-  const element = await SearchPageSection({ outcome });
+  const element = await SearchPageSection({ outcome, forms: FORMS });
   const node: ReactNode = (
     <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
       {element}

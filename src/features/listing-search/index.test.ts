@@ -1,0 +1,51 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+// What each entry of the feature brings to a route (listing-search E07-S8, E07S8-P3's restriction: no form module but
+// the home form's reaches `/`). A route loads every client component its imports reach, so the server entry reaches no
+// search page form (the route takes them from client.ts) and the listing pages' not-found answers import no entry of
+// the feature.
+const FEATURE = path.dirname(fileURLToPath(import.meta.url));
+const APP_GROUP = path.join(FEATURE, "..", "..", "app", "(public-listing)");
+
+const sourceOf = (file: string) => readFileSync(path.join(FEATURE, file), "utf8");
+
+/** Every module of the feature that `entry` reaches through value imports and re-exports (type-only ones are erased). */
+function reached(entry: string): string[] {
+  const found = new Set<string>();
+  const visit = (file: string) => {
+    if (found.has(file)) return;
+    found.add(file);
+    for (const match of sourceOf(file).matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s+"(\.{1,2}\/[^"]+)"/gm)) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
+      const next = [`${target}.ts`, `${target}.tsx`].find((candidate) => existsSync(path.join(FEATURE, candidate)));
+      if (next) visit(next);
+    }
+  };
+  visit(entry);
+  return [...found];
+}
+
+const clientModules = (files: string[]) => files.filter((file) => /^\s*"use client"/.test(sourceOf(file))).sort();
+
+describe("the listing-search entries", () => {
+  it("listingSearchEntries_serverEntryReachesNoSearchForm", () => {
+    const fromIndex = reached("index.ts");
+    expect(fromIndex).toEqual(expect.arrayContaining(["components/search-page-section.tsx", "lib/search-page.server.ts"]));
+    expect(clientModules(fromIndex)).toEqual([]);
+    expect(fromIndex.filter((file) => file.startsWith("schemas/"))).toEqual([]);
+  });
+
+  it("listingSearchEntries_clientEntryHoldsTheSearchForms", () => {
+    expect(clientModules(reached("client.ts"))).toEqual(["components/search-filter-form.tsx", "components/search-sort-form.tsx"]);
+  });
+
+  it("listingSearchEntries_notFoundAnswersImportNoEntry", () => {
+    for (const file of ["properties/[slug]/not-found.tsx", "rentals/not-found.tsx", "for-sale/not-found.tsx"]) {
+      expect(readFileSync(path.join(APP_GROUP, file), "utf8"), file).not.toContain("@/features/listing-search");
+    }
+  });
+});

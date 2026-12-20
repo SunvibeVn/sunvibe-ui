@@ -10,9 +10,16 @@ import type { ListingSearchTranslate } from "../types";
 
 import { SearchChipList } from "./search-chip-list";
 import { SearchEmptyNotice } from "./search-empty-notice";
-import { SearchFilterForm } from "./search-filter-form";
+import type { SearchFilterForm } from "./search-filter-form";
 import { SearchResultsList } from "./search-results-list";
-import { SearchSortForm } from "./search-sort-form";
+import type { SearchSortForm } from "./search-sort-form";
+
+/**
+ * The page's two client forms, handed in by the route from the feature's client entry (`client.ts`). A client
+ * component imported here would load on every route that imports the feature's server entry (the home page and the
+ * listing pages included), so this file names their types only.
+ */
+export type SearchPageForms = { Filter: typeof SearchFilterForm; Sort: typeof SearchSortForm };
 
 /**
  * The filter panel: a `<details>` "Bộ lọc", closed by default below `tablet`; from `tablet` its summary is hidden and
@@ -33,9 +40,12 @@ const SUMMARY =
  */
 export async function SearchPageSection({
   outcome,
+  forms,
 }: {
   outcome: Extract<SearchPageOutcome, { kind: "empty" | "shown" }>;
+  forms: SearchPageForms;
 }) {
+  const { Filter: SearchFilterForm, Sort: SearchSortForm } = forms;
   const s: ListingSearchTranslate = await getTranslations("ListingSearch");
   const t: ListingDetailTranslate = await getTranslations("ListingDetail");
   const { applied, provinces, provinceWards } = outcome;
