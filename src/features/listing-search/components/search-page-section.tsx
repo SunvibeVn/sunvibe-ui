@@ -1,0 +1,84 @@
+import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+
+import type { ListingDetailTranslate } from "@/features/listing-detail";
+
+import type { SearchPageOutcome } from "../lib/search-page-flow";
+import { appliedHref } from "../lib/search-state";
+import { searchTitle } from "../lib/search-text";
+import type { ListingSearchTranslate } from "../types";
+
+import { SearchChipList } from "./search-chip-list";
+import { SearchEmptyNotice } from "./search-empty-notice";
+import { SearchFilterForm } from "./search-filter-form";
+import { SearchResultsList } from "./search-results-list";
+import { SearchSortForm } from "./search-sort-form";
+
+/**
+ * The filter panel: a `<details>` "Bộ lọc", closed by default below `tablet`; from `tablet` its summary is hidden and
+ * its content always shows, as the left column (spec 3.4: "Phones ... closed by default", "From tablet: the panel in a
+ * left column"). The content is shown through `::details-content`, which holds a closed panel's content.
+ */
+const PANEL =
+  "rounded-control border border-line bg-surface tablet:w-64 tablet:shrink-0 tablet:border-0 tablet:bg-transparent tablet:details-content:block tablet:details-content:[content-visibility:visible]";
+const SUMMARY =
+  "flex min-h-11 cursor-pointer items-center px-4 text-small font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus tablet:hidden";
+
+/**
+ * The body of the long-term rental search page (listing-search E07-S8 spec 3.4; BR-4, BR-5, BR-8, BR-9; E07S8-D12,
+ * D13), for an opening that has a list answer: in order the main title, the link "43space kiểm tra những gì?", the filter
+ * panel, the chips when a filter applies, the count line with the order form (in both states: "0 tin" when nothing
+ * matches), then the cards and the pager or the empty sentence (whose chips stand with it, under the count line). No
+ * map, contact, booking or featured block. Each form is keyed by the applied search, so a new search starts it afresh.
+ */
+export async function SearchPageSection({
+  outcome,
+}: {
+  outcome: Extract<SearchPageOutcome, { kind: "empty" | "shown" }>;
+}) {
+  const s: ListingSearchTranslate = await getTranslations("ListingSearch");
+  const t: ListingDetailTranslate = await getTranslations("ListingDetail");
+  const { applied, provinces, provinceWards } = outcome;
+  const filtered = applied.province !== null;
+  const key = appliedHref(applied, { page: applied.page });
+  const count =
+    outcome.kind === "shown" && outcome.list.countCapped
+      ? s("search.countCapped")
+      : s("search.count", { count: outcome.kind === "shown" ? outcome.list.count : 0 });
+
+  return (
+    <div className="mx-auto w-full max-w-site px-(--layout-gutter) py-6 tablet:py-8">
+      <h1 className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] break-words text-ink tablet:text-section">
+        {searchTitle(applied.province, applied.wards, s, t)}
+      </h1>
+      <p className="mt-1 text-meta">
+        <Link
+          href="/trust-policy"
+          className="inline-flex min-h-6 items-center text-link underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
+          {s("search.trustLink")}
+        </Link>
+      </p>
+      <div className="mt-4 flex flex-col gap-6 tablet:flex-row tablet:items-start">
+        <details className={PANEL}>
+          <summary className={SUMMARY}>{s("search.filters")}</summary>
+          <div className="px-4 pb-4 tablet:p-0">
+            <SearchFilterForm key={key} provinces={provinces} provinceWards={provinceWards} applied={applied} />
+          </div>
+        </details>
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          {outcome.kind === "shown" && filtered ? <SearchChipList applied={applied} s={s} t={t} /> : null}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+            <p className="text-meta text-ink-muted">{count}</p>
+            <SearchSortForm key={key} applied={applied} />
+          </div>
+          {outcome.kind === "shown" ? (
+            <SearchResultsList list={outcome.list} applied={applied} totalPages={outcome.totalPages} s={s} t={t} />
+          ) : (
+            <SearchEmptyNotice filtered={filtered} applied={applied} s={s} t={t} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
