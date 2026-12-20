@@ -174,6 +174,15 @@ export function MapPinIcon(props: IconProps) {
   );
 }
 
+/** The chevron of a select drawn without its native arrow (the home place form, listing-search E07-S8 spec 6.3). */
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  );
+}
+
 export function CopyIcon(props: IconProps) {
   return (
     <Icon {...props}>

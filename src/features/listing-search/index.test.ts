@@ -13,11 +13,14 @@ const APP_GROUP = path.join(FEATURE, "..", "..", "app", "(public-listing)");
 
 const sourceOf = (file: string) => readFileSync(path.join(FEATURE, file), "utf8");
 
-/** Every module of the feature that `entry` reaches through value imports and re-exports (type-only ones are erased). */
-function reached(entry: string): string[] {
+/**
+ * Every module of the feature that `entry` reaches through value imports and re-exports (type-only ones are erased),
+ * without passing through `skipped`.
+ */
+function reached(entry: string, skipped?: string): string[] {
   const found = new Set<string>();
   const visit = (file: string) => {
-    if (found.has(file)) return;
+    if (found.has(file) || file === skipped) return;
     found.add(file);
     for (const match of sourceOf(file).matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s+"(\.{1,2}\/[^"]+)"/gm)) {
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
@@ -35,8 +38,13 @@ describe("the listing-search entries", () => {
   it("listingSearchEntries_serverEntryReachesNoSearchForm", () => {
     const fromIndex = reached("index.ts");
     expect(fromIndex).toEqual(expect.arrayContaining(["components/search-page-section.tsx", "lib/search-page.server.ts"]));
-    expect(clientModules(fromIndex)).toEqual([]);
-    expect(fromIndex.filter((file) => file.startsWith("schemas/"))).toEqual([]);
+    // The home form is the one client module of the server entry (the home page renders it), and zod comes only with it,
+    // through the form values' schema (E07S8-P3).
+    expect(clientModules(fromIndex)).toEqual(["components/home-search-form.tsx"]);
+    expect(fromIndex.filter((file) => file.startsWith("schemas/"))).toEqual(["schemas/search-filter.schema.ts"]);
+    const withoutTheHomePanel = reached("index.ts", "components/home-search-panel.tsx");
+    expect(withoutTheHomePanel.filter((file) => file.startsWith("schemas/"))).toEqual([]);
+    expect(clientModules(withoutTheHomePanel)).toEqual([]);
   });
 
   it("listingSearchEntries_clientEntryHoldsTheSearchForms", () => {
