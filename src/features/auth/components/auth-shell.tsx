@@ -15,7 +15,7 @@ const highlights = [
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen bg-page">
-      <aside className="relative hidden w-[44%] max-w-xl flex-col overflow-hidden bg-surface-muted p-10 text-ink lg:flex xl:p-14">
+      <aside className="relative hidden w-[44%] max-w-xl flex-col overflow-hidden bg-surface-muted p-10 text-ink lg:flex lg:border-r lg:border-line xl:p-14">
         <Link href="/" className="w-fit" aria-label={`${siteConfig.name} home`}>
           <Logo tone="image" />
         </Link>
@@ -41,7 +41,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
       <main id="top" className="flex flex-1 flex-col">
         <div className="px-4 pt-6 sm:px-8 lg:hidden">
           <Link href="/" aria-label={`${siteConfig.name} home`}>
-            <Logo />
+            <Logo tone="image" />
           </Link>
         </div>
         <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">

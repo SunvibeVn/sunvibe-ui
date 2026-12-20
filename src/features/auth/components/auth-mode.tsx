@@ -30,7 +30,7 @@ export function AuthPanelCopy() {
 
   return (
     <div>
-      <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{copy.title}</h2>
+      <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
       <p className="mt-2 max-w-xs text-sm leading-relaxed text-ink-muted">{copy.text}</p>
     </div>
   );
@@ -47,7 +47,7 @@ export function AuthModeSwitch({ className = "" }: { className?: string }) {
   ];
 
   return (
-    <nav aria-label="Choose log in or sign up" className={`gap-1 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-raised ${className}`}>
+    <nav aria-label="Choose log in or sign up" className={`gap-1 rounded-control border border-line-strong bg-surface p-1.5 shadow-raised ${className}`}>
       {items.map((item) => {
         const active = item.value === mode;
         return (
@@ -55,7 +55,7 @@ export function AuthModeSwitch({ className = "" }: { className?: string }) {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
-            className={`rounded-xl px-4 py-2.5 text-center text-xs font-bold tracking-wider transition-colors ${
+            className={`rounded-control px-4 py-2.5 text-center text-xs font-semibold tracking-wider transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
               active ? "bg-primary text-ink-inverse" : "text-ink-muted hover:text-ink"
             }`}
           >

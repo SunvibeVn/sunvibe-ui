@@ -9,7 +9,7 @@ export function AuthCard({ children }: { children: ReactNode }) {
       <SiteHeader />
       <div className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-8">
         <div className="relative w-full max-w-4xl">
-          <div className="overflow-hidden rounded-[2rem] bg-surface shadow-raised lg:grid lg:grid-cols-[45%_1fr]">
+          <div className="overflow-hidden rounded-card border border-line bg-surface shadow-raised lg:grid lg:grid-cols-[45%_1fr]">
             <aside className="relative bg-surface-muted px-6 pb-8 pt-7 text-ink sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-12 lg:py-12">
               <AuthPanelCopy />
               <AuthModeSwitch className="mt-6 flex lg:hidden" />
