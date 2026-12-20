@@ -41,6 +41,20 @@ export function SiteFooter({ language = "vi" }: { language?: "vi" | "en" } = {})
             </ul>
           </nav>
         )}
+        {/* "Về 43space" points at the home page's service band (Task A spec 2.2, marketing-landing home V9-19 spec 5.1). */}
+        <nav aria-label={t("information")}>
+          <h2 className="mb-2 text-meta font-semibold text-ink">{t("information")}</h2>
+          <ul>
+            <li>
+              <Link
+                href="/#home-service"
+                className={`inline-flex min-h-8 items-center text-footer underline-offset-2 hover:text-ink hover:underline tablet:text-meta ${FOCUS}`}
+              >
+                {t("about")}
+              </Link>
+            </li>
+          </ul>
+        </nav>
       </div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5 border-t border-line pt-3 text-fine">
         <p>{t("legal", { name: siteConfig.legalName })}</p>

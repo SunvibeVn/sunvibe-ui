@@ -183,6 +183,7 @@ text in marketing and public listing shell content. Other shells use the existin
 | Dialog | Control radius, line border and a serif title. |
 | Header | Sticky page-coloured bar with a line border, full width with 12 px inline padding (24 px from 760 px, 40 px from 901 px), centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
 | Footer | Page background and top rule, linked logo, tagline, links to available destinations, and legal name and contact in the site's language. |
+| Home hero carousel | Photo on top with 44 px photo buttons in the text row on phones; from 760 px the buttons sit over the photo's sides as inverse chevrons at 50 % opacity (full on hover and focus, inverse focus outline). A polite region says the position; no autoplay. The `hero-photo-enter` utility slides and fades the incoming photo for 420 ms and does nothing under reduced motion. |
 | Error and not-found panels | Light surfaces, image logo and serif headings. |
 
 Primary and action buttons use a 2 px ink outline, offset 2 px so it contrasts with the page around the button.
