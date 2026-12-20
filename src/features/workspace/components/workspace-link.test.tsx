@@ -41,6 +41,30 @@ function renderLink(snapshot: SessionSnapshot) {
 }
 
 describe("WorkspaceLink: the public header's way into the workspace, unchanged by E06-S4 (E06S4-D16, pin (a))", () => {
+  it("workspaceLink_staffSeesLinkOthersPlaceholder", () => {
+    const staff = renderLink(signedIn(["SALE"]));
+    const link = screen.getByRole("link", { name: "message:link" });
+    expect(link.getAttribute("href")).toBe("/workspace/owner-leads");
+    const reservedWidth = [...link.classList].filter((name) => /^(max-sm:)?w-/.test(name));
+    expect(reservedWidth).toEqual(["w-24", "max-sm:w-11"]);
+    staff.unmount();
+
+    const otherSessions: SessionSnapshot[] = [
+      signedIn(["CUSTOMER"]),
+      signedIn(["LISTING_REVIEWER"]),
+      { status: "signed-out", user: null },
+      { status: "restoring", user: null },
+    ];
+    for (const snapshot of otherSessions) {
+      const { container, unmount } = renderLink(snapshot);
+      expect(screen.queryByRole("link")).toBeNull();
+      const placeholder = container.querySelector("span[aria-hidden='true']");
+      expect(placeholder?.textContent).toBe("");
+      expect([...placeholder!.classList]).toEqual(expect.arrayContaining(reservedWidth));
+      unmount();
+    }
+  });
+
   it("workspaceLink_saleSignedIn_linkToOwnerLeads: a signed-in SALE sees the link, leading to the lead list", () => {
     renderLink(signedIn(["SALE"]));
 

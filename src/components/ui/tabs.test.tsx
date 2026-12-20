@@ -36,11 +36,11 @@ describe("Tabs variants", () => {
     const [current, ...others] = screen.getAllByRole("link");
     const tokens = classTokens(current);
     expect(tokens).toEqual(expect.arrayContaining(["border-violet-600", "text-violet-700"]));
-    expect(tokens.filter((token) => [...OTHER_ITEM, "border-brand", "text-brand"].includes(token))).toEqual([]);
+    expect(tokens.filter((token) => [...OTHER_ITEM, "border-ink", "text-ink"].includes(token))).toEqual([]);
     for (const other of others) {
       const otherTokens = classTokens(other);
       expect(otherTokens).toEqual(expect.arrayContaining(OTHER_ITEM));
-      expect(otherTokens.filter((token) => token === "border-brand" || token === "text-brand" || isViolet(token))).toEqual([]);
+      expect(otherTokens.filter((token) => token === "border-ink" || token === "text-ink" || isViolet(token))).toEqual([]);
     }
     for (const link of [current, ...others]) {
       expect(classTokens(link)).toContain("focus-visible:outline-focus");
@@ -48,16 +48,16 @@ describe("Tabs variants", () => {
     }
   });
 
-  it("tabs_standardVariant_currentUsesTheBrand", () => {
+  it("tabs_standardVariant_currentIsInk", () => {
     render(<Tabs items={ITEMS} label="Account lists" />);
 
     const [current, ...others] = screen.getAllByRole("link");
     const tokens = classTokens(current);
-    expect(tokens).toEqual(expect.arrayContaining(["border-brand", "text-brand"]));
+    expect(tokens).toEqual(expect.arrayContaining(["border-ink", "text-ink"]));
     expect(tokens.filter((token) => OTHER_ITEM.includes(token) || isViolet(token))).toEqual([]);
     for (const other of others) {
       expect(
-        classTokens(other).filter((token) => token === "border-brand" || token === "text-brand" || isViolet(token)),
+        classTokens(other).filter((token) => token === "border-ink" || token === "text-ink" || isViolet(token)),
       ).toEqual([]);
     }
   });

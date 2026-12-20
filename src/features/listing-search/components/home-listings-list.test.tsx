@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The edges are replaced: the web switch, the request's headers, the server translator (the vi messages) and the read.
@@ -20,6 +20,17 @@ vi.mock("next-intl/server", async () => {
   };
 });
 vi.mock("../services/public-listings-api", () => ({ readPublicListings: vi.fn() }));
+// next/link as it is, with the props of each link recorded, so a test can read `prefetch` (E07S13-D4).
+const { linkProps } = vi.hoisted(() => ({ linkProps: [] as Record<string, unknown>[] }));
+vi.mock("next/link", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/link")>();
+  const { createElement } = await import("react");
+  function RecordedLink(props: Record<string, unknown>) {
+    linkProps.push(props);
+    return createElement(actual.default, props as unknown as Parameters<typeof actual.default>[0]);
+  }
+  return { ...actual, default: RecordedLink };
+});
 
 import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
 import { readPublicListings } from "../services/public-listings-api";
@@ -76,8 +87,8 @@ describe("HomeListingsList", () => {
     const grid = container.querySelector("ul");
     expect(grid?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(grid?.className).toContain("grid-cols-1");
-    expect(grid?.className).toContain("sm:grid-cols-2");
-    expect(grid?.className).toContain("lg:grid-cols-4");
+    expect(grid?.className).toContain("tablet:grid-cols-3");
+    expect(grid?.className).toContain("tablet:max-compact:grid-cols-2");
     const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
     const cap = exact(CAP_NOTE);
     expect(before(count, grid as Node) && before(grid as Node, pager) && before(pager, cap)).toBe(true);
@@ -91,13 +102,13 @@ describe("HomeListingsList", () => {
   it("homeListingsList_countLines_bothForms", async () => {
     const first = await show({}, ok(listOf(cards(20), { count: 142, hasNext: true })));
     exact(`142 tin · ${ORDER}`);
-    expect(first.container.querySelectorAll("li")).toHaveLength(20);
+    expect(first.container.querySelector("ul")?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(screen.queryByText(CAP_NOTE)).toBeNull();
     first.unmount();
 
     const capped = await show({}, ok(listOf(cards(20), { count: 1000, countCapped: true, hasNext: true })));
     exact(`Hơn 1.000 tin · ${ORDER}`);
-    expect(capped.container.querySelectorAll("li")).toHaveLength(20);
+    expect(capped.container.querySelector("ul")?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(screen.queryByText(CAP_NOTE)).toBeNull();
     capped.unmount();
 
@@ -182,7 +193,7 @@ describe("HomeListingsList", () => {
         expect(ALLOWED.some((pattern) => pattern.test(href)) || href === retry, href).toBe(true);
       }
       expect(container.textContent).not.toContain("Xem tất cả và lọc tin");
-      expect(container.textContent).not.toContain("43Space kiểm tra những gì?");
+      expect(container.textContent).not.toContain("43space kiểm tra những gì?");
       unmount();
     }
   });
@@ -200,5 +211,32 @@ describe("HomeListingsList", () => {
 
     expect(container.innerHTML).toBe("");
     expect(readPublicListings).not.toHaveBeenCalled();
+  });
+
+  it("homeListingsList_numberedPaginationNoPrefetch", async () => {
+    linkProps.length = 0;
+    const { unmount } = await show({ page: "3" }, ok(listOf(cards(20), { count: 142, hasNext: true })));
+
+    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    const numbers = within(pager)
+      .getAllByRole("link")
+      .filter((link) => /^Trang \d+$/.test(link.getAttribute("aria-label") ?? ""));
+    expect(numbers.map((link) => link.getAttribute("aria-label"))).toEqual(
+      expect.arrayContaining(["Trang 1", "Trang 3", "Trang 8"]),
+    );
+    const current = numbers.find((link) => link.getAttribute("aria-current") === "page");
+    expect(current?.getAttribute("aria-label")).toBe("Trang 3");
+    expect(current?.getAttribute("href")).toBe("/?page=3#home-listings");
+    expect(within(pager).getByRole("link", { name: "Trang trước" }).getAttribute("href")).toBe("/?page=2#home-listings");
+    expect(within(pager).getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe("/?page=4#home-listings");
+    exact("Trang 3/8");
+    // Every link of the block, the page links and the cards, opens without a prefetch (E07S13-D4).
+    expect(linkProps.length).toBeGreaterThan(numbers.length);
+    for (const props of linkProps) expect(props.prefetch, String(props.href)).toBe(false);
+    unmount();
+
+    // One page: no pager, as before the numbered look.
+    await show({}, ok(listOf(cards(3), { count: 3 })));
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 });

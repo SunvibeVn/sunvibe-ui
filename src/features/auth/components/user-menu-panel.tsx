@@ -14,7 +14,7 @@ import { documentJar, readHint } from "../session/browser-cookies";
 
 type HintState = "unknown" | "signed-in" | "signed-out";
 
-const linkClass = "inline-flex items-center gap-1.5 text-sm font-medium text-white transition-colors hover:text-white/70";
+const linkClass = "inline-flex size-11 shrink-0 items-center justify-center rounded-control text-ink transition-colors motion-reduce:transition-none hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 const subscribe = () => () => {};
 const readState = (): HintState => (readHint(documentJar) ? "signed-in" : "signed-out");
@@ -24,7 +24,7 @@ const serverState = (): HintState => "unknown";
 export function UserMenuPanel() {
   const state = useSyncExternalStore(subscribe, readState, serverState);
   if (state === "unknown") {
-    return <span aria-hidden className="inline-block h-5 w-5 animate-pulse rounded bg-white/10" />;
+    return <span aria-hidden className="inline-block size-11 animate-pulse rounded-control bg-surface-muted motion-reduce:animate-none" />;
   }
   return state === "signed-in" ? (
     <Link href={AUTH_ROUTES.account} className={linkClass}>

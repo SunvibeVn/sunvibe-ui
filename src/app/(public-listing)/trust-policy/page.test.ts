@@ -61,7 +61,7 @@ describe("the trust policy route (listing-detail E07-S3 spec E07S3-D15)", () => 
     const metadata = await generateMetadata();
 
     const title = "Chính sách niềm tin";
-    const description = "Những điều 43Space kiểm tra và chưa kiểm tra trên mỗi tin cho thuê.";
+    const description = "Những điều 43space kiểm tra và chưa kiểm tra trên mỗi tin cho thuê.";
     // A relative title: the root template adds the site's suffix (E07S3-D22). The share card names the site by
     // siteConfig.metadataName, never a literal.
     expect(metadata.title).toBe(title);

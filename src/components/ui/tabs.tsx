@@ -18,7 +18,7 @@ type TabsProps = {
 };
 
 const CURRENT = {
-  standard: "border-brand text-brand",
+  standard: "border-ink text-ink",
   workspace: "border-violet-600 text-violet-700",
 };
 

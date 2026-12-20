@@ -7,7 +7,7 @@ export const siteConfig = {
   // The name the page frame shows: the logo or name of the header, footer, auth, workspace, 404 and error frames, and
   // the "{name} home" link (design-system-foundation DSF-D2 revised). Page titles and share cards use `metadataName`,
   // never `name`.
-  name: "43Space",
+  name: "43space",
   // The tab-title suffix and the share card's siteName stay "Sunvibe" (DSF-D2 revised; the listing-detail and
   // listing-search briefs fix it, Q-5).
   metadataName: "Sunvibe",
@@ -21,8 +21,9 @@ export const siteConfig = {
   // Any origin but www's is a test host: noindex, an empty sitemap and the test banner (W35a Task U1).
   url: process.env.NEXT_PUBLIC_SITE_URL ?? PRODUCTION_SITE_URL,
   locale: "vi_VN",
-  // The owner's white 43Space logo (BR-3): only on a brand surface, the site header and footer (DSF-D3).
+  // The original white asset is kept alongside the V9-19 script image.
   logo: "/images/brand/43space-logo-white.png",
+  logoDark: "/images/brand/43space-logo-dark.png",
   contactEmail: CONTACT_EMAIL,
   links: {
     contact: mailto(CONTACT_EMAIL),

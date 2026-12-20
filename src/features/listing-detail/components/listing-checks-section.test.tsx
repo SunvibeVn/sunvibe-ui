@@ -14,18 +14,18 @@ import { ListingChecksSection } from "./listing-checks-section";
 // 2026-12-03.
 const t: ListingDetailTranslate = createTranslator({ locale: "vi", messages: vi, namespace: "ListingDetail" });
 
-const KT1 = "Nhân viên 43Space đã đến xem căn tận nơi ngày 20/11/2026; biên bản khảo sát do một nhân viên khác của 43Space duyệt.";
+const KT1 = "Nhân viên 43space đã đến xem căn tận nơi ngày 20/11/2026; biên bản khảo sát do một nhân viên khác của 43space duyệt.";
 const KT2 =
-  "Người cho thuê đã ký thỏa thuận cho 43Space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43Space đã đối chiếu với văn bản đã ký.";
-const KT3 = "Người cho thuê xác nhận với nhân viên 43Space là căn còn trống, ngày 03/12/2026.";
+  "Người cho thuê đã ký thỏa thuận cho 43space quảng cáo căn này và đã xác nhận giá thuê, tiền cọc và đủ các khoản phí bắt buộc ghi trên trang; một quản lý của 43space đã đối chiếu với văn bản đã ký.";
+const KT3 = "Người cho thuê xác nhận với nhân viên 43space là căn còn trống, ngày 03/12/2026.";
 const UNCHECKED = [
   "Giấy tờ sở hữu và quyền cho thuê theo pháp luật của người cho thuê.",
-  "Hiện trạng căn sau ngày nhân viên 43Space đến xem.",
+  "Hiện trạng căn sau ngày nhân viên 43space đến xem.",
   "Căn còn trống sau ngày người cho thuê xác nhận: người cho thuê vẫn có thể tự cho thuê hoặc nhờ bên khác.",
-  "43Space là bên môi giới, không phải chủ căn.",
+  "43space là bên môi giới, không phải chủ căn.",
 ];
 const WARNING =
-  "43Space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43Space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43Space.";
+  "43space không thu phí môi giới của người thuê và không giữ tiền cọc hay tiền thuê. Không ai được nhân danh 43space đòi bạn chuyển tiền. Chỉ đặt cọc sau khi đã xem căn tận nơi và ký hợp đồng thuê bằng văn bản với người cho thuê. Nếu có người đòi bạn chuyển tiền trước, hãy báo ngay cho 43space.";
 
 /** The items of the list that follows a heading. */
 function itemsAfter(heading: HTMLElement): string[] {
@@ -38,11 +38,11 @@ describe("ListingChecksSection", () => {
   it("listingChecksSection_allSources_kt1Kt2Kt3InOrder", () => {
     render(<ListingChecksSection listing={PUBLIC_LISTING} t={t} />);
 
-    const section = screen.getByRole("region", { name: "43Space đã kiểm tra" });
+    const section = screen.getByRole("region", { name: "43space đã kiểm tra" });
     const headings = within(section).getAllByRole("heading", { level: 2 });
     expect(headings.map((heading) => heading.textContent)).toEqual([
-      "43Space đã kiểm tra",
-      "43Space chưa kiểm tra",
+      "43space đã kiểm tra",
+      "43space chưa kiểm tra",
       "Cảnh báo",
     ]);
     expect(itemsAfter(headings[0])).toEqual([KT1, KT2, KT3]);
@@ -54,11 +54,11 @@ describe("ListingChecksSection", () => {
   it("listingChecksSection_noVisitDate_noKt1NothingInstead", () => {
     const { container } = render(<ListingChecksSection listing={{ ...PUBLIC_LISTING, surveyVisitedOn: null }} t={t} />);
 
-    const checked = screen.getByRole("heading", { level: 2, name: "43Space đã kiểm tra" });
+    const checked = screen.getByRole("heading", { level: 2, name: "43space đã kiểm tra" });
     expect(itemsAfter(checked)).toEqual([KT2, KT3]);
     expect(container.textContent).not.toContain("đã đến xem căn tận nơi");
     // The rest stays (S3-AC-2).
-    expect(itemsAfter(screen.getByRole("heading", { level: 2, name: "43Space chưa kiểm tra" }))).toEqual(UNCHECKED);
+    expect(itemsAfter(screen.getByRole("heading", { level: 2, name: "43space chưa kiểm tra" }))).toEqual(UNCHECKED);
     expect(screen.getByText(WARNING).tagName).toBe("P");
   });
 
@@ -66,7 +66,7 @@ describe("ListingChecksSection", () => {
     for (const listing of [PUBLIC_LISTING, { ...PUBLIC_LISTING, surveyVisitedOn: null }]) {
       const { unmount } = render(<ListingChecksSection listing={listing} t={t} />);
 
-      expect(itemsAfter(screen.getByRole("heading", { level: 2, name: "43Space chưa kiểm tra" }))).toEqual(UNCHECKED);
+      expect(itemsAfter(screen.getByRole("heading", { level: 2, name: "43space chưa kiểm tra" }))).toEqual(UNCHECKED);
       const warningHeading = screen.getByRole("heading", { level: 2, name: "Cảnh báo" });
       const warning = warningHeading.nextElementSibling;
       expect(warning?.tagName).toBe("P");

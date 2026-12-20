@@ -60,7 +60,7 @@ export function SignUpDetailsForm({ verified }: { verified: string }) {
         state.message && <Alert tone="error">{state.message}</Alert>
       )}
 
-      <p className="flex items-center justify-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium break-all text-emerald-800">
+      <p className="flex items-center justify-center gap-2 rounded-lg bg-success-surface px-3 py-2 text-sm font-medium break-all text-success">
         <CheckIcon size={16} className="shrink-0" />
         {verified} is verified
       </p>
@@ -103,7 +103,7 @@ export function SignUpDetailsForm({ verified }: { verified: string }) {
       </FormField>
 
       <div>
-        <label className="flex items-start gap-3 text-sm text-slate-700">
+        <label className="flex items-start gap-3 text-sm text-ink">
           <input
             type="checkbox"
             checked={agreed}
@@ -113,12 +113,12 @@ export function SignUpDetailsForm({ verified }: { verified: string }) {
             }}
             aria-invalid={showTermsError || undefined}
             aria-describedby={showTermsError ? "terms-error" : undefined}
-            className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 accent-orange-600"
+            className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong accent-primary"
           />
           <span>I agree to the Terms &amp; Privacy Policy</span>
         </label>
         {showTermsError && (
-          <p id="terms-error" className="mt-1.5 text-sm text-rose-600">
+          <p id="terms-error" className="mt-1.5 text-sm text-error">
             Please accept the Terms &amp; Privacy Policy to continue.
           </p>
         )}

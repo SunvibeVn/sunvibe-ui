@@ -22,7 +22,7 @@ export function ListingSummarySection({ listing, t }: { listing: PublicListing; 
       {/* A space in the page's text: the KT-3 sentence ends in a date and a full stop, the rooms line starts with a
           number, and run together they would read as one number ("2026.2"). */}{" "}
       <p className="mt-1 text-body text-ink">{model.roomsLine}</p>
-      <p className="mt-4 text-small text-ink-subtle">{model.modeAndCodeLine}</p>
+      <p className="mt-4 text-small text-ink-muted">{model.modeAndCodeLine}</p>
     </Card>
   );
 }

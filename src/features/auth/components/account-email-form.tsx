@@ -76,14 +76,14 @@ function EmailBinding({ me }: { me: MeResponse }) {
   }
 
   return (
-    <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-      <h1 className="text-xl font-semibold text-navy-950">{replacing ? "Change your email" : "Add your email"}</h1>
-      <p className="mt-2 text-sm text-slate-600">
+    <section className="rounded-card border border-line bg-surface p-6 shadow-sm sm:p-8">
+      <h1 className="text-xl font-semibold text-ink">{replacing ? "Change your email" : "Add your email"}</h1>
+      <p className="mt-2 text-sm text-ink-muted">
         {replacing
           ? "You'll log in with the new email. We'll tell your current email about the change, and other devices are signed out."
           : "You'll log in with this email and use it to recover your password. Other devices are signed out."}
       </p>
-      {replacing && <p className="mt-3 text-sm break-all text-slate-800">Current email: {me.email}</p>}
+      {replacing && <p className="mt-3 text-sm break-all text-ink">Current email: {me.email}</p>}
 
       <div className="mt-6">
         {step ? (
@@ -94,7 +94,7 @@ function EmailBinding({ me }: { me: MeResponse }) {
       </div>
 
       <p className="mt-6 text-center text-sm">
-        <Link href={AUTH_ROUTES.account} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={AUTH_ROUTES.account} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Back to your account
         </Link>
       </p>
@@ -190,8 +190,8 @@ function BindCodeForm({ step, onBack }: { step: BindStep; onBack(state: FormStat
 
   return (
     <div className="space-y-5">
-      <p className="text-center text-sm break-words text-slate-600">
-        We sent a 6-digit code to <span className="font-semibold text-slate-800">{step.sentTo}</span>.
+      <p className="text-center text-sm break-words text-ink-muted">
+        We sent a 6-digit code to <span className="font-semibold text-ink">{step.sentTo}</span>.
       </p>
 
       <form action={formAction} className="space-y-5">

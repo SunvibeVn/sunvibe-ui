@@ -34,14 +34,14 @@ type ConfirmedProps = { item: Extract<ConfirmationItemView, { kind: "confirmed" 
 export function ConfirmationConfirmedItem({ item, actions }: ConfirmedProps) {
   const t = useTranslations("InventoryIntake");
   return (
-    <li className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h2 className="text-base font-semibold text-navy-950">{t("account.confirmedTitle")}</h2>
+    <li className="space-y-4 rounded-card border border-line bg-surface p-6 shadow-sm">
+      <h2 className="text-base font-semibold text-ink">{t("account.confirmedTitle")}</h2>
       {item.details !== null && <ConfirmationFacts details={item.details} />}
       {item.asksForPhrase ? (
         <PhraseForm requestId={item.requestId} actions={actions} />
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-slate-600">{t("account.phraseWaiting")}</p>
+          <p className="text-sm text-ink-muted">{t("account.phraseWaiting")}</p>
           <Button
             variant="secondary"
             onClick={() => {
@@ -88,9 +88,9 @@ function PhraseForm({ requestId, actions }: { requestId: string; actions: ItemAc
   }, [state, phraseId]);
 
   return (
-    <form action={dispatch} noValidate className="space-y-3 rounded-lg border border-violet-200 bg-violet-50 p-4">
-      <h3 className="text-sm font-semibold text-violet-900">{t("account.phraseTitle")}</h3>
-      <p className="text-sm text-violet-900">{t("account.phraseIntro")}</p>
+    <form action={dispatch} noValidate className="space-y-3 rounded-lg border border-line bg-surface-muted p-4">
+      <h3 className="text-sm font-semibold text-ink">{t("account.phraseTitle")}</h3>
+      <p className="text-sm text-ink">{t("account.phraseIntro")}</p>
       {state.message !== null && <ConfirmationMessage value={state.message} />}
       <fieldset disabled={pending}>
         <FormField id={phraseId} label={t("account.phrase")} required error={phraseError}>
@@ -146,9 +146,9 @@ function WithdrawForm({ requestId, actions }: { requestId: string; actions: Item
   }, [state, passwordId]);
 
   return (
-    <form action={dispatch} noValidate className="space-y-3 border-t border-slate-100 pt-4">
-      <h3 className="text-sm font-semibold text-slate-900">{t("account.withdrawTitle")}</h3>
-      <p className="text-sm text-slate-600">{t("account.withdrawIntro")}</p>
+    <form action={dispatch} noValidate className="space-y-3 border-t border-line pt-4">
+      <h3 className="text-sm font-semibold text-ink">{t("account.withdrawTitle")}</h3>
+      <p className="text-sm text-ink-muted">{t("account.withdrawIntro")}</p>
       {state.message !== null && <ConfirmationMessage value={state.message} />}
       <fieldset disabled={pending}>
         <FormField id={passwordId} label={t("account.password")} required error={passwordError}>

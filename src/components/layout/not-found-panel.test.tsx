@@ -2,11 +2,21 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { buttonClass } from "@/components/ui/button";
+import { siteConfig } from "@/config/site";
 import vi from "@/i18n/messages/vi.json";
 
 import { NotFoundPanel } from "./not-found-panel";
 
 describe("NotFoundPanel (marketing-landing SV-250)", () => {
+  it("notFoundPanel_rendersImageLogo", () => {
+    render(<NotFoundPanel texts={vi.NotFound} lang="vi" />);
+
+    const logo = screen.getByRole("img", { name: siteConfig.name });
+    expect(decodeURIComponent(logo.getAttribute("src") ?? "")).toContain("/images/brand/43space-logo-dark.png");
+    expect(logo.classList.contains("h-9")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1 }).classList.contains("font-serif")).toBe(true);
+  });
+
   it("notFoundPanel_rendersTitleMessageAndHomeLink", () => {
     const { container } = render(<NotFoundPanel texts={vi.NotFound} lang="vi" />);
 

@@ -61,11 +61,11 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
       aria-labelledby={titleId}
       onCancel={handleCancel}
       onClick={handleBackdropClick}
-      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-card border border-line bg-surface p-0 text-ink shadow-raised backdrop:bg-ink/50"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-control border border-line bg-surface p-0 text-ink shadow-raised backdrop:bg-ink/50"
     >
       <div className="flex max-h-[85vh] flex-col">
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
-          <h2 id={titleId} className="text-base font-semibold">
+          <h2 id={titleId} className="font-serif text-base font-normal">
             {title}
           </h2>
           {closeLabel && (

@@ -17,6 +17,9 @@ import { ListingResultCard } from "./listing-result-card";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
+/** The count line in the prototype's results-toolbar look: 13 px muted over a line rule (spec 2.4). */
+const COUNT_LINE = "mb-3 border-b border-line pb-3 text-meta text-ink-muted";
+
 /** "142 tin · Xếp theo: …" or "Hơn 1.000 tin · Xếp theo: …": one line, one element (spec section 5). */
 function countLine(s: ListingSearchTranslate, count: number, countCapped: boolean): string {
   const total = countCapped ? s("home.countCapped") : s("home.count", { count });
@@ -37,10 +40,13 @@ function readableCards(cards: PublicListingCard[], t: ListingDetailTranslate, s:
   }
 }
 
+/** The prototype's `.listing-empty` look of the empty, past-end and failed states (marketing-landing home V9-19 spec 2.4). */
+const STATE = "py-[26px] text-body text-ink-muted";
+
 function Failed({ s, searchParams }: { s: ListingSearchTranslate; searchParams: SearchParams }) {
   return (
-    <div className="mt-6">
-      <p className="text-body text-ink">{s("home.failed")}</p>
+    <div className={STATE}>
+      <p>{s("home.failed")}</p>
       {/* A plain anchor without a fragment: a full document request, so the server reads the list again (E07S13-D4). */}
       <a href={homeRetryHref(searchParams)} className={`mt-4 ${buttonClass({ variant: "secondary" })}`}>
         {s("home.retry")}
@@ -66,12 +72,12 @@ export async function HomeListingsList({ searchParams }: { searchParams: Promise
   const s: ListingSearchTranslate = await getTranslations("ListingSearch");
 
   if (state.kind === "failed") return <Failed s={s} searchParams={query} />;
-  if (state.kind === "empty") return <p className="mt-6 text-body text-ink">{s("home.empty")}</p>;
+  if (state.kind === "empty") return <p className={STATE}>{s("home.empty")}</p>;
   if (state.kind === "past-end") {
     return (
-      <div className="mt-6">
-        <p className="text-small text-ink-muted">{countLine(s, state.count, state.countCapped)}</p>
-        <p className="mt-6 text-body text-ink">{s("home.pastEnd")}</p>
+      <div className="mt-4">
+        <p className={COUNT_LINE}>{countLine(s, state.count, state.countCapped)}</p>
+        <p className={STATE}>{s("home.pastEnd")}</p>
         <Link href={homePageHref(1)} prefetch={false} className={`mt-4 ${buttonClass({ variant: "secondary" })}`}>
           {s("home.firstPage")}
         </Link>
@@ -80,30 +86,35 @@ export async function HomeListingsList({ searchParams }: { searchParams: Promise
   }
 
   const t: ListingDetailTranslate = await getTranslations("ListingDetail");
+  const home = await getTranslations("Home");
   const { page, totalPages, list } = state;
   if (!readableCards(list.cards, t, s)) return <Failed s={s} searchParams={query} />;
   return (
-    <div className="mt-6">
-      <p className="text-small text-ink-muted">{countLine(s, list.count, list.countCapped)}</p>
-      <ul className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="mt-4">
+      <p className={COUNT_LINE}>{countLine(s, list.count, list.countCapped)}</p>
+      <ul className="grid grid-cols-1 gap-6 tablet:grid-cols-3 tablet:max-compact:grid-cols-2">
         {list.cards.map((card) => (
           <li key={card.code}>
             <ListingResultCard card={card} t={t} s={s} />
           </li>
         ))}
       </ul>
-      <div className="mt-8">
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          hrefFor={homePageHref}
-          label={s("home.pages")}
-          summary={s("home.pageSummary", { page, total: totalPages })}
-          previousLabel={s("home.previous")}
-          nextLabel={s("home.next")}
-          inactiveEnds="hidden"
-        />
-      </div>
+      {totalPages > 1 ? (
+        <div className="mt-5">
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            hrefFor={homePageHref}
+            label={s("home.pages")}
+            summary={s("home.pageSummary", { page, total: totalPages })}
+            previousLabel={s("home.previous")}
+            nextLabel={s("home.next")}
+            inactiveEnds="hidden"
+            display="numbered"
+            pageLabel={(number) => home("listings.pageLabel", { page: number })}
+          />
+        </div>
+      ) : null}
       {page === LAST_HOME_PAGE && list.countCapped ? (
         <p className="mt-4 text-small text-ink-muted">{s("home.capNote")}</p>
       ) : null}

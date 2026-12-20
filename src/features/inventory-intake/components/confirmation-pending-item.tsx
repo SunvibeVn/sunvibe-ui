@@ -55,10 +55,10 @@ export function ConfirmationPendingItem({ item, actions }: { item: Extract<Confi
   useLayoutEffect(() => () => setOpened(null), []);
 
   return (
-    <li className="space-y-3 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+    <li className="space-y-3 rounded-card border border-line bg-surface p-6 shadow-sm">
       <div>
-        <h2 className="text-base font-semibold text-navy-950">{t("account.pendingTitle")}</h2>
-        {item.expiresAt !== null && <p className="text-sm text-slate-600">{t("account.ends", { date: formatDateTime(item.expiresAt) })}</p>}
+        <h2 className="text-base font-semibold text-ink">{t("account.pendingTitle")}</h2>
+        {item.expiresAt !== null && <p className="text-sm text-ink-muted">{t("account.ends", { date: formatDateTime(item.expiresAt) })}</p>}
       </div>
       {opened === null ? (
         <CodeForm requestId={item.requestId} actions={actions} onOpened={setOpened} />
@@ -181,8 +181,8 @@ function DetailsForm({ requestId, opened, actions, onClose }: DetailsFormProps) 
       <ConfirmationFacts details={details} />
       {details.statement?.text && (
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">{t("account.statement")}</h3>
-          <p className="mt-1 text-sm text-slate-700">{details.statement.text}</p>
+          <h3 className="text-sm font-semibold text-ink">{t("account.statement")}</h3>
+          <p className="mt-1 text-sm text-ink">{details.statement.text}</p>
         </div>
       )}
       <fieldset disabled={pending}>
@@ -209,7 +209,7 @@ function DetailsForm({ requestId, opened, actions, onClose }: DetailsFormProps) 
           {t("account.backToCode")}
         </Button>
         {pending && (
-          <span role="status" className="text-sm text-slate-600">
+          <span role="status" className="text-sm text-ink-muted">
             {t("account.saving")}
           </span>
         )}

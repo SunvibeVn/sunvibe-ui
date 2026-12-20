@@ -25,15 +25,15 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       </Suspense>
       {/* `legacy-login` has no link: only the people told of it use /login/phone (auth-email-access D4-1). */}
       {mode === "on" && (
-        <p className="mt-6 text-center text-sm text-slate-600">
-          <Link href={AUTH_ROUTES.loginPhone} className="font-semibold text-violet-700 hover:text-violet-800">
+        <p className="mt-6 text-center text-sm text-ink-muted">
+          <Link href={AUTH_ROUTES.loginPhone} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
             Log in with your phone number
           </Link>
         </p>
       )}
-      <p className="mt-6 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-ink-muted">
         New to Sunvibe?{" "}
-        <Link href={AUTH_ROUTES.signUp} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={AUTH_ROUTES.signUp} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Create an account
         </Link>
       </p>

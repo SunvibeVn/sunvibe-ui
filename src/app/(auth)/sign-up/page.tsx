@@ -19,15 +19,15 @@ export default function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
         <SignUpEmailForm />
       </div>
       {mode === "on" && (
-        <p className="mt-6 text-center text-sm text-slate-600">
-          <Link href={AUTH_ROUTES.signUpPhone} className="font-semibold text-violet-700 hover:text-violet-800">
+        <p className="mt-6 text-center text-sm text-ink-muted">
+          <Link href={AUTH_ROUTES.signUpPhone} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
             Sign up with your phone number
           </Link>
         </p>
       )}
-      <p className="mt-6 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-ink-muted">
         Already have an account?{" "}
-        <Link href={AUTH_ROUTES.login} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={AUTH_ROUTES.login} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Log in
         </Link>
       </p>
