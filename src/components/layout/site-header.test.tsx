@@ -41,6 +41,23 @@ describe("SiteHeader (pins)", () => {
   });
 });
 
+// V9-19 spec 2.1, revision 4 (SV-382): the bar is full width with the prototype's padding, not the site container.
+describe("SiteHeader width", () => {
+  it("siteHeader_fullWidthWithPrototypePadding", () => {
+    render(<SiteHeader actions={actions} />);
+
+    const grid = screen.getByRole("banner").querySelector("nav")!;
+    const tokens = classTokens(grid);
+    expect(tokens).toEqual(expect.arrayContaining(["px-3", "tablet:px-6", "compact:px-10"]));
+    expect(tokens).not.toContain("max-w-site");
+    expect(tokens).not.toContain("mx-auto");
+    expect(tokens).not.toContain("px-(--layout-gutter)");
+    const actionsBox = classTokens(screen.getByTestId("header-actions").parentElement!);
+    expect(actionsBox).toEqual(expect.arrayContaining(["gap-0", "tablet:gap-2.5", "compact:gap-6"]));
+    expect(actionsBox.filter((token) => /^(sm:)?gap-0\.5$|^sm:gap-2$/.test(token))).toEqual([]);
+  });
+});
+
 // The header's rules for every link and button inside it, those of `actions` included (spec 4.8): the ink focus
 // outline, 44x44 below `sm` and 24x24 from `sm`. None sets a display, which would beat the items' own `hidden`.
 const DESCENDANT_RULES = [

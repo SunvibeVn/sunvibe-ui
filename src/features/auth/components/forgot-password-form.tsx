@@ -52,7 +52,7 @@ function ChannelTabs() {
   const [channel, setChannel] = useState<Channel>("email");
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Reset method" className="grid grid-cols-2 rounded-full bg-slate-100 p-1">
+      <div role="tablist" aria-label="Reset method" className="grid grid-cols-2 rounded-full bg-surface-muted p-1">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -63,7 +63,7 @@ function ChannelTabs() {
             aria-controls={`panel-${tab.id}`}
             onClick={() => setChannel(tab.id)}
             className={`rounded-full py-2 text-sm font-semibold transition-colors ${
-              channel === tab.id ? "bg-white text-navy-950 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              channel === tab.id ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"
             }`}
           >
             {tab.label}
@@ -99,7 +99,7 @@ function EmailForm({ onStartOver }: { onStartOver(): void }) {
         <Link
           href={AUTH_ROUTES.login}
           onClick={onStartOver}
-          className="block text-center text-sm font-semibold text-violet-700 hover:text-violet-800"
+          className="block text-center text-sm font-semibold text-link underline underline-offset-2 hover:decoration-2"
         >
           Back to log in
         </Link>

@@ -19,9 +19,9 @@ export default function ForgotPasswordPage() {
         }
       />
       <ForgotPasswordForm smsEnabled={smsEnabled} />
-      <p className="mt-8 text-center text-sm text-slate-600">
+      <p className="mt-8 text-center text-sm text-ink-muted">
         Remembered it?{" "}
-        <Link href={AUTH_ROUTES.login} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={AUTH_ROUTES.login} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Log in
         </Link>
       </p>

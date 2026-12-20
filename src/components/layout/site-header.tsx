@@ -28,11 +28,11 @@ export function SiteHeader({ actions }: { actions?: ReactNode }) {
       data-header-hidden={hidden}
       className={`sticky top-0 z-50 h-(--site-header-height) border-b border-line bg-page transition-transform duration-[220ms] focus-within:transition-none motion-reduce:transition-none ${hidden ? "site-header-hidden" : ""} ${DESCENDANTS}`}
     >
-      <nav className="mx-auto grid h-full max-w-site grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-(--layout-gutter)">
+      <nav className="grid h-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-3 tablet:px-6 compact:px-10">
         <Link href="/" aria-label={`${siteConfig.name} home`} className="col-start-2 inline-flex min-h-11 items-center rounded-base">
           <Logo tone="image" imageSizeClassName="h-auto w-[116px] tablet:w-[150px] [@media(max-width:350px)]:w-[108px]" />
         </Link>
-        <div className="col-start-3 flex min-w-0 max-w-full items-center justify-self-end gap-0.5 sm:gap-2">
+        <div className="col-start-3 flex min-w-0 max-w-full items-center justify-self-end gap-0 tablet:gap-2.5 compact:gap-6">
           {actions}
         </div>
       </nav>

@@ -353,6 +353,25 @@ const V919_PUBLIC_FILES = [
   "features/auth/components/user-menu-panel.tsx",
   "features/workspace/components/workspace-link.tsx",
 ];
+// Part A2, the auth and account screens (V9-19 spec 5.6, AC-A2): they also hold no raw hex colour in an attribute or style.
+const V919_PART_A2_FOLDERS = ["app/(auth)", "app/(onboarding)", "app/(platform)", "features/auth"];
+// The inventory-intake components that /account and /account/property-confirmations render: every component reached by
+// the relative imports of the account entry (inventory-intake/client.ts), so a shared staff component pulled in later
+// joins the check.
+const INTAKE_COMPONENTS = "features/inventory-intake/components";
+function accountIntakeComponents() {
+  const found = new Set<string>();
+  const visit = (name: string) => {
+    const file = [`${INTAKE_COMPONENTS}/${name}.tsx`, `${INTAKE_COMPONENTS}/${name}.ts`].find((candidate) => existsSync(new URL(candidate, SRC)));
+    if (!file || found.has(file)) return;
+    found.add(file);
+    for (const match of readSource(file).matchAll(/from "\.\/([\w-]+)"/g)) visit(match[1]);
+  };
+  for (const match of readSource("features/inventory-intake/client.ts").matchAll(/from "\.\/components\/([\w-]+)"/g)) visit(match[1]);
+  return [...found].sort();
+}
+const V919_PART_A2_FILES = ["features/workspace/components/workspace-account-card.tsx", ...accountIntakeComponents()];
+const V919_RAW_HEX = /"#[0-9a-fA-F]{3,8}"/;
 const V919_RETIRED_COLOUR_CLASSES = [
   /\b(bg|text|border|ring|outline|fill|stroke|from|via|to|divide|placeholder|decoration)-(brand|brand-tint|ink-subtle|ink-inverse-muted|line-inverse)(?![\w-])/,
   /-(navy|orange|amber|cyan|sky|slate|indigo|violet|purple|emerald|rose|red|green|blue|gray)-\d{2,3}\b/,
@@ -363,13 +382,22 @@ const V919_RETIRED_COLOUR_CLASSES = [
 
 describe("design tokens: the V9-19 public surfaces", () => {
   it("designTokens_publicFilesUseV919TokensOnly", () => {
-    const files = [...V919_PUBLIC_FOLDERS.flatMap((folder) => sourceFiles(folder, /\.(tsx?|css)$/)), ...V919_PUBLIC_FILES];
+    const partA2Folders = V919_PART_A2_FOLDERS.map((folder) => sourceFiles(folder, /\.(tsx?|css)$/));
+    for (const [index, files] of partA2Folders.entries()) expect(files.length, V919_PART_A2_FOLDERS[index]).toBeGreaterThan(0);
+    expect(V919_PART_A2_FILES).toEqual(expect.arrayContaining([
+      `${INTAKE_COMPONENTS}/confirmation-flow.tsx`,
+      `${INTAKE_COMPONENTS}/confirmation-facts.tsx`,
+      `${INTAKE_COMPONENTS}/confirmations-account-card.tsx`,
+    ]));
+    const partA2 = new Set([...partA2Folders.flat(), ...V919_PART_A2_FILES]);
+    const files = [...V919_PUBLIC_FOLDERS.flatMap((folder) => sourceFiles(folder, /\.(tsx?|css)$/)), ...V919_PUBLIC_FILES, ...partA2];
     const matches = files.flatMap((file) =>
       readSource(file).split(/\r?\n/).flatMap((line, index) => {
         const source = file === TABS_EXCEPTION.file && /^\s*workspace:/.test(line)
           ? TABS_EXCEPTION.classes.reduce((text, allowed) => text.replace(allowed, ""), line)
           : line;
-        return V919_RETIRED_COLOUR_CLASSES.some((pattern) => pattern.test(source)) ? [`${file}:${index + 1}: ${source.trim()}`] : [];
+        const patterns = partA2.has(file) ? [...V919_RETIRED_COLOUR_CLASSES, V919_RAW_HEX] : V919_RETIRED_COLOUR_CLASSES;
+        return patterns.some((pattern) => pattern.test(source)) ? [`${file}:${index + 1}: ${source.trim()}`] : [];
       }),
     );
     expect(matches).toEqual([]);
@@ -396,8 +424,9 @@ describe("design tokens: allowed logo tones and assets (V9-19 spec 4.3)", () => 
       "components/layout/route-site-error-panel.tsx",
       "components/layout/site-footer.tsx",
       "components/layout/site-header.tsx",
+      "features/auth/components/auth-shell.tsx",
     ]);
-    expect(callers("light")).toEqual(["features/auth/components/auth-shell.tsx"]);
+    expect(callers("light")).toEqual([]);
     expect(callers("brand")).toEqual([]);
   });
 

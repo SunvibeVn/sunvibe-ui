@@ -31,8 +31,8 @@ export default function PhoneLoginPage({ searchParams }: PageProps<"/login/phone
       <Suspense fallback={<FormSkeleton fields={2} />}>
         <PhoneLoginSection searchParams={searchParams} />
       </Suspense>
-      <p className="mt-6 text-center text-sm text-slate-600">
-        <Link href={AUTH_ROUTES.login} className="font-semibold text-violet-700 hover:text-violet-800">
+      <p className="mt-6 text-center text-sm text-ink-muted">
+        <Link href={AUTH_ROUTES.login} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Log in with your email
         </Link>
       </p>
