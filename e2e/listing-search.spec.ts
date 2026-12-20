@@ -242,19 +242,25 @@ test.describe("the search page with the local API", () => {
     await page.goto("/rentals/long-term?province=48");
     await expect(page.getByRole("heading", { level: 1, name: PROVINCE_TITLE, exact: true })).toBeVisible(SETTLE);
 
+    // (1) From tablet the filters are the left column, not a toggle: at 1440 px, before any click on "Bộ lọc", the
+    // panel is still closed and the province select shows (spec 3.4; ui-ux-review "Filters are reachable").
+    const filterPanel = searchMain(page).locator("details");
+    expect(await filterPanel.evaluate((details) => (details as HTMLDetailsElement).open), "(1) the panel closed at 1440px").toBe(false);
+    await expect(page.getByLabel("Tỉnh/thành", { exact: true }), "(1) the province select at 1440px").toBeVisible();
+
     for (const width of [320, 375, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(page.getByRole("heading", { level: 1 }), `(1) the h1 at ${width}px`).toBeVisible();
-      expect(await page.locator('select[name="province"]').count(), `(1) the filter controls at ${width}px`).toBeGreaterThan(0);
+      await expect(page.getByRole("heading", { level: 1 }), `(2) the h1 at ${width}px`).toBeVisible();
+      expect(await page.locator('select[name="province"]').count(), `(2) the filter controls at ${width}px`).toBeGreaterThan(0);
       // Below 760 px the filters sit in "Bộ lọc", closed: opened, so its ward list is measured too.
       const summary = page.getByText("Bộ lọc", { exact: true });
       if (await summary.isVisible()) {
         const panel = page.locator("details").filter({ has: summary });
         if (!(await panel.evaluate((details) => (details as HTMLDetailsElement).open))) await summary.click();
-        await expect(page.getByRole("checkbox").first(), `(2) the ward list at ${width}px`).toBeVisible();
+        await expect(page.getByRole("checkbox").first(), `(3) the ward list at ${width}px`).toBeVisible();
       }
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      expect(overflow, `(3) sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
+      expect(overflow, `(4) sideways scroll at ${width}px`).toBeLessThanOrEqual(0);
     }
   });
 

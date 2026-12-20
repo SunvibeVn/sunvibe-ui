@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
+import { compile } from "tailwindcss";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The edges are replaced: the server translator (the vi messages) and the router of the two client forms.
@@ -70,6 +74,46 @@ function inOrder(...nodes: Node[]): boolean {
 
 function orderSelect(): HTMLSelectElement {
   return screen.getByRole("combobox", { name: "Xếp theo" }) as HTMLSelectElement;
+}
+
+/** The CSS Tailwind writes for `classes` with the app's globals.css, from its utilities layer on. */
+async function utilitiesOf(classes: string): Promise<string> {
+  const tailwindIndex = readFileSync(path.resolve("node_modules/tailwindcss/index.css"), "utf8");
+  const compiler = await compile(readFileSync(path.resolve("src/app/globals.css"), "utf8"), {
+    base: "/",
+    loadStylesheet: async (id, base) => {
+      if (id !== "tailwindcss") throw new Error(`unexpected stylesheet ${id}`);
+      return { path: "node_modules/tailwindcss/index.css", base, content: tailwindIndex };
+    },
+  });
+  const output = compiler.build(classes.split(/\s+/).filter(Boolean));
+  const start = output.indexOf("@layer utilities {");
+  return start < 0 ? "" : output.slice(start);
+}
+
+/** For each `display: none` of a nested CSS text, the at-rules and selectors that hold it, outermost first. */
+function hidingContexts(cssText: string): string[][] {
+  const contexts: string[][] = [];
+  const stack: string[] = [];
+  let text = "";
+  const declarationEnds = () => {
+    if (text.trim().replace(/\s+/g, " ") === "display: none") contexts.push([...stack]);
+    text = "";
+  };
+  for (const char of cssText) {
+    if (char === "{") {
+      stack.push(text.trim());
+      text = "";
+    } else if (char === "}") {
+      declarationEnds();
+      stack.pop();
+    } else if (char === ";") {
+      declarationEnds();
+    } else {
+      text += char;
+    }
+  }
+  return contexts;
 }
 
 describe("SearchPageSection", () => {
@@ -192,7 +236,8 @@ describe("SearchPageSection", () => {
     expect(panel.hasAttribute("open")).toBe(false);
     const summary = panel.querySelector(":scope > summary") as HTMLElement;
     expect(summary.textContent?.trim()).toBe("Bộ lọc");
-    // Closed on phones; from `tablet` the summary is hidden and the content always shows, as a left column.
+    // Closed on phones; from `tablet` the summary is hidden (where `::details-content` works: the case below) and the
+    // content always shows, as a left column.
     expect(summary.className).toContain("tablet:hidden");
     expect(panel.className).toContain("tablet:details-content:block");
     expect(panel.className).toContain("tablet:details-content:[content-visibility:visible]");
@@ -201,5 +246,20 @@ describe("SearchPageSection", () => {
     expect(within(panel).getByRole("group", { name: "Xã/phường" })).toBeTruthy();
     expect(within(panel).getByRole("button", { name: "Áp dụng" })).toBeTruthy();
     expect(within(panel).queryByRole("combobox", { name: "Xếp theo" })).toBeNull();
+  });
+
+  it("searchPageSection_filterPanel_toggleKeptWithoutDetailsContent", async () => {
+    const { container } = await show(shown(appliedOf({ province: DA_NANG })));
+    const summary = container.querySelector("details > summary") as HTMLElement;
+
+    // From `tablet` the summary is hidden only where `::details-content` shows the closed panel's content. A browser
+    // without it drops those rules, so it must keep "Bộ lọc" as a toggle at every width: the form can always be opened
+    // (spec 3.4 "From tablet: the panel in a left column"; ui-ux-review "Filters are reachable").
+    const contexts = hidingContexts(await utilitiesOf(summary.className));
+    expect(contexts.length).toBeGreaterThan(0);
+    for (const context of contexts) {
+      expect(context).toContain("@supports selector(::details-content)");
+      expect(context.some((rule) => rule.startsWith("@media") && rule.includes("47.5rem"))).toBe(true);
+    }
   });
 });

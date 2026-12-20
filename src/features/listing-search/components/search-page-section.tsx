@@ -24,12 +24,14 @@ export type SearchPageForms = { Filter: typeof SearchFilterForm; Sort: typeof Se
 /**
  * The filter panel: a `<details>` "Bộ lọc", closed by default below `tablet`; from `tablet` its summary is hidden and
  * its content always shows, as the left column (spec 3.4: "Phones ... closed by default", "From tablet: the panel in a
- * left column"). The content is shown through `::details-content`, which holds a closed panel's content.
+ * left column"). The content is shown through `::details-content`, which holds a closed panel's content. A browser
+ * without that pseudo-element drops those rules, so the summary hides only where `@supports` finds it: there the
+ * summary stays, and "Bộ lọc" opens the column at every width.
  */
 const PANEL =
   "rounded-control border border-line bg-surface tablet:w-64 tablet:shrink-0 tablet:border-0 tablet:bg-transparent tablet:details-content:block tablet:details-content:[content-visibility:visible]";
 const SUMMARY =
-  "flex min-h-11 cursor-pointer items-center px-4 text-small font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus tablet:hidden";
+  "flex min-h-11 cursor-pointer items-center px-4 text-small font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus supports-[selector(::details-content)]:tablet:hidden";
 
 /**
  * The body of the long-term rental search page (listing-search E07-S8 spec 3.4; BR-4, BR-5, BR-8, BR-9; E07S8-D12,
