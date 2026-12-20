@@ -430,5 +430,40 @@
       "noPhoto": "Chưa có ảnh",
       "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
     }
+  },
+  "Home": {
+    "hero": {
+      "label": "Khám phá không gian sống",
+      "eyebrow": "43space",
+      "titleStart": "Tìm không gian phù hợp tại Đà Nẵng",
+      "titleEnd": "nhanh chóng và dễ dàng",
+      "previous": "Ảnh trước",
+      "next": "Ảnh sau",
+      "position": "{current} / {total}",
+      "photos": {
+        "first": "Phòng khách căn hộ với ánh sáng tự nhiên và ban công nhìn ra thành phố",
+        "second": "Không gian phòng khách sáng và ấm áp",
+        "third": "Căn hộ với cửa kính và ban công"
+      }
+    },
+    "search": {
+      "title": "Nơi chúng ta bắt đầu",
+      "account": "Tìm không gian nhanh hơn: <signUp>đăng ký</signUp> hoặc <logIn>đăng nhập</logIn>"
+    },
+    "service": {
+      "title": "Đồng hành cùng bạn.",
+      "survey": {
+        "title": "Khảo sát thực tế",
+        "description": "Thông tin rõ ràng trước khi xem nhà."
+      },
+      "viewing": {
+        "title": "Hỗ trợ xem nhà",
+        "description": "Đội ngũ 43space hỗ trợ đặt lịch."
+      },
+      "renting": {
+        "title": "Hỗ trợ thủ tục thuê",
+        "description": "Đồng hành cùng bạn trong quá trình thuê nhà."
+      }
+    }
   }
 }

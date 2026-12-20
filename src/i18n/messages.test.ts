@@ -754,3 +754,42 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
     expect(en).not.toHaveProperty("ListingSearch");
   });
 });
+
+describe("vi.json Home, the V9-19 home page (marketing-landing home V9-19 spec 2.1 to 2.3)", () => {
+  const all: Record<string, unknown> = vi;
+
+  it("home_texts_exactWords", () => {
+    expect(all.Home).toEqual({
+      hero: {
+        label: "Khám phá không gian sống",
+        eyebrow: "43space",
+        titleStart: "Tìm không gian phù hợp tại Đà Nẵng",
+        titleEnd: "nhanh chóng và dễ dàng",
+        previous: "Ảnh trước",
+        next: "Ảnh sau",
+        position: "{current} / {total}",
+        photos: {
+          first: "Phòng khách căn hộ với ánh sáng tự nhiên và ban công nhìn ra thành phố",
+          second: "Không gian phòng khách sáng và ấm áp",
+          third: "Căn hộ với cửa kính và ban công",
+        },
+      },
+      search: {
+        title: "Nơi chúng ta bắt đầu",
+        account: "Tìm không gian nhanh hơn: <signUp>đăng ký</signUp> hoặc <logIn>đăng nhập</logIn>",
+      },
+      service: {
+        title: "Đồng hành cùng bạn.",
+        survey: { title: "Khảo sát thực tế", description: "Thông tin rõ ràng trước khi xem nhà." },
+        viewing: { title: "Hỗ trợ xem nhà", description: "Đội ngũ 43space hỗ trợ đặt lịch." },
+        renting: { title: "Hỗ trợ thủ tục thuê", description: "Đồng hành cùng bạn trong quá trình thuê nhà." },
+      },
+    });
+  });
+
+  it("home_texts_noSunvibe", () => {
+    const texts = leaves(all.Home);
+    expect(texts.length).toBeGreaterThan(0);
+    for (const [key, text] of texts) expect(text, key).not.toMatch(/sunvibe/i);
+  });
+});
