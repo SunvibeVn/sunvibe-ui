@@ -166,6 +166,8 @@ Noto Sans 400, 500 and 600 and Noto Serif 400 normal and italic load with Latin 
 swap. Only Sans is preloaded. Serif is for display titles and dialog headings. Set `text-public` for 14 px
 text in marketing and public listing shell content. Other shells use the existing scale. Controls use 16 px below
 `sm` and 14 px from `sm`.
+Home section titles are 20 px below 760 px and `text-section` from 760 px. The home search title "Nơi chúng ta bắt
+đầu" is a one-off of the V9-19 prototype: Noto Serif italic 32 px, line height 1.35, on that title only.
 
 ## Components
 
@@ -177,12 +179,13 @@ text in marketing and public listing shell content. Other shells use the existin
 | Ghost button | Transparent with ink text and a muted surface on hover. |
 | Inverse button | White surface and ink text on primary or photo surfaces, muted surface on hover and inverse focus. |
 | Inputs, selects and textareas | White surface, 1 px strong border, control radius and muted placeholder. Use two-colour focus and the error token for invalid controls. |
-| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow. |
+| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow; `fill` makes a card as tall as its grid cell, so a row of listing tiles lines up. |
 | Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. |
 | Tabs | Standard uses ink for the selected label and underline. Workspace keeps its violet selection. |
 | Dialog | Control radius, line border and a serif title. |
 | Header | Sticky page-coloured bar with a line border, full width with 12 px inline padding (24 px from 760 px, 40 px from 901 px), centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
 | Footer | Page background and top rule, linked logo, tagline, links to available destinations, and legal name and contact in the site's language. |
+| Home hero carousel | Photo on top with 44 px photo buttons in the text row on phones; from 760 px the buttons sit over the photo's sides as opaque white chevrons on a translucent ink disc (`ink` at 55 %, 75 % on hover and focus), with the two-colour focus: a white outline over an ink band. The prototype's bare chevron at 50 % opacity measured under 3:1 on the bright photo (R-6), so the disc replaces it [DEL-11]. A polite region says the position; no autoplay. The `hero-photo-enter` utility slides and fades the incoming photo for 420 ms and does nothing under reduced motion. |
 | Error and not-found panels | Light surfaces, image logo and serif headings. |
 
 Primary and action buttons use a 2 px ink outline, offset 2 px so it contrasts with the page around the button.

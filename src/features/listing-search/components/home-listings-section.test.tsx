@@ -67,7 +67,7 @@ describe("HomeListingsSection", () => {
 
     const section = container.querySelector("section");
     expect(section?.id).toBe("home-listings");
-    expect(section?.className).toContain("border-t border-line bg-surface-muted");
+    expect(section?.className).toContain("mx-auto w-full max-w-site px-(--layout-gutter)");
     const heading = screen.getByRole("heading", { level: 2 });
     expect(heading.textContent?.trim()).toBe(TITLE);
     expect(section?.getAttribute("aria-labelledby")).toBe(heading.id);
@@ -97,5 +97,15 @@ describe("HomeListingsSection", () => {
     expect(link.className).toContain("text-link");
     expect(link.className).toContain("underline");
     expect(container.querySelector("button")).toBeNull();
+  });
+
+  it("homeListingsSection_titleVisible", async () => {
+    const element = await HomeListingsSection({ searchParams: Promise.resolve({}) });
+    await act(async () => render(element));
+
+    // US-11 AC-1, AC-9, BR-19: the block keeps its visible title, in the service band's serif style (spec 2.4).
+    const heading = screen.getByRole("heading", { level: 2, name: TITLE });
+    expect(heading.className).not.toContain("sr-only");
+    expect([...heading.classList]).toEqual(expect.arrayContaining(["font-serif", "text-xl", "tablet:text-section"]));
   });
 });

@@ -25,9 +25,11 @@ describe("the home page (listing-search E07-S13 spec E07S13-D1, D3)", () => {
     expect(page.metadata).toEqual({});
   });
 
-  it("homePage_sectionBetweenFeaturesAndCta_searchParamsNotAwaited", async () => {
+  // Replaces the placement test of the old page (the block between the removed features and CTA sections): the V9-19
+  // home places it after the service band (E07S13-D1 as redesigned by the owner on 2026-12-19).
+  it("homePage_sectionAfterServiceBand_searchParamsNotAwaited", async () => {
     const page = await loadPage("true");
-    const { FeaturesSection, CtaSection } = await import("@/features/marketing");
+    const { ServiceSection } = await import("@/features/marketing");
     const { HomeListingsSection } = await import("@/features/listing-search");
     let read = false;
     const searchParams = Promise.resolve({});
@@ -41,10 +43,26 @@ describe("the home page (listing-search E07-S13 spec E07S13-D1, D3)", () => {
     const children: Array<{ type: unknown; props: Record<string, unknown> }> = element.props.children;
     const types = children.map((child) => child.type);
     const at = types.indexOf(HomeListingsSection);
-    expect(at).toBeGreaterThan(0);
-    expect(types[at - 1]).toBe(FeaturesSection);
-    expect(types[at + 1]).toBe(CtaSection);
+    expect(at).toBe(children.length - 1);
+    expect(types[at - 1]).toBe(ServiceSection);
     expect(children[at].props.searchParams).toBe(tracked);
     expect(read).toBe(false);
+  });
+
+  // marketing-landing home V9-19 spec 2: hero, search section (its account line for visitors only), service band, list.
+  it("homePage_sectionsInPrototypeOrder", async () => {
+    const page = await loadPage("true");
+    const { HeroSection, SearchSection, ServiceSection } = await import("@/features/marketing");
+    const { HomeListingsSection } = await import("@/features/listing-search");
+    const { GuestOnly } = await import("@/features/auth/public");
+
+    const element = page.default({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+
+    const children: Array<{ type: unknown; props: Record<string, unknown> }> = element.props.children;
+    expect(children.map((child) => child.type)).toEqual([HeroSection, SearchSection, ServiceSection, HomeListingsSection]);
+    const wrapAccount = children[1].props.wrapAccount as (line: string) => { type: unknown; props: { children: unknown } };
+    const wrapped = wrapAccount("the account line");
+    expect(wrapped.type).toBe(GuestOnly);
+    expect(wrapped.props.children).toBe("the account line");
   });
 });

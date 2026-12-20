@@ -138,6 +138,27 @@
   }
 }
 
+/* The home hero's incoming photo: a short slide from the side it comes from (--hero-photo-from) with a fade, 420 ms,
+   none under reduced motion (marketing-landing home V9-19 spec 2.1, 5.2). */
+@keyframes hero-photo-enter {
+  from {
+    transform: translateX(var(--hero-photo-from, 8%));
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@utility hero-photo-enter {
+  animation: hero-photo-enter 420ms cubic-bezier(.22, .61, .36, 1) both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* SiteHeader keeps focus reachable while its sticky bar moves out of view. */
 @utility site-header-hidden {
   &:not(:focus-within) {

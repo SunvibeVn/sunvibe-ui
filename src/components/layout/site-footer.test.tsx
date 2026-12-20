@@ -22,13 +22,15 @@ describe("SiteFooter", () => {
     vi.stubEnv("NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED", "true");
     const footer = render(<SiteFooter />);
     expect(screen.getByRole("link", { name: messages.SiteFooter.findApartments }).getAttribute("href")).toBe("/#home-listings");
-    expect(screen.queryByRole("navigation", { name: messages.SiteFooter.information })).toBeNull();
+    const about = within(screen.getByRole("navigation", { name: messages.SiteFooter.information }));
+    expect(about.getByRole("link", { name: messages.SiteFooter.about }).getAttribute("href")).toBe("/#home-service");
     footer.unmount();
 
     vi.stubEnv("NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED", "false");
     render(<SiteFooter />);
     expect(screen.queryByRole("link", { name: messages.SiteFooter.findApartments })).toBeNull();
     expect(screen.queryByRole("navigation", { name: messages.SiteFooter.support })).toBeNull();
+    expect(screen.getByRole("link", { name: messages.SiteFooter.about }).getAttribute("href")).toBe("/#home-service");
   });
 
   it("siteFooter_showsLegalNameAndContact", () => {

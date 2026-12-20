@@ -88,4 +88,25 @@ describe("Card", () => {
     const placed = classTokens(render(<Card className="mt-4 lg:mt-10">Placed</Card>).container.firstElementChild as HTMLElement);
     expect(placed).toEqual(expect.arrayContaining(["mt-4", "lg:mt-10", "rounded-card"]));
   });
+
+  // HOME-V9 (marketing-landing home V9-19 spec 2.5): the listing tiles of one grid row share its height.
+  it("card_fill_fillsItsCell", () => {
+    const linked = render(
+      <Card href="/properties/x" fill>
+        Linked
+      </Card>,
+    );
+    const outer = linked.container.firstElementChild as HTMLElement;
+    expect(classTokens(outer)).toContain("h-full");
+    expect(classTokens(screen.getByRole("link"))).toContain("h-full");
+    linked.unmount();
+
+    const plain = render(<Card fill>Plain</Card>);
+    expect(classTokens(plain.container.firstElementChild as HTMLElement)).toContain("h-full");
+    plain.unmount();
+
+    const usual = render(<Card href="/properties/x">Usual</Card>);
+    expect(classTokens(usual.container.firstElementChild as HTMLElement)).not.toContain("h-full");
+    expect(classTokens(screen.getByRole("link"))).not.toContain("h-full");
+  });
 });
