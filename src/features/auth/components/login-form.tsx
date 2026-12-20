@@ -76,7 +76,7 @@ export function LoginForm({ next }: { next?: string }) {
         label="Password"
         error={passwordError}
         labelAction={
-          <Link href={AUTH_ROUTES.forgotPassword} className="text-sm font-medium text-violet-700 hover:text-violet-800">
+          <Link href={AUTH_ROUTES.forgotPassword} className="text-sm font-medium text-link underline underline-offset-2 hover:decoration-2">
             Forgot password?
           </Link>
         }

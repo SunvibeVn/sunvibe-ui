@@ -21,8 +21,8 @@ export function ConfirmationFacts({ details }: { details: OwnerConfirmationSnaps
       </dl>
       {(details.parts ?? []).length > 0 && (
         <div>
-          <p className="text-sm text-slate-500">{t("account.parts")}</p>
-          <ul className="text-sm text-slate-900">
+          <p className="text-sm text-ink-muted">{t("account.parts")}</p>
+          <ul className="text-sm text-ink">
             {(details.parts ?? []).map((part) => (
               <li key={part.code} className="break-words">
                 {[part.code, part.location].filter(Boolean).join(" · ")}

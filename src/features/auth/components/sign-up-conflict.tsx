@@ -3,7 +3,7 @@ import { Alert } from "@/components/ui/alert";
 import { AUTH_ROUTES } from "../constants";
 import type { SignUpConflict } from "../lib/sign-up-flow";
 
-const linkClass = "font-semibold text-violet-700 hover:text-violet-800";
+const linkClass = "font-semibold text-link underline underline-offset-2 hover:decoration-2";
 
 /** A proved address that cannot sign up, and the way out (auth-email-access spec 4.8): never a dead end. */
 export function SignUpConflictNotice({ conflict, message }: { conflict: SignUpConflict; message?: string }) {

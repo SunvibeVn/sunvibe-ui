@@ -86,27 +86,27 @@ function Profile({ me, children }: { me: MeResponse; children?: ReactNode }) {
         </Alert>
       )}
 
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+      <section className="rounded-card border border-line bg-surface p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-xl font-semibold text-white">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary text-xl font-semibold text-ink-inverse">
               {fullName.trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold text-navy-950">{fullName}</h1>
-              <p className="text-sm text-slate-500">{accountStatusLabel(me.accountStatus)}</p>
+              <h1 className="truncate text-xl font-semibold text-ink">{fullName}</h1>
+              <p className="text-sm text-ink-muted">{accountStatusLabel(me.accountStatus)}</p>
             </div>
           </div>
           <LogoutButton />
         </div>
 
-        <dl className="mt-8 grid grid-cols-1 gap-6 border-t border-slate-100 pt-6 sm:grid-cols-2">
+        <dl className="mt-8 grid grid-cols-1 gap-6 border-t border-line pt-6 sm:grid-cols-2">
           <Detail
             label="Email"
             value={email.value}
             verified={email.verified}
             action={
-              <Link href={AUTH_ROUTES.accountEmail} className="font-semibold text-violet-700 hover:text-violet-800">
+              <Link href={AUTH_ROUTES.accountEmail} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
                 {email.action}
               </Link>
             }
@@ -117,7 +117,7 @@ function Profile({ me, children }: { me: MeResponse; children?: ReactNode }) {
 
       {children}
 
-      <p className="flex items-center gap-2 text-xs text-slate-500">
+      <p className="flex items-center gap-2 text-xs text-ink-muted">
         <ShieldCheckIcon size={14} />
         Your session is protected and renews automatically while you use Sunvibe.
       </p>
@@ -138,13 +138,13 @@ function Detail({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium uppercase tracking-wider text-slate-400">{label}</dt>
-      <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium break-all text-slate-900">
+      <dt className="text-xs font-medium uppercase tracking-wider text-ink-muted">{label}</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm font-medium break-all text-ink">
         {value}
         {verified !== undefined && (
           <span
             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-              verified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+              verified ? "bg-success-surface text-success" : "bg-warning-surface text-warning"
             }`}
           >
             {verified && <CheckIcon size={12} strokeWidth={3} />}

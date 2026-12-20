@@ -218,7 +218,7 @@ Keep listing cues clear of any suggestion that a listing is verified.
 ## Legacy palette
 
 Reserve the navy tokens and orange gradient for the owner-approved workspace looks, including the lead filter
-bar and history action. The existing auth and account uses migrate in Part A2. Keep the workspace's violet tab
+bar and history action. The auth and account screens no longer use them (Part A2). Keep the workspace's violet tab
 selection.
 
 ## How to check

@@ -118,9 +118,9 @@ function ConfirmationList() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-xl font-semibold text-navy-950">{t("account.title")}</h1>
-        <p className="mt-2 text-sm text-slate-600">{t("account.intro")}</p>
+      <section className="rounded-card border border-line bg-surface p-6 shadow-sm sm:p-8">
+        <h1 className="text-xl font-semibold text-ink">{t("account.title")}</h1>
+        <p className="mt-2 text-sm text-ink-muted">{t("account.intro")}</p>
       </section>
       <div aria-live="polite" className="space-y-3">
         {done !== null && <Alert tone="success">{t(done)}</Alert>}
@@ -129,7 +129,7 @@ function ConfirmationList() {
       {view === null && (
         <div role="status" aria-busy="true">
           <span className="sr-only">{t("account.loading")}</span>
-          <div aria-hidden className="h-32 animate-pulse rounded-3xl border border-slate-200 bg-slate-100" />
+          <div aria-hidden className="h-32 animate-pulse rounded-card border border-line bg-surface-muted" />
         </div>
       )}
       {view?.kind === "error" && (
@@ -145,7 +145,7 @@ function ConfirmationList() {
           </Button>
         </div>
       )}
-      {view?.kind === "ready" && view.items.length === 0 && <p className="text-sm text-slate-600">{t("account.empty")}</p>}
+      {view?.kind === "ready" && view.items.length === 0 && <p className="text-sm text-ink-muted">{t("account.empty")}</p>}
       {view?.kind === "ready" && view.items.length > 0 && (
         <ul className="space-y-4">
           {view.items.map((item) =>
@@ -158,7 +158,7 @@ function ConfirmationList() {
         </ul>
       )}
       <p className="text-center text-sm">
-        <Link href={ACCOUNT_PATH} prefetch={false} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={ACCOUNT_PATH} prefetch={false} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           {t("account.back")}
         </Link>
       </p>

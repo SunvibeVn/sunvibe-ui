@@ -89,7 +89,7 @@
   --shadow-raised: 0 8px 24px rgb(23 23 23 / 0.12);
 }
 
-/* Owner-approved workspace looks. The A2 restyle removes the remaining auth and account uses. */
+/* Owner-approved workspace looks only: the auth and account screens left them in Part A2. */
 @theme {
   --color-navy-950: #04052b;
   --color-navy-900: #0c0e45;

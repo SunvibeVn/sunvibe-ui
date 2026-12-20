@@ -10,7 +10,7 @@ export function SessionEnded({ texts, loginHref }: SessionEndedProps) {
       <Alert tone="info" title={texts.expiredTitle}>
         {texts.expiredBody}
       </Alert>
-      <a href={loginHref} className="text-sm font-semibold text-violet-700 hover:underline">
+      <a href={loginHref} className="text-sm font-semibold text-link underline underline-offset-2 hover:decoration-2">
         {texts.expiredLink}
       </a>
     </div>

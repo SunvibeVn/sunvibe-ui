@@ -12,7 +12,7 @@ export function Forbidden() {
       <Alert tone="error" title={t("forbidden.title")}>
         {t("forbidden.body")}
       </Alert>
-      <Link href="/" className="text-sm font-semibold text-violet-700 hover:underline">
+      <Link href="/" className="text-sm font-semibold text-link underline underline-offset-2 hover:decoration-2">
         {t("forbidden.link")}
       </Link>
     </div>

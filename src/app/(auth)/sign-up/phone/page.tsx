@@ -26,9 +26,9 @@ export default function PhoneSignUpPage({ searchParams }: PageProps<"/sign-up/ph
         </Suspense>
         <SignUpPhoneForm />
       </div>
-      <p className="mt-6 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-ink-muted">
         Already have an account?{" "}
-        <Link href={AUTH_ROUTES.login} className="font-semibold text-violet-700 hover:text-violet-800">
+        <Link href={AUTH_ROUTES.login} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Log in
         </Link>
       </p>
