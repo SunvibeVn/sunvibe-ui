@@ -26,6 +26,21 @@ export const SPACE_LABELS = Object.keys(LABEL_KEYS) as SpaceLabel[];
 const STATUS_KEYS: Record<ListingPhotoItem["status"], ListingKey> = {
   AWAITING_CONTENT: "photos.statuses.AWAITING_CONTENT",
   RECEIVED: "photos.statuses.RECEIVED",
+  READY: "photos.statuses.READY",
+  REJECTED: "photos.statuses.REJECTED",
+  FAILED: "photos.statuses.FAILED",
+};
+
+/** Why a file was not accepted (listing-publish E06-S12), in the words the survey photos use for the same reasons. */
+const REJECTION_KEYS: Record<NonNullable<ListingPhotoItem["rejectionReason"]>, ListingKey> = {
+  UNSUPPORTED_FORMAT: "photos.rejections.UNSUPPORTED_FORMAT",
+  UNREADABLE: "photos.rejections.UNREADABLE",
+  ANIMATED: "photos.rejections.ANIMATED",
+  MOTION_PHOTO: "photos.rejections.MOTION_PHOTO",
+  COMPOSITE_FILE: "photos.rejections.COMPOSITE_FILE",
+  TOO_MANY_PIXELS: "photos.rejections.TOO_MANY_PIXELS",
+  MALWARE_DETECTED: "photos.rejections.MALWARE_DETECTED",
+  SCAN_LIMIT_EXCEEDED: "photos.rejections.SCAN_LIMIT_EXCEEDED",
 };
 
 const STATEMENT_KEYS: Record<PhotoStatement, ListingKey> = {
@@ -57,6 +72,8 @@ const REFUSAL_KEYS: Readonly<Record<string, ListingKey>> = {
   PHOTO_LIMIT_REACHED: "photos.refusals.PHOTO_LIMIT_REACHED",
   MEDIA_UPLOAD_DISABLED: "photos.refusals.MEDIA_UPLOAD_DISABLED",
   MEDIA_UPLOAD_EXPIRED: "photos.refusals.MEDIA_UPLOAD_EXPIRED",
+  PHOTO_SAME_AS_SURVEY: "photos.refusals.PHOTO_SAME_AS_SURVEY",
+  PHOTO_SAME_AS_OTHER_PROPERTY: "photos.refusals.PHOTO_SAME_AS_OTHER_PROPERTY",
 };
 
 /** The entries of a 422 `PHOTO_DETAILS_REFUSED`, by their `field`. */
@@ -83,9 +100,26 @@ export function spaceLabelKey(code: string): ListingKey {
   return keyOf(LABEL_KEYS, code, "photos.labels.unknown");
 }
 
-/** Whether the photo's file arrived: "Received", "Waiting for the file", or "Unknown status". */
+/** Where the photo stands: from "Waiting for the file" to "Ready", "Not accepted" or "Not processed"; or "Unknown status". */
 export function photoStatusKey(code: string): ListingKey {
   return keyOf(STATUS_KEYS, code, "photos.statuses.unknown");
+}
+
+/**
+ * The sentence under a photo's status (listing-publish E06-S12, spec section 6): the check that runs or takes longer, why
+ * the file was not accepted, or the way out of a failure, whose cause the server does not tell. None for the other states.
+ */
+export function photoNoteKey(item: ListingPhotoItem): ListingKey | null {
+  switch (item.status) {
+    case "RECEIVED":
+      return item.processingDelayed ? "photos.notes.delayed" : "photos.notes.checking";
+    case "REJECTED":
+      return keyOf(REJECTION_KEYS, item.rejectionReason ?? "", "photos.rejections.unknown");
+    case "FAILED":
+      return "photos.notes.failed";
+    default:
+      return null;
+  }
 }
 
 /** One of the three statements beside its checkbox. */
