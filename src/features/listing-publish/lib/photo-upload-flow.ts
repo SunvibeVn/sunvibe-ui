@@ -30,8 +30,8 @@ export type PhotoUploadDeps = {
 /**
  * One upload (listing-publish US-3 AC-1, spec sections 3.2 and 6, E06S11-P17): the file's hash, the photo's record, the
  * file, and the photos read again. A lost answer of the create is asked for once more with the same key, which answers
- * the same photo; any other answer but a photo ends the upload. A replayed photo that is received already is not sent
- * again. The upload key is the form's.
+ * the same photo; any other answer but a photo ends the upload. The file goes only to a photo that waits for it: a
+ * replayed photo that is received, or finished meanwhile, is not sent again. The upload key is the form's.
  */
 export async function uploadPhoto(input: { values: PhotoUploadInput; uploadKey: string }, deps: PhotoUploadDeps): Promise<PhotoUploadOutcome> {
   const { file } = input.values;
@@ -42,7 +42,7 @@ export async function uploadPhoto(input: { values: PhotoUploadInput; uploadKey: 
   if (!created.ok && created.kind === "network") created = await deps.create(body);
   if (!created.ok) return { kind: "refused", step: "create", answer: created };
 
-  if (created.data.status !== "RECEIVED") {
+  if (created.data.status === "AWAITING_CONTENT") {
     const sent = await deps.put({ photoId: created.data.photoId, file, contentDigest: contentDigestHeader(hash.base64) });
     if (!sent.ok) return { kind: "refused", step: "content", answer: sent };
   }
