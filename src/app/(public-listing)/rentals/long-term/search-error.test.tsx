@@ -7,7 +7,7 @@ import messages from "@/i18n/messages/vi.json";
 import SearchError from "./error";
 
 // The failure answer of the search page (listing-search E07-S8 spec 3.3, 3.4; BR-9; E07S8-D5; S8-AC-21): any failed
-// read, a 429 included, ends here with the status 500: "thử lại sau", never the error, never as "no listing".
+// read, a 429 included, ends here, inside a 200 with `noindex`: "thử lại sau", never the error, never as "no listing".
 describe("the search page's error boundary", () => {
   it("searchError_br6TextsRetryNoindex_notTheError", () => {
     const retry = vi.fn();

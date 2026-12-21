@@ -104,14 +104,15 @@ describe("the long-term rental search route", () => {
   });
 
   it("searchPage_outcomes_redirectThrowOrSection", async () => {
-    // A redirect outcome: a 307 (`redirect` without a type) to its address.
+    // A redirect outcome: the move to its address (`redirect` without a type); in a browser a 200, then page 1.
     vi.mocked(loadSearchPage).mockResolvedValue({ kind: "redirect", href: "/rentals/long-term?province=48" });
     await expect(SearchPage(props())).rejects.toThrow("redirect called");
     expect(vi.mocked(redirect).mock.calls).toEqual([["/rentals/long-term?province=48"]]);
     expect(vi.mocked(loadSearchPage).mock.calls).toEqual([[QUERY_TEXT]]);
     expect(queryRead).toBe(true);
 
-    // A failed read: an error with a fixed message, for the route's error page (status 500); nothing of the query.
+    // A failed read: an error with a fixed message, for the route's error page (a 200 with `noindex`); nothing of the
+    // query.
     vi.mocked(loadSearchPage).mockResolvedValue({ kind: "failed" });
     const failureOf = (query: Query) => SearchPage(props(query)).then(() => null, (error: unknown) => error);
     const failure = await failureOf(QUERY);
@@ -139,7 +140,8 @@ describe("the long-term rental search route", () => {
 
   it("searchPage_instantFalse", () => {
     expect(instant).toBe(false);
-    // No loading file in the search routes: it would start the stream before the status is decided (public-read.mdc).
+    // No loading file in the search routes: it would show first, and the reader would not get one answer
+    // (public-read.mdc).
     const files = readdirSync(new URL("..", import.meta.url), { recursive: true, encoding: "utf8" }).map((file) =>
       file.replaceAll("\\", "/"),
     );

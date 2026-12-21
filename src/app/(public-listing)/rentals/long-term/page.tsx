@@ -15,7 +15,8 @@ import { SearchFilterForm, SearchSortForm } from "@/features/listing-search/clie
 // The long-term rental search page, /rentals/long-term (listing-search E07-S8 spec 3.3, 3.5; E07S8-D4, D5). Rendered per
 // request from its address: the switch first (the listing pages' switch), then one load of the address (the catalog
 // and the list, through the feature's loader, which also reads the request headers), awaited before anything renders,
-// so the status is decided first: 307 to a canonical page 1, 500 on a failed read (the error page), else 200.
+// so the reader gets one answer: the page, a move to a canonical page 1, or the error page on a failed read. The response
+// is a 200 that has already begun by then; a redirect or a failure carries `noindex` (ADR-012 D12-14).
 export const instant = false;
 
 /** The page's two client forms, from the feature's client entry (only this route loads them). */

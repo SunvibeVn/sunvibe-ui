@@ -12,7 +12,7 @@ import { searchTitle } from "./search-text";
  * The head of a search page (listing-search E07-S8 spec 3.5; E07S8-D6): switch off, the not-found title; a redirect or
  * a failure, only `noindex`; a page with or without cards, the absolute title "<main title> | 43space" (the root
  * template would add another site name), the canonical address and `noindex, follow` until E07-S9 applies BR-10. No
- * description, Open Graph or structured data. It never throws and never redirects: the page decides the status.
+ * description, Open Graph or structured data. It never throws and never redirects: the page redirects or throws.
  */
 export function searchMetadata(outcome: SearchPageOutcome, s: ListingSearchTranslate, t: ListingDetailTranslate): Metadata {
   if (outcome.kind === "off") return { title: t("notFound.title") };

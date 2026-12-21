@@ -81,6 +81,8 @@ test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
       ),
       buttons: Array.from(form.querySelectorAll("button")).map((button) => button.textContent?.trim() ?? ""),
       otherControls: form.querySelectorAll("input:not([type=hidden]), textarea, [contenteditable]").length,
+      method: form.getAttribute("method"),
+      action: form.getAttribute("action"),
     })),
   );
   expect(forms.length, "forms in main").toBeLessThanOrEqual(1);
@@ -90,7 +92,11 @@ test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
     for (const name of form.selects) expect(["Tỉnh/thành", "Xã/phường"], name).toContain(name);
     expect(form.buttons, "the one button").toEqual(["Tìm kiếm"]);
     expect(form.otherControls, "no other control").toBe(0);
+    // The form posts nowhere: its action is a function in the browser, for which React writes a `javascript:` placeholder.
+    expect.soft(form.method?.toLowerCase(), "the form does not post").not.toBe("post");
+    expect.soft(form.action ?? "javascript:", "the form has no address of its own").toMatch(/^javascript:/);
   }
+  await expect.soft(page.locator("#home-search a[href^='/rentals']"), "no link to the search page in #home-search").toHaveCount(0);
   const strays = await main
     .locator("select")
     .evaluateAll((selects) => selects.filter((select) => !select.closest("#home-search form")).length);

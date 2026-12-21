@@ -12,7 +12,7 @@ import type { AppliedSearch, SearchPageOutcome } from "./search-page-flow";
 
 // The head of a search page (listing-search E07-S8 spec 3.5; E07S8-D6; S8-AC-12): the absolute title "<h1> | 43space",
 // the canonical address and `noindex, follow` until E07-S9; no description, Open Graph or structured data. The
-// metadata never throws or redirects: the page decides the status.
+// metadata never throws or redirects: the page redirects or throws.
 const t: ListingDetailTranslate = createTranslator({ locale: "vi", messages: vi, namespace: "ListingDetail" });
 const s: ListingSearchTranslate = createTranslator({ locale: "vi", messages: vi, namespace: "ListingSearch" });
 
