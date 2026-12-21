@@ -69,8 +69,10 @@ test("homeV9_photoButtonsAndLiveRegion", async ({ page }) => {
 test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
   // HOME-V9 AC-B3 as replaced for the place form (listing-search E07-S8 spec 3.6, S8-AC-36): at most one form in main,
   // inside #home-search, with at most the two place selects and "Tìm kiếm", no other control, no search role or
-  // combobox role, no sort. The form streams into its hole; goto waits for the load event, after the whole answer.
+  // combobox role, no sort. The form streams into its hole, and React may show it only after the load event, so the
+  // test waits until the hole has settled (the form or nothing, in place of its empty box) before it looks for forms.
   await page.goto("/");
+  await expect(page.locator("#home-search > [aria-hidden]"), "the form's hole has settled").toHaveCount(0, { timeout: 20_000 });
 
   const main = page.locator("main");
   const forms = await main.locator("form").evaluateAll((elements) =>
