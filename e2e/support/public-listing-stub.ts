@@ -6,6 +6,12 @@ import { createServer, type ServerResponse } from "node:http";
 // the API does; it counts the detail reads per code and the list reads apart. Of the list reads it records the query,
 // whether the service key came, the visitor IP header and whether an X-Forwarded-For came; the key's value is never
 // kept. It holds no credential: the web server calls it on the port of API_BASE_URL.
+//
+// listing-search E07-S8 (E07S8-P11): it also answers the catalog paths GET /api/v1/public/provinces and
+// GET /api/v1/public/provinces/<code>/wards with the answers a spec sets, and 404 for those a spec has not set, as
+// before. Catalog reads are counted by neither total() nor listReads(): catalogReads() keeps them apart, with whether
+// the key or the visitor IP header came. A list answer may carry a Location header (a 3xx the web server must not
+// follow).
 
 /**
  * The one shown listing: the values of `PUBLIC_LISTING` (src/features/listing-detail/lib/public-listing.test-support.ts),
@@ -63,8 +69,14 @@ export const STUB_CODES = {
   dropped: "TD-6666-6666",
 } as const;
 
-/** One answer of the list path: a status and a JSON body, or a dropped connection. */
-export type ListAnswer = { status: number; body: unknown } | "drop";
+/**
+ * One answer of the list path or of a catalog path: a status and a JSON body, with a `Location` header when given, or a
+ * dropped connection.
+ */
+export type ListAnswer = { status: number; body: unknown; location?: string } | "drop";
+
+/** What the stub keeps of one catalog read: the path, and whether the key or the visitor IP header came. */
+export type CatalogRecord = { path: string; keyPresent: boolean; visitorIpCame: boolean };
 
 /** What the stub keeps of one list read: never the key's value. */
 export type ListRecord = {
@@ -86,21 +98,36 @@ export type PublicListingStub = {
   listReads(): number;
   /** One record per list read, in order. */
   listRecords(): ListRecord[];
+  /** The answer of every later province list read; `null` gives the 404 again. */
+  setProvincesAnswer(answer: ListAnswer | null): void;
+  /** The answer of every later ward list read of one province; `null` gives the 404 again. */
+  setWardsAnswer(provinceCode: string, answer: ListAnswer | null): void;
+  /** One record per catalog read (province list or ward list), in order. */
+  catalogReads(): CatalogRecord[];
   close(): Promise<void>;
 };
 
 const READ_PATH = /^\/api\/v1\/public\/listings\/([^/]+)$/;
 const LIST_PATH = "/api/v1/public/listings";
+const PROVINCES_PATH = "/api/v1/public/provinces";
+const WARDS_PATH = /^\/api\/v1\/public\/provinces\/([^/]+)\/wards$/;
 
 /** The list answer before a spec sets one: a successful read with no listing. */
 const EMPTY_LIST: ListAnswer = { status: 200, body: { cards: [], count: 0, countCapped: false, hasNext: false } };
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+function sendJson(response: ServerResponse, status: number, body: unknown, location?: string): void {
+  response.writeHead(status, {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    ...(location === undefined ? {} : { Location: location }),
+  });
   response.end(JSON.stringify(body));
 }
 
 const errorBody = (code: string, message: string) => ({ code, message, errors: [], correlationId: "stub" });
+
+/** The 404 of a path the stub does not answer, or of a catalog path whose answer a spec has not set. */
+const NOT_FOUND: ListAnswer = { status: 404, body: errorBody("NOT_FOUND", "The resource was not found.") };
 
 /** Starts the stub on 127.0.0.1 and the given port; resolves once it listens. */
 export async function startPublicListingStub(port: number): Promise<PublicListingStub> {
@@ -108,8 +135,26 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
   let listAnswers: ListAnswer[] = [EMPTY_LIST];
   let nextListAnswer = 0;
   const records: ListRecord[] = [];
+  let provincesAnswer: ListAnswer | null = null;
+  const wardsAnswers = new Map<string, ListAnswer>();
+  const catalog: CatalogRecord[] = [];
+  const answer = (request: { socket: { destroy(): void } }, response: ServerResponse, given: ListAnswer): void => {
+    if (given === "drop") request.socket.destroy();
+    else sendJson(response, given.status, given.body, given.location);
+  };
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://stub");
+    const wards = request.method === "GET" ? WARDS_PATH.exec(url.pathname) : null;
+    if (wards || (request.method === "GET" && url.pathname === PROVINCES_PATH)) {
+      catalog.push({
+        path: url.pathname,
+        keyPresent: request.headers["x-sunvibe-service-key"] !== undefined,
+        visitorIpCame: request.headers["x-sunvibe-visitor-ip"] !== undefined,
+      });
+      const given = wards ? wardsAnswers.get(decodeURIComponent(wards[1])) : provincesAnswer;
+      answer(request, response, given ?? NOT_FOUND);
+      return;
+    }
     if (request.method === "GET" && url.pathname === LIST_PATH) {
       const visitorIp = request.headers["x-sunvibe-visitor-ip"];
       records.push({
@@ -118,10 +163,9 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
         visitorIp: typeof visitorIp === "string" ? visitorIp : null,
         forwardedForCame: request.headers["x-forwarded-for"] !== undefined,
       });
-      const answer = listAnswers[Math.min(nextListAnswer, listAnswers.length - 1)];
+      const next = listAnswers[Math.min(nextListAnswer, listAnswers.length - 1)];
       nextListAnswer += 1;
-      if (answer === "drop") request.socket.destroy();
-      else sendJson(response, answer.status, answer.body);
+      answer(request, response, next);
       return;
     }
     const match = request.method === "GET" ? READ_PATH.exec(url.pathname) : null;
@@ -161,6 +205,14 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
     },
     listReads: () => records.length,
     listRecords: () => records.map((record) => ({ ...record })),
+    setProvincesAnswer: (given) => {
+      provincesAnswer = given;
+    },
+    setWardsAnswer: (provinceCode, given) => {
+      if (given === null) wardsAnswers.delete(provinceCode);
+      else wardsAnswers.set(provinceCode, given);
+    },
+    catalogReads: () => catalog.map((record) => ({ ...record })),
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections();

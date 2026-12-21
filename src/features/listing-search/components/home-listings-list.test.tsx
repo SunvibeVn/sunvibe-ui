@@ -71,7 +71,15 @@ const ALLOWED = [
   /^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/,
   /^\/#home-listings$/,
   /^\/\?page=([2-9]|[1-4][0-9]|50)#home-listings$/,
+  /^\/rentals\/long-term$/,
 ];
+
+const SEE_ALL = "Xem tất cả và lọc tin";
+
+/** How many times `text` occurs in the rendered block. */
+function occurrences(container: HTMLElement, text: string): number {
+  return (container.textContent ?? "").split(text).length - 1;
+}
 
 describe("HomeListingsList", () => {
   beforeEach(() => {
@@ -192,10 +200,79 @@ describe("HomeListingsList", () => {
       for (const href of hrefs) {
         expect(ALLOWED.some((pattern) => pattern.test(href)) || href === retry, href).toBe(true);
       }
-      expect(container.textContent).not.toContain("Xem tất cả và lọc tin");
+      // The search link once in the shown states (page 2, and page 50 with the cap), never past the end or on a failure.
+      const shown = result.kind === "ok" && result.list.cards.length > 0;
+      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(shown ? 1 : 0);
       expect(container.textContent).not.toContain("43space kiểm tra những gì?");
       unmount();
     }
+  });
+
+  // listing-search E07-S8 spec 3.7 (US-11 AC-8, BR-15; E07S8-D15): one line under the pager with the search link, or
+  // the cap line carrying it after the cap sentence; no such link in the other states.
+  it("homeListingsList_seeAll_shownStatesOnly", async () => {
+    linkProps.length = 0;
+    const paged = await show({ page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true })));
+    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    const link = screen.getByRole("link", { name: SEE_ALL });
+    expect(link.getAttribute("href")).toBe("/rentals/long-term");
+    expect(link.textContent?.trim()).toBe(SEE_ALL);
+    const line = link.parentElement as HTMLElement;
+    expect(line.textContent?.trim()).toBe(SEE_ALL);
+    expect(pager.contains(line)).toBe(false);
+    expect(before(pager, line)).toBe(true);
+    expect(occurrences(paged.container, SEE_ALL)).toBe(1);
+    expect(linkProps.filter((props) => props.href === "/rentals/long-term").map((props) => props.prefetch)).toEqual([
+      false,
+    ]);
+    paged.unmount();
+
+    // One page: no pager, the line under the cards.
+    const single = await show({}, ok(listOf(cards(3), { count: 3 })));
+    const grid = single.container.querySelector("ul") as HTMLElement;
+    const lone = screen.getByRole("link", { name: SEE_ALL });
+    expect(grid.contains(lone)).toBe(false);
+    expect(before(grid, lone)).toBe(true);
+    expect(occurrences(single.container, SEE_ALL)).toBe(1);
+    single.unmount();
+
+    // Page 50 with a capped count: the cap sentence keeps its own element, and the link follows it on that line.
+    const capped = await show({ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true })));
+    const cap = exact(CAP_NOTE);
+    const capLink = screen.getByRole("link", { name: SEE_ALL });
+    expect(cap.contains(capLink)).toBe(false);
+    expect(cap.parentElement?.contains(capLink)).toBe(true);
+    expect(before(cap, capLink)).toBe(true);
+    expect(cap.parentElement?.textContent?.trim()).toBe(`${CAP_NOTE}${SEE_ALL}`);
+    expect(occurrences(capped.container, SEE_ALL)).toBe(1);
+    capped.unmount();
+
+    const others: Array<[Query, PublicListingsResult]> = [
+      [{}, ok(listOf([]))],
+      [{ page: "7" }, ok(listOf([], { count: 25 }))],
+      [{ page: "2" }, { kind: "failed" }],
+    ];
+    for (const [query, result] of others) {
+      const { container, unmount } = await show(query, result);
+      expect(screen.queryByRole("link", { name: SEE_ALL }), JSON.stringify(query)).toBeNull();
+      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(0);
+      unmount();
+    }
+  });
+
+  // spec 3.7 (US-11 AC-9, E-21): the home form's place and order in the home address change nothing in the block.
+  it("homeListingsList_formParams_readPageOnly", async () => {
+    const result = ok(listOf(cards(20), { count: 57, hasNext: true }));
+    const plain = await show({ page: "2" }, result);
+    const plainHtml = plain.container.innerHTML;
+    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[2, expect.any(Headers)]]);
+    plain.unmount();
+    vi.mocked(readPublicListings).mockReset();
+
+    const withForm = await show({ page: "2", province: "48", ward: ["20194", "20242"], sort: "rent-asc" }, result);
+
+    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[2, expect.any(Headers)]]);
+    expect(withForm.container.innerHTML).toBe(plainHtml);
   });
 
   it("homeListingsList_noStructuredData", async () => {

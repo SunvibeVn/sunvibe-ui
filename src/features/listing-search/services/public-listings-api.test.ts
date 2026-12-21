@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
 
-import { readPublicListings } from "./public-listings-api";
+import { readPublicListingSearch, readPublicListings } from "./public-listings-api";
 
 // The home list's read on the web server (listing-search E07-S13 spec section 5, E07S13-D4, D15; AC-1, AC-6, AC-11):
 // anonymous, with the host's key and the visitor's IP where configured, never throwing, and every answer it cannot use
@@ -206,5 +206,114 @@ describe("readPublicListings", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(await outcome).toEqual({ kind: "failed" });
     expect(settled).toBe(true);
+  });
+
+  // listing-search E07-S8 spec 3.3, S8-AC-22 (SV-352 item 1, E07S8-D17, P8): the keyed read refuses redirects, so the key
+  // and the visitor IP never reach the address a 3xx names; the 3xx is a failed read, never followed.
+  it("readPublicListings_redirect_failedNotFollowed", async () => {
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", KEY);
+    const requests = answer(
+      () => new Response(null, { status: 307, headers: { Location: "http://elsewhere.test/api/v1/public/listings?page=2" } }),
+    );
+
+    await expect(readPublicListings(1, visitorRequest())).resolves.toEqual({ kind: "failed" });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].redirect).toBe("manual");
+  });
+});
+
+// The search page's list read (listing-search E07-S8 spec 3.3, 4.1; S8-AC-21, S8-AC-22; E07S8-D17, P8): the applied
+// values only, with the key and the visitor IP of the home read, the same checks of the answer, redirects refused.
+describe("readPublicListingSearch", () => {
+  beforeEach(() => {
+    vi.stubEnv("API_BASE_URL", "http://api.test:9000");
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", undefined);
+    vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("readPublicListingSearch_request_appliedQueryKeyAndIp", async () => {
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", KEY);
+    vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", "x-real-ip");
+    const requests = answer(() => json(200, listOf(cards(3), { count: 23 })));
+
+    await readPublicListingSearch(
+      { page: 2, province: "48", ward: ["20194", "20242"], sort: "RENT_ASC" },
+      visitorRequest({ "x-real-ip": "198.51.100.23" }),
+    );
+
+    expect(requests).toHaveLength(1);
+    const [request] = requests;
+    expect(request.method).toBe("GET");
+    expect(request.url).toBe(
+      "http://api.test:9000/api/v1/public/listings?page=2&province=48&ward=20194&ward=20242&sort=RENT_ASC",
+    );
+    expect(request.credentials).toBe("omit");
+    expect(request.redirect).toBe("manual");
+    expect(request.headers.get("Authorization")).toBeNull();
+    expect(request.headers.get("Cookie")).toBeNull();
+    expect(request.headers.get("X-Forwarded-For")).toBeNull();
+    expect(request.headers.get("X-Sunvibe-Service-Key")).toBe(KEY);
+    expect(request.headers.get("X-Sunvibe-Visitor-Ip")).toBe("198.51.100.23");
+
+    // Page 1 of no filter and the default order: `page` alone, as the home read sends it (S8-AC-39).
+    await readPublicListingSearch({ page: 1 }, visitorRequest());
+    expect(requests[1].url).toBe("http://api.test:9000/api/v1/public/listings?page=1");
+  });
+
+  it("readPublicListingSearch_unusableAnswers_failed", async () => {
+    const unusable: Array<[string, number, unknown]> = [
+      ["21 cards", 1, listOf(cards(21))],
+      ["count -1", 1, listOf(cards(1), { count: -1 })],
+      ["count 1001", 1, listOf(cards(1), { count: 1001 })],
+      ["a capped count of 999", 1, listOf(cards(20), { count: 999, countCapped: true })],
+      ["count 0 with a card", 1, listOf(cards(1), { count: 0 })],
+      ["count 0 with a next page", 2, listOf([], { count: 0, hasNext: true })],
+      ["page 1 with a count and no card", 1, listOf([], { count: 3 })],
+      ["a card code with I and O", 1, listOf([{ ...PUBLIC_LISTING_CARD, code: "TD-IOIO-2345" }])],
+      ["URL words not in the pattern", 1, listOf([{ ...PUBLIC_LISTING_CARD, urlWords: "Can-Ho" }])],
+      ["no cards array", 1, { count: 0, countCapped: false, hasNext: false }],
+      ["no body", 1, null],
+    ];
+    for (const [name, page, body] of unusable) {
+      answer(() => json(200, body));
+
+      await expect(readPublicListingSearch({ page, province: "48" }, visitorRequest()), name).resolves.toEqual({
+        kind: "failed",
+      });
+    }
+    for (const [name, respond] of [
+      ["400", () => json(400, { code: "VALIDATION_FAILED", message: "x", errors: [{ field: "ward", message: "x" }] })],
+      ["429", () => json(429, { code: "RATE_LIMITED", message: "x", errors: [] })],
+      ["fetch rejecting", () => Promise.reject(new TypeError("connection refused"))],
+    ] as const) {
+      answer(respond);
+
+      await expect(readPublicListingSearch({ page: 1 }, visitorRequest()), name).resolves.toEqual({ kind: "failed" });
+    }
+    answer(() => json(200, listOf(cards(2), { count: 22, hasNext: true })));
+    await expect(readPublicListingSearch({ page: 1, ward: ["20242"] }, visitorRequest())).resolves.toEqual({
+      kind: "ok",
+      list: listOf(cards(2), { count: 22, hasNext: true }),
+    });
+  });
+
+  it("readPublicListingSearch_redirect_failedNotFollowed", async () => {
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", KEY);
+    const requests = answer(
+      () => new Response(null, { status: 307, headers: { Location: "http://elsewhere.test/api/v1/public/listings?page=2" } }),
+    );
+
+    await expect(readPublicListingSearch({ page: 1, province: "48" }, visitorRequest())).resolves.toEqual({
+      kind: "failed",
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].redirect).toBe("manual");
   });
 });
