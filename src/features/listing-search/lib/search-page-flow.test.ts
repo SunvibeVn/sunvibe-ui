@@ -298,6 +298,48 @@ describe("decideSearchPage", () => {
       });
     }
   });
+
+  it("decideSearchPage_manyWardValues_eachListWalkedOnce", async () => {
+    // The work on the catalog does not grow with the address: 300 more values, held by no list, read no entry again.
+    const unknown = Array.from({ length: 300 }, (_, index) => `9${String(index).padStart(4, "0")}`);
+    const more = (key: string) => unknown.map((code) => `${key}=${code}`);
+    /** The decision of an address over a catalog that counts each read of an entry's `code`. */
+    const decided = async (address: string[]) => {
+      const codeReads = { provinces: 0, wards: 0 };
+      const counting = <T extends { code: string }>(items: T[], of: keyof typeof codeReads): T[] =>
+        items.map((item) =>
+          Object.defineProperty({ ...item }, "code", { enumerable: true, get: () => ((codeReads[of] += 1), item.code) }),
+        );
+      const { deps } = reads({
+        catalog: {
+          provinces: counting(CATALOG.provinces, "provinces"),
+          wards: { "48": counting(CATALOG.wards["48"], "wards"), "01": counting(CATALOG.wards["01"], "wards") },
+        },
+      });
+      const outcome = await decideSearchPage(address.join("&"), deps);
+      const made = { ...codeReads };
+      if (outcome.kind !== "shown") throw new Error(`Not shown: ${outcome.kind}`);
+      return { made, applied: outcome.applied };
+    };
+
+    const pairs: Array<[string[], string[]]> = [
+      [
+        ["province=48", "ward=20194", "ward=20242", "ward=20194"],
+        ["province=48", "ward=20194", ...more("ward"), "ward=20242", "ward=20194"],
+      ],
+      [
+        ["ward=00004", "ward=00001"],
+        ["ward=00004", ...more("ward"), "ward=00001"],
+      ],
+      [["province=48"], [...more("province"), "province=48"]],
+    ];
+    for (const [short, long] of pairs) {
+      const [few, many] = [await decided(short), await decided(long)];
+
+      expect(many.made, short.join("&")).toEqual(few.made);
+      expect(many.applied, short.join("&")).toEqual(few.applied);
+    }
+  });
 });
 
 // One load for a redirect and a failure (spec 3.3; E07S8-D26): the head is rendered a second time after them, in the same
