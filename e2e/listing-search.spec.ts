@@ -11,9 +11,9 @@ import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
 //
 // List reads of the API (E07S8-P5: at most 20 in this file, each opening of / included, since the home block reads the
 // list): rootPage 1, provinceAndWard 3, wardWithoutProvince 1, invalidValues 1, sort 3 (the third only if Back reads
-// again), noSidewaysScroll 1 (one opening, resized), phoneControls 2, noCookieSet 2, listingNotFound 1, homeForm 2,
-// homeBlockAndSearchPageOne 2: 19. The redirects of /rentals and of a malformed page, and the not-found answers, read
-// no list. Catalog reads are not rate limited (spec 4.2).
+// again), malformedPage 1, noSidewaysScroll 1 (one opening, resized), phoneControls 2, noCookieSet 2, listingNotFound 1,
+// homeForm 2, homeBlockAndSearchPageOne 2: 20. The redirect of /rentals and the not-found answers read no list; a
+// malformed page reads one, on the page 1 it opens. Catalog reads are not rate limited (spec 4.2).
 //
 // The last test runs only against a build, the CI one (switch off, no API): E2E_SERVER=production npm run e2e -- --grep
 // @production (E07S8-P4). Nothing here signs in, sends a cookie or types personal data.
@@ -85,17 +85,14 @@ function selectedText(select: Locator): Promise<string> {
   });
 }
 
-test("listingSearch_rentals_redirectsKeepingQuery (S8-AC-11)", async ({ request }) => {
-  // No read: the redirect is decided from the switch and the address only.
-  const response = await request.get("/rentals?province=48&ward=20242&x=1", { maxRedirects: 0 });
+test("listingSearch_rentals_redirectsWithoutQuery (S8-AC-11)", async ({ request }) => {
+  // No read: the redirect is decided from the switch only.
+  for (const path of ["/rentals?province=48&ward=20242&x=1", "/rentals"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
 
-  expect(response.status(), "(1) a temporary redirect").toBe(307);
-  expect(pathAndQuery(locationOf(response)), "(2) the query kept as it came").toBe(
-    "/rentals/long-term?province=48&ward=20242&x=1",
-  );
-  const bare = await request.get("/rentals", { maxRedirects: 0 });
-  expect(bare.status(), "(3) /rentals alone").toBe(307);
-  expect(pathAndQuery(locationOf(bare)), "(3) to the search page").toBe("/rentals/long-term");
+    expect(response.status(), `(1) a temporary redirect, ${path}`).toBe(307);
+    expect(pathAndQuery(locationOf(response)), `(2) to the search page without a query, ${path}`).toBe("/rentals/long-term");
+  }
 });
 
 test("listingSearch_shortTermAndForSale_notFound (S8-AC-26, S8-AC-31)", async ({ page }) => {
@@ -226,14 +223,16 @@ test.describe("the search page with the local API", () => {
     await expect.poll(() => selectedText(order), { message: "(2) the previous order", ...SETTLE }).toBe(LATEST);
   });
 
-  test("listingSearch_malformedPage_redirectsToFirst (S8-AC-19)", async ({ request }) => {
-    // The page value is checked after the catalog reads and before the list read: no list read.
-    for (const page of ["abc", "0", "51"]) {
-      const response = await request.get(`/rentals/long-term?province=48&sort=rent-desc&page=${page}`, { maxRedirects: 0 });
+  test("listingSearch_malformedPage_opensFirst (S8-AC-19)", async ({ page }) => {
+    // The first answer's status and noindex are read on a build (listing-search-build.spec.ts), not here. The opening
+    // does not wait for the load of that answer, because the browser moves on at once.
+    await page.goto("/rentals/long-term?province=48&sort=rent-desc&page=abc", { waitUntil: "commit" });
 
-      expect(response.status(), `(1) page=${page}`).toBe(307);
-      expect(pathAndQuery(locationOf(response)), `(2) page=${page}`).toBe("/rentals/long-term?province=48&sort=rent-desc");
-    }
+    // (1) the browser goes on to page 1 of the same filters and order.
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-desc$/, SETTLE);
+    await expect(settled(page), "(1) the results").toBeVisible(SETTLE);
+    // (2) the order in use.
+    expect(await selectedText(page.getByLabel("Xếp theo", { exact: true })), "(2) the order").toBe(RENT_DESC);
   });
 
   test("listingSearch_noSidewaysScroll_threeWidths (S8-AC-27)", async ({ page }) => {
