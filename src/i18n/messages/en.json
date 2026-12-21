@@ -3079,6 +3079,7 @@
       "loading": "Loading the photos…",
       "empty": "This revision has no photos yet.",
       "readFailed": "The photos could not be loaded.",
+      "rereadFailed": "The list could not be refreshed. What you see may be out of date.",
       "retry": "Try again",
       "count": "{count} of {limit} photos",
       "add": "Add photo",
@@ -3104,7 +3105,26 @@
       "statuses": {
         "AWAITING_CONTENT": "Waiting for the file",
         "RECEIVED": "Received",
+        "READY": "Ready",
+        "REJECTED": "Not accepted",
+        "FAILED": "Not processed",
         "unknown": "Unknown status"
+      },
+      "notes": {
+        "checking": "The file is being checked.",
+        "delayed": "The check takes longer than usual. It goes on by itself.",
+        "failed": "The photo could not be processed. Remove it and add the photo again."
+      },
+      "rejections": {
+        "UNSUPPORTED_FORMAT": "This file type is not supported. Use JPEG, PNG, WebP or HEIC.",
+        "UNREADABLE": "The file could not be read as a photo.",
+        "ANIMATED": "Turn off Motion or Live Photo, or export a still image, then upload it again.",
+        "MOTION_PHOTO": "Turn off Motion or Live Photo, or export a still image, then upload it again.",
+        "COMPOSITE_FILE": "This file contains more than a photo.",
+        "TOO_MANY_PIXELS": "Use the camera's normal resolution, not a 200 MP mode.",
+        "MALWARE_DETECTED": "The file did not pass the security check.",
+        "SCAN_LIMIT_EXCEEDED": "The file is too complex to check. Export it again as a plain photo.",
+        "unknown": "The file was not accepted."
       },
       "capturedOn": "Taken on {date}",
       "photographer": "Photographer: {name}",
@@ -3132,6 +3152,7 @@
         "spaceRequired": "Choose the space the photo shows.",
         "captionTooLong": "The caption is longer than 100 characters.",
         "captionLines": "The caption must be one line.",
+        "captionCharacters": "The caption holds a character that cannot be used.",
         "statementsRequired": "Tick all three statements."
       },
       "refusals": {
@@ -3140,6 +3161,8 @@
         "PHOTO_LIMIT_REACHED": "This revision already has 20 photos.",
         "MEDIA_UPLOAD_DISABLED": "Photo uploads are not available yet.",
         "MEDIA_UPLOAD_EXPIRED": "The upload took too long. Add the photo again.",
+        "PHOTO_SAME_AS_SURVEY": "This file is a survey photo. Survey photos cannot be used in a listing.",
+        "PHOTO_SAME_AS_OTHER_PROPERTY": "This file was already added to a listing of another property.",
         "capturedOn": {
           "TOO_EARLY": "The photo was taken more than 60 days ago.",
           "IN_FUTURE": "The capture date is in the future."

@@ -25,6 +25,8 @@ const VALUES = {
 const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   photoId: "01JP000000000000000000000P",
   status,
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: null,
   capturedOn: "2026-12-21",
@@ -93,6 +95,14 @@ describe("uploadPhoto (listing-publish E06-S11, spec section 6, E06S11-P17)", ()
     const { steps, outcome } = await run([answered(200, "RECEIVED")], []);
     expect(steps).toEqual(["hash", "create", "readAgain"]);
     expect(outcome).toEqual({ kind: "received" });
+  });
+
+  it("photoUploadFlow_replayOfFinishedPhoto_nothingSent: a replay of a photo that is ready, refused or failed meanwhile sends no file and ends as received, so the list is read again (listing-publish E06-S12)", async () => {
+    for (const status of ["READY", "REJECTED", "FAILED"] as const) {
+      const { steps, outcome } = await run([answered(200, status)], [answered(202, "RECEIVED")]);
+      expect(steps, status).toEqual(["hash", "create", "readAgain"]);
+      expect(outcome, status).toEqual({ kind: "received" });
+    }
   });
 
   it("photoUploadFlow_createNetworkFailure_oneRetrySameKey: a lost create answer is asked for once more with the same body; a second loss ends the upload", async () => {

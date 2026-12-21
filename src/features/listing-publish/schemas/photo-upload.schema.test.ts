@@ -62,4 +62,9 @@ describe("photoUploadSchema (listing-publish E06-S11, spec section 6)", () => {
       takenAtUnit: "statementsRequired",
     });
   });
+
+  it("photoUploadSchema_captionCharacters_itsIssue: a control or format character sits under the caption alone, and stops the form (listing-publish E06-S12, SV-389 item 1)", () => {
+    const zeroWidthSpace = String.fromCodePoint(0x200b);
+    expect(problems({ caption: `Phòng${zeroWidthSpace}khách` })).toEqual({ caption: "captionCharacters" });
+  });
 });

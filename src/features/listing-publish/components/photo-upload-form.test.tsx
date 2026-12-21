@@ -50,6 +50,8 @@ const FILE = fileNamed("phong-khach.jpg");
 const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   photoId: PHOTO_ID,
   status,
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: null,
   capturedOn: TODAY,
@@ -284,6 +286,46 @@ describe("PhotoUploadForm (listing-publish E06-S11, spec section 6, S11-AC-14, E
     expect(onReceived).not.toHaveBeenCalled();
     expect([select(p.form.spaceLabel).value, field(p.form.capturedOn).value, statement(p.form.takenAtUnit).checked]).toEqual(["LIVING_ROOM", TODAY, true]);
   });
+
+  it.each([
+    { code: "PHOTO_SAME_AS_SURVEY", step: "create", sentence: "This file is a survey photo. Survey photos cannot be used in a listing." },
+    { code: "PHOTO_SAME_AS_SURVEY", step: "content", sentence: "This file is a survey photo. Survey photos cannot be used in a listing." },
+    { code: "PHOTO_SAME_AS_OTHER_PROPERTY", step: "create", sentence: "This file was already added to a listing of another property." },
+    { code: "PHOTO_SAME_AS_OTHER_PROPERTY", step: "content", sentence: "This file was already added to a listing of another property." },
+  ])(
+    "photoUploadForm_duplicateFile_sentenceValuesKeptNewKeyForNextFile: $code from the $step: the sentence, every other value kept, and another file goes out under a new key (listing-publish E06-S12, S12-AC-1, S12-AC-2)",
+    async ({ code, step, sentence }) => {
+      const answer = refused(409, code);
+      if (step === "create") vi.mocked(createListingPhoto).mockResolvedValueOnce(answer);
+      else vi.mocked(uploadPhotoContent).mockResolvedValueOnce(answer);
+      const { onReceived, onEnded } = await renderForm();
+      complete();
+      type(p.form.caption, "Phòng khách");
+      send();
+      await settle();
+      expect(screen.getByRole("alert").textContent).toBe(sentence);
+      expect(uploadPhotoContent).toHaveBeenCalledTimes(step === "create" ? 0 : 1);
+      expect([onEnded.mock.calls.length, onReceived.mock.calls.length]).toEqual([1, 0]);
+      const kept = () => [
+        select(p.form.photographer).value,
+        field(p.form.capturedOn).value,
+        select(p.form.spaceLabel).value,
+        field(p.form.caption).value,
+        ...[p.form.takenAtUnit, p.form.unitUnoccupied, p.form.takenWhilePermitted].map((label) => statement(label).checked),
+      ];
+      expect(kept()).toEqual([CALLER.userId, TODAY, "LIVING_ROOM", "Phòng khách", true, true, true]);
+
+      const other = fileNamed("phong-khach-2.jpg");
+      pick(other);
+      send();
+      await settle();
+      expect(kept()).toEqual([CALLER.userId, TODAY, "LIVING_ROOM", "Phòng khách", true, true, true]);
+      const [first, second] = bodies();
+      expect(second.uploadKey).not.toBe(first.uploadKey);
+      expect(vi.mocked(uploadPhotoContent).mock.lastCall?.[0].file).toBe(other);
+      expect(onReceived).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("photoUploadForm_unreadableFile_sentenceNothingSent: a file the browser can no longer read ends before the record; nothing was sent, so the section is not told", async () => {
     vi.mocked(sha256OfFile).mockRejectedValueOnce(new DOMException("gone", "NotReadableError"));

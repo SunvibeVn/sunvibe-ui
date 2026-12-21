@@ -63,6 +63,22 @@ describe("photo form checks (listing-publish E06-S11, spec section 6, S11-AC-3)"
     expect(captionProblem("Phòng khách\n")).toBeNull();
   });
 
+  it("captionProblem_controlOrFormatCharacter_captionCharacters: a control or format character inside the caption is refused, after the line check and before the length (listing-publish E06-S12, SV-389 item 1)", () => {
+    // Tab, NUL, zero-width space, right-to-left override, byte order mark.
+    const hidden = [0x09, 0x00, 0x200b, 0x202e, 0xfeff].map((code) => String.fromCodePoint(code));
+    expect(hidden.map((character) => captionProblem(`Phòng${character}khách`))).toEqual(hidden.map(() => "captionCharacters"));
+
+    // A line break keeps its own problem, beside one of them too.
+    const lineBreaks = [0x0a, 0x0d, 0x0b, 0x0c, 0x85, 0x2028, 0x2029].map((code) => String.fromCodePoint(code));
+    expect(lineBreaks.map((lineBreak) => captionProblem(`Phòng${hidden[2]}${lineBreak}khách`))).toEqual(lineBreaks.map(() => "captionLines"));
+
+    // Too long and holding one of them: the character is named first.
+    expect([captionProblem(`${"a".repeat(50)}${hidden[2]}${"a".repeat(50)}`), captionProblem("a".repeat(101))]).toEqual(["captionCharacters", "captionTooLong"]);
+
+    // Vietnamese typed with combining marks, and an emoji of one code point, hold none.
+    expect(["Phòng khách nhìn ra vườn".normalize("NFD"), `Bếp ${String.fromCodePoint(0x1f31e)}`].map(captionProblem)).toEqual([null, null]);
+  });
+
   it("photoForm_statementUnticked_refused: only a ticked statement passes", () => {
     expect([statementProblem(true), statementProblem(false)]).toEqual([null, "statementsRequired"]);
   });

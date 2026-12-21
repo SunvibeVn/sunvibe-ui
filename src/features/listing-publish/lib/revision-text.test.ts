@@ -313,7 +313,7 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
     }
   });
 
-  it("wholeVnd_amount_groupedWithoutDecimals:a whole amount of VND reads with comma groups and no decimals", () => {
+  it("wholeVnd_amount_groupedWithoutDecimals: a whole amount of VND reads with comma groups and no decimals", () => {
     expect(wholeVnd(0)).toBe("0");
     expect(wholeVnd(3500)).toBe("3,500");
     expect(wholeVnd(8000000)).toBe("8,000,000");

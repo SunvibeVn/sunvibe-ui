@@ -7204,15 +7204,22 @@ export interface components {
             photographerId: string;
             /** @description The photographer's display name; null for an account the directory does not know */
             photographerName: string | null;
+            /** @description True exactly when status is RECEIVED and the bytes arrived 3 minutes ago or more */
+            processingDelayed: boolean;
+            /**
+             * @description Why the file was not accepted; set exactly when status is REJECTED
+             * @enum {string|null}
+             */
+            rejectionReason: "UNSUPPORTED_FORMAT" | "UNREADABLE" | "ANIMATED" | "MOTION_PHOTO" | "COMPOSITE_FILE" | "TOO_MANY_PIXELS" | "MALWARE_DETECTED" | "SCAN_LIMIT_EXCEEDED" | null;
             /** Format: int64 */
             sizeBytes: number;
             /** @enum {string} */
             spaceLabel: "LIVING_ROOM" | "BEDROOM" | "KITCHEN" | "BATHROOM" | "BALCONY" | "COMMON_AREA" | "EXTERIOR" | "OTHER";
             /**
-             * @description AWAITING_CONTENT until the bytes were received
+             * @description AWAITING_CONTENT until the bytes were received; RECEIVED while they are checked; then READY, REJECTED with its reason, or FAILED
              * @enum {string}
              */
-            status: "AWAITING_CONTENT" | "RECEIVED";
+            status: "AWAITING_CONTENT" | "RECEIVED" | "READY" | "REJECTED" | "FAILED";
             /**
              * Format: date-time
              * @description Until when the upload of the bytes may start; null once they were received
@@ -13749,7 +13756,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, MEDIA_CONTENT_ALREADY_RECEIVED, MEDIA_UPLOAD_EXPIRED (record the photo again), MEDIA_UPLOAD_IN_PROGRESS, PHOTO_PERMISSION_OFF or EXTERIOR_PERMISSION_OFF */
+            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, MEDIA_CONTENT_ALREADY_RECEIVED, MEDIA_UPLOAD_EXPIRED (record the photo again), MEDIA_UPLOAD_IN_PROGRESS, PHOTO_PERMISSION_OFF, EXTERIOR_PERMISSION_OFF, PHOTO_SAME_AS_SURVEY (the file is a survey photo) or PHOTO_SAME_AS_OTHER_PROPERTY (a listing of another property has received the file) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14611,7 +14618,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, IDEMPOTENCY_KEY_REUSED (the uploadKey was used for another photo), PHOTO_PERMISSION_OFF, EXTERIOR_PERMISSION_OFF or PHOTO_LIMIT_REACHED (20 photos) */
+            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, IDEMPOTENCY_KEY_REUSED (the uploadKey was used for another photo), PHOTO_PERMISSION_OFF, EXTERIOR_PERMISSION_OFF, PHOTO_LIMIT_REACHED (20 photos), PHOTO_SAME_AS_SURVEY (the file is a survey photo) or PHOTO_SAME_AS_OTHER_PROPERTY (a listing of another property has the file) */
             409: {
                 headers: {
                     [name: string]: unknown;

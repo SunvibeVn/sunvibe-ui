@@ -695,6 +695,8 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
             {
               photoId: "01JP000000000000000000000P",
               status: "RECEIVED",
+              rejectionReason: null,
+              processingDelayed: false,
               spaceLabel: "LIVING_ROOM",
               caption: null,
               capturedOn: "2026-12-21",
