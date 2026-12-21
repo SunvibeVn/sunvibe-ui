@@ -128,6 +128,17 @@ export type ListingListQuery = NonNullable<operations["getListings"]["parameters
 export type ListingHistory = Schemas["ListingHistory"];
 export type ListingHistoryItem = Schemas["ListingHistoryItem"];
 
+// The photos of a revision (listing-publish E06-S11, spec section 4). Every property is required; nullable: a photo's
+// caption, its photographer's name and its upload deadline (null once the bytes were received). No bytes and no URL.
+
+/** A revision's photos in the order they were added, the photo permission, the limit and whether the viewer may add one. */
+export type ListingRevisionPhotos = Schemas["ListingRevisionPhotos"];
+export type ListingPhotoItem = Schemas["ListingPhotoItem"];
+/** The record of a photo, sent before its bytes; the same upload key with the same body answers the same photo. */
+export type ListingPhotoCreateRequest = Schemas["ListingPhotoCreateRequest"];
+/** An active staff account a photo may name as its photographer: the user id and the display name only. */
+export type ListingPhotographer = Schemas["ListingPhotographer"];
+
 // The staff lookup by code (listing-detail E07-S15b, spec section 3.2). Every property is required; nullable: `listing`
 // (null unless `outcome` is FOUND), and the found listing's `propertyType`, `wardName`, `wardType`, `provinceName` and
 // `assignedSaleName`. No staff id, real location or line to say.

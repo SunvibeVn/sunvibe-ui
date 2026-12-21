@@ -6,7 +6,8 @@ paths:
 <!-- Generated from .cursor/rules/public-read.mdc by scripts/ai-config (sync); edit the source, then run sync. -->
 Applies to the public listing reads and pages: listing detail, search, the sitemap, and the home page list once the
 revised listing-search brief makes it a surface of listing-search. Sources: hub
-docs/decisions/ADR-012-public-listing-read-path.md (Accepted, decisions 1 to 7) and the "Amendment 2026-11-14" of
+docs/decisions/ADR-012-public-listing-read-path.md (Accepted, decisions 1 to 7, with its "Amendment
+2026-12-21" for the search routes) and the "Amendment 2026-11-14" of
 ADR-001. The ADRs decide; read them before writing the code. They grant exactly two exceptions to ADR-001, one
 revalidation Route Handler and one server-held key; any other still needs its own ADR. A security review covers both
 before they ship.
@@ -35,12 +36,23 @@ Pages
   No cached list results (that needs a brief revision, decision 10).
 - Free text of a listing is shown as plain text: no clickable link, no structured data (ADR-012 decision 1).
 - Detail page: ISR with Cache Components. A `"use cache"` lookup tagged `listing-<code>` and `listings`, awaited before
-  any `Suspense`; `cacheLife` revalidate 15 minutes and expire 60, never under 5; `export const instant = false`. Of
+  any `Suspense`; `cacheLife` revalidate 15 minutes and expire 60, never under 5; `export const instant = false` and
+  `export const ensureStatic = "navigation"` (the first request waits for the whole page and its status). Of
   the API's answers only a 404 becomes `notFound()` (a path without a well-formed code, and the placeholder param,
   answer 404 without a call).
-- Detail and search pages: any other failure, 429 included, ends in the "thử lại sau" answer with status 500, never a
-  404 or a 200. Neither route has a `loading.tsx` (it would start the stream before the status is decided), unlike
-  other pages. Another surface follows its brief; a failed read never reads as "no listing".
+- Detail page: any other failure, 429 included, ends in the "thử lại sau" answer with status 500, never a 404 or a 200.
+- Search routes (ADR-012 "Amendment 2026-12-21", D12-14): a page that reads the request starts with a 200 under Cache
+  Components, so what it finds later has no status of its own for a browser.
+  - `/rentals/long-term`: a failed read, 429 included, shows "thử lại sau" inside a 200 with `noindex`, never the
+    not-found answer, the empty sentence or a partial list. A malformed page, or one past the end or past 50, calls
+    `redirect()` to page 1 with the same filters and order (client-side for a browser).
+  - `generateMetadata` returns the `noindex`, from the same read as the page; the error page's own tag is not enough.
+    No search page loses its `noindex` before register SV-385 is settled.
+  - `/rentals` redirects without reading the query: a real 307 to `/rentals/long-term`, the query dropped.
+  - A 404 decided before any request data (switch off) stays a real 404. Production-build tests assert all of this.
+- The detail page, `/rentals` and `/rentals/long-term` have no `loading.tsx`, unlike other pages (on the detail page it
+  would start the stream before the status is decided). The detail and search pages await their reads before any
+  `Suspense` and set `instant = false`. Another surface follows its brief; a failed read never reads as "no listing".
 - With the public switch off, the detail and search pages answer the not-found answer; another surface shows no
   listing and follows its brief. The switch is off by default in production, and turning it on there is the owner's.
 

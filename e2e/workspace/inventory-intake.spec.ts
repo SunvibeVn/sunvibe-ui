@@ -1193,6 +1193,83 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(problems.getByRole("listitem")).toHaveCount(1);
   });
 
+  // The photos of a Draft (listing-publish E06-S11, spec 9.5), on that Draft and E2E-1's agreement (interior Yes, exterior
+  // No): the Sale uploads an interior photo, is refused an exterior one and removes the first, so the submissions below meet
+  // no photo. The photos are drawn in the page. No owner POST, so the header's counts are unchanged. The API of this suite
+  // runs with listing uploads on.
+  const COVER_PROBLEM = "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it.";
+
+  /** Fills the open "Add photo" form with a JPEG drawn in the page, taken today by the signed-in Sale, and sends it. */
+  async function uploadDrawnPhoto(photos: Locator, space: string, color: string): Promise<void> {
+    const dataUrl = await photos.page().evaluate((fill) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 720;
+      const context = canvas.getContext("2d");
+      if (context === null) return "";
+      context.fillStyle = fill;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.9);
+    }, color);
+    expect(dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+    await photos.getByLabel("Photo file", { exact: true }).setInputFiles({
+      name: "drawn.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(dataUrl.split(",")[1] ?? "", "base64"),
+    });
+    // The caller is the photographer unless they choose someone else.
+    await expect(photos.getByRole("combobox", { name: "Photographer", exact: true })).toHaveValue(fixture.sale.id, { timeout: 20_000 });
+    await photos.getByLabel("Capture date", { exact: true }).fill(vietnamToday());
+    await photos.getByRole("combobox", { name: "Space", exact: true }).selectOption({ label: space });
+    for (const statement of [
+      "The photo was taken at this unit.",
+      "The unit was empty when the photo was taken.",
+      "The photo was taken while the photo permission was on.",
+    ]) {
+      await photos.getByRole("checkbox", { name: statement, exact: true }).check();
+    }
+    await button(photos, "Upload photo").click();
+  }
+
+  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, S11-AC-17, E06S11-D17)", async () => {
+    const panel = await openRevisionPanel(sale);
+    const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+    const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
+    await expect(photos.getByText("Exterior photos: not allowed", { exact: true })).toBeVisible();
+
+    // An interior photo is received; the revision's problems now name the missing cover beside the missing description.
+    await button(photos, "Add photo").click();
+    await uploadDrawnPhoto(photos, "Living room", "#336699");
+    const photo = photos.getByRole("listitem");
+    await expect(photo).toHaveCount(1, { timeout: 20_000 });
+    await expect(photo.getByText("Received", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(photo.getByText("Living room", { exact: true })).toBeVisible();
+    await expect(photo.getByText(`Photographer: ${fixture.sale.name}`, { exact: true })).toBeVisible();
+    await expect(photos.getByText("1 of 20 photos", { exact: true })).toBeVisible();
+    await expect(problems.getByRole("listitem")).toHaveCount(2, { timeout: 20_000 });
+    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible();
+    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
+
+    // An exterior photo is refused with the agreement's reason, and none is added.
+    await button(photos, "Add photo").click();
+    await uploadDrawnPhoto(photos, "Exterior", "#996633");
+    await expect(photos.getByRole("alert").getByText("The agreement does not allow exterior photos.", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    await button(photos, "Cancel").click();
+    await expect(button(photos, "Upload photo")).toHaveCount(0);
+    await expect(photo).toHaveCount(1);
+
+    // Removed: no photo is left, and only the description still stops the submission.
+    await button(photos, "Remove photo 1").click();
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toHaveCount(0, { timeout: 20_000 });
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."]);
+  });
+
   test("revisionSubmit_phoneInDescription_refusedWithItsRule (RD-14, RD-4, RD-5, listing-publish US-2 AC-4, E-4)", async () => {
     const panel = await openRevisionPanel(sale);
     const descriptionField = panel.getByLabel("Description", { exact: true });

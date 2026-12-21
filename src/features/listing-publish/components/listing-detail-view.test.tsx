@@ -1,5 +1,6 @@
 // Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it, and those of section
-// 8.3 of E06-S16a's spec (2026-12-18-listing-publish-e06-s16a-internal-list-spec.md).
+// 8.3 of E06-S16a's spec (2026-12-18-listing-publish-e06-s16a-internal-list-spec.md), and those of task B5 of E06-S11's
+// plan (2026-12-21-listing-publish-e06-s11-photo-upload-plan.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,10 +72,29 @@ vi.mock("../services/history-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/history-api")>()),
   getListingHistory: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The photos read of "Photos" (E06-S11), which answers an empty list here, and its form's upload, which one case ends.
+vi.mock("../services/photo-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/photo-api")>()),
+  getListingRevisionPhotos: vi.fn(async (_listingId: string, revisionNo: number) => ({
+    ok: true,
+    status: 200,
+    replayed: false,
+    data: { revisionNo, photos: [], consent: { interior: true, exterior: false }, limit: 20, mayUpload: false },
+  })),
+  getListingPhotographers: vi.fn(() => new Promise<never>(() => undefined)),
+  removeListingPhoto: vi.fn(),
+}));
+vi.mock("../lib/photo-upload-flow", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/photo-upload-flow")>()),
+  uploadPhoto: vi.fn(),
+}));
 
+import { captureWindow } from "../lib/photo-form";
+import { uploadPhoto } from "../lib/photo-upload-flow";
 import { getListingArchive } from "../services/archive-api";
 import { getListingFreshness, recordListingFreshness } from "../services/freshness-api";
 import { getListingHistory } from "../services/history-api";
+import { getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "../services/photo-api";
 import { getListingPublication, getListingRevisionPublicPreview } from "../services/publication-api";
 import { getListingRevisionDecision } from "../services/review-api";
 import { getListing } from "../services/listing-api";
@@ -649,6 +669,94 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
       expect(getListingRevision).toHaveBeenCalledTimes(1);
     } finally {
       resetEdge();
+    }
+  });
+
+  it("listingDetailView_photoChange_revisionReadAgain: 'Photos' sits after 'Current revision'; a received photo and a removed one each read the open revision again, so its problems are the new read's, and a typed title stays (E06S11-P14)", async () => {
+    const ph = en.ListingPublish.photos;
+    const cover = r.problems.PHOTO_COVER.REQUIRED;
+    const sale = { userId: "01JS000000000000000000000S", displayName: "Nguyễn Văn A" };
+    const photoCalls = [getListingRevisionPhotos, getListingPhotographers, removeListingPhoto, uploadPhoto];
+    resetEdge();
+    try {
+      vi.mocked(getListing).mockResolvedValue(answered({ ...DETAIL, dataVersion: 4 }));
+      vi.mocked(getListingFreshness).mockReturnValue(never());
+      vi.mocked(getListingRevision)
+        .mockResolvedValueOnce(revisionRead(DRAFT))
+        .mockResolvedValueOnce(revisionRead({ ...DRAFT, problems: [{ part: "PHOTO_COVER", rule: "REQUIRED", position: null }] }))
+        .mockResolvedValueOnce(revisionRead(DRAFT));
+      vi.mocked(getListingRevisionPhotos).mockClear().mockResolvedValue({
+        ok: true,
+        status: 200,
+        replayed: false,
+        data: {
+          revisionNo: 1,
+          photos: [
+            {
+              photoId: "01JP000000000000000000000P",
+              status: "RECEIVED",
+              spaceLabel: "LIVING_ROOM",
+              caption: null,
+              capturedOn: "2026-12-21",
+              photographerId: sale.userId,
+              photographerName: sale.displayName,
+              addedAt: "2026-12-21T03:00:00Z",
+              uploadDeadline: null,
+              sizeBytes: 4,
+            },
+          ],
+          consent: { interior: true, exterior: false },
+          limit: 20,
+          mayUpload: true,
+        },
+      });
+      vi.mocked(getListingPhotographers).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [sale] } });
+      vi.mocked(removeListingPhoto).mockResolvedValueOnce({ ok: true, status: 204, replayed: false, data: undefined });
+      vi.mocked(uploadPhoto).mockImplementationOnce(async (_input, deps) => {
+        deps.readAgain();
+        return { kind: "received" };
+      });
+      renderView();
+
+      const typed = "Phòng trọ của tôi gần chợ";
+      fireEvent.change(await within(await screen.findByRole("region", { name: r.heading })).findByRole("textbox", { name: r.title }), {
+        target: { value: typed },
+      });
+      const photos = await screen.findByRole("region", { name: ph.heading });
+      expect(current().nextElementSibling).toBe(photos);
+      expect(getListingRevisionPhotos).toHaveBeenCalledWith(LISTING_ID, 1);
+      expect(within(current()).queryByText(cover)).toBeNull();
+
+      // (1) An upload that ends as received.
+      fireEvent.click(await within(photos).findByRole("button", { name: ph.add }));
+      await settle();
+      const change = (label: string, value: string) => fireEvent.change(within(photos).getByLabelText(label), { target: { value } });
+      fireEvent.change(within(photos).getByLabelText(ph.form.file), { target: { files: [new File(["abc"], "bep.jpg", { type: "image/jpeg" })] } });
+      change(ph.form.photographer, sale.userId);
+      change(ph.form.capturedOn, captureWindow().latest);
+      change(ph.form.spaceLabel, "KITCHEN");
+      for (const name of [ph.form.takenAtUnit, ph.form.unitUnoccupied, ph.form.takenWhilePermitted]) {
+        fireEvent.click(within(photos).getByRole("checkbox", { name }));
+      }
+      fireEvent.click(within(photos).getByRole("button", { name: ph.form.submit }));
+      await settle();
+      expect(uploadPhoto).toHaveBeenCalledTimes(1);
+      expect(getListingRevision).toHaveBeenCalledTimes(2);
+      expect(within(current()).queryByText(cover)).not.toBeNull();
+      expect(titleValue()).toBe(typed);
+      // One read of the photos for the section's own step and the page's counter together.
+      expect(getListingRevisionPhotos).toHaveBeenCalledTimes(2);
+
+      // (2) A removal.
+      fireEvent.click(within(photos).getByRole("button", { name: "Remove photo 1" }));
+      await settle();
+      expect(getListingRevision).toHaveBeenCalledTimes(3);
+      expect(within(current()).queryByText(cover)).toBeNull();
+      expect(titleValue()).toBe(typed);
+      expect(getListingRevisionPhotos).toHaveBeenCalledTimes(3);
+    } finally {
+      resetEdge();
+      for (const call of photoCalls) vi.mocked(call).mockReset();
     }
   });
 });
