@@ -3022,6 +3022,16 @@
           "SOCIAL_HANDLE": "Fee {position} of the terms snapshot holds a social network or chat account. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
           "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
         },
+        "PHOTO_COVER": {
+          "REQUIRED": "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it."
+        },
+        "PHOTO_CAPTION": {
+          "PHONE_NUMBER": "A photo caption holds what reads as a phone number.",
+          "EMAIL": "A photo caption holds an e-mail address.",
+          "LINK": "A photo caption holds a link or a web address.",
+          "SOCIAL_HANDLE": "A photo caption holds a social network or chat account.",
+          "FORBIDDEN_WORD": "A photo caption holds a claim a listing may not make."
+        },
         "unknown": "This revision breaks a rule this page does not know yet."
       },
       "unsaved": "Save the draft before you submit it.",
@@ -3678,6 +3688,8 @@
         "LISTING_ARCHIVED": "Listing archived",
         "REVISION_CANCELLED_ON_ARCHIVE": "Cancelled by the archive",
         "TAKEDOWN_MARKS_HANDLED": "Takedown marks handled",
+        "PHOTO_ADDED": "Photo added",
+        "PHOTO_REMOVED": "Photo removed",
         "OTHER": "Other event"
       }
     }
