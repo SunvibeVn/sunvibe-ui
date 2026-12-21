@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { compile } from "tailwindcss";
@@ -51,14 +51,18 @@ function empty(applied: AppliedSearch): Settled {
   return { kind: "empty", applied, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [] };
 }
 
-async function show(outcome: Settled) {
+/** The page body of one search, as the route renders it; given to `rerender`, the next search in the same page. */
+async function nodeOf(outcome: Settled): Promise<ReactNode> {
   const element = await SearchPageSection({ outcome, forms: FORMS });
-  const node: ReactNode = (
+  return (
     <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
       {element}
     </NextIntlClientProvider>
   );
-  return render(node);
+}
+
+async function show(outcome: Settled) {
+  return render(await nodeOf(outcome));
 }
 
 /** The element whose own text is `text`, checked to hold that text and nothing more. */
@@ -74,6 +78,16 @@ function inOrder(...nodes: Node[]): boolean {
 
 function orderSelect(): HTMLSelectElement {
   return screen.getByRole("combobox", { name: "Xếp theo" }) as HTMLSelectElement;
+}
+
+function provinceSelect(): HTMLSelectElement {
+  return screen.getByRole("combobox", { name: "Tỉnh/thành" }) as HTMLSelectElement;
+}
+
+/** The label texts of the checked ward boxes, in document order. */
+function checkedNames(): string[] {
+  const boxes = screen.queryAllByRole("checkbox") as HTMLInputElement[];
+  return boxes.filter((box) => box.checked).map((box) => box.closest("label")?.textContent?.trim() ?? "");
 }
 
 /** The CSS Tailwind writes for `classes` with the app's globals.css, from its utilities layer on. */
@@ -261,5 +275,25 @@ describe("SearchPageSection", () => {
       expect(context).toContain("@supports selector(::details-content)");
       expect(context.some((rule) => rule.startsWith("@media") && rule.includes("47.5rem"))).toBe(true);
     }
+  });
+
+  it("searchPageSection_newSearch_formsTakeItsValues", async () => {
+    // A second search in the same page: both forms show the values of the new address, and a choice that was not applied
+    // is gone (spec 3.4, S8-AC-27a).
+    const { rerender } = await show(shown(appliedOf({ province: DA_NANG, wards: [HAI_CHAU], order: "rent-asc" })));
+    act(() => {
+      fireEvent.click(screen.getByRole("checkbox", { name: "Phường Sơn Trà" }));
+    });
+    expect(checkedNames()).toEqual(["Phường Sơn Trà", "Phường Hải Châu"]);
+
+    rerender(await nodeOf(shown(appliedOf({ province: DA_NANG, wards: [HOA_VANG], order: "rent-desc" }))));
+    expect(provinceSelect().value).toBe("48");
+    expect(checkedNames()).toEqual(["Xã Hòa Vang"]);
+    expect(orderSelect().selectedOptions[0]?.textContent).toBe("Giá cao đến thấp");
+
+    rerender(await nodeOf(shown(appliedOf())));
+    expect(provinceSelect().value).toBe("");
+    expect(checkedNames()).toEqual([]);
+    expect(orderSelect().selectedOptions[0]?.textContent).toBe("Ngày xác nhận gần nhất");
   });
 });
