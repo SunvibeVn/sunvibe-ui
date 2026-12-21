@@ -35,6 +35,8 @@ const CONTRACT_ACTIONS: Record<ListingHistoryItem["action"], true> = {
   LISTING_ARCHIVED: true,
   REVISION_CANCELLED_ON_ARCHIVE: true,
   TAKEDOWN_MARKS_HANDLED: true,
+  PHOTO_ADDED: true,
+  PHOTO_REMOVED: true,
 };
 const ACTIONS = Object.keys(CONTRACT_ACTIONS);
 
@@ -75,6 +77,8 @@ describe("history action texts (listing-publish E06-S16a, spec section 6, E06S16
       "Listing archived",
       "Cancelled by the archive",
       "Takedown marks handled",
+      "Photo added",
+      "Photo removed",
     ]);
   });
 

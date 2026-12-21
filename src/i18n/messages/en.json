@@ -3022,6 +3022,16 @@
           "SOCIAL_HANDLE": "Fee {position} of the terms snapshot holds a social network or chat account. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
           "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
         },
+        "PHOTO_COVER": {
+          "REQUIRED": "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it."
+        },
+        "PHOTO_CAPTION": {
+          "PHONE_NUMBER": "A photo caption holds what reads as a phone number.",
+          "EMAIL": "A photo caption holds an e-mail address.",
+          "LINK": "A photo caption holds a link or a web address.",
+          "SOCIAL_HANDLE": "A photo caption holds a social network or chat account.",
+          "FORBIDDEN_WORD": "A photo caption holds a claim a listing may not make."
+        },
         "unknown": "This revision breaks a rule this page does not know yet."
       },
       "unsaved": "Save the draft before you submit it.",
@@ -3062,6 +3072,88 @@
         "termsAbsent": "These terms are no longer available. Choose again.",
         "notSubmittable": "This revision cannot be submitted yet:",
         "failed": "Something went wrong. Try again."
+      }
+    },
+    "photos": {
+      "heading": "Photos",
+      "loading": "Loading the photos…",
+      "empty": "This revision has no photos yet.",
+      "readFailed": "The photos could not be loaded.",
+      "retry": "Try again",
+      "count": "{count} of {limit} photos",
+      "add": "Add photo",
+      "remove": "Remove",
+      "removeLabel": "Remove photo {n}",
+      "consent": {
+        "interiorOn": "Interior photos: allowed",
+        "interiorOff": "Interior photos: not allowed",
+        "exteriorOn": "Exterior photos: allowed",
+        "exteriorOff": "Exterior photos: not allowed"
+      },
+      "labels": {
+        "LIVING_ROOM": "Living room",
+        "BEDROOM": "Bedroom",
+        "KITCHEN": "Kitchen",
+        "BATHROOM": "Bathroom",
+        "BALCONY": "Balcony",
+        "COMMON_AREA": "Common area",
+        "EXTERIOR": "Exterior",
+        "OTHER": "Other space",
+        "unknown": "Unknown space"
+      },
+      "statuses": {
+        "AWAITING_CONTENT": "Waiting for the file",
+        "RECEIVED": "Received",
+        "unknown": "Unknown status"
+      },
+      "capturedOn": "Taken on {date}",
+      "photographer": "Photographer: {name}",
+      "staffMember": "A staff member",
+      "form": {
+        "file": "Photo file",
+        "photographer": "Photographer",
+        "photographersLoading": "Loading the staff list…",
+        "photographersFailed": "The staff list could not be loaded.",
+        "capturedOn": "Capture date",
+        "spaceLabel": "Space",
+        "choose": "Choose…",
+        "caption": "Caption (optional)",
+        "statements": "Statements",
+        "takenAtUnit": "The photo was taken at this unit.",
+        "unitUnoccupied": "The unit was empty when the photo was taken.",
+        "takenWhilePermitted": "The photo was taken while the photo permission was on.",
+        "exteriorNote": "Needs the exterior permission.",
+        "submit": "Upload photo",
+        "cancel": "Cancel",
+        "progress": "Uploading… {percent}%",
+        "fileRequired": "Choose a photo file.",
+        "fileTooLarge": "The file is larger than 20 MB.",
+        "capturedOnRequired": "Enter the capture date.",
+        "spaceRequired": "Choose the space the photo shows.",
+        "captionTooLong": "The caption is longer than 100 characters.",
+        "captionLines": "The caption must be one line.",
+        "statementsRequired": "Tick all three statements."
+      },
+      "refusals": {
+        "PHOTO_PERMISSION_OFF": "The unit's photo permission is off. Update the agreement's photo consent first.",
+        "EXTERIOR_PERMISSION_OFF": "The agreement does not allow exterior photos.",
+        "PHOTO_LIMIT_REACHED": "This revision already has 20 photos.",
+        "MEDIA_UPLOAD_DISABLED": "Photo uploads are not available yet.",
+        "MEDIA_UPLOAD_EXPIRED": "The upload took too long. Add the photo again.",
+        "capturedOn": {
+          "TOO_EARLY": "The photo was taken more than 60 days ago.",
+          "IN_FUTURE": "The capture date is in the future."
+        },
+        "photographerId": {
+          "NOT_ACTIVE_STAFF": "Choose a Sunvibe staff member as photographer."
+        },
+        "caption": {
+          "PHONE_NUMBER": "The caption holds what reads as a phone number.",
+          "EMAIL": "The caption holds an e-mail address.",
+          "LINK": "The caption holds a link or a web address.",
+          "SOCIAL_HANDLE": "The caption holds a social network or chat account.",
+          "FORBIDDEN_WORD": "The caption holds a claim a listing may not make."
+        }
       }
     },
     "freshness": {
@@ -3678,6 +3770,8 @@
         "LISTING_ARCHIVED": "Listing archived",
         "REVISION_CANCELLED_ON_ARCHIVE": "Cancelled by the archive",
         "TAKEDOWN_MARKS_HANDLED": "Takedown marks handled",
+        "PHOTO_ADDED": "Photo added",
+        "PHOTO_REMOVED": "Photo removed",
         "OTHER": "Other event"
       }
     }

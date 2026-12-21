@@ -35,6 +35,8 @@ const ACTION_KEYS: Record<HistoryActionCode, HistoryActionKey> = {
   LISTING_ARCHIVED: "history.actions.LISTING_ARCHIVED",
   REVISION_CANCELLED_ON_ARCHIVE: "history.actions.REVISION_CANCELLED_ON_ARCHIVE",
   TAKEDOWN_MARKS_HANDLED: "history.actions.TAKEDOWN_MARKS_HANDLED",
+  PHOTO_ADDED: "history.actions.PHOTO_ADDED",
+  PHOTO_REMOVED: "history.actions.PHOTO_REMOVED",
 };
 
 /** The key of an event's label; "Other event" for an action this UI does not know (an own property only). */
