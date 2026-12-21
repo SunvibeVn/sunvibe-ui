@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -349,5 +349,207 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
     expect(document.activeElement).toBe(screen.getByLabelText(p.form.file));
     fireEvent.click(button(p.form.cancel) as HTMLButtonElement);
     expect(document.activeElement).toBe(button(p.add));
+  });
+});
+
+describe("RevisionPhotosSection while the files are checked (listing-publish E06-S12, spec section 6, S12-AC-14, S12-AC-17, SV-389 item 2)", () => {
+  const OUTDATED = "The list could not be refreshed. What you see may be out of date.";
+  const READY: ListingPhotoItem = { ...RECEIVED, photoId: "01JP000000000000000000000R", status: "READY" };
+
+  const alerts = () => within(section()).queryAllByRole("alert").map((alert) => alert.textContent);
+  /** The words under each tile's space name: the status, then every line below it. */
+  const states = () => tiles().map((tile) => [tile.querySelector("span + span")?.textContent, ...[...tile.querySelectorAll("p")].map((line) => line.textContent)]);
+  const statuses = () => states().map(([status]) => status);
+  const pageReread = () => fireEvent.click(screen.getByRole("button", { name: "page re-read" }));
+  /** Lets `seconds` of the fake clock pass, with every answer given meanwhile. */
+  const pass = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1_000)));
+
+  /** One read of the list whose answer the case gives when it wants. */
+  function heldRead() {
+    let give: (value: ApiResult<ListingRevisionPhotos>) => void = () => undefined;
+    vi.mocked(getListingRevisionPhotos).mockReturnValueOnce(new Promise((done) => (give = done)));
+    return (value: ApiResult<ListingRevisionPhotos>) => act(async () => give(value));
+  }
+
+  beforeEach(() => {
+    vi.mocked(getListingRevisionPhotos).mockReset();
+    vi.mocked(removeListingPhoto).mockReset().mockResolvedValue(REMOVED);
+    vi.mocked(uploadPhoto).mockReset();
+    vi.mocked(getListingPhotographers).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [SALE] } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("revisionPhotosSection_eachStatus_badgeAndNote: each photo reads its status and, under it, the check that runs, why it was refused or the way out; every one counts and can be removed", async () => {
+    const photos: [Partial<ListingPhotoItem>, string, string | null][] = [
+      [{ status: "AWAITING_CONTENT" }, "Waiting for the file", null],
+      [{ status: "RECEIVED" }, "Received", "The file is being checked."],
+      [{ status: "RECEIVED", processingDelayed: true }, "Received", "The check takes longer than usual. It goes on by itself."],
+      [{ status: "READY" }, "Ready", null],
+      [{ status: "REJECTED", rejectionReason: "MALWARE_DETECTED" }, "Not accepted", "The file did not pass the security check."],
+      [{ status: "FAILED" }, "Not processed", "The photo could not be processed. Remove it and add the photo again."],
+    ];
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read(photos.map(([patch], index) => ({ ...RECEIVED, photoId: `photo-${index}`, ...patch }))));
+    renderSection();
+    await settle();
+    const rest = ["Phòng khách", "Taken on Dec 21, 2026", "Photographer: Nguyễn Văn A"];
+    expect(states()).toEqual(photos.map(([, status, note]) => [status, ...(note === null ? [] : [note]), ...rest]));
+    expect(within(section()).queryByText("6 of 20 photos")).not.toBeNull();
+    expect(photos.map((_photo, index) => button(`Remove photo ${index + 1}`) !== null)).toEqual(photos.map(() => true));
+    // The list is no live region: a poll is not read out.
+    expect(tiles()[0].closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
+  });
+
+  it("revisionPhotosSection_received_becomesReadyByItself: a photo being checked changes its status without a reload; the page is not told, and the reads end with the check", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED]))
+      .mockResolvedValueOnce(read([RECEIVED]))
+      .mockResolvedValue(read([{ ...RECEIVED, status: "READY" }]));
+    const { changed } = renderSection();
+    await pass(0);
+    await pass(3);
+    expect([reads(), states()[0].slice(0, 2)]).toEqual([2, ["Received", "The file is being checked."]]);
+    await pass(3);
+    expect([reads(), states()[0].slice(0, 2)]).toEqual([3, ["Ready", "Phòng khách"]]);
+    await pass(600);
+    expect([reads(), changed.mock.calls.length]).toEqual([3, 0]);
+  });
+
+  it("revisionPhotosSection_pollBeforeRemoval_removedPhotoStaysAway: a poll that began before a removal and answers after the list read for it does not bring the photo back", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([RECEIVED, READY]));
+    const answerPoll = heldRead();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([READY]));
+    renderSection();
+    await pass(0);
+    await pass(3);
+    expect(reads()).toBe(2);
+    fireEvent.click(button("Remove photo 1") as HTMLButtonElement);
+    await pass(0);
+    expect([reads(), statuses()]).toEqual([3, ["Ready"]]);
+    await answerPoll(read([RECEIVED, READY]));
+    await pass(60);
+    expect([reads(), statuses()]).toEqual([3, ["Ready"]]);
+  });
+
+  it.each([{ command: "upload" }, { command: "removal" }])(
+    "revisionPhotosSection_rereadFailsAfterUploadOrRemoval_sentenceAndTryAgain: $command: the old list stays under a sentence that it may be out of date; Try again reads without dropping it, and the read that works takes the sentence away",
+    async ({ command }) => {
+      vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([READY, WAITING])).mockResolvedValueOnce(NETWORK);
+      const { changed } = renderSection();
+      await settle();
+      if (command === "upload") await upload({ kind: "received" });
+      else {
+        fireEvent.click(button("Remove photo 2") as HTMLButtonElement);
+        await settle();
+      }
+      expect([changed.mock.calls.length, reads(), alerts(), statuses()]).toEqual([1, 2, [OUTDATED], ["Ready", "Waiting for the file"]]);
+
+      // It fails once more: the sentence and the list stay.
+      vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(http(500, "INTERNAL_ERROR"));
+      const tryAgain = button(p.retry) as HTMLButtonElement;
+      tryAgain.focus();
+      fireEvent.click(tryAgain);
+      await settle();
+      expect([reads(), alerts(), tiles().length, document.activeElement === button(p.retry)]).toEqual([3, [OUTDATED], 2, true]);
+
+      const answer = heldRead();
+      fireEvent.click(button(p.retry) as HTMLButtonElement);
+      await settle();
+      expect([reads(), tiles().length, within(section()).queryByText(p.loading)]).toEqual([4, 2, null]);
+      await answer(read([READY]));
+      expect([alerts(), button(p.retry), statuses()]).toEqual([[], null, ["Ready"]]);
+      // The button that held the focus is gone.
+      expect(document.activeElement).toBe(within(section()).getByRole("heading", { name: p.heading }));
+      expect(changed).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("revisionPhotosSection_rereadFailedThenPollWorks_sentenceGone: the sentence also goes with a poll that works, not with one that fails, and the focus stays where the person works", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED, READY]))
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValue(read([RECEIVED]));
+    renderSection();
+    await pass(0);
+    fireEvent.click(button("Remove photo 2") as HTMLButtonElement);
+    await pass(0);
+    expect([reads(), alerts()]).toEqual([2, [OUTDATED]]);
+    await pass(3);
+    expect([reads(), alerts()]).toEqual([3, [OUTDATED]]);
+    const elsewhere = screen.getByRole("button", { name: "page re-read" });
+    elsewhere.focus();
+    await pass(3);
+    expect([reads(), alerts(), statuses()]).toEqual([4, [], ["Received"]]);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("revisionPhotosSection_pollFails_nothingShown: a poll that fails leaves the list as it is, says nothing and is followed by the next", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED]))
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValue(read([READY]));
+    renderSection();
+    for (const expected of [1, 2, 3]) {
+      await pass(expected === 1 ? 0 : 3);
+      expect([reads(), alerts(), button(p.retry), statuses()]).toEqual([expected, [], null, ["Received"]]);
+    }
+    await pass(3);
+    expect([reads(), statuses()]).toEqual([4, ["Ready"]]);
+  });
+
+  it("revisionPhotosSection_pageReadFails_nothingShown: a read only the page asked for that fails leaves the list as it is and says nothing", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([READY])).mockResolvedValueOnce(NETWORK);
+    renderSection();
+    await settle();
+    pageReread();
+    await settle();
+    expect([reads(), alerts(), button(p.retry), statuses()]).toEqual([2, [], null, ["Ready"]]);
+  });
+
+  it("revisionPhotosSection_pageReadReplacesCommandRead_oneReadStillOwed: a read of the page that replaces the one after a command answers for both: when it fails the sentence is shown, and the replaced answer is dropped", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([READY, WAITING]));
+    const answerCommandRead = heldRead();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(NETWORK).mockResolvedValueOnce(NETWORK).mockResolvedValueOnce(read([READY]));
+    renderSection();
+    await settle();
+    fireEvent.click(button("Remove photo 2") as HTMLButtonElement);
+    await settle();
+    // The section's step and the page's together are one read.
+    expect([reads(), alerts()]).toEqual([2, []]);
+    pageReread();
+    await settle();
+    expect([reads(), alerts(), tiles().length]).toEqual([3, [OUTDATED], 2]);
+    await answerCommandRead(read([]));
+    expect([alerts(), tiles().length]).toEqual([[OUTDATED], 2]);
+
+    // The duty is paid: the sentence stays through another failure of the page's and goes with its next read that works.
+    pageReread();
+    await settle();
+    expect([reads(), alerts()]).toEqual([4, [OUTDATED]]);
+    pageReread();
+    await settle();
+    expect([reads(), alerts(), statuses()]).toEqual([5, [], ["Ready"]]);
+  });
+
+  it.each([
+    { row: "the listing is out of reach", answer: http(404, "NOT_FOUND") },
+    { row: "the session ended", answer: { ok: false, kind: "signed-out" } as const },
+  ])("revisionPhotosSection_hiddenAnswer_replacesListAndEndsPolling: $row: a poll's answer takes the section away, and nothing is read any more", async ({ answer }) => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([RECEIVED])).mockResolvedValue(answer);
+    renderSection();
+    await pass(0);
+    expect(statuses()).toEqual(["Received"]);
+    await pass(3);
+    expect([reads(), screen.queryByRole("region", { name: p.heading })]).toEqual([2, null]);
+    await pass(600);
+    expect(reads()).toBe(2);
   });
 });
