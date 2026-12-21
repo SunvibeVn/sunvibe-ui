@@ -2,10 +2,11 @@ import { type APIRequestContext, type APIResponse, expect, type Locator, type Pa
 
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
-// listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-17 to S8-AC-24, S8-AC-34, S8-AC-37, S8-AC-39): the search page,
-// the home form and the home block's link on a production build, reading the stub (e2e/support/public-listing-stub.ts)
-// on the port of API_BASE_URL: the list with the service key and the visitor IP header, the two catalog paths without
-// them. The allowed command of the writer runs this file with home-listings-build.spec.ts on one build (E07S8-P2):
+// listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34, S8-AC-37,
+// S8-AC-39): /rentals, the search page, the home form and the home block's link on a production build, reading the stub
+// (e2e/support/public-listing-stub.ts) on the port of API_BASE_URL: the list with the service key and the visitor IP
+// header, the two catalog paths without them. The allowed command of the writer runs this file with
+// home-listings-build.spec.ts on one build (E07S8-P2):
 //
 //   E2E_SERVER=production NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED=true API_BASE_URL=http://127.0.0.1:18081 LISTING_READ_SERVICE_KEY=e2e-stub-key LISTING_READ_VISITOR_IP_HEADER=x-real-ip npm run e2e -- --grep @home-listings-build
 //
@@ -17,7 +18,10 @@ import { type ListAnswer, type PublicListingStub, startPublicListingStub } from 
 // It signs nobody in and sends no cookie.
 //
 // Readings: DOM, the rendered page; RAW, a request.get read to its end, for the status, the headers and the absence
-// of a text; STUB, the stub's records, read after the opening.
+// of a text; STUB, the stub's records, read after the opening. A redirect or a failure of the search page is decided
+// after its answer has begun: a 200 with noindex, and the browser moves on or shows the error page (ADR-012 D12-14). The
+// status of such an answer is read on the browser's own opening; its HTML and its reads on a RAW read with the
+// browser's user agent, so nothing the browser asks for next is counted (spec 8.5).
 
 const COMMAND =
   "E2E_SERVER=production NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED=true API_BASE_URL=http://127.0.0.1:18081 LISTING_READ_SERVICE_KEY=e2e-stub-key LISTING_READ_VISITOR_IP_HEADER=x-real-ip npm run e2e -- --grep @home-listings-build";
@@ -37,6 +41,9 @@ const SEE_ALL = "Xem tất cả và lọc tin";
 const HOME_FORM = "Tìm tin cho thuê theo nơi";
 const RENT_ASC = "Giá thấp đến cao";
 const RENT_DESC = "Giá cao đến thấp";
+const NOT_FOUND_HEADING = "Không tìm thấy tin đăng";
+/** The count line: "{n} tin" in Vietnamese digits, or "Hơn 1.000 tin". */
+const COUNT_LINE = /^(\d{1,3}(\.\d{3})* tin|Hơn 1\.000 tin)$/;
 /** The first assertion of an opening waits for its reads, each up to 10 s (BR-16). */
 const SETTLE = { timeout: 15_000 };
 
@@ -111,6 +118,25 @@ async function raw(request: APIRequestContext, path: string): Promise<{ response
   return { response, text: await response.text() };
 }
 
+/** A RAW read as the browser's first document request: its own user agent, no redirect followed, read to its end. */
+async function rawAsBrowser(
+  page: Page,
+  request: APIRequestContext,
+  path: string,
+): Promise<{ response: APIResponse; text: string }> {
+  const userAgent = await page.evaluate(() => navigator.userAgent);
+  const response = await request.get(path, { headers: { ...RAW_HEADERS, "user-agent": userAgent }, maxRedirects: 0 });
+  return { response, text: await response.text() };
+}
+
+/** The `content` of every robots meta tag of an answer. */
+function robotsOf(html: string): string[] {
+  return [...html.matchAll(/<meta\b[^>]*\bname="robots"[^>]*>/g)].map(([tag]) => /\bcontent="([^"]*)"/.exec(tag)?.[1] ?? "");
+}
+
+/** What the stub was asked after a mark: the catalog reads by kind, and the query of each list read. */
+type Reads = { provinces: number; wards: number; list: string[] };
+
 /** The one Location of a 3xx answer (Next may repeat the header with one value). */
 function locationOf(response: APIResponse): string {
   const values = new Set(
@@ -164,6 +190,39 @@ test.describe("the search page on a production build with a stub API (listing-se
     stub.setWardsAnswer("48", WARDS_48);
   });
 
+  const markReads = () => ({ list: stub.listReads(), catalog: stub.catalogReads().length });
+
+  function readsAfter(before: { list: number; catalog: number }): Reads {
+    const catalog = stub.catalogReads().slice(before.catalog);
+    return {
+      provinces: catalog.filter((record) => record.path === "/api/v1/public/provinces").length,
+      wards: catalog.filter((record) => record.path.endsWith("/wards")).length,
+      list: stub.listRecords().slice(before.list).map((record) => record.query),
+    };
+  }
+
+  /** The browser's opening of an address that is no page of the search: a 200, then page 1 of the same search. */
+  async function expectOpensFirstPage(page: Page, address: string): Promise<void> {
+    const response = await page.goto(address, { waitUntil: "commit" });
+    expect(response?.status(), `(2) DOM, the first answer of ${address}`).toBe(200);
+    await expect(page, `(2) DOM, the address after ${address}`).toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-asc$/, SETTLE);
+    await expect(cardLinks(page.getByRole("main")), `(2) DOM, the cards after ${address}`).toHaveCount(2, SETTLE);
+    expect(await selectedText(page.getByLabel("Xếp theo", { exact: true })), `(2) DOM, the order after ${address}`).toBe(RENT_ASC);
+  }
+
+  test("listingSearchBuild_rentals_raw307WithoutQuery (S8-AC-11)", async ({ request }) => {
+    for (const path of ["/rentals", "/rentals?province=48&ward=20242&x=1"]) {
+      const before = markReads();
+      const { response } = await raw(request, path);
+
+      // (1) RAW: a temporary redirect to the search page, decided during the prerender: the query is dropped.
+      expect(response.status(), `(1) status of ${path}`).toBe(307);
+      expect(locationOf(response), `(1) the address of ${path}`).toBe(SEARCH);
+      // (2) STUB: nothing is read.
+      expect.soft(readsAfter(before), `(2) the reads of ${path}`).toEqual({ provinces: 0, wards: 0, list: [] });
+    }
+  });
+
   test("listingSearchBuild_page50Capped_sentenceNoNext (S8-AC-17)", async ({ page }) => {
     stub.setListAnswers([ok(twentyCards(), 1000, { countCapped: true })]);
     const response = await page.goto(`${SEARCH}?page=50`);
@@ -206,27 +265,52 @@ test.describe("the search page on a production build with a stub API (listing-se
     await expect(cardLinks(main), "(2) no card").toHaveCount(0);
   });
 
-  test("listingSearchBuild_pastEnd_redirectsToFirst (S8-AC-19)", async ({ request }) => {
-    stub.setListAnswers([ok([], 25)]);
-    const before = stub.listReads();
-    const { response } = await raw(request, `${SEARCH}?province=48&sort=rent-asc&page=3`);
+  test("listingSearchBuild_malformedPage_200NoindexThenFirstPage (S8-AC-19)", async ({ page, request }) => {
+    for (const value of ["abc", "0", "51"]) {
+      const address = `${SEARCH}?province=48&sort=rent-asc&page=${value}`;
 
-    // (1) RAW: a temporary redirect to page 1 of the same search.
-    expect(response.status(), "(1) status").toBe(307);
-    expect(locationOf(response), "(1) the address").toBe(`${SEARCH}?province=48&sort=rent-asc`);
-    // (2) STUB: the one read of page 3 that found no card.
-    expect(
-      stub.listRecords().slice(before).map((record) => record.query),
-      "(2) the read",
-    ).toEqual(["page=3&province=48&sort=RENT_ASC"]);
+      // (1) RAW: a 200 with noindex; STUB: one load, which stops before the list.
+      stub.setListAnswers([ok([X, Y])]);
+      const before = markReads();
+      const first = await rawAsBrowser(page, request, address);
+      expect(first.response.status(), `(1) RAW, status of page=${value}`).toBe(200);
+      expect(robotsOf(first.text).join(" | "), `(1) RAW, noindex of page=${value}`).toContain("noindex");
+      expect.soft(readsAfter(before), `(1) STUB, the reads of page=${value}`).toEqual({ provinces: 1, wards: 1, list: [] });
+
+      // (2) DOM: the browser goes on to page 1 of the same search.
+      stub.setListAnswers([ok([X, Y])]);
+      await expectOpensFirstPage(page, address);
+    }
   });
 
-  test("listingSearchBuild_readFails_500RetryLater (S8-AC-20)", async ({ page }) => {
+  test("listingSearchBuild_pastEnd_200NoindexThenFirstPage (S8-AC-19)", async ({ page, request }) => {
+    const address = `${SEARCH}?province=48&sort=rent-asc&page=3`;
+
+    // (1) RAW: a 200 with noindex; STUB: one load, whose one list read of page 3 found no card.
+    stub.setListAnswers([ok([], 25), ok([X, Y])]);
+    const before = markReads();
+    const first = await rawAsBrowser(page, request, address);
+    expect(first.response.status(), "(1) RAW, status").toBe(200);
+    expect(robotsOf(first.text).join(" | "), "(1) RAW, noindex").toContain("noindex");
+    expect.soft(readsAfter(before), "(1) STUB, the reads").toEqual({
+      provinces: 1,
+      wards: 1,
+      list: ["page=3&province=48&sort=RENT_ASC"],
+    });
+
+    // (2) DOM: the browser goes on to page 1 of the same search.
+    stub.setListAnswers([ok([], 25), ok([X, Y])]);
+    await expectOpensFirstPage(page, address);
+  });
+
+  test("listingSearchBuild_readFails_200NoindexRetryLater (S8-AC-20)", async ({ page, request }) => {
     const main = page.getByRole("main");
-    const failures: Array<[string, () => void]> = [
-      ["list 500", () => stub.setListAnswers([errorAnswer(500, "INTERNAL_ERROR")])],
-      ["list 429", () => stub.setListAnswers([errorAnswer(429, "RATE_LIMITED")])],
-      ["list dropped", () => stub.setListAnswers(["drop"])],
+    const address = `${SEARCH}?province=48`;
+    const listFailed: Reads = { provinces: 1, wards: 1, list: ["page=1&province=48"] };
+    const failures: Array<[string, () => void, Reads]> = [
+      ["list 500", () => stub.setListAnswers([errorAnswer(500, "INTERNAL_ERROR")]), listFailed],
+      ["list 429", () => stub.setListAnswers([errorAnswer(429, "RATE_LIMITED")]), listFailed],
+      ["list dropped", () => stub.setListAnswers(["drop"]), listFailed],
       [
         "list 307",
         () =>
@@ -234,6 +318,7 @@ test.describe("the search page on a production build with a stub API (listing-se
             { status: 307, body: {}, location: `${apiBaseUrl}/api/v1/public/listings?page=2` },
             ok([X, Y]),
           ]),
+        listFailed,
       ],
       [
         "province list",
@@ -241,6 +326,7 @@ test.describe("the search page on a production build with a stub API (listing-se
           stub.setListAnswers([ok([X, Y])]);
           stub.setProvincesAnswer(errorAnswer(500, "INTERNAL_ERROR"));
         },
+        { provinces: 1, wards: 0, list: [] },
       ],
       [
         "ward list",
@@ -248,31 +334,117 @@ test.describe("the search page on a production build with a stub API (listing-se
           stub.setListAnswers([ok([X, Y])]);
           stub.setWardsAnswer("48", errorAnswer(500, "INTERNAL_ERROR"));
         },
+        { provinces: 1, wards: 1, list: [] },
       ],
     ];
-    for (const [name, arrange] of failures) {
+    for (const [name, arrange, reads] of failures) {
       stub.setProvincesAnswer(PROVINCES);
       stub.setWardsAnswer("48", WARDS_48);
       arrange();
-      const before = stub.listReads();
-      const response = await page.goto(`${SEARCH}?province=48`);
+      const response = await page.goto(address);
 
-      // (1) the status 500 and the "thử lại sau" texts.
-      expect(response?.status(), `(1) status, ${name}`).toBe(500);
+      // (1) DOM: a 200 with noindex and the "thử lại sau" texts.
+      expect(response?.status(), `(1) status, ${name}`).toBe(200);
       await expect(main.getByText(FAILURE_MESSAGE, { exact: true }), `(1) the message, ${name}`).toBeVisible(SETTLE);
       await expect(main.getByRole("button", { name: "Thử lại" }), `(1) retry, ${name}`).toBeVisible();
       await expect(page.locator('meta[name="robots"]').first(), `(1) noindex, ${name}`).toHaveAttribute("content", /noindex/);
-      // (2) never "no listing": no empty sentence, no card.
+      // (2) DOM: never "no listing" or "no page": no empty sentence, no card, no count line, no not-found answer.
       await expect(main.getByText(EMPTY_FILTERED, { exact: true }), `(2) no empty sentence, ${name}`).toHaveCount(0);
       await expect(main.getByText(EMPTY_ALL, { exact: true }), `(2) no empty sentence, ${name}`).toHaveCount(0);
       await expect(cardLinks(main), `(2) no card, ${name}`).toHaveCount(0);
-      // (3) STUB, after the 307: its one read, the redirect not followed.
-      if (name === "list 307") {
-        expect(stub.listRecords().slice(before).map((record) => record.query), "(3) one read").toEqual([
-          "page=1&province=48",
-        ]);
-      }
+      await expect(main.getByText(COUNT_LINE), `(2) no count line, ${name}`).toHaveCount(0);
+      await expect(main.getByRole("heading", { name: NOT_FOUND_HEADING }), `(2) no not-found answer, ${name}`).toHaveCount(0);
+
+      // (3) RAW, after the same failure was arranged again: a 200 with noindex; STUB: one load, a 307 of the API not
+      // followed.
+      arrange();
+      const before = markReads();
+      const first = await rawAsBrowser(page, request, address);
+      expect(first.response.status(), `(3) RAW, status, ${name}`).toBe(200);
+      expect(robotsOf(first.text).join(" | "), `(3) RAW, noindex, ${name}`).toContain("noindex");
+      expect.soft(readsAfter(before), `(3) STUB, the reads, ${name}`).toEqual(reads);
     }
+  });
+
+  test("listingSearchBuild_keyboardSearch_focusKept (S8-AC-27a)", async ({ page }) => {
+    const main = page.getByRole("main");
+    const province = page.getByLabel("Tỉnh/thành", { exact: true });
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    const apply = page.getByRole("button", { name: "Áp dụng", exact: true });
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(SEARCH);
+    await expect(cardLinks(main), "the page").toHaveCount(2, SETTLE);
+
+    // (1) the province, by the arrow key: its search opens and the select keeps the focus.
+    await province.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expect(main.getByRole("heading", { level: 1, name: "Tin cho thuê dài hạn tại Đà Nẵng", exact: true }), "(1) the title").toBeVisible(SETTLE);
+    await expect(province, "(1) the focus").toBeFocused();
+    await expect(province, "(1) the province").toHaveValue("48");
+
+    // (2) a ward and "Áp dụng". The request of the new address waits until the button was seen disabled, so the browser
+    // took the focus from it for certain; after the search the button holds the focus again.
+    let release = (): void => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(
+      (url) => url.pathname === SEARCH && url.searchParams.get("ward") === "20242",
+      async (route) => {
+        await released;
+        await route.continue();
+      },
+    );
+    await ward.focus();
+    await page.keyboard.press("Space");
+    await expect(ward, "(2) the ward checked").toBeChecked();
+    await apply.focus();
+    await page.keyboard.press("Enter");
+    await expect(apply, "(2) disabled while the search opens").toBeDisabled();
+    release();
+    await expect(page, "(2) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242$/, SETTLE);
+    await expect(apply, "(2) the focus").toBeFocused();
+    await expect(ward, "(2) the ward").toBeChecked();
+
+    // (3) the order, by the arrow key.
+    await order.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page, "(3) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242&sort=rent-asc$/, SETTLE);
+    await expect(order, "(3) the focus").toBeFocused();
+    expect(await selectedText(order), "(3) the order").toBe(RENT_ASC);
+  });
+
+  test("listingSearchBuild_arrowKeysOnOrder_oneSearchPerStep (S8-AC-27b)", async ({ page }) => {
+    const main = page.getByRole("main");
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    const linkOf = (item: StubCard) => main.locator(`a[href="${hrefOf(item)}"]`);
+    stub.setListAnswers([ok([X])]);
+    await page.goto(SEARCH);
+    await expect(linkOf(X), "the page").toBeVisible(SETTLE);
+    await order.focus();
+
+    // Each step gets another answer, so the new page is known by its card. The second follows with no click between.
+    const steps: Array<[string, StubCard, RegExp, string, string]> = [
+      ["(1)", Y, /\/rentals\/long-term\?sort=rent-asc$/, RENT_ASC, "page=1&sort=RENT_ASC"],
+      ["(2)", X, /\/rentals\/long-term\?sort=rent-desc$/, RENT_DESC, "page=1&sort=RENT_DESC"],
+    ];
+    for (const [step, item, address, name, query] of steps) {
+      stub.setListAnswers([ok([item])]);
+      const before = markReads();
+      await page.keyboard.press("ArrowDown");
+      await expect(page, `${step} the address`).toHaveURL(address, SETTLE);
+      await expect(linkOf(item), `${step} the new page's card`).toBeVisible(SETTLE);
+      expect(await selectedText(order), `${step} the order`).toBe(name);
+      await expect(order, `${step} the focus`).toBeFocused();
+      expect.soft(readsAfter(before).list, `${step} one more list read`).toEqual([query]);
+    }
+
+    // (3) Back returns to the previous order.
+    await page.goBack();
+    await expect(page, "(3) the address").toHaveURL(/\/rentals\/long-term\?sort=rent-asc$/, SETTLE);
+    await expect.poll(() => selectedText(order), { message: "(3) the order", ...SETTLE }).toBe(RENT_ASC);
   });
 
   test("listingSearchBuild_querySentKeyAndIp_oneRead (S8-AC-21)", async ({ request }) => {
