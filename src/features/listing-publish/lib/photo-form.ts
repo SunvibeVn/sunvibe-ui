@@ -43,6 +43,7 @@ export type PhotoProblem =
   | "spaceRequired"
   | "captionTooLong"
   | "captionLines"
+  | "captionCharacters"
   | "statementsRequired";
 
 /** 20 MiB, the bound of the record's `sizeBytes` and of the content upload. */
@@ -84,10 +85,13 @@ export const normalizedCaption = (caption: string): string | null => normalizedN
 
 /** A line break of any kind: the caption is one line. */
 const LINE_BREAK = /[\n\v\f\x85\p{Zl}\p{Zp}]/u;
+/** What a reader does not see and a caption may not hold: a control or a format character (SV-389 item 1). */
+const CONTROL_OR_FORMAT = /[\p{Cc}\p{Cf}]/u;
 
 export function captionProblem(caption: string): PhotoProblem | null {
   const stored = normalizedCaption(caption) ?? "";
   if (LINE_BREAK.test(stored)) return "captionLines";
+  if (CONTROL_OR_FORMAT.test(stored)) return "captionCharacters";
   return [...stored].length > CAPTION_MAX_CODE_POINTS ? "captionTooLong" : null;
 }
 

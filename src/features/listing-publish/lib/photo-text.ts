@@ -62,6 +62,7 @@ const PROBLEM_KEYS: Record<PhotoProblem, ListingKey> = {
   spaceRequired: "photos.form.spaceRequired",
   captionTooLong: "photos.form.captionTooLong",
   captionLines: "photos.form.captionLines",
+  captionCharacters: "photos.form.captionCharacters",
   statementsRequired: "photos.form.statementsRequired",
 };
 

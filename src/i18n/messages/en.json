@@ -3151,6 +3151,7 @@
         "spaceRequired": "Choose the space the photo shows.",
         "captionTooLong": "The caption is longer than 100 characters.",
         "captionLines": "The caption must be one line.",
+        "captionCharacters": "The caption holds a character that cannot be used.",
         "statementsRequired": "Tick all three statements."
       },
       "refusals": {

@@ -123,6 +123,7 @@ describe("photo texts (listing-publish E06-S11, spec section 6, E06S11-D17, E06S
       spaceRequired: "Choose the space the photo shows.",
       captionTooLong: "The caption is longer than 100 characters.",
       captionLines: "The caption must be one line.",
+      captionCharacters: "The caption holds a character that cannot be used.",
       statementsRequired: "Tick all three statements.",
     };
     expect(Object.keys(problems).map((problem) => t(photoProblemKey(problem)))).toEqual(Object.values(problems));
@@ -191,6 +192,10 @@ describe("photo states, reasons and duplicate refusals (listing-publish E06-S12,
   it("photoText_duplicateRefusals_theirSentences: a file of the survey and a file of another property's listing each read their own sentence", () => {
     expect(sentences(http(409, "PHOTO_SAME_AS_SURVEY"))).toEqual(["This file is a survey photo. Survey photos cannot be used in a listing."]);
     expect(sentences(http(409, "PHOTO_SAME_AS_OTHER_PROPERTY"))).toEqual(["This file was already added to a listing of another property."]);
+  });
+
+  it("photoText_captionCharacters_itsSentence: a caption with a character that cannot be stored says so under its field", () => {
+    expect(t(photoProblemKey("captionCharacters"))).toBe("The caption holds a character that cannot be used.");
   });
 
   it("photoText_everyNewKey_inEnJson: the notes and the reasons are the spec's texts, and staff read a reason in the words of the survey photos", () => {
