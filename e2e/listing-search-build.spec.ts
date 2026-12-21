@@ -2,8 +2,8 @@ import { type APIRequestContext, type APIResponse, expect, type Locator, type Pa
 
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
-// listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34, S8-AC-37,
-// S8-AC-39): /rentals, the search page, the home form and the home block's link on a production build, reading the stub
+// listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-16, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34,
+// S8-AC-37, S8-AC-39): /rentals, the search page, the home form and the home block's link on a production build, reading the stub
 // (e2e/support/public-listing-stub.ts) on the port of API_BASE_URL: the list with the service key and the visitor IP
 // header, the two catalog paths without them. The allowed command of the writer runs this file with
 // home-listings-build.spec.ts on one build (E07S8-P2):
@@ -364,6 +364,41 @@ test.describe("the search page on a production build with a stub API (listing-se
       expect(robotsOf(first.text).join(" | "), `(3) RAW, noindex, ${name}`).toContain("noindex");
       expect.soft(readsAfter(before), `(3) STUB, the reads, ${name}`).toEqual(reads);
     }
+  });
+
+  test("listingSearchBuild_failedSearch_backShowsPreviousSearch (S8-AC-16)", async ({ page }) => {
+    const main = page.getByRole("main");
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    const failure = main.getByText(FAILURE_MESSAGE, { exact: true });
+    const previous = /\/rentals\/long-term\?province=48&sort=rent-asc$/;
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(`${SEARCH}?province=48&sort=rent-asc`);
+    await expect(cardLinks(main), "the page").toHaveCount(2, SETTLE);
+
+    // (1) another order, searched inside the open page, whose list read fails: the error page at the new address.
+    stub.setListAnswers([errorAnswer(500, "INTERNAL_ERROR")]);
+    await order.selectOption({ label: RENT_DESC });
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-desc$/, SETTLE);
+    await expect(failure, "(1) the message").toBeVisible(SETTLE);
+    await expect(cardLinks(main), "(1) no card").toHaveCount(0);
+
+    // (2) Back: the previous search again, its cards and its order, and no failure.
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goBack();
+    await expect(page, "(2) the address").toHaveURL(previous, SETTLE);
+    await expect(cardLinks(main), "(2) the cards").toHaveCount(2, SETTLE);
+    expect(await selectedText(order), "(2) the order").toBe(RENT_ASC);
+    await expect(failure, "(2) no failure message").toHaveCount(0);
+
+    // (3) Forward and Back once more: the failed search is a step like any other, and Back leaves it again.
+    stub.setListAnswers([errorAnswer(500, "INTERNAL_ERROR")]);
+    await page.goForward();
+    await expect(failure, "(3) the failed search again").toBeVisible(SETTLE);
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goBack();
+    await expect(page, "(3) the address").toHaveURL(previous, SETTLE);
+    await expect(cardLinks(main), "(3) the cards").toHaveCount(2, SETTLE);
+    await expect(failure, "(3) no failure message").toHaveCount(0);
   });
 
   test("listingSearchBuild_keyboardSearch_focusKept (S8-AC-27a)", async ({ page }) => {
