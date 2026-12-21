@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select";
 
 import { submitSearchFilter } from "../lib/search-filter-flow";
 import type { AppliedSearch } from "../lib/search-page-flow";
-import type { SearchOrder } from "../lib/search-state";
+import { type SearchOrder, appliedHref } from "../lib/search-state";
 import { orderName } from "../lib/search-text";
 
 const ORDERS: readonly SearchOrder[] = ["latest", "rent-asc", "rent-desc"];
@@ -20,13 +20,20 @@ const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
  * The order form "Xếp theo" (listing-search E07-S8 spec 3.4 item 5, 6.4; BR-4, US-5 AC-1, US-6 AC-2; E07S8-P14, P18):
  * the three orders with the one in use selected; a change submits the form, which opens page 1 of the same filters in
  * that order by `router.push` (each search a history entry, so Back returns to the previous one). The applied filters
- * ride as hidden fields; the form is fully controlled, so React's reset after the action keeps the chosen order.
+ * ride as hidden fields; the form is fully controlled, so React's reset after the action keeps the chosen order. The
+ * form stays in place across searches: when the address of the applied values changes, it takes the new order.
  */
 export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   const s = useTranslations("ListingSearch");
   const router = useRouter();
   const id = useId();
+  const address = appliedHref(applied, { page: applied.page });
+  const [shownAddress, setShownAddress] = useState(address);
   const [order, setOrder] = useState<SearchOrder>(applied.order);
+  if (shownAddress !== address) {
+    setShownAddress(address);
+    setOrder(applied.order);
+  }
   const [, formAction] = useActionState(
     (_state: null, formData: FormData) => submitSearchFilter(formData, { navigate: (href) => router.push(href) }),
     null,

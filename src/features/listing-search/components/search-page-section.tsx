@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 import type { ListingDetailTranslate } from "@/features/listing-detail";
 
 import type { SearchPageOutcome } from "../lib/search-page-flow";
-import { appliedHref } from "../lib/search-state";
 import { searchTitle } from "../lib/search-text";
 import type { ListingSearchTranslate } from "../types";
 
@@ -38,7 +37,9 @@ const SUMMARY =
  * D13), for an opening that has a list answer: in order the main title, the link "43space kiểm tra những gì?", the filter
  * panel, the chips when a filter applies, the count line with the order form (in both states: "0 tin" when nothing
  * matches), then the cards and the pager or the empty sentence (whose chips stand with it, under the count line). No
- * map, contact, booking or featured block. Each form is keyed by the applied search, so a new search starts it afresh.
+ * map, contact, booking or featured block. The forms stay in place across searches and take the values of the new
+ * address, so the control in use keeps the focus; the count line is a polite status, whose new text is announced
+ * (E07S8-D24, D29).
  */
 export async function SearchPageSection({
   outcome,
@@ -52,7 +53,6 @@ export async function SearchPageSection({
   const t: ListingDetailTranslate = await getTranslations("ListingDetail");
   const { applied, provinces, provinceWards } = outcome;
   const filtered = applied.province !== null;
-  const key = appliedHref(applied, { page: applied.page });
   const count =
     outcome.kind === "shown" && outcome.list.countCapped
       ? s("search.countCapped")
@@ -75,14 +75,16 @@ export async function SearchPageSection({
         <details className={PANEL}>
           <summary className={SUMMARY}>{s("search.filters")}</summary>
           <div className="px-4 pb-4 tablet:p-0">
-            <SearchFilterForm key={key} provinces={provinces} provinceWards={provinceWards} applied={applied} />
+            <SearchFilterForm provinces={provinces} provinceWards={provinceWards} applied={applied} />
           </div>
         </details>
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           {outcome.kind === "shown" && filtered ? <SearchChipList applied={applied} s={s} t={t} /> : null}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-            <p className="text-meta text-ink-muted">{count}</p>
-            <SearchSortForm key={key} applied={applied} />
+            <p role="status" className="text-meta text-ink-muted">
+              {count}
+            </p>
+            <SearchSortForm applied={applied} />
           </div>
           {outcome.kind === "shown" ? (
             <SearchResultsList list={outcome.list} applied={applied} totalPages={outcome.totalPages} s={s} t={t} />

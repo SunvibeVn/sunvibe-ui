@@ -2,14 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 
 import { submitSearchFilter } from "../lib/search-filter-flow";
 import type { AppliedSearch } from "../lib/search-page-flow";
-import { MAX_WARDS } from "../lib/search-state";
+import { MAX_WARDS, appliedHref } from "../lib/search-state";
 import { wardText } from "../lib/search-text";
 import type { PublicProvince, PublicWard } from "../types";
 
@@ -20,7 +20,9 @@ import type { PublicProvince, PublicWard } from "../types";
  * ten checked disabling the rest (without a province: the sentence and no checkbox); "Áp dụng". The order in use rides
  * as a hidden field, and `wardsProvince` names the province whose wards the form shows, so another province drops
  * them. Each search is a `router.push`. The form is fully controlled, so React's reset after the action keeps what was
- * chosen while the next page opens.
+ * chosen while the next page opens. The form stays in place across searches: when the address of the applied values
+ * changes, it takes the new province and wards. A browser takes the focus from "Áp dụng" while its search opens (the
+ * button is disabled then), so the form gives it back once the search is over, unless the visitor moved on.
  */
 export function SearchFilterForm({
   provinces,
@@ -37,16 +39,40 @@ export function SearchFilterForm({
   const provinceId = useId();
   const hintId = useId();
   const appliedProvince = applied.province?.code ?? "";
+  const address = appliedHref(applied, { page: applied.page });
+  const [shownAddress, setShownAddress] = useState(address);
   const [province, setProvince] = useState(appliedProvince);
   const [checked, setChecked] = useState<string[]>(() => applied.wards.map((ward) => ward.code));
-  const [, formAction] = useActionState(
+  if (shownAddress !== address) {
+    setShownAddress(address);
+    setProvince(appliedProvince);
+    setChecked(applied.wards.map((ward) => ward.code));
+  }
+  const [, formAction, pending] = useActionState(
     (_state: null, formData: FormData) => submitSearchFilter(formData, { navigate: (href) => router.push(href) }),
     null,
   );
   const full = checked.length >= MAX_WARDS;
 
+  /** The button that held the focus when the search was sent, until the search is over. */
+  const sentFrom = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (pending) return;
+    const button = sentFrom.current;
+    sentFrom.current = null;
+    if (button && (document.activeElement === null || document.activeElement === document.body)) button.focus();
+  }, [pending]);
+
   return (
-    <form action={formAction} onReset={(event) => event.preventDefault()} className="flex flex-col gap-4">
+    <form
+      action={formAction}
+      onSubmit={(event) => {
+        const focused = document.activeElement;
+        sentFrom.current = focused instanceof HTMLButtonElement && event.currentTarget.contains(focused) ? focused : null;
+      }}
+      onReset={(event) => event.preventDefault()}
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="wardsProvince" value={appliedProvince} />
       <input type="hidden" name="sort" value={applied.order === "latest" ? "" : applied.order} />
       <div className="flex flex-col gap-1.5">

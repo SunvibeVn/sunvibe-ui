@@ -296,4 +296,60 @@ describe("SearchPageSection", () => {
     expect(checkedNames()).toEqual([]);
     expect(orderSelect().selectedOptions[0]?.textContent).toBe("Ngày xác nhận gần nhất");
   });
+
+  it("searchPageSection_newSearch_focusStaysOnItsControl", async () => {
+    // The forms stay in place across searches, so the control that opened a search keeps the focus (spec 3.4, E07S8-D24).
+    const controls: Array<[string, () => HTMLElement]> = [
+      ["the province", provinceSelect],
+      ["the button", () => screen.getByRole("button", { name: "Áp dụng" })],
+      ["the order", orderSelect],
+    ];
+    for (const [name, control] of controls) {
+      const { rerender, unmount } = await show(shown(appliedOf({ province: DA_NANG, wards: [HAI_CHAU], order: "rent-asc" })));
+      const element = control();
+      act(() => element.focus());
+      expect(document.activeElement, name).toBe(element);
+
+      rerender(await nodeOf(shown(appliedOf({ province: HA_NOI, wards: [HOA_VANG], order: "rent-desc" }))));
+
+      expect(element.isConnected, name).toBe(true);
+      expect(document.activeElement, name).toBe(element);
+      unmount();
+    }
+  });
+
+  it("searchPageSection_newSearch_countInSameStatus", async () => {
+    // One polite status whose text changes, so a screen reader hears the new count (spec 3.4, E07S8-D29).
+    const { rerender } = await show(shown(appliedOf()));
+    const status = screen.getByRole("status");
+    expect(status.tagName).toBe("P");
+    expect(status.textContent?.trim()).toBe("57 tin");
+
+    const searches: Array<[Settled, string]> = [
+      [shown(appliedOf({ province: DA_NANG }), listOf(cards(3)), 1), "3 tin"],
+      [empty(appliedOf({ province: DA_NANG, wards: [SON_TRA] })), "0 tin"],
+      [empty(appliedOf()), "0 tin"],
+    ];
+    for (const [outcome, text] of searches) {
+      rerender(await nodeOf(outcome));
+      expect(screen.getByRole("status"), text).toBe(status);
+      expect(status.textContent?.trim()).toBe(text);
+    }
+  });
+
+  it("searchPageSection_controls_onlyPlaceAndOrder", async () => {
+    // S8-AC-13a: the place and the order are the only choices; no price, area, room or free-text field.
+    const { container } = await show(shown(appliedOf({ province: DA_NANG, wards: [HAI_CHAU] })));
+
+    const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    expect(selects.map((select) => select.labels?.[0]?.textContent?.trim())).toEqual(["Tỉnh/thành", "Xếp theo"]);
+    const inputs = Array.from(container.querySelectorAll<HTMLInputElement>('input:not([type="hidden"])'));
+    expect(inputs.map((input) => [input.type, input.labels?.[0]?.textContent?.trim()])).toEqual([
+      ["checkbox", "Xã Hòa Vang"],
+      ["checkbox", "Phường Sơn Trà"],
+      ["checkbox", "Phường Hải Châu"],
+    ]);
+    expect(container.querySelector("textarea, [contenteditable]")).toBeNull();
+    expect(screen.getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Áp dụng"]);
+  });
 });

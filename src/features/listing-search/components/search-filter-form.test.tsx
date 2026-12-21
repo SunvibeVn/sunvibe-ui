@@ -157,4 +157,36 @@ describe("SearchFilterForm", () => {
     expect(router.push.mock.calls).toEqual([["/rentals/long-term?sort=rent-asc"]]);
     expect(router.replace).not.toHaveBeenCalled();
   });
+
+  it("searchFilterForm_focusLostWhileSearching_backOnApply", async () => {
+    // "Áp dụng" is disabled while its search opens, and a browser takes the focus from a disabled button (E07S8-D24).
+    router.push.mockImplementation(() => (document.activeElement as HTMLElement).blur());
+    const applied = appliedOf({ province: DA_NANG, wards: [SON_TRA] });
+    render(inVietnamese(<SearchFilterForm provinces={[DA_NANG, HA_NOI]} provinceWards={[SON_TRA, HAI_CHAU]} applied={applied} />));
+    const apply = screen.getByRole("button", { name: "Áp dụng" });
+
+    await act(async () => {
+      apply.focus();
+      fireEvent.click(apply);
+    });
+
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(apply);
+  });
+
+  it("searchFilterForm_focusMovedWhileSearching_staysThere", async () => {
+    // The visitor moved on while the search opened: the focus is theirs.
+    router.push.mockImplementation(() => provinceSelect().focus());
+    const applied = appliedOf({ province: DA_NANG, wards: [SON_TRA] });
+    render(inVietnamese(<SearchFilterForm provinces={[DA_NANG, HA_NOI]} provinceWards={[SON_TRA, HAI_CHAU]} applied={applied} />));
+    const apply = screen.getByRole("button", { name: "Áp dụng" });
+
+    await act(async () => {
+      apply.focus();
+      fireEvent.click(apply);
+    });
+
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(provinceSelect());
+  });
 });
