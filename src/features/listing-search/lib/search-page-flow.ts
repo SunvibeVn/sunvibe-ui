@@ -26,8 +26,8 @@ const PAGE_SIZE = 20;
 export type AppliedSearch = { province: PublicProvince | null; wards: PublicWard[]; order: SearchOrder; page: number };
 
 /**
- * What one opening of the search page answers (spec 3.3): the not-found answer (switch off), a 307 to a canonical
- * page 1, the failure (500), or the page with no card or with cards. `provinces` and `provinceWards` (the applied
+ * What one opening of the search page answers (spec 3.3): the not-found answer (switch off), a move to a canonical
+ * page 1, the failure, or the page with no card or with cards. `provinces` and `provinceWards` (the applied
  * province's wards, none without a province) feed the filter panel.
  */
 export type SearchPageOutcome =
@@ -130,7 +130,7 @@ async function decide(queryText: string, reads: SearchPageReads): Promise<Search
 /**
  * The decision of one opening of the search page (listing-search E07-S8 spec 3.2, 3.3; E07S8-D2 to D5), in the read
  * order of spec 3.3: the switch (off: no read), the provinces, the ward lists, a malformed page's redirect, the list,
- * then a page past the end's redirect. Any failed read, or one that throws, is `failed` (the route's 500 answer),
+ * then a page past the end's redirect. Any failed read, or one that throws, is `failed` (the route's error page),
  * never the empty sentence. It never throws.
  */
 export async function decideSearchPage(queryText: string, reads: SearchPageReads): Promise<SearchPageOutcome> {
@@ -139,4 +139,28 @@ export async function decideSearchPage(queryText: string, reads: SearchPageReads
   } catch {
     return { kind: "failed" };
   }
+}
+
+/** The kept outcomes of each request by query text; an entry goes with its request. */
+const keptOutcomes = new WeakMap<object, Map<string, SearchPageOutcome>>();
+
+/**
+ * One load per request for a redirect and a failure (spec 3.3; E07S8-D26). After the page redirects or throws, Next
+ * renders the head again in the same request, where React's `cache` starts empty, and a second load would read every
+ * source again. `request` is an object that belongs to one request alone, so nothing passes from one request to another.
+ * Never kept: a page with cards or an empty sentence, whose head is not rendered again, and a load still running.
+ */
+export async function loadOncePerRequest(
+  request: object,
+  queryText: string,
+  load: () => Promise<SearchPageOutcome>,
+): Promise<SearchPageOutcome> {
+  const kept = keptOutcomes.get(request)?.get(queryText);
+  if (kept) return kept;
+  const outcome = await load();
+  if (outcome.kind === "redirect" || outcome.kind === "failed") {
+    const outcomes = keptOutcomes.get(request) ?? new Map<string, SearchPageOutcome>();
+    keptOutcomes.set(request, outcomes.set(queryText, outcome));
+  }
+  return outcome;
 }

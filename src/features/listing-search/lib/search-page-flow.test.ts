@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CatalogResult, PublicListingQuery, PublicListingsResult, PublicProvince, PublicWard } from "../types";
 
 import { cards, listOf } from "./public-listing-card.test-support";
-import { decideSearchPage } from "./search-page-flow";
+import { type SearchPageOutcome, decideSearchPage, loadOncePerRequest } from "./search-page-flow";
 
 // The decision of a search page (listing-search E07-S8 spec 3.2, 3.3; E07S8-D2 to D5; S8-AC-13, S8-AC-19, S8-AC-20),
 // with the three reads injected and recorded in the order they are made: switch, provinces, ward lists, a malformed
@@ -297,5 +297,69 @@ describe("decideSearchPage", () => {
         totalPages,
       });
     }
+  });
+});
+
+// One load for a redirect and a failure (spec 3.3; E07S8-D26): the head is rendered a second time after them, in the same
+// request. The request is known by an object of its own; here a plain one.
+describe("loadOncePerRequest", () => {
+  const redirectTo = (href: string): SearchPageOutcome => ({ kind: "redirect", href });
+  const applied = { province: null, wards: [], order: "latest", page: 1 } as const;
+  const empty = (): SearchPageOutcome => ({ kind: "empty", applied: { ...applied, wards: [] }, provinces: [DA_NANG], provinceWards: [] });
+  const shown = (count: number): SearchPageOutcome => ({
+    kind: "shown",
+    applied: { ...applied, wards: [] },
+    provinces: [DA_NANG],
+    provinceWards: [],
+    list: listOf(cards(3), { count }),
+    totalPages: 1,
+  });
+
+  it("loadOncePerRequest_redirectOrFailed_nextLoadReadsNothing", async () => {
+    for (const outcome of [redirectTo("/rentals/long-term?province=48"), { kind: "failed" } satisfies SearchPageOutcome]) {
+      const request = {};
+      const load = vi.fn(async (): Promise<SearchPageOutcome> => outcome);
+
+      await expect(loadOncePerRequest(request, "province=48&page=abc", load), outcome.kind).resolves.toEqual(outcome);
+      await expect(loadOncePerRequest(request, "province=48&page=abc", load), outcome.kind).resolves.toEqual(outcome);
+
+      expect(load, outcome.kind).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("loadOncePerRequest_shownOrEmpty_notKept", async () => {
+    for (const [first, second] of [
+      [shown(3), shown(4)],
+      [empty(), shown(4)],
+    ]) {
+      const request = {};
+      const load = vi.fn<() => Promise<SearchPageOutcome>>().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+
+      await expect(loadOncePerRequest(request, "", load), first.kind).resolves.toBe(first);
+      await expect(loadOncePerRequest(request, "", load), first.kind).resolves.toBe(second);
+
+      expect(load, first.kind).toHaveBeenCalledTimes(2);
+    }
+
+    // A running load is not kept: two started before either settles both read.
+    const request = {};
+    const load = vi.fn(async (): Promise<SearchPageOutcome> => ({ kind: "failed" }));
+    await Promise.all([loadOncePerRequest(request, "", load), loadOncePerRequest(request, "", load)]);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("loadOncePerRequest_otherRequestOrQuery_loadsAgain", async () => {
+    const [requestA, requestB] = [{}, {}];
+    const loadOf = (href: string) => vi.fn(async () => redirectTo(href));
+    const [first, otherRequest, otherQuery, again] = [loadOf("/a"), loadOf("/b"), loadOf("/c"), loadOf("/d")];
+
+    await expect(loadOncePerRequest(requestA, "page=abc", first)).resolves.toEqual(redirectTo("/a"));
+    await expect(loadOncePerRequest(requestB, "page=abc", otherRequest)).resolves.toEqual(redirectTo("/b"));
+    await expect(loadOncePerRequest(requestA, "page=0", otherQuery)).resolves.toEqual(redirectTo("/c"));
+    expect(otherRequest).toHaveBeenCalledTimes(1);
+    expect(otherQuery).toHaveBeenCalledTimes(1);
+
+    await expect(loadOncePerRequest(requestA, "page=abc", again)).resolves.toEqual(redirectTo("/a"));
+    expect(again).not.toHaveBeenCalled();
   });
 });
