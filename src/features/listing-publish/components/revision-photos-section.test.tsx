@@ -35,6 +35,8 @@ const SALE = { userId: "01JS000000000000000000000S", displayName: "Nguyễn Văn
 const RECEIVED: ListingPhotoItem = {
   photoId: "01JP000000000000000000000A",
   status: "RECEIVED",
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: "Phòng khách",
   capturedOn: "2026-12-21",
@@ -330,7 +332,7 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
     },
   );
 
-  it("revisionPhotosSection_keyboard_addAndRemoveReachable:Remove and Add photo are buttons in the tab order, each named, after the photo they act on; Add moves the focus into the form and Cancel brings it back", async () => {
+  it("revisionPhotosSection_keyboard_addAndRemoveReachable: Remove and Add photo are buttons in the tab order, each named, after the photo they act on; Add moves the focus into the form and Cancel brings it back", async () => {
     vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([RECEIVED, WAITING]));
     renderSection();
     await settle();

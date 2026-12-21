@@ -14,6 +14,8 @@ const t = createTranslator({ locale: "en", messages: en, namespace: "ListingPubl
 const LIVING_ROOM: ListingPhotoItem = {
   photoId: "01JP000000000000000000000A",
   status: "RECEIVED",
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: "Phòng khách",
   capturedOn: "2026-12-21",

@@ -50,6 +50,8 @@ const FILE = fileNamed("phong-khach.jpg");
 const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   photoId: PHOTO_ID,
   status,
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: null,
   capturedOn: TODAY,

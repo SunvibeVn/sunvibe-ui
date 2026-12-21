@@ -41,6 +41,8 @@ const BODY: ListingPhotoCreateRequest = {
 const WAITING: ListingPhotoItem = {
   photoId: PHOTO_ID,
   status: "AWAITING_CONTENT",
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: "Phòng khách",
   capturedOn: "2026-12-21",

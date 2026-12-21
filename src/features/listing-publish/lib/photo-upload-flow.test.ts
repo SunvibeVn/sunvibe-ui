@@ -25,6 +25,8 @@ const VALUES = {
 const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   photoId: "01JP000000000000000000000P",
   status,
+  rejectionReason: null,
+  processingDelayed: false,
   spaceLabel: "LIVING_ROOM",
   caption: null,
   capturedOn: "2026-12-21",
