@@ -3505,6 +3505,8 @@
         "TERMS_MATCH_AGREEMENT": "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
         "NO_FRAUD_SIGNS": "No sign of a fake listing or of content taken from elsewhere.",
         "AGREEMENT_END_AND_RIGHT": "The agreement's end and the current advertising right were checked.",
+        "PHOTOS_FOLLOW_RULES": "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
+        "EARLIER_LISTINGS_CHECKED": "The unit's earlier listings and their takedowns were checked.",
         "unknown": "A check this page does not know yet."
       },
       "changeReasons": {

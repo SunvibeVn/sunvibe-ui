@@ -472,6 +472,27 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(submit().disabled).toBe(false);
   });
 
+  it("revisionReviewView_rereadOtherChecklist_ticksKeptNewBoxesWait: when the re-read lists more checks, the form shows them, keeps the ticks and waits for the new ones (SV-413)", async () => {
+    const seven = [...REVIEW.checklist, "PHOTOS_FOLLOW_RULES", "EARLIER_LISTINGS_CHECKED"] as ListingRevisionReview["checklist"];
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, checklist: seven }));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(submit());
+
+    const boxes = () => within(screen.getByRole("group", { name: d.checks })).getAllByRole("checkbox") as HTMLInputElement[];
+    await waitFor(() => expect(boxes().length).toBe(7));
+    // The form's answer commits when its action ends, which may be just after the re-read's answer.
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.concurrent));
+    expect(boxes().map((box) => box.checked)).toEqual([true, true, true, true, true, false, false]);
+    expect(submit().disabled).toBe(true);
+
+    for (const box of boxes().slice(5)) fireEvent.click(box);
+    expect(submit().disabled).toBe(false);
+  });
+
   it("revisionReviewView_decided_rereadShowsRecorded: after a 200 both reads run again in place; 'Decision recorded.', the new status and no form", async () => {
     await readyWithReturn();
     vi.mocked(decideListingRevision).mockResolvedValueOnce(change("NEEDS_CHANGES", 10));
