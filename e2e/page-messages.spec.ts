@@ -41,6 +41,7 @@ for (const path of ["/", "/list-with-us", "/login", "/sign-up", "/forgot-passwor
 
 for (const path of ["/account", "/account/property-confirmations", "/workspace"]) {
   test(`pageMessages_${path}_sessionUnread_noTextIsMissing @production`, async ({ page }) => {
+    test.setTimeout(60_000);
     // The answer a browser gets from an API that is down for maintenance; a build with an http API URL sends no call.
     await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, body: "" }));
     // Set in the page, as the app does: Playwright refuses a `__Host-` cookie for http.

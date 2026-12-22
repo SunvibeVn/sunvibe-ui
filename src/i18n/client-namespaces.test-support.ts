@@ -217,6 +217,9 @@ function parseModule(file: string, source: string): Module {
   }
 
   function visit(node: ts.Node) {
+    if (ts.isIdentifier(node) && hooks.has(node.text) && !ts.isImportSpecifier(node.parent) && !isCallee(node)) {
+      throw new Error(`${file}: useTranslations is only called, not renamed or passed on, so that every reader is seen`);
+    }
     if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) result.literals.push(node.text);
     if (ts.isCallExpression(node)) {
       const [argument] = node.arguments;
@@ -236,6 +239,8 @@ function parseModule(file: string, source: string): Module {
   result.provider = providerIn(file, tree);
   return result;
 }
+
+const isCallee = (node: ts.Identifier) => ts.isCallExpression(node.parent) && node.parent.expression === node;
 
 function providerIn(file: string, tree: ts.SourceFile): Provider | undefined {
   const providers: ts.Node[] = [];

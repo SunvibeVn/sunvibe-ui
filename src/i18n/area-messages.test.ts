@@ -44,7 +44,8 @@ describe("every page is sent the texts its client components read (SV-026)", () 
   });
 
   // Red here: the namespace is named in src/i18n/area-messages.server.ts as one this area does not read. Add it to the
-  // area there, or take it off the list so that every page gets it.
+  // area there, or take it off the list so that every page gets it. In a layout or page with a provider, an element that
+  // is written outside the provider gets only the texts from above: move it inside, or into a file of its own.
   it.each(rendered)("%s", (file) => {
     expect(reader.missingIn(file, textsOf)).toEqual([]);
   });
@@ -186,6 +187,8 @@ export function C() { return useTranslations("${namespace}")("a"); }`;
     expect(() => missing({ "src/app/page.tsx": `import { useTranslations } from "use-intl"; export default 1;` })).toThrow(/next-intl/);
     const passedOn = { "src/app/page.tsx": `import { useTranslations } from "@/t"; export default 1;`, "src/t.ts": `export { useTranslations } from "next-intl";` };
     expect(() => missing(passedOn)).toThrow(/pass on/);
+    expect(() => missing(page(`export { useTranslations };`))).toThrow(/only called/);
+    expect(() => missing(page(`export const useT = useTranslations;`))).toThrow(/only called/);
     expect(() => missing({ "src/app/page.tsx": `export default () => <NextIntlClientProvider messages={en} />;` })).toThrow(/messagesFor/);
   });
 });
