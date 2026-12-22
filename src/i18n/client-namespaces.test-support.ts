@@ -260,7 +260,7 @@ function providerIn(file: string, tree: ts.SourceFile): Provider | undefined {
   const tag = element.tagName.getText(tree);
   const area = tag === WORKSPACE_TAG ? "workspace" : /\bmessages=\{messagesFor\(\s*"([^"]+)"\s*\)\}/.exec(element.getText(tree))?.[1];
   if (providers.length > 1 || !area) {
-    throw new Error(`${file}: one provider, with messages={messagesFor("<area>")} (src/i18n/area-messages.server.ts)`);
+    throw new Error(`${file}: one provider, WorkspaceMessagesProvider or one with messages={messagesFor("<area>")} (src/i18n/area-messages.server.ts)`);
   }
   const inside = new Set<string>();
   const outside = new Set<string>();

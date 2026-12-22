@@ -36,7 +36,7 @@ const AREA_MESSAGES = {
   root: omit(vi, [...VI_SERVER_ONLY, ...Object.values(AREA_NAMESPACES).flat()]),
   "public-site": pick(vi, AREA_NAMESPACES["public-site"]),
   "list-with-us": pick(vi, AREA_NAMESPACES["list-with-us"]),
-  /** English, and alone: it replaces the root messages (C-41), as the rest of `/account`: its own texts, not the staff ones. */
+  /** English, as the rest of `/account`, and alone: it replaces the root messages. Its own texts, not the staff ones. */
   "property-confirmations": {
     Session: en.Session,
     InventoryIntake: { account: en.InventoryIntake.account, assetType: en.InventoryIntake.assetType },

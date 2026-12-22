@@ -43,9 +43,10 @@ describe("every page is sent the texts its client components read (SV-026)", () 
     );
   });
 
-  // Red here: the namespace is named in src/i18n/area-messages.server.ts as one this area does not read. Add it to the
-  // area there, or take it off the list so that every page gets it. In a layout or page with a provider, an element that
-  // is written outside the provider gets only the texts from above: move it inside, or into a file of its own.
+  // Red here: on a workspace page, the namespace is not in en.json. On any other page, it is named in
+  // src/i18n/area-messages.server.ts as one this area does not read. Add it to the area there, or take it off the list so
+  // that every page gets it. In a layout or page with a provider, an element that is written outside the provider gets
+  // only the texts from above: move it inside, or into a file of its own.
   it.each(rendered)("%s", (file) => {
     expect(reader.missingIn(file, textsOf)).toEqual([]);
   });
@@ -68,6 +69,18 @@ describe("every page is sent the texts its client components read (SV-026)", () 
       "src/components/layout/workspace-messages-provider.tsx",
     ]);
     for (const file of holders.filter(isRenderedFile)) expect(reader.providerOf(file), file).toBeDefined();
+  });
+
+  // A client module that imports a catalogue puts all of it in a script of every page that loads the module.
+  it("loads the staff texts in the workspace alone (SV-412)", () => {
+    const holders = sources.filter((file) => /<WorkspaceMessagesProvider\b/.test(readFile(file) ?? ""));
+    expect(holders).toEqual(["src/app/(workspace)/workspace/layout.tsx"]);
+
+    const importsCatalogue = /^import (?!type\b)[^;]*messages\/(?:en|vi)\.json["']|\bimport\(\s*["'][^"']*messages\/(?:en|vi)\.json/m;
+    const clients = sources.filter((file) => /^\s*["']use client["']/m.test(readFile(file) ?? ""));
+    expect(clients.filter((file) => importsCatalogue.test(readFile(file) ?? ""))).toEqual([
+      "src/components/layout/workspace-messages-provider.tsx",
+    ]);
   });
 
   it("has no page in JavaScript, which the check would not read", () => {
