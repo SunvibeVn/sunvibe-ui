@@ -338,6 +338,25 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.createMedia.mock.calls.length).toBe(calls);
   });
 
+  it("a 403 of any checklist call drops what only a viewer with canHold sees, before the list is read again (SV-074 d)", async () => {
+    const held = {
+      ...photoItem("M1", "READY"),
+      caption: "Front gate",
+      contentAvailable: true,
+      held: { at: "2026-11-03T02:00:00Z", byName: "Ann Admin", byUserId: "U-ADMIN", reason: "SECURITY_INCIDENT" as const },
+    };
+    api.listMedia.mockResolvedValue(answer(photoList({ canHold: true, items: [held] })));
+    const page = pageController();
+    const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });
+    await advance(0);
+    expect(result.current.list?.items?.[0]).toMatchObject({ caption: "Front gate", held: { byName: "Ann Admin" } });
+    const reads = api.listMedia.mock.calls.length;
+
+    rerender({ ...page, accessLost: 1 });
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null, held: { byName: null, reason: null } }] });
+    expect(api.listMedia.mock.calls.length).toBe(reads);
+  });
+
   it("the leave guard also asks for a file that failed and exists only here, not for one the server refused", async () => {
     const { result } = await mounted();
     api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });

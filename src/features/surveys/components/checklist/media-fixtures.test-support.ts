@@ -93,6 +93,7 @@ export function mediaController(overrides: Partial<MediaController> = {}): Media
     requestImage: noop,
     releaseImage: noop,
     download: unused,
+    cancelDownload: noop,
     releaseDownload: noop,
     ...overrides,
   };

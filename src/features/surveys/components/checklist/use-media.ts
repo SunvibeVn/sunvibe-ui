@@ -116,7 +116,8 @@ export function useMedia(page: ChecklistController): MediaController {
   /** `canHold` is gone: no caption, actor, reason or image of a held photo stays in memory (SM-FE-07). */
   const dropHeldDetails = useCallback(() => {
     const shown = listRef.current;
-    if (shown === null) return;
+    // Without `canHold` the server sent none of it.
+    if (shown?.canHold !== true) return;
     for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
     listRef.current = withoutHeldDetails(shown);
     setList(listRef.current);
@@ -277,11 +278,13 @@ export function useMedia(page: ChecklistController): MediaController {
   // A 403 or 404 of a checklist call (the lead was reassigned, the checklist is hidden): no image stays (SM-28).
   const { accessLost } = page;
   // Reads stay off until the next list read confirms access, so a 403 never loops (review M-1). No file is sent either.
+  // What only `canHold` shows of a held photo goes too; that read says whether it comes back (SV-074 d).
   useEffect(() => {
     if (accessLost === 0) return;
+    dropHeldDetails();
     imagesRef.current?.revokeAll({ block: true });
     queueRef.current?.halt();
-  }, [accessLost]);
+  }, [accessLost, dropHeldDetails]);
 
   // A row that started or ended changes the poll rate; progress events do not (they would postpone the poll).
   const queueBusy = rows.some((row) => RUNNING.has(row.state));
@@ -366,6 +369,7 @@ export function useMedia(page: ChecklistController): MediaController {
     [],
   );
   const releaseImage = useCallback((mediaId: string) => imagesRef.current?.release(mediaId), []);
+  const cancelDownload = useCallback((mediaId: string) => imagesRef.current?.cancelDownload(mediaId), []);
 
   const model = useMemo(() => (list === null ? null : mediaPanelModel(view, list, userId)), [list, view, userId]);
 
@@ -405,6 +409,7 @@ export function useMedia(page: ChecklistController): MediaController {
     releaseImage,
     download: (mediaId: string) =>
       imagesRef.current?.download(mediaId) ?? Promise.resolve({ ok: false as const, error: { kind: "aborted" as const } }),
+    cancelDownload,
     releaseDownload: (url: string) => imagesRef.current?.releaseDownload(url),
   };
 }

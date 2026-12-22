@@ -53,6 +53,8 @@ export type MediaController = {
   releaseImage(mediaId: string): void;
   /** Reads the full file for a download; `releaseDownload` revokes its URL once the browser took it. */
   download(mediaId: string): Promise<DownloadResult>;
+  /** The part that asked for the download went: the read on its way stops (SV-074 a). Stable across renders. */
+  cancelDownload(mediaId: string): void;
   releaseDownload(url: string): void;
 };
 

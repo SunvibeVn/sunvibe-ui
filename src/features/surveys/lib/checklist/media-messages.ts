@@ -1,7 +1,7 @@
 import type { OwnerLeadsKey, OwnerLeadsTranslate } from "@/features/lead-shared";
 
 import type { MediaUiError, MediaUiErrorKind } from "../media-ui-error";
-import { megabytes } from "./media-form";
+import { limitMegabytes } from "./media-form";
 import type { CoverageRow } from "./media-panel-model";
 
 // The words of a failed photo call (survey-media spec 6.3): one message per kind, the checklist codes with the W16
@@ -46,7 +46,7 @@ export function mediaErrorText(
   context: { maxFileBytes?: number | null } = {},
 ): string | null {
   if (error.kind === "too-large") {
-    return t("checklist.media.errors.tooLarge", { size: megabytes(context.maxFileBytes ?? SPEC_SIZE_LIMIT_BYTES) });
+    return t("checklist.media.errors.tooLarge", { size: limitMegabytes(context.maxFileBytes ?? SPEC_SIZE_LIMIT_BYTES) });
   }
   if (error.kind === "rate-uploads") return t("checklist.media.errors.rateUploads", { minutes: error.minutes ?? 1 });
   if (error.kind === "rate-budget") return t("checklist.media.errors.rateBudget", { minutes: error.minutes ?? 1 });
