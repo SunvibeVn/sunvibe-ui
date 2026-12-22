@@ -100,6 +100,8 @@ describe("a lead's History read in pages (SV-055)", () => {
     // An entry saved late made the oldest page longer than its numbers allow.
     const late = olderPage(held, held.older as string, { items: run(1, 21).reverse(), totalElements: 121, hasMore: false, nextCursor: null });
     expect(fits(late)).toBe(false);
+    // Never fewer than it shows: "the newest 121 of 120" would be wrong until that page is there.
+    expect(countOf(late)).toBe(121);
     // The API answers an empty page for a cursor it does not know.
     const unknown = olderPage(held, held.older as string, { items: [], totalElements: 120, hasMore: false, nextCursor: null });
     expect(fits(unknown)).toBe(false);
