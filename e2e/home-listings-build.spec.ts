@@ -35,8 +35,8 @@ const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau �
 const PAST_END = "Trang này không còn tin.";
 const CAP_NOTE = "Chỉ xem được 1.000 tin đầu ở đây.";
 const NOT_FOUND_HEADING = "Không tìm thấy tin đăng";
-/** src/config/site.ts:19, copied: no e2e file imports from src. */
-const SITE_TITLE = "Sunvibe | Thuê và cho thuê bất động sản";
+/** `siteConfig.title`, copied: no e2e file imports from src. */
+const SITE_TITLE = "43space | Thuê và cho thuê bất động sản";
 /** The first assertion of an opening waits for the hole: the read may take up to 10 s (BR-16). */
 const SETTLE = { timeout: 15_000 };
 

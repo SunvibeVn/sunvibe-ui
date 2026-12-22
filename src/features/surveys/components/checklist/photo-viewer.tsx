@@ -54,7 +54,7 @@ export function PhotoViewer({ photo, spaceCode, holdControls = false, onRemove, 
     }
     const anchor = document.createElement("a");
     anchor.href = result.url;
-    anchor.download = `sunvibe-checklist-${view.checklistNo ?? 0}-photo-${photo.mediaNo}.jpg`;
+    anchor.download = `43space-checklist-${view.checklistNo ?? 0}-photo-${photo.mediaNo}.jpg`;
     anchor.rel = "noopener";
     document.body.append(anchor);
     anchor.click();

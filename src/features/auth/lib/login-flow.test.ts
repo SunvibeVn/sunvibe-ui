@@ -13,7 +13,7 @@ import { memoryStorage } from "./test-support/memory-storage";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 
 const COOKIE_TEXT =
-  "Sunvibe needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
+  "43space needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
 const GENERIC = "We couldn't reach the server. Please try again.";
 
 /** Minimal `document.cookie` model: the setter takes one cookie string, the getter returns `name=value` pairs. */

@@ -1,6 +1,6 @@
 # Sunvibe UI
 
-Web frontend for Sunvibe, an AI-powered property rental platform. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and zod; tested with Vitest.
+Web frontend for Sunvibe, shown to people as 43space: a property rental web app. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and zod; tested with Vitest.
 
 ## Getting started
 
@@ -38,7 +38,7 @@ src/
 ├── proxy.ts                # Optimistic redirects from the sign-in hint cookie only (Next 16 "middleware")
 ├── app/                    # Routing only: layouts, pages, metadata files
 │   ├── layout.tsx          # Root layout: <html>, fonts, site-wide metadata, SessionProvider
-│   ├── globals.css         # Tailwind entry + the 43Space design tokens (documented in docs/design-system.md)
+│   ├── globals.css         # Tailwind entry + the 43space design tokens (documented in docs/design-system.md)
 │   ├── icon.png, opengraph-image.jpg, twitter-image.jpg
 │   ├── (marketing)/        # "/" landing page, with site header + footer
 │   ├── (auth)/             # /login, /sign-up, /forgot-password, /reset-password

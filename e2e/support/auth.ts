@@ -65,7 +65,7 @@ export const TEXT = {
   logoutFailed: "You're signed out on this device, but we couldn't end your session on the server.",
   tryAgain: "Try again",
   sessionEnded: "Your session has ended. Please log in again.",
-  phoneVerified: "Your phone number is verified. Welcome to Sunvibe!",
+  phoneVerified: "Your phone number is verified. Welcome to 43space!",
 } as const;
 
 /** A request to the API at `path` (any query), sent by the page itself; CORS preflights are left out. */

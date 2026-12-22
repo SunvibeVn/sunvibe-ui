@@ -59,7 +59,7 @@ describe("the phrase", () => {
   it("ownerCheck_startShowsPhraseOnceWithScriptMeaning: the screen shows the English meaning of the call script, and nothing Vietnamese", () => {
     const script = en.InventoryIntake.ownerCheckPanel.script;
     expect(script).toBe(
-      "Please enter this code yourself on your Sunvibe account page. Don't give it to anyone, including the Sale. If you have no account or can't find where to enter it, tell me.",
+      "Please enter this code yourself on your 43space account page. Don't give it to anyone, including the Sale. If you have no account or can't find where to enter it, tell me.",
     );
     expect(en.InventoryIntake.ownerCheckPanel.scriptNote).toBe("Say this in Vietnamese, from the script managers hold. Never ask for anything back.");
   });

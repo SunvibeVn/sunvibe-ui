@@ -15,9 +15,9 @@ describe("siteConfig title, description and locale", () => {
   // price or legal status (SV-011, SV-180). Interim until the marketing-launch brief replaces it.
   it("titleDescriptionLocale_areTheVietnameseValuesOfDAi1", async () => {
     const site = await loadSiteConfig();
-    expect(site.title).toBe("Sunvibe | Thuê và cho thuê bất động sản");
+    expect(site.title).toBe("43space | Thuê và cho thuê bất động sản");
     expect(site.description).toBe(
-      "Sunvibe dành cho chủ nhà muốn cho thuê bất động sản và người đang tìm nơi để thuê.",
+      "43space dành cho chủ nhà muốn cho thuê bất động sản và người đang tìm nơi để thuê.",
     );
     expect(site.locale).toBe("vi_VN");
   });
@@ -34,12 +34,12 @@ describe("siteConfig legal name and contact", () => {
   });
 });
 
-// design-system-foundation DSF-S8: the frame shows 43Space; page titles and share cards keep "Sunvibe" (DSF-D2 revised).
+// One name on the frame, page titles and share cards (owner decision 2026-12-13, spelling 2026-12-19; D11-12, SV-369).
 describe("siteConfig frame name and metadata name", () => {
   it("siteConfig_frameNameAndMetadataName", async () => {
     const site = await loadSiteConfig();
     expect(site.name).toBe("43space");
-    expect((site as { metadataName?: string }).metadataName).toBe("Sunvibe");
+    expect((site as { metadataName?: string }).metadataName).toBe("43space");
     expect(site.logo).toBe("/images/brand/43space-logo-white.png");
   });
 });

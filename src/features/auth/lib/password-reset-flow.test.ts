@@ -18,7 +18,7 @@ import { memoryStorage } from "./test-support/memory-storage";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 const COOKIE_TEXT =
-  "Sunvibe needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
+  "43space needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
 const GENERIC = "We couldn't reach the server. Please try again.";
 const INVALID_LINK = "This reset link is invalid or has expired. Request a new one.";
 

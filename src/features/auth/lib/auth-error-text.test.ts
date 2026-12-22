@@ -27,7 +27,7 @@ describe("authErrorText", () => {
 
   it("authErrorText_EMAIL_NOT_AVAILABLE", () => {
     expect(authErrorText(http(409, "EMAIL_NOT_AVAILABLE"), "generic")).toBe(
-      "This email can't be used right now. Try another email or contact Sunvibe.",
+      "This email can't be used right now. Try another email or contact 43space.",
     );
   });
 
