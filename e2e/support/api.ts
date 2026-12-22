@@ -1,3 +1,5 @@
+import { requireEnvironment } from "./environment";
+
 /** Local API the browser calls (dev profile). */
 export const API_URL = "http://localhost:8081";
 
@@ -7,10 +9,13 @@ export const API_UNAVAILABLE_REASON =
 
 let probe: Promise<boolean> | undefined;
 
-/** True when the public catalog answers; probed once per worker. */
-export function isApiAvailable(): Promise<boolean> {
+/** What is missing of the API: nothing when the public catalog answers. Probed once per worker. */
+export async function missingApi(): Promise<string[]> {
   probe ??= fetch(`${API_URL}/api/v1/public/provinces`, { signal: AbortSignal.timeout(3_000) })
     .then((response) => response.ok)
     .catch(() => false);
-  return probe;
+  return (await probe) ? [] : [`the API at ${API_URL}`];
 }
+
+/** True when the API answers; otherwise it throws, so the spec fails instead of skipping itself. */
+export const isApiAvailable = async (): Promise<boolean> => requireEnvironment(await missingApi(), API_UNAVAILABLE_REASON);
