@@ -93,6 +93,15 @@ export function ReviewTab({ form, onChange, chain, onRetryChain }: ReviewTabProp
   const invalid = tried && !isReviewValid(problems);
   // Adjusting state while rendering: the confirm step of a review that ended is over, also when a read ended it.
   if (blocked && confirming && !pending) setConfirming(false);
+  // A review that opens again starts from what was typed: the message of an earlier try goes, and takes no focus (SV-089 c).
+  const [wasBlocked, setWasBlocked] = useState(blocked);
+  if (wasBlocked !== blocked) {
+    setWasBlocked(blocked);
+    if (!blocked) {
+      setFailure(null);
+      setStopped(0);
+    }
+  }
 
   // A problem may sit far above the button, and the opener of the confirm step may be disabled by now.
   useEffect(() => {
