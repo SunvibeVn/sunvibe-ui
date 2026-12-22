@@ -391,7 +391,9 @@ test.describe("Survey appointments (survey-schedule W15b)", () => {
     const assign = dialog(leader, "Reassign lead");
     await assign.getByRole("combobox").selectOption({ label: LEADER_OPTION });
     // SV-197: the dialog says so before it is sent (#3 is not confirmed by the owner).
-    await expect(assign.getByText(/^The survey scheduled for \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} moves to .+\.$/)).toBeVisible();
+    await expect(
+      assign.getByText(new RegExp(`^The survey scheduled for \\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2} moves to ${escape(fixture.leader.name)}\\.$`)),
+    ).toBeVisible();
     await assign.getByRole("button", { name: "Assign", exact: true }).click();
     await expect(byText(leader, T.assignSaved)).toBeVisible();
     await expect(section).toContainText(fixture.leader.name, { timeout: 20_000 });

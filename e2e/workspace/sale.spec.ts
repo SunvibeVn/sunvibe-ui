@@ -9,6 +9,7 @@ import {
   detailHeader,
   expectLeadDetail,
   expectListPage,
+  expectListSettled,
   filterBar,
   fixture,
   hasSignInHint,
@@ -301,6 +302,7 @@ test.describe("SALE in the workspace", () => {
     const field = bar.getByRole("textbox", { name: T.codeField });
     const find = bar.getByRole("button", { name: T.codeFind, exact: true });
     const start = page.url();
+    await expectListSettled(page);
 
     const beforePhone = calls.length;
     await field.fill("0912345678");
@@ -308,6 +310,7 @@ test.describe("SALE in the workspace", () => {
     await expect(bar.getByText(T.codeInvalid)).toBeVisible();
     expect(page.url(), "the URL after a phone number").toBe(start);
     expect(calls.slice(beforePhone), "API calls after a phone number").toHaveLength(0);
+    expect(await storesHolding(page, "0912345678"), "browser storage after a phone number").toEqual([]);
 
     const beforeCode = calls.length;
     await field.fill(` ${L2.code.toLowerCase()} `);
@@ -319,6 +322,9 @@ test.describe("SALE in the workspace", () => {
     const sent = calls.slice(beforeCode).filter(isListCall);
     expect(sent, "list calls for the code").toHaveLength(1);
     expect(sent[0].url.searchParams.get("requestCode")).toBe(L2.code);
+    expect(sent[0].url.searchParams.getAll("status"), "a closed lead is found too").toEqual(
+      expect.arrayContaining(["ASSIGNED", "DUPLICATE", "REJECTED", "WITHDRAWN"]),
+    );
     expect(await tickedStatusLabels(page), "every status is looked in").toEqual(await statusBoxLabels(page));
 
     await bar.getByRole("link", { name: T.clearFilters }).click();

@@ -213,11 +213,15 @@ describe("AssignDialog for a lead with a scheduled survey (SV-197)", () => {
     expect(screen.queryByText(/survey/i)).toBeNull();
 
     pick("u-minh");
-    expect(screen.getByText("The survey scheduled for 24/12/2026 09:00 moves to Minh Tran.")).toBeTruthy();
+    const line = "The survey scheduled for 24/12/2026 09:00 moves to Minh Tran.";
+    expect(screen.getByText(line)).toBeTruthy();
+    // Tied to the select, so a screen reader hears it with the choice.
+    expect(document.getElementById(assigneeSelect().getAttribute("aria-describedby") ?? "")?.textContent).toBe(line);
     expect(assignLead).not.toHaveBeenCalled();
 
     pick("u-lan");
     expect(screen.queryByText(/survey/i)).toBeNull();
+    expect(assigneeSelect().hasAttribute("aria-describedby")).toBe(false);
   });
 
   it("says the owner's confirmation is removed when there is one", async () => {

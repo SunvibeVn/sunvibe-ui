@@ -444,6 +444,16 @@ describe("the request code (SV-198)", () => {
     }
   });
 
+  it("never takes a SALE out of My Leads, whatever the URL says beside the code (W11-23)", () => {
+    expect(toApiQuery(parseListState(q(`scope=all&assignee=U1&ward=20242&code=${CODE}`), sale))).toEqual({
+      scope: "mine",
+      status: WITH_CLOSED,
+      requestCode: CODE,
+      page: 0,
+      size: 20,
+    });
+  });
+
   it("writes the code of a typed URL in its one form", () => {
     expect(serializeListState(parseListState(q("scope=all&code=%20sv-ab2c-de3f"), leader))).toBe(`scope=all&code=${CODE}`);
   });

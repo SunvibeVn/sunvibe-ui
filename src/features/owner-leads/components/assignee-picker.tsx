@@ -37,6 +37,8 @@ type AssigneePickerProps = {
   onPick(userId: string): void;
   /** Message under the select (required, or a 400 on the user id). */
   error: string | undefined;
+  /** Id of a text of the dialog about the picked person, read out with the select (SV-197). */
+  noteId?: string;
   onRetry(): void;
   disabled?: boolean;
   labels: AssigneePickerLabels;
@@ -53,6 +55,7 @@ export function AssigneePicker({
   selected,
   onPick,
   error,
+  noteId,
   onRetry,
   disabled = false,
   labels,
@@ -91,7 +94,7 @@ export function AssigneePicker({
         value={selected}
         aria-required="true"
         invalid={error !== undefined}
-        aria-describedby={describedBy(id, error)}
+        aria-describedby={[describedBy(id, error), noteId].filter(Boolean).join(" ") || undefined}
         onChange={(event) => onPick(event.target.value)}
       >
         {selected === "" && <option value="">{labels.placeholder}</option>}

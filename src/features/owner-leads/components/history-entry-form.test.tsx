@@ -54,32 +54,34 @@ beforeAll(() => {
 const NO_VISIT: SurveyState = { state: "ready", block: { appointments: [] } };
 
 function renderEntry(status: LeadStatus, survey: SurveyState = NO_VISIT) {
-  const controller: Partial<LeadDetailController> = {
+  const controllerOf = (shown: SurveyState): Partial<LeadDetailController> => ({
     userId: "u-sale",
     leadId: "L-1",
     lead: { id: "L-1", status },
     version: 4,
     viewer: viewerOf(["SALE"]),
-    survey,
+    survey: shown,
     busy: false,
     setBusy: vi.fn(),
     applyCommandResult: vi.fn(),
     reload: vi.fn(async () => true),
     leaveToList: vi.fn(),
-  };
+  });
   const props = { rowNumber: 2, message: null, onMessage: vi.fn(), onSaved: vi.fn(), onClosedRefused: vi.fn() };
-  render(
+  const ui = (shown: SurveyState) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <LeadDetailProvider value={controller as LeadDetailController}>
+      <LeadDetailProvider value={controllerOf(shown) as LeadDetailController}>
         <table>
           <tbody>
             <HistoryEntryForm {...props} />
           </tbody>
         </table>
       </LeadDetailProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
-  return props;
+  const { rerender } = render(ui(survey));
+  /** The survey block arrives, or changes, while the row is open. */
+  return { ...props, showSurvey: (shown: SurveyState) => rerender(ui(shown)) };
 }
 
 const statusSelect = (): HTMLSelectElement =>
@@ -212,6 +214,19 @@ describe("HistoryEntryForm with a scheduled survey (SV-197)", () => {
     save();
     const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
     expect(within(dialog).getByText(UNKNOWN)).toBeTruthy();
+  });
+
+  it("keeps the reason of the question when the survey loads while it is asked", async () => {
+    const { showSurvey } = renderEntry("SURVEY_SCHEDULED", { state: "loading" });
+    choose("ON_HOLD");
+    save();
+    const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
+
+    showSurvey(NO_VISIT);
+    expect(within(dialog).getByText(UNKNOWN)).toBeTruthy();
+    showSurvey(SCHEDULED);
+    expect(within(dialog).getByText(CANCELS)).toBeTruthy();
+    expect(within(dialog).queryByText(UNKNOWN)).toBeNull();
   });
 
   it("says nothing when the lead has no scheduled survey", () => {

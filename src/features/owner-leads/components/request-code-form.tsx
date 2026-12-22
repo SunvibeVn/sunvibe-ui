@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -26,24 +26,32 @@ export function RequestCodeForm({ code, onCode }: RequestCodeFormProps) {
   const inputId = useId();
   const errorId = useId();
   const [text, setText] = useState(code ?? "");
-  // The field follows the URL ("Clear filters", a tab, Back). Adjusted while rendering, so no frame shows the old code.
-  const [shownCode, setShownCode] = useState(code);
-  if (shownCode !== code) {
-    setShownCode(code);
-    setText(code ?? "");
-  }
-
   const [check, submit] = useActionState((): CodeCheck => {
     const typed = requestCodeOf(text);
     if (typed === null && (text.trim() !== "" || code === undefined)) return { invalid: true };
     setText(typed ?? "");
-    if (typed !== (code ?? null)) onCode(typed);
+    // Also for the code already in the URL: filters picked since may hide its lead, and Find starts over.
+    onCode(typed);
     return { invalid: false };
   }, { invalid: false });
 
   // The message belongs to the submit that made it; editing hides it.
   const [dismissed, setDismissed] = useState<CodeCheck | null>(null);
   const invalid = check.invalid && dismissed !== check;
+
+  // The field follows the URL ("Clear filters", Back), and a message about the old text goes with it. Adjusted while
+  // rendering, so no frame shows the old code.
+  const [shownCode, setShownCode] = useState(code);
+  if (shownCode !== code) {
+    setShownCode(code);
+    setText(code ?? "");
+    setDismissed(check);
+  }
+
+  // A refused text takes the focus, so its message is read out, also for the same text again.
+  useEffect(() => {
+    if (check.invalid) document.getElementById(inputId)?.focus();
+  }, [check, inputId]);
 
   return (
     <form action={submit} noValidate className="max-w-md">

@@ -200,7 +200,8 @@ export function LeadFilters(props: LeadFiltersProps) {
 
   return (
     <section aria-label={t("filters.label")} className={BAR}>
-      <RequestCodeForm code={state.code} onCode={(code) => onFilter({ code })} />
+      {/* Keyed by the tab: a refused text stays behind with the tab it was typed in. */}
+      <RequestCodeForm key={state.scope} code={state.code} onCode={(code) => onFilter({ code })} />
       {/* From `md` up "Clear filters" sits at the right end of the status row (owner 2026-10-23). */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <fieldset className="min-w-0 md:flex-1">

@@ -152,6 +152,7 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
   const formId = useId();
   const selectId = useId();
   const noteId = useId();
+  const effectId = useId();
 
   const assigneeError =
     shown.problems.assignee === "required"
@@ -213,19 +214,22 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
               edited();
             }}
             error={assigneeError}
+            noteId={effect === null ? undefined : effectId}
             onRetry={reloadAssignees}
             disabled={pending}
             labels={pickerLabels}
           />
           {effect !== null && (
             <Alert tone="warning">
-              {effect.kind === "moves"
-                ? t("assignDialog.surveyMoves", {
-                    time: formatDateTime(effect.startAt),
-                    name: newName,
-                    confirmed: effect.confirmed ? "yes" : "no",
-                  })
-                : t("assignDialog.surveyMayMove", { name: newName })}
+              <p id={effectId}>
+                {effect.kind === "moves"
+                  ? t("assignDialog.surveyMoves", {
+                      time: formatDateTime(effect.startAt),
+                      name: newName,
+                      confirmed: effect.confirmed ? "yes" : "no",
+                    })
+                  : t("assignDialog.surveyMayMove", { name: newName })}
+              </p>
             </Alert>
           )}
           <FormField

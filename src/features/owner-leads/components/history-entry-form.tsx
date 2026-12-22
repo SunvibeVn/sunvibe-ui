@@ -100,9 +100,9 @@ type HistoryEntryFormProps = {
  * (keep, or an allowed target) and Save. Keeping the status adds a note (US-5); another status changes it (US-6) with
  * ACTIVITY as the optional note, or as the required reason of a closing status, which asks once more "A closed lead
  * cannot be reopened" before sending; DUPLICATE also needs the original (C-21). A choice that cancels a scheduled
- * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). No next action is sent (D-5). Typed
- * text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status change carries the
- * version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
+ * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). No next action is
+ * sent (D-5). Typed text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status
+ * change carries the version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
  * form in the ACTION cell through their `form` attribute, since a form cannot span table cells.
  */
 export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClosedRefused }: HistoryEntryFormProps) {
@@ -328,6 +328,9 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const locked = pending || busy;
   const confirmStep = state.step === "confirm" && state.prepared !== null ? state.prepared : null;
   const confirmsClose = confirmStep !== null && isClosing(confirmStep.request.toStatus);
+  // On Hold is asked for only because of a survey: if the survey loads meanwhile with nothing scheduled, the question
+  // keeps the conditional line, which stays true.
+  const confirmStop = stopText ?? (confirmsClose ? null : t("statusDialog.surveyMayBeCancelled"));
   const confirmText = confirmStep?.request.reason ?? confirmStep?.request.note;
   const actorName = user?.fullName?.trim() || t("history.actorUnknown");
 
@@ -481,7 +484,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
                     </p>
                   </Alert>
                 )}
-                {stopText !== null && <Alert tone="warning">{stopText}</Alert>}
+                {confirmStop !== null && <Alert tone="warning">{confirmStop}</Alert>}
                 <dl className="space-y-2">
                   {confirmText !== undefined && (
                     <div>

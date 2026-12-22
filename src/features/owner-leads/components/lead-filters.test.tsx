@@ -178,6 +178,7 @@ describe("the request code field (SV-198)", () => {
     expect(field().getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(field().getAttribute("aria-describedby") ?? "")?.textContent).toBe(INVALID);
     expect(field().value).toBe(typed);
+    expect(document.activeElement).toBe(field());
     expect(onFilter).not.toHaveBeenCalled();
 
     fireEvent.change(field(), { target: { value: `${typed}S` } });
@@ -199,12 +200,36 @@ describe("the request code field (SV-198)", () => {
     expect(screen.queryByText(INVALID)).toBeNull();
   });
 
+  const ui = (query: string, viewer = SALE) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <LeadFilters state={stateOf(query, viewer)} viewer={viewer} rows={[]} onFilter={vi.fn()} />
+    </NextIntlClientProvider>
+  );
+
+  it("starts over in every status when Find is pressed again on the code of a narrowed list", async () => {
+    const onFilter = renderFilters(stateOf(`scope=mine&code=${CODE}&status=REJECTED`, SALE), SALE);
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: CODE }));
+  });
+
+  it.each([
+    ["Clear filters or Back", `scope=mine&code=${CODE}`, "scope=mine"],
+    ["a tab switch", "scope=all", "scope=mine"],
+  ])("drops a refused text and its message on %s", async (_, from, to) => {
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    const { rerender } = render(ui(from, LEADER));
+    fireEvent.change(field(), { target: { value: "0912345678" } });
+    find();
+    await screen.findByText(INVALID);
+
+    rerender(ui(to, LEADER));
+    expect(field().value).toBe("");
+    expect(screen.queryByText(INVALID)).toBeNull();
+    expect(field().hasAttribute("aria-invalid")).toBe(false);
+  });
+
   it("follows the URL: Clear filters or Back changes the field too", () => {
-    const ui = (query: string) => (
-      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-        <LeadFilters state={stateOf(query, SALE)} viewer={SALE} rows={[]} onFilter={vi.fn()} />
-      </NextIntlClientProvider>
-    );
     const { rerender } = render(ui(`scope=mine&code=${CODE}`));
     rerender(ui("scope=mine"));
     expect(field().value).toBe("");
