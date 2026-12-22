@@ -16,8 +16,13 @@ alwaysApply: false
   also needs the lead fixtures, loaded again just before the run (the owner runs the SQL; commands in
   sunvibe-server/AGENTS.md, "E2E seed accounts" and "E2E lead fixtures", outside the Cursor workspace). Passwords
   come from the E2E_* env vars, never from a file in the repo.
-- Specs skip themselves when the API or the seeds are missing. A run with skipped specs is "not run", not a pass:
-  report the skip count with the result.
+- A missing API, password, Mailpit or SMS log fails the specs that need it, and the message names what is missing: the
+  readiness checks of e2e/support throw instead of answering false (SV-254). To run without the API, name the spec files
+  that need none, or use --grep. A run with skipped specs is "not run", not a pass: report the skip count.
+- Every run ends with a line `E2E evidence:` with the command, the UI commit, the server checkout, uncommitted changes and the
+  counts (SV-284): paste it into the pull request, one line per suite. The server side is the checkout at
+  ../sunvibe-server, or at E2E_SERVER_DIR for a worktree: the API does not tell its version, so set it to the folder the
+  API was started from.
 - `next dev` hides what only a production server does (e2e/reset-link-address.spec.ts): tag such specs @production and
   run them with E2E_SERVER=production npm run e2e -- --grep @production. They need no API, because a production build
   refuses a non-https API URL. It is a switch of the main suite, not a suite of its own.

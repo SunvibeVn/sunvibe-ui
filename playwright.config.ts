@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { API_URL } from "./e2e/support/api";
+import { RUN_REPORTERS, runMetadata } from "./e2e/support/run-versions";
 
 const BASE_URL = "http://localhost:3000";
 
@@ -21,7 +22,11 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  reporter: RUN_REPORTERS,
+  metadata: runMetadata(),
+  // The CI job uploads the report of a failed run: Playwright adds no commit, author or pull request data of its own
+  // (SV-282). The commit is in the metadata above.
+  captureGitInfo: { commit: false, diff: false },
   use: {
     baseURL: BASE_URL,
     locale: "vi-VN",

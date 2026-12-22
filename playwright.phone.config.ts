@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 import { API_URL } from "./e2e/support/api";
+import { RUN_REPORTERS, runMetadata } from "./e2e/support/run-versions";
 
 const BASE_URL = "http://localhost:3000";
 
@@ -18,7 +19,8 @@ export function phoneSuiteConfig(mode: "on" | "legacy-login") {
     workers: 1,
     forbidOnly: Boolean(process.env.CI),
     retries: 0,
-    reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+    reporter: RUN_REPORTERS,
+    metadata: runMetadata(),
     use: {
       baseURL: BASE_URL,
       locale: "vi-VN",
