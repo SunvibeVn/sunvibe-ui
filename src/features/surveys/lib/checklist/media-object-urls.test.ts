@@ -291,6 +291,43 @@ describe("object URL store: SM-FE-03, SM-FE-04, SM-FE-05 (SV-071)", () => {
   });
 });
 
+describe("object URL store: the page stayed through an outage of the session (SV-191)", () => {
+  it("sessionReturned_readsAgainWhatFailedMeanwhile_butNotAPhotoTheServerRefused", async () => {
+    const { store, reads, answer } = setup();
+    store.request("M1", "preview");
+    store.request("M2", "preview");
+    store.request("M3", "preview");
+    await answer("M1", { ok: false, kind: "unavailable" });
+    await answer("M2", http(409, "MEDIA_NOT_READY"));
+    await answer("M3", { ok: false, kind: "not-jpeg" });
+    expect(store.get("M1", "preview")).toEqual({ state: "unavailable" });
+    const epoch = store.epoch();
+
+    store.sessionReturned();
+    expect(store.get("M1", "preview")).toBeUndefined();
+    expect(store.get("M2", "preview")).toEqual({ state: "unavailable" });
+    expect(store.get("M3", "preview")).toEqual({ state: "unavailable" });
+    expect(store.epoch()).toBe(epoch + 1);
+
+    store.request("M1", "preview");
+    expect(reads.map((read) => read.mediaId)).toEqual(["M1"]);
+    await answer("M1");
+    expect(store.get("M1", "preview")).toMatchObject({ state: "ready" });
+  });
+
+  it("sessionReturned_withNothingToReadAgain_changesNothing", async () => {
+    const onChange = vi.fn();
+    const { store, answer } = setup({ onChange });
+    store.request("M1", "preview");
+    await answer("M1");
+    const epoch = store.epoch();
+    onChange.mockClear();
+    store.sessionReturned();
+    expect(store.epoch()).toBe(epoch);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("object URL store (survey-media spec 6.2 images, A-24, A-25; SM-28)", () => {
   it("creates an object URL from a JPEG and keeps it by media id and variant", async () => {
     const { store, answer } = setup();

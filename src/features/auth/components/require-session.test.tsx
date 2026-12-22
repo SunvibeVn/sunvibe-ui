@@ -219,6 +219,36 @@ describe("a page that holds work only it has stays through an outage (SV-191)", 
     expect(page()).toBeNull();
   });
 
+  it("a retry that finds another sign-in in this browser takes the page away", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    writeHint(documentJar, "gen-2");
+    await act(async () => void fireEvent.click(button("Try again") as HTMLElement));
+    expect(page()).toBeNull();
+  });
+
+  it("a role taken away meanwhile shows the 403 screen as soon as the session is back", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    const answer = signedInAs("u1");
+    api.refreshUnlocked.mockResolvedValue({ ...answer, data: { ...answer.data, user: { ...answer.data.user, roles: [] } } });
+    await act(async () => void fireEvent.click(button("Try again") as HTMLElement));
+    expect(page()).toBeNull();
+    expect(screen.getByText("You don't have access to this page")).toBeTruthy();
+  });
+
+  it("the role gate alone, outside the session gate, shows nothing during an outage", async () => {
+    await openPage();
+    render(
+      <NextIntlClientProvider locale="en" messages={en}>
+        <RequireRole anyOf={["SALE"]}>Gate alone</RequireRole>
+      </NextIntlClientProvider>,
+    );
+    expect(screen.getByText("Gate alone")).toBeTruthy();
+    act(() => sessionStore.markUnavailable());
+    expect(screen.queryByText("Gate alone")).toBeNull();
+  });
+
   it("Sign out on this device takes the page away before the server has answered", async () => {
     await openPage(keptPage);
     act(() => sessionStore.markUnavailable());
@@ -241,6 +271,17 @@ describe("a page that holds work only it has stays through an outage (SV-191)", 
     act(() => sessionStore.markUnavailable());
     expect(page()).not.toBeNull();
     view.rerender(shell(<Page />));
+    expect(page()).toBeNull();
+    expect(button("Try again")).not.toBeNull();
+  });
+
+  it("a page Next hides inside the workspace frame asks for nothing: an outage then shows the block", async () => {
+    const framed = (mode: "visible" | "hidden") => shell(<Activity mode={mode}>{keptPage}</Activity>);
+    const view = render(framed("visible"));
+    await act(async () => undefined);
+    view.rerender(framed("hidden"));
+    await act(async () => undefined);
+    act(() => sessionStore.markUnavailable());
     expect(page()).toBeNull();
     expect(button("Try again")).not.toBeNull();
   });

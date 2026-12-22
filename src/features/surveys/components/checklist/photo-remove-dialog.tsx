@@ -16,7 +16,7 @@ import { useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import { useChecklistMedia } from "./media-context";
 
-const PAGE_HANDLED = new Set(["not-found", "forbidden", "read-only", "takeover-required", "surveyor-ineligible", "signed-out", "unavailable"]);
+const PAGE_HANDLED = new Set(["not-found", "forbidden", "read-only", "takeover-required", "surveyor-ineligible", "signed-out"]);
 
 /**
  * Removal of a photo by the holder (survey-media spec 4.7, 6.2): a confirmation, or the W16 correction box when

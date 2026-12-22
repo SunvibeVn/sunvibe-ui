@@ -6,7 +6,7 @@ import { englishSessionTexts, RequireRole, RequireSession } from "@/features/aut
 import en from "@/i18n/messages/en.json";
 
 import { A, emptyContent, viewOf } from "../../lib/checklist/fixtures.test-support";
-import type { MediaList } from "../../types";
+import type { MediaItem, MediaList } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
 
 // Only the network and the router are fakes: the session, the API client, the queue and the page are the real ones.
@@ -35,8 +35,11 @@ const LIST: MediaList = {
   removedItems: [],
 };
 
-/** The API: `session` says how it answers a refresh, `tokenValid` whether it still takes the token it gave last. */
-const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[] };
+/**
+ * The API: `session` says how it answers a refresh, `tokenValid` whether it still takes the token it gave last, `gone`
+ * that the user no longer sees the lead.
+ */
+const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, gone: false, downAfterList: false, items: [] as MediaItem[], reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[] };
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -49,16 +52,43 @@ async function answer(request: Request): Promise<Response> {
     server.tokenValid = true;
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: A, fullName: "Anh Sale", roles: ["SALE"] } });
   }
+  // The token runs out as soon as a photo is asked for.
+  if (pathname.includes("/content/") && server.session === "down") server.tokenValid = false;
   if (!server.tokenValid) return json(401, {});
+  if (server.gone) return json(404, {});
   if (pathname.endsWith("/media") && request.method === "POST") {
     const { uploadKey } = (await request.json()) as { uploadKey: string };
     server.uploadKeys.push(uploadKey);
     return json(201, { media: { id: `M-${uploadKey}`, status: "AWAITING_CONTENT" }, setVersion: 4 });
   }
-  if (pathname.endsWith("/media")) return json(200, LIST);
+  if (pathname.endsWith("/media")) {
+    if (server.downAfterList) server.session = "down";
+    return json(200, { ...LIST, items: server.items });
+  }
+  if (pathname.includes("/content/")) return new Response(new Blob(["x"], { type: "image/jpeg" }), { headers: { "Content-Type": "image/jpeg" } });
   server.reads += 1;
   return json(200, VIEW);
 }
+
+/** One finished photo of the checklist; its image is the only thing the page still has to read. */
+const PHOTO: MediaItem = {
+  id: "M1",
+  mediaNo: 1,
+  status: "READY",
+  statusReason: null,
+  spaceId: null,
+  spaceCodeAtUpload: null,
+  category: "EXTERIOR_ACCESS",
+  caption: null,
+  captionHidden: false,
+  uploadedByUserId: A,
+  uploadedByName: "Anh Sale",
+  createdAt: "2026-11-01T02:00:00Z",
+  removed: null,
+  held: null,
+  contentAvailable: true,
+  unavailableReason: null,
+};
 
 /** The bytes of a photo: recorded and never answered. */
 class SilentXhr {
@@ -93,7 +123,7 @@ async function openChecklist() {
       </RequireSession>
     </NextIntlClientProvider>,
   );
-  await screen.findByLabelText("Take photo");
+  await screen.findByLabelText("Take photo", {}, { timeout: 5_000 });
 }
 
 const g3 = () => within(screen.getByRole("region", { name: /^G3/ }));
@@ -114,7 +144,8 @@ async function loseSession(refresh: "down" | "over") {
 }
 
 beforeEach(() => {
-  Object.assign(server, { session: "ok", tokenValid: true, reads: 0, uploadKeys: [], sentBytes: [] });
+  Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [] });
+  router.replace.mockClear();
   vi.stubGlobal("fetch", vi.fn(answer));
   vi.stubGlobal("XMLHttpRequest", SilentXhr);
   document.cookie = "sv_signed_in=gen-1; path=/";
@@ -145,6 +176,28 @@ describe("ChecklistPage when the session cannot be refreshed (SV-191)", () => {
     expect(server.uploadKeys).toHaveLength(1);
     // What the user may still see and do is read again.
     expect(server.reads).toBe(reads + 1);
+  });
+
+  it("a photo whose image could not be read meanwhile is read once the session is back", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    server.items = [PHOTO];
+    server.downAfterList = true;
+    await openChecklist();
+    await screen.findByText(outage);
+    expect(screen.getByText("No image")).toBeTruthy();
+    Object.assign(server, { session: "ok", downAfterList: false });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect((await screen.findByRole("img", { name: "Photo #1" })).getAttribute("src")).toBe("blob:photo");
+  });
+
+  it("a lead given to someone else meanwhile leaves the screen once the session is back", async () => {
+    await openChecklist();
+    await loseSession("down");
+    Object.assign(server, { session: "ok", gone: true });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(screen.queryByLabelText("Take photo")).toBeNull();
+    expect(uploads()).toBeNull();
   });
 
   it("a session the server ended takes the checklist off the screen", async () => {

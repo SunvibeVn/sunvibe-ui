@@ -12,9 +12,10 @@ import { A, B, emptyContent, siteMeta, sourced, viewOf } from "../../lib/checkli
 import { NO_LOCKS } from "../../lib/checklist/page-state";
 import type { ChecklistView } from "../../types";
 
+const session = vi.hoisted(() => ({ status: "signed-in" }));
 vi.mock("@/features/auth/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/client")>()),
-  useSession: (): SessionSnapshot => ({ status: "signed-in", user: { userId: A } }) as SessionSnapshot,
+  useSession: (): SessionSnapshot => ({ status: session.status, user: { userId: A } }) as SessionSnapshot,
 }));
 
 import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
@@ -83,6 +84,7 @@ function openPanel(outcome: CommandOutcome = { kind: "saved" }, overrides: Parti
 }
 
 beforeEach(() => {
+  session.status = "signed-in";
   tabDrafts.resetFor(null);
   // jsdom lays nothing out: it has no scrollIntoView.
   Element.prototype.scrollIntoView = scrolled;
@@ -175,6 +177,17 @@ describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
     expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save.");
     expect(note(0).value).toBe("Two rooms in a row");
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it("once the session is back, a save it had stopped is an unsaved change again (SV-191)", async () => {
+    session.status = "unavailable";
+    const { rerender, page } = openPanel({ kind: "failed", error: { kind: "unavailable" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    expect(status()).toContain("restore your session");
+    session.status = "signed-in";
+    rerender(inPage(page));
+    expect(status()).toBe("Unsaved changes");
   });
 
   it("a correction the server asks for opens its box in place of Save; Cancel goes back", async () => {

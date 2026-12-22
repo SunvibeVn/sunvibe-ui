@@ -249,6 +249,7 @@ export function useMedia(page: ChecklistController): MediaController {
   useSessionReturn(() => {
     pollerRef.current?.readNow();
     queueRef.current?.sessionReturned();
+    imagesRef.current?.sessionReturned();
   });
 
   const remove = useCallback(

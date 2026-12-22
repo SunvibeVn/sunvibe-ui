@@ -9,10 +9,14 @@ import { sessionStore } from "../session/session-store";
 import { useSignOutHere } from "../session/sign-out-here";
 import { useSession } from "../session/use-session";
 
+/** The notice stays in sight over the page, so on a phone its buttons take one row. */
+const PHONE_BUTTON = "max-md:px-3 max-md:py-2";
+
 /**
  * For a page that holds work only it has (files on their way): while this is on screen, `RequireSession` leaves the page
- * where it is when the session cannot be restored for now (network, 5xx, 429), instead of the block that replaces it
- * (SV-191). This notice then says so in the page, with the block's own texts and buttons; signed in, it shows nothing.
+ * where it is when the session cannot be restored for now (status `unavailable`: no answer, or one that neither
+ * restores nor ends the session), instead of the block that replaces it (SV-191). This notice then says so in the page,
+ * with the block's own texts and buttons; signed in, it shows nothing.
  * A session that is over still takes the page away. `className` places the notice.
  */
 export function SessionOutageNotice({ className = "" }: { className?: string }) {
@@ -33,10 +37,10 @@ export function SessionOutageNotice({ className = "" }: { className?: string }) 
         {waitSeconds !== null && <p className="mt-1">{fillSeconds(texts.rateLimited, waitSeconds)}</p>}
       </Alert>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" pending={retrying} onClick={() => void sessionStore.retry().catch(() => undefined)}>
+        <Button variant="secondary" className={PHONE_BUTTON} pending={retrying} onClick={() => void sessionStore.retry().catch(() => undefined)}>
           {retrying ? texts.loading : texts.retry}
         </Button>
-        <Button variant="ghost" onClick={signOutHere}>
+        <Button variant="ghost" className={PHONE_BUTTON} onClick={signOutHere}>
           {texts.signOutHere}
         </Button>
       </div>

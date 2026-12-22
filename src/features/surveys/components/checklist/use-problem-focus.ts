@@ -8,7 +8,8 @@ const PROBLEM = '[aria-invalid="true"], [data-problem]';
 /**
  * After a save that was not accepted: the focus goes to the first thing to correct inside `ref`, brought to the middle
  * of the screen, between the bars at its top and bottom (SV-193). `busy`: the controls are disabled and take no focus
- * yet. The focus stays where it is when the user went on outside `ref` meanwhile, or when nothing is marked.
+ * yet. The focus stays where it is when the user went on to a control outside `ref` meanwhile, or when nothing is
+ * marked. A user who only scrolled away is brought back: what was just saved needs them.
  */
 export function useProblemFocus(ref: RefObject<HTMLElement | null>, busy = false): () => void {
   const [asked, setAsked] = useState(0);

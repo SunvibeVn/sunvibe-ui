@@ -277,6 +277,21 @@ describe("session sync (W10-28, W10-29, W10-42, W10-45)", () => {
     t.expectLocalOnly();
   });
 
+  // A page may stay on screen while the session cannot be restored (SV-191): the sync still takes it off.
+  it.each<[string, (t: ReturnType<typeof setup>) => void]>([
+    ["message", (t) => t.channel?.dispatch("message", message({ type: "signed-out", generation: null }))],
+    ["focus", (t) => t.win.dispatch("focus")],
+    ["pageshow", (t) => t.win.dispatch("pageshow", pageshow(true))],
+  ])("unavailableTab_signedOutElsewhere_resets (%s)", (_name, trigger) => {
+    const t = setup();
+    t.store.markUnavailable();
+    expect(t.store.getSnapshot().user).not.toBeNull();
+    t.jar.put("sv_signed_in", null);
+    trigger(t);
+    expect(t.store.getSnapshot()).toEqual({ status: "signed-out", user: null });
+    expect(t.resetPrivateViews).toHaveBeenCalledWith("signed-out");
+  });
+
   it("message_carriesOnlyTypeAndGeneration", async () => {
     class FakeChannel extends FakeTarget {
       static created: FakeChannel[] = [];

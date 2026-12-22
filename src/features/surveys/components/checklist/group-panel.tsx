@@ -22,6 +22,7 @@ import { useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
+import { useSessionReturn } from "./use-session-return";
 
 type ReasonKey = "reasonInvalid" | "reasonServer" | "reasonFailed" | "reasonForbidden" | "reasonIneligible" | "reasonStale";
 
@@ -69,6 +70,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const saving = useRef(false);
   const section = useRef<HTMLElement>(null);
   const focusProblem = useProblemFocus(section, panel.locked);
+  // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
+  useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
   const name = CHECKLIST_GROUP_NAME[panel.group];
   const codes = spaceCodes(view);
   const groupView = view.groups?.[panel.group];
@@ -167,13 +170,15 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
       // On a phone a control that takes the focus stops above the bar of Save.
-      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(button,input,select,textarea)]:scroll-mb-32"
+      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(button,input,select,textarea):not([data-save-bar]_*)]:scroll-mb-32"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
           {title}
         </h2>
-        <p className={`hidden text-sm md:block ${statusColor}`}>{status}</p>
+        <p aria-hidden="true" className={`hidden text-sm md:block ${statusColor}`}>
+          {status}
+        </p>
       </div>
 
       {notKept.length > 0 && (

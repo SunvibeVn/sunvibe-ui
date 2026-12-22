@@ -9,6 +9,7 @@ import type { CoverageRow } from "./media-panel-model";
 // a silent retry).
 
 const TEXT: Partial<Record<MediaUiErrorKind, OwnerLeadsKey>> = {
+  unavailable: "checklist.errors.session",
   "upload-disabled": "checklist.media.errors.uploadDisabled",
   "intake-paused": "checklist.media.errors.intakePaused",
   "limit-selected": "checklist.media.errors.limitSelected",

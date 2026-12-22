@@ -444,6 +444,17 @@ describe("upload queue (survey-media spec 6.2 Uploader; SM-27)", () => {
     expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K2", "K3", "K2", "K4"]);
   });
 
+  it("a file added while the others wait for the session asks for it once more", async () => {
+    const { queue, creates, createReplies, states } = setup();
+    createReplies.push({ ok: false, kind: "unavailable" });
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["waiting"]);
+    queue.add([file()], placement);
+    await settle();
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K1", "K2"]);
+  });
+
   it("the session's return starts nothing in a queue that stopped for another reason", async () => {
     const { queue, creates, createReplies, states } = setup();
     createReplies.push(http(403, "ACCESS_DENIED"));

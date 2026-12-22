@@ -99,10 +99,13 @@ describe("mediaErrorText (survey-media spec 6.3 texts)", () => {
     expect(text("surveyor-ineligible")).toBe("The assignee can no longer take leads. Reassign the lead first.");
   });
 
+  it("says that nothing was sent while the session cannot be restored: the page stays (SV-191)", () => {
+    expect(text("unavailable")).toContain("Nothing was sent: we couldn't reach the server to restore your session.");
+  });
+
   it("shows nothing for what the page answers itself or retries silently", () => {
     for (const kind of [
       "signed-out",
-      "unavailable",
       "not-found",
       "aborted",
       "rate-concurrency",

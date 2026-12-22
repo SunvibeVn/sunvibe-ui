@@ -394,6 +394,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     add(files: readonly Blob[], placement: UploadPlacement): void {
       if (disposed || files.length === 0) return;
       isStopped = false;
+      // Without a session the first call says so again, and nothing is sent.
+      sessionLost = false;
       rows = [...rows, ...files.map((file) => newRow(file, placement))];
       publish();
       pump();
