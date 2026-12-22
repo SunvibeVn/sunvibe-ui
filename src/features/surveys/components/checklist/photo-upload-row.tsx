@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 import { megabytes } from "../../lib/checklist/media-form";
 import { mediaErrorText } from "../../lib/checklist/media-messages";
-import { uploadRowAgain, uploadRowStatus } from "../../lib/checklist/media-panel-model";
+import { rowsToRetry, uploadRowAgain, uploadRowStatus } from "../../lib/checklist/media-panel-model";
 import type { UploadRow } from "../../lib/checklist/media-upload-queue";
 
 import { useChecklistPage } from "./checklist-context";
@@ -100,11 +100,20 @@ export function PhotoUploadRows() {
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
   if (media === null || media.rows.length === 0) return null;
+  const retriable = rowsToRetry(media.rows, media.itemOf).length;
   return (
     <section aria-labelledby="photo-uploads-title" className="space-y-2">
-      <h3 id="photo-uploads-title" className="text-sm font-semibold text-slate-900">
-        {t("checklist.media.rows.title")}
-      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id="photo-uploads-title" className="text-sm font-semibold text-slate-900">
+          {t("checklist.media.rows.title")}
+        </h3>
+        {/* One file has its own button. */}
+        {retriable > 1 && (
+          <Button variant="secondary" onClick={media.retryAll}>
+            {t("checklist.media.rows.tryAll", { count: retriable })}
+          </Button>
+        )}
+      </div>
       <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
         {media.rows.map((row) => (
           <Row key={row.id} row={row} />

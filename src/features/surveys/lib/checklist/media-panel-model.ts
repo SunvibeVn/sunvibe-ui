@@ -6,7 +6,7 @@ import type {
   MediaList,
   MediaStatusReason,
 } from "../../types";
-import type { MediaUiError } from "../media-ui-error";
+import type { MediaUiError, MediaUiErrorKind } from "../media-ui-error";
 
 // The Photos panel of the checklist page (survey-media spec 6.2, 4.6; SM-29): required and optional pairs with their
 // coverage, the grid by placement and category, the not accepted and removed lists, and what this viewer may do. Only
@@ -151,6 +151,7 @@ export type UploadRowShown =
   | "uploading"
   | "checking"
   | "retrying"
+  | "offline"
   | "queued"
   | "processing"
   | "failed"
@@ -183,7 +184,7 @@ export function uploadRowStatus(
 }
 
 /**
- * How a file that did not arrive is sent again; null while it is on its way or done. `same`: its own key and record,
+ * How a file that did not arrive is sent again; null while it goes on by itself or is done. `same`: its own key and record,
  * because the create may have made a record whose answer was lost, or the record still awaits these bytes; a new photo
  * of the same bytes would be refused as its duplicate (A-16, SV-192). `new`: a new photo, where the record can take no
  * bytes any more or the server refused the file.
@@ -194,11 +195,27 @@ export function uploadRowAgain(
 ): "same" | "new" | null {
   const { state } = uploadRowStatus(row, item);
   if (state === "notAccepted") return "new";
+  if (state === "offline") return "same";
   if (state !== "failed" && state !== "stopped") return null;
   if (item?.removed || item?.status === "UPLOAD_EXPIRED" || item?.status === "CANCELLED") return "new";
   if (item?.status === "AWAITING_CONTENT" || item?.status === "RECEIVING") return "same";
   if (row.error?.kind === "state-unknown") return "same";
   return row.mediaId === null && (state === "stopped" || row.error?.kind === "retry") ? "same" : "new";
+}
+
+/** Refusals of the file itself: another try gives the same answer. */
+const REFUSED_FILE: ReadonlySet<MediaUiErrorKind> = new Set(["duplicate", "other-visit", "too-large", "validation"]);
+
+/** The files one "try all again" sends, each its own way (SV-195): not one the server refused as it is. */
+export function rowsToRetry(
+  rows: readonly (Parameters<typeof uploadRowAgain>[0] & { id: string })[],
+  itemOf: (mediaId: string) => MediaItem | null,
+): { id: string; again: "same" | "new" }[] {
+  return rows.flatMap((row) => {
+    if (row.state === "processing" || (row.error !== null && REFUSED_FILE.has(row.error.kind))) return [];
+    const again = uploadRowAgain(row, row.mediaId === null ? null : itemOf(row.mediaId));
+    return again === null ? [] : [{ id: row.id, again }];
+  });
 }
 
 export function mediaPanelModel(view: ChecklistView, list: MediaList, viewerUserId: string): MediaPanelModel {

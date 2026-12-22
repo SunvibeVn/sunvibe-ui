@@ -79,6 +79,7 @@ export function mediaController(overrides: Partial<MediaController> = {}): Media
     dropKept: noop,
     uploadAgain: noop,
     tryAgain: noop,
+    retryAll: noop,
     cancelRow: noop,
     itemOf: () => null,
     remove: unused,

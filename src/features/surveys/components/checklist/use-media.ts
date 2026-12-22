@@ -7,11 +7,12 @@ import { newClientId } from "../../lib/checklist/client-id";
 import { heldDetailsLost, heldMediaIds, withoutHeldDetails } from "../../lib/checklist/media-held-details";
 import { attachPageEvents, createObjectUrlStore, type ObjectUrlStore } from "../../lib/checklist/media-object-urls";
 import { listDecision } from "../../lib/checklist/media-ordering";
-import { mediaPanelModel } from "../../lib/checklist/media-panel-model";
+import { mediaPanelModel, rowsToRetry } from "../../lib/checklist/media-panel-model";
 import { createMediaPoller, type MediaPoller, type PollResult } from "../../lib/checklist/media-polling";
 import {
   createUploadQueue,
   type QueueHold,
+  RUNNING,
   type UploadPlacement,
   type UploadQueue,
   type UploadRow,
@@ -51,8 +52,6 @@ function pageErrorOf(error: MediaUiError): ChecklistUiError | null {
 }
 
 const PENDING = new Set(["AWAITING_CONTENT", "RECEIVING", "PROCESSING"]);
-/** Queue states of a file still on its way (the leave guard and the poll rate follow them). */
-const QUEUE_BUSY = new Set(["waiting", "hashing", "creating", "uploading", "checking", "retrying", "queued"]);
 const hasPending = (list: MediaList | null): boolean => (list?.items ?? []).some((item) => PENDING.has(item.status ?? ""));
 
 /** The list on screen is older than the checklist read (a save or takeover changed what it counts). */
@@ -76,6 +75,7 @@ export function useMedia(page: ChecklistController): MediaController {
   const [list, setList] = useState<MediaList | null>(null);
   const [loadError, setLoadError] = useState<MediaUiError | null>(null);
   const listRef = useRef<MediaList | null>(null);
+  const queueRef = useRef<UploadQueue | null>(null);
   const viewRef = useRef(view);
   const pageRef = useRef(page);
   const pollerRef = useRef<MediaPoller | null>(null);
@@ -110,6 +110,7 @@ export function useMedia(page: ChecklistController): MediaController {
     const result = await listMedia(checklistId, known);
     if (!live.current) return { kind: "failed" };
     if (result.ok) {
+      queueRef.current?.apiAnswered();
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();
@@ -138,7 +139,6 @@ export function useMedia(page: ChecklistController): MediaController {
     return { kind: "failed" };
   }, [checklistId, failPage, dropHeldDetails]);
 
-  const queueRef = useRef<UploadQueue | null>(null);
   const [rows, setRows] = useState<readonly UploadRow[]>([]);
   const [hold, setHold] = useState<QueueHold | null>(null);
   const [kept, setKept] = useState<readonly Blob[]>([]);
@@ -153,8 +153,8 @@ export function useMedia(page: ChecklistController): MediaController {
       create: (id, input) => createMedia(id, input),
       upload: (input) => uploadMediaContent(input),
       readList: async () => {
-        await readList();
-        return listRef.current;
+        const result = await readList();
+        return result.kind === "applied" || result.kind === "unchanged" ? listRef.current : null;
       },
       onPageFailure: (error) => {
         failPage(error);
@@ -205,6 +205,11 @@ export function useMedia(page: ChecklistController): MediaController {
     const onPageShow = (event: PageTransitionEvent) => poller.onPageShow(event.persisted);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pageshow", onPageShow);
+    const onOnline = () => {
+      queue.online();
+      poller.readNow();
+    };
+    window.addEventListener("online", onOnline);
     return () => {
       live.current = false;
       poller.stop();
@@ -213,6 +218,7 @@ export function useMedia(page: ChecklistController): MediaController {
       imagesRef.current = null;
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onOnline);
       detachImages();
       queue.dispose();
       // Next may keep this page hidden (Activity): no file, and no row of the queue that is gone, waits behind it.
@@ -237,7 +243,7 @@ export function useMedia(page: ChecklistController): MediaController {
   }, [accessLost]);
 
   // A row that started or ended changes the poll rate; progress events do not (they would postpone the poll).
-  const queueBusy = rows.some((row) => QUEUE_BUSY.has(row.state));
+  const queueBusy = rows.some((row) => RUNNING.has(row.state));
   useEffect(() => {
     pollerRef.current?.refresh();
   }, [queueBusy]);
@@ -328,6 +334,12 @@ export function useMedia(page: ChecklistController): MediaController {
     dropKept: () => setKept([]),
     uploadAgain: (rowId: string) => queueRef.current?.againAsNew(rowId),
     tryAgain: (rowId: string) => queueRef.current?.retry(rowId),
+    retryAll: () => {
+      for (const { id, again } of rowsToRetry(rows, itemOf)) {
+        if (again === "same") queueRef.current?.retry(id);
+        else queueRef.current?.againAsNew(id);
+      }
+    },
     cancelRow: (rowId: string) => queueRef.current?.cancel(rowId),
     itemOf,
     remove,

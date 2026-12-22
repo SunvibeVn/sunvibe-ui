@@ -13,7 +13,9 @@ import { type MediaUiError, toMediaUiError } from "../media-ui-error";
 // and the page reads the checklist again. A network error on the content PUT is "state unknown": the list says whether
 // the bytes arrived; only a photo still awaiting content is sent again, after 5, 15 and 45 s, then "Try again later".
 // A network error on the create is "state unknown" too: the record may exist, so the same `uploadKey` goes again after
-// the same waits, and the server answers it with that record (SV-192).
+// the same waits, and the server answers it with that record (SV-192). Once the waits are used up, a queue that cannot
+// even read the list has no connection: the file waits for it (`offline`) and goes on by itself when a list read is
+// answered or the browser says `online` (SV-195).
 
 export const MAX_PARALLEL_UPLOADS = 3;
 /** The waits before sending again after a state-unknown answer (spec 6.2). */
@@ -36,6 +38,8 @@ export type UploadRowState =
   | "checking"
   /** Waiting before it is sent again after a state-unknown answer. */
   | "retrying"
+  /** The waits are used up and the list cannot be read either: it goes on once the connection is back (SV-195). */
+  | "offline"
   /** Waiting for the server: pending limit, busy body slots or store. */
   | "queued"
   /** The server has the bytes; the list says how it ends (never shown ready before the server says READY). */
@@ -64,7 +68,10 @@ export type UploadQueueDeps = {
   hash(file: Blob): Promise<ContentHash>;
   create(checklistId: string, input: MediaCreateInput): Promise<ApiResult<MediaCreated>>;
   upload(input: UploadInput): Promise<UploadResult>;
-  /** Reads the photo list again (the page applies it by its ordering rule) and answers the list then on screen. */
+  /**
+   * Reads the photo list again (the page applies it by its ordering rule) and answers the list then on screen; null when
+   * it could not be read, never the older list still shown: that one may not know the newest record yet.
+   */
   readList(): Promise<MediaList | null>;
   /** A refusal the page answers itself: read-only and takeover required re-read the checklist, 404 leaves. */
   onPageFailure(error: MediaUiError): void;
@@ -97,7 +104,17 @@ type Row = UploadRow & {
   replaces: string | null;
 };
 
-const RUNNING: ReadonlySet<UploadRowState> = new Set(["waiting", "hashing", "creating", "uploading", "checking", "retrying", "queued"]);
+/** The states of a file still on its way (the leave guard and the poll rate follow them). */
+export const RUNNING: ReadonlySet<UploadRowState> = new Set([
+  "waiting",
+  "hashing",
+  "creating",
+  "uploading",
+  "checking",
+  "retrying",
+  "offline",
+  "queued",
+]);
 /** Refusals that stop the whole queue and go to the page. */
 const STOPS: ReadonlySet<MediaUiError["kind"]> = new Set([
   "read-only",
@@ -212,18 +229,19 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     }
   }
 
-  /** The next wait after a state-unknown answer, or "Try again later" once the waits are used up. */
-  function sendLater(row: Row) {
-    if (row.unknownAttempts >= UNKNOWN_BACKOFF_MS.length) {
-      fail(row, { kind: "state-unknown" }, true);
-      return;
-    }
+  /** The next wait after a state-unknown answer; false once the waits are used up. */
+  function waitAgain(row: Row): boolean {
+    if (row.unknownAttempts >= UNKNOWN_BACKOFF_MS.length) return false;
     const ms = UNKNOWN_BACKOFF_MS[row.unknownAttempts];
     row.unknownAttempts += 1;
     wait(row, "retrying", ms, { kind: "state-unknown" });
+    return true;
   }
 
-  /** After a lost connection or an "in progress" answer: the list tells whether the bytes arrived. */
+  /**
+   * After a lost connection or an "in progress" answer: the list tells whether the bytes arrived. With the waits used up
+   * it also tells a photo that does not get through ("Try again later") from a connection that is gone (`offline`).
+   */
   async function recheck(row: Row) {
     set(row, { state: "checking", progress: null, controller: null });
     let list: MediaList | null = null;
@@ -233,9 +251,10 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       list = null;
     }
     if (!alive(row, "checking")) return;
+    // Without a record there is nothing to look up: the create itself goes again with its key.
     const all = [...(list?.items ?? []), ...(list?.notAcceptedItems ?? []), ...(list?.removedItems ?? [])];
     const item = all.find((entry) => entry.id === row.mediaId);
-    const status = list === null ? null : (item?.status ?? "MISSING");
+    const status = list === null || row.mediaId === null ? null : (item?.status ?? "MISSING");
     if (item?.removed || status === "UPLOAD_EXPIRED" || status === "CANCELLED" || status === "MISSING") {
       fail(row, { kind: "upload-again" });
       return;
@@ -245,7 +264,9 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       return;
     }
     // Still awaiting content (or receiving, or the list could not be read): send again after the next wait.
-    sendLater(row);
+    if (waitAgain(row)) return;
+    if (list === null) set(row, { state: "offline", error: null });
+    else fail(row, { kind: "state-unknown" }, true);
   }
 
   async function send(row: Row) {
@@ -331,8 +352,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
         }
         if (error.kind === "limit-pending") wait(row, "queued", PENDING_RETRY_MS, error);
         // The answer was lost, not the create: the row keeps its key, which finds the record if there is one (SV-192).
-        else if (error.kind === "state-unknown") sendLater(row);
-        else fail(row, error);
+        else if (error.kind !== "state-unknown") fail(row, error);
+        else if (!waitAgain(row)) await recheck(row);
         return;
       }
       const media = result.data.media;
@@ -392,6 +413,19 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     };
   }
 
+  /** Sends the rows `chosen` picks now, their waits reset; nothing in a stopped queue. */
+  function goOn(chosen: (row: Row) => boolean) {
+    if (disposed || isStopped) return;
+    const woken = rows.filter(chosen);
+    if (woken.length === 0) return;
+    for (const row of woken) {
+      clearTimeout(row.timer);
+      Object.assign(row, { state: "waiting", error: null, giveUp: false, unknownAttempts: 0 });
+    }
+    publish();
+    pump();
+  }
+
   const drop = (row: Row) => {
     clearTimeout(row.timer);
     row.controller?.abort();
@@ -440,17 +474,21 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     },
     /**
      * "Try again": the same photo (same record and bytes) is sent again, its waits reset; for a row whose record still
-     * awaits content. A row without a record starts over with its own key.
+     * awaits content or that waits for the connection. A row without a record starts over with its own key.
      */
     retry(rowId: string): void {
       const row = rows.find((entry) => entry.id === rowId);
-      if (row === undefined || disposed || (row.state !== "failed" && row.state !== "stopped")) return;
+      if (row === undefined || disposed || !["failed", "stopped", "offline"].includes(row.state)) return;
       clearTimeout(row.timer);
       Object.assign(row, { state: "waiting", error: null, giveUp: false, unknownAttempts: 0, progress: null });
       isStopped = false;
       publish();
       pump();
     },
+    /** The API answered a list read: the files that wait for the connection go on; the ones between two waits keep them. */
+    apiAnswered: (): void => goOn((row) => row.state === "offline"),
+    /** The browser says the connection is back: every file it held up goes on at once, one that gave up included. */
+    online: (): void => goOn((row) => row.state === "offline" || row.state === "retrying" || (row.state === "failed" && row.giveUp)),
     /** Aborts everything: the page left, the user changed or signed out. */
     dispose(): void {
       disposed = true;

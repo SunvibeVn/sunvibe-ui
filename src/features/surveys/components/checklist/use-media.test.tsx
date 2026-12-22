@@ -128,3 +128,83 @@ describe("useMedia uploads (survey-media spec 6.2)", () => {
     expect(result.current.loadError).toBeNull();
   });
 });
+
+describe("useMedia: the connection goes and returns (SV-195)", () => {
+  const cut = () => {
+    api.listMedia.mockResolvedValue(NETWORK);
+    api.createMedia.mockResolvedValue(NETWORK);
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+  };
+  const restore = () => {
+    api.listMedia.mockResolvedValue(answer(photoList({ items: [photoItem("M1", "AWAITING_CONTENT")] })));
+    api.createMedia.mockResolvedValue(created("M1"));
+    api.uploadMediaContent.mockResolvedValue(accepted("M1"));
+  };
+
+  it("sends the waiting file on its own once a list read is answered again", async () => {
+    const { result } = await mounted();
+    cut();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(70_000);
+    expect(result.current.rows[0]).toMatchObject({ state: "offline" });
+    expect(result.current.uploading).toBe(true);
+
+    restore();
+    await advance(15_000);
+    expect(result.current.rows[0]).toMatchObject({ state: "processing", mediaId: "M1" });
+    expect(new Set(api.createMedia.mock.calls.map(([, input]) => input.uploadKey)).size).toBe(1);
+  });
+
+  it("sends it at once on the browser's online", async () => {
+    const { result } = await mounted();
+    cut();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "retrying" });
+    restore();
+    act(() => void window.dispatchEvent(new Event("online")));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "processing" });
+  });
+
+  it("a list that cannot be read never says the photo has to be uploaded again", async () => {
+    const { result } = await mounted();
+    // The create is answered, then the connection goes: the list on screen is older than the record.
+    api.listMedia.mockResolvedValue(NETWORK);
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "retrying", mediaId: "M1", error: { kind: "state-unknown" } });
+  });
+
+  it("retryAll sends every file again: a lost one with its key, an expired one as a new photo", async () => {
+    const { result } = await mounted();
+    api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });
+    api.createMedia.mockResolvedValueOnce(created("M2"));
+    api.uploadMediaContent.mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "MEDIA_UPLOAD_EXPIRED", fieldErrors: [] });
+    act(() => result.current.addFiles([photo(), photo()], placement));
+    await advance(0);
+    expect(result.current.rows.map((row) => row.state)).toEqual(["failed", "failed"]);
+    const [lost, expired] = result.current.rows.map((row) => row.uploadKey);
+
+    api.createMedia.mockClear();
+    act(() => result.current.retryAll());
+    await advance(0);
+    expect(result.current.rows.map((row) => row.state)).toEqual(["processing", "processing"]);
+    const keys = api.createMedia.mock.calls.map(([, input]) => input.uploadKey);
+    expect(keys[0]).toBe(lost);
+    expect(keys[1]).not.toBe(expired);
+  });
+
+  it("does nothing on online once the page is gone", async () => {
+    const { result, unmount } = await mounted();
+    cut();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    unmount();
+    const calls = api.createMedia.mock.calls.length;
+    window.dispatchEvent(new Event("online"));
+    await advance(1_000);
+    expect(api.createMedia.mock.calls.length).toBe(calls);
+  });
+});

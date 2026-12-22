@@ -1389,6 +1389,7 @@
           "uploading": "Uploading {percent}%",
           "checking": "Checking whether the photo arrived…",
           "retrying": "Connection lost. Trying again soon.",
+          "offline": "No connection. The upload goes on when it is back.",
           "queued": "Waiting for the server…",
           "processing": "Processing",
           "ready": "Ready",
@@ -1402,6 +1403,7 @@
           "dismiss": "Dismiss",
           "showMatch": "Show the matching photo",
           "tryAgain": "Try again",
+          "tryAll": "Try all again ({count})",
           "uploadingState": "Uploading",
           "matchThumb": "The matching photo of the other visit"
         },

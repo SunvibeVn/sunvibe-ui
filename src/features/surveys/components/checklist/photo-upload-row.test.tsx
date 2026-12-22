@@ -11,9 +11,10 @@ function setup(rows: UploadRow[], items: MediaItem[] = []) {
   const tryAgain = vi.fn();
   const uploadAgain = vi.fn();
   const cancelRow = vi.fn();
+  const retryAll = vi.fn();
   const itemOf = (id: string) => items.find((item) => item.id === id) ?? null;
-  render(inChecklist(<PhotoUploadRows />, mediaController({ rows, itemOf, tryAgain, uploadAgain, cancelRow })));
-  return { tryAgain, uploadAgain, cancelRow };
+  render(inChecklist(<PhotoUploadRows />, mediaController({ rows, itemOf, tryAgain, uploadAgain, cancelRow, retryAll })));
+  return { tryAgain, uploadAgain, cancelRow, retryAll };
 }
 
 const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
@@ -63,6 +64,30 @@ describe("PhotoUploadRows (survey-media spec 6.2 Uploader; SM-27)", () => {
     );
     for (const button of screen.getAllByRole("button", { name: "Upload again" })) fireEvent.click(button);
     expect(uploadAgain.mock.calls).toEqual([["a"], ["b"]]);
+  });
+
+  it("a file that waits for the connection says it goes on by itself, and can be tried now (SV-195)", () => {
+    const { tryAgain } = setup([uploadRow({ state: "offline" })]);
+    expect(screen.getAllByText("No connection. The upload goes on when it is back.").length).toBeGreaterThan(0);
+    expect(buttons()).toEqual(["Try again", "Cancel"]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(tryAgain).toHaveBeenCalledWith("upload-1");
+  });
+
+  it("one button tries every file again, shown from two files another try can help (SV-195)", () => {
+    const lost = { state: "failed", error: { kind: "state-unknown" }, giveUp: true } as const;
+    const { retryAll } = setup([
+      uploadRow({ id: "a", ...lost }),
+      uploadRow({ id: "b", ...lost }),
+      uploadRow({ id: "c", state: "failed", error: { kind: "duplicate", matchingMediaId: null } }),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Try all again (2)" }));
+    expect(retryAll).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no button for all with a single such file", () => {
+    setup([uploadRow({ id: "a", state: "offline" }), uploadRow({ id: "b", state: "uploading" })]);
+    expect(screen.queryByRole("button", { name: /^Try all/ })).toBeNull();
   });
 
   it("a duplicate links to the matching photo", () => {

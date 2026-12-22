@@ -30,6 +30,8 @@ export type MediaController = {
   uploadAgain(rowId: string): void;
   /** "Try again": the same photo's bytes again, for a row whose record still awaits content. */
   tryAgain(rowId: string): void;
+  /** Every file another try can help (`rowsToRetry`), sent again in one go (SV-195). */
+  retryAll(): void;
   cancelRow(rowId: string): void;
   /** The list's photo with this id, in any of its three lists. */
   itemOf(mediaId: string): MediaItem | null;
