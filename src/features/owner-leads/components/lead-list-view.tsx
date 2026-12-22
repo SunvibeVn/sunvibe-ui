@@ -33,6 +33,7 @@ import {
   LIST_PAGE_SIZE,
   type ListState,
   hasActiveFilter,
+  onlyCode,
   parseListState,
   serializeListState,
   toApiQuery,
@@ -297,6 +298,25 @@ function ListResults({ page, state, viewer, filtered, selection }: ListResultsPr
         >
           {t("empty.firstPage")}
         </Link>
+      </div>
+    );
+  }
+
+  if (items.length === 0 && onlyCode(state)) {
+    const code = state.code ?? "";
+    const inMine = state.scope === "mine";
+    return (
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <p className="text-slate-700">{t(inMine ? "empty.codeInMine" : "empty.codeInAll", { code })}</p>
+        {inMine && viewer.tabs.includes("all") && (
+          <Link
+            href={listHref(state, { scope: "all", code }, viewer)}
+            prefetch={false}
+            className="inline-flex min-h-10 items-center font-semibold text-violet-700 underline-offset-2 hover:underline"
+          >
+            {t("empty.lookInAll")}
+          </Link>
+        )}
       </div>
     );
   }

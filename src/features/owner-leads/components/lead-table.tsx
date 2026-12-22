@@ -19,10 +19,13 @@ type LeadTableProps = {
 
 const HEAD = "whitespace-nowrap px-3 py-3 text-[11px] font-bold tracking-wider text-slate-500";
 const CELL = "px-3 py-3 align-top text-slate-800";
+/** The ACTION column stays at the right edge of the box while the others scroll under it: opaque, with a line on its left. */
+const PINNED = "sticky right-0 bg-white shadow-[-1px_0_0_var(--color-slate-200)]";
 
 /**
  * The lead list from `md` up (C-46): at least 1200px wide, scrolls sideways when its box is narrower, no sort
- * control. CODE is plain text; the ACTION "View" link opens the detail without prefetch. No phone, email, address,
+ * control. CODE is plain text; the ACTION "View" link opens the detail without prefetch, and its column stays in sight
+ * at any width, so opening a lead never needs the sideways scroll (SV-201). No phone, email, address,
  * next action or assignee (BR-7, C-47). With `selection`, each open row with an id and a version has a box before its
  * code, named "Select <code>", so the cell's text stays the code and no column is added (acquisition-owner-lead-bulk-
  * assign D-7).
@@ -44,7 +47,7 @@ export function LeadTable({ leads, selection }: LeadTableProps) {
             <th scope="col" className={HEAD}>{t("list.columns.created")}</th>
             <th scope="col" className={HEAD}>{t("list.columns.lastUpdate")}</th>
             <th scope="col" className={HEAD}>{t("list.columns.note")}</th>
-            <th scope="col" className={HEAD}>{t("list.columns.action")}</th>
+            <th scope="col" className={`${HEAD} ${PINNED}`}>{t("list.columns.action")}</th>
           </tr>
         </thead>
         <tbody>
@@ -82,7 +85,7 @@ export function LeadTable({ leads, selection }: LeadTableProps) {
                     <span className="text-slate-500">{t("list.noNote")}</span>
                   )}
                 </td>
-                <td className={CELL}>
+                <td className={`${CELL} ${PINNED}`}>
                   {row.id !== undefined && (
                     <Link
                       href={leadDetailHref(row.id)}

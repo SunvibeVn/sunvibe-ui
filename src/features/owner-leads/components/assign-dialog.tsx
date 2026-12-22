@@ -2,17 +2,20 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { useDraft } from "@/features/lead-shared/client";
+import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { assignFollowUp, type AssignProblems, prepareAssign, sendAssign } from "../lib/assign-flow";
 import { selectedAssignee } from "../lib/assignee-pick";
 import type { CommandMessage } from "../lib/command-flow";
 import { toLeadUiError } from "../lib/lead-ui-error";
 import { NOTE_MAX, utf16Length } from "../lib/note-length";
+import { reassignEffect } from "../lib/survey-effect-model";
 import { listAssignees } from "../services/owner-leads-api";
 
 import { type AssigneePickerLabels, AssigneePicker, type AssigneesLoad } from "./assignee-picker";
@@ -40,13 +43,14 @@ type AssignDialogProps = {
 /**
  * "Assign / Reassign" (US-7, C-29), for `ALL` viewers: a select of the eligible assignees as "<name> · Sale" or
  * "<name> · Sale leader", the current assignee preselected when listed (else "Assigned to <name>" above), an
- * optional note (draft). The same person sends nothing. 422 reloads the list; a 2xx is applied, then the detail
+ * optional note (draft). Another person who would take over a scheduled survey gets a line that says so (SV-197). The
+ * same person sends nothing. 422 reloads the list; a 2xx is applied, then the detail
  * reloads (C-36).
  */
 export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: AssignDialogProps) {
   const t = useTranslations("OwnerLeads");
   const controller = useLeadDetail();
-  const { userId, leadId, lead } = controller;
+  const { userId, leadId, lead, survey } = controller;
   const currentId = lead.assignedUserId ?? null;
 
   const [note, setNote, clearNote] = useDraft({ userId, leadId, form: "assignNote" });
@@ -148,6 +152,7 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
   const formId = useId();
   const selectId = useId();
   const noteId = useId();
+  const effectId = useId();
 
   const assigneeError =
     shown.problems.assignee === "required"
@@ -164,6 +169,8 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
 
   const currentName = lead.assignedUserName?.trim() ? lead.assignedUserName : t("history.actorUnknown");
   const ready = assignees.state === "ready";
+  const effect = reassignEffect(lead, selected, survey);
+  const newName = list.find((person) => person.userId === selected)?.fullName?.trim() || t("history.actorUnknown");
 
   const pickerLabels: AssigneePickerLabels = {
     loading: t("assignDialog.loading"),
@@ -192,7 +199,14 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Controlled fields: the reset React makes after a form action would show another person than the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {message !== null && <CommandMessageView message={message} />}
         <fieldset disabled={pending} className="space-y-4">
           {currentId !== null && ready && !list.some((person) => person.userId === currentId) && (
@@ -207,10 +221,24 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
               edited();
             }}
             error={assigneeError}
+            noteId={effect === null ? undefined : effectId}
             onRetry={reloadAssignees}
             disabled={pending}
             labels={pickerLabels}
           />
+          {effect !== null && (
+            <Alert tone="warning">
+              <p id={effectId}>
+                {effect.kind === "moves"
+                  ? t("assignDialog.surveyMoves", {
+                      time: formatDateTime(effect.startAt),
+                      name: newName,
+                      confirmed: effect.confirmed ? "yes" : "no",
+                    })
+                  : t("assignDialog.surveyMayMove", { name: newName })}
+              </p>
+            </Alert>
+          )}
           <FormField
             id={noteId}
             label={t("assignDialog.note")}

@@ -4,6 +4,7 @@
 // Survey data is read only in the browser; this feature never imports @/features/owner-leads.
 export { SurveyListView } from "./components/survey-list-view";
 export { historyActivityText } from "./lib/history-activity-text";
+export { scheduledAppointment } from "./lib/survey/appointment-view";
 export { surveyFailure } from "./lib/survey/survey-failure";
 export { toSurveyUiError } from "./lib/survey-ui-error";
 export {

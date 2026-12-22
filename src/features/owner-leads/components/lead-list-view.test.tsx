@@ -216,3 +216,70 @@ describe("LeadListView bulk assignment (acquisition-owner-lead-bulk-assign spec 
     expect(screen.queryByRole("button", { name: "Assign selected" })).toBeNull();
   });
 });
+
+describe("LeadListView with no lead to show", () => {
+  beforeEach(() => {
+    vi.mocked(listLeads)
+      .mockReset()
+      .mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [], page: 0, size: 20, totalElements: 0 } });
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+  });
+
+  it.each([
+    ["scope=mine", "You have no leads yet. New leads assigned to you will show here."],
+    ["scope=all", "There are no unassigned leads."],
+    ["scope=mine&status=ON_HOLD", "No leads match the filters."],
+    ["scope=mine&code=SV-AB2C-DE3F", "No lead in My Leads has the code SV-AB2C-DE3F."],
+    ["scope=all&code=SV-AB2C-DE3F", "No lead has the code SV-AB2C-DE3F."],
+    ["scope=all&code=SV-AB2C-DE3F&status=REJECTED", "No leads match the filters."],
+  ])("says why the list is empty: %s", async (query, text) => {
+    showAs(["SALE_LEADER"], query);
+    renderList();
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+});
+
+describe("LeadListView with a request code (SV-198)", () => {
+  const CODE = "SV-AB2C-DE3F";
+
+  beforeEach(() => {
+    vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+  });
+
+  it("asks the API for the code in every status of the tab, once", async () => {
+    showAs(["SALE"], `scope=mine&code=${CODE}`);
+    renderList();
+    await screen.findAllByRole("link", { name: "View SV-E2EA-L007" });
+    expect(vi.mocked(listLeads).mock.calls.map(([query]) => query)).toEqual([
+      {
+        scope: "mine",
+        status: ["ASSIGNED", "CONTACTED", "SURVEY_SCHEDULED", "QUALIFIED", "ON_HOLD", "DUPLICATE", "REJECTED", "WITHDRAWN"],
+        requestCode: CODE,
+        page: 0,
+        size: 20,
+      },
+    ]);
+  });
+
+  it("offers a leader the same search in All Leads when My Leads has no such lead, and a SALE no other tab", async () => {
+    vi.mocked(listLeads).mockResolvedValue({
+      ok: true,
+      status: 200,
+      replayed: false,
+      data: { items: [], page: 0, size: 20, totalElements: 0 },
+    });
+    showAs(["SALE_LEADER"], `scope=mine&code=${CODE}`);
+    const view = renderList();
+    const link = await screen.findByRole("link", { name: "Look in All Leads" });
+    expect(link.getAttribute("href")).toBe(`/workspace/owner-leads?scope=all&code=${CODE}`);
+    view.unmount();
+
+    showAs(["SALE"], `scope=mine&code=${CODE}`);
+    renderList();
+    await screen.findByText(`No lead in My Leads has the code ${CODE}.`);
+    expect(screen.queryByRole("link", { name: "Look in All Leads" })).toBeNull();
+  });
+});
