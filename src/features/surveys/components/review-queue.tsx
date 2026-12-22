@@ -123,7 +123,10 @@ export function ReviewQueue({ state }: { state: SurveyListState }) {
     userIdRef.current = userId;
   }, [userId]);
 
-  useSessionReturn(() => setReloads((count) => count + 1));
+  useSessionReturn(() => {
+    setLoaded((shown) => (shown?.outcome.kind === "page" ? shown : null));
+    setReloads((count) => count + 1);
+  });
 
   // Next keeps this route hidden (Activity) and shows it again on Back: forget the rows until the new read answers.
   useLayoutEffect(() => () => setLoaded(null), []);

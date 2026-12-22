@@ -26,7 +26,7 @@ export type LeadUiError = {
   correlationId?: string;
 };
 
-/** A read that got no answer (network, 429, 5xx, session not restorable) says nothing about what is on screen; a 403 does. */
+/** A read without an answer (network, 429, 5xx, no session for now) says nothing about what is on screen; a 403 does. */
 export const isNoAnswer = (error: LeadUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
 
 /** `value` with `correlationId` added when there is one (never an `undefined` property). */

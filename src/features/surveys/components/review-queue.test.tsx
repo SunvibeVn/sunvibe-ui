@@ -65,6 +65,8 @@ describe("ReviewQueue", () => {
     vi.mocked(getReviewQueue).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [], page: 0, size: 20, totalElements: 0 } });
     session.status = "signed-in";
     rerender(queue());
+    // Nothing was on screen: the loading state shows while the queue catches up.
+    expect(screen.getByRole("status")).toBeTruthy();
     expect(await screen.findByText(en.Surveys.reviews.empty)).toBeTruthy();
     expect(getReviewQueue).toHaveBeenCalledTimes(2);
   });

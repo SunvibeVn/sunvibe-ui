@@ -99,7 +99,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const live = useRef(false);
   /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
   const refusedRef = useRef(false);
-  /** How often a call was refused: a list read sent before the last refusal says nothing about what may show now. */
+  /** How often the held details were dropped: a list read sent before that says nothing about what may show now. */
   const refusalsRef = useRef(0);
   /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
   const removalsRef = useRef(new Map<string, number>());
