@@ -1376,9 +1376,12 @@
           "take": "Take photo",
           "hint": "JPEG, PNG, WebP or HEIC, up to {maxMb} MB each. {remaining, plural, =0 {This checklist has no place for more photos.} one {# more photo fits in this checklist.} other {# more photos fit in this checklist.}}",
           "pickCategory": "Choose a category first.",
-          "kept": "{count, plural, one {# photo is} other {# photos are}} kept here and not uploaded yet. Choose a category, then upload.",
+          "kept": "{count, plural, one {# photo is} other {# photos are}} kept here and not uploaded yet.",
+          "keptNoCategory": "Choose a category, then upload.",
+          "keptTarget": "They go to: {target}.",
           "uploadKept": "Upload {count, plural, one {# photo} other {# photos}}",
-          "discardKept": "Discard"
+          "discardKept": "Discard",
+          "discardConfirm": "Discard {count, plural, one {# photo? It was} other {# photos? They were}} not uploaded and may not be in the phone''s gallery."
         },
         "rows": {
           "title": "Uploads",
@@ -1389,7 +1392,7 @@
           "uploading": "Uploading {percent}%",
           "checking": "Checking whether the photo arrived…",
           "retrying": "Connection lost. Trying again soon.",
-          "offline": "No connection. The upload goes on when it is back.",
+          "offline": "Waiting for the server. The upload goes on when it answers.",
           "queued": "Waiting for the server…",
           "processing": "Processing",
           "ready": "Ready",
@@ -1480,7 +1483,7 @@
           "close": "Close"
         },
         "g1Hint": "Saving removes {count, plural, one {# photo} other {# photos}} on the spaces or shared rooms this change ends.",
-        "leaveUploading": "Photos are still uploading. Files not sent yet are lost if you leave. Leave this page?",
+        "leaveUploading": "Some photos are not uploaded yet. They are lost if you leave. Leave this page?",
         "viewer": {
           "title": "Photo #{no} · {pair}",
           "download": "Download",

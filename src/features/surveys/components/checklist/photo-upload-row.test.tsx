@@ -68,7 +68,7 @@ describe("PhotoUploadRows (survey-media spec 6.2 Uploader; SM-27)", () => {
 
   it("a file that waits for the connection says it goes on by itself, and can be tried now (SV-195)", () => {
     const { tryAgain } = setup([uploadRow({ state: "offline" })]);
-    expect(screen.getAllByText("No connection. The upload goes on when it is back.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Waiting for the server. The upload goes on when it answers.").length).toBeGreaterThan(0);
     expect(buttons()).toEqual(["Try again", "Cancel"]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(tryAgain).toHaveBeenCalledWith("upload-1");

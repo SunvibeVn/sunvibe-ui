@@ -201,10 +201,64 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     cut();
     act(() => result.current.addFiles([photo()], placement));
     await advance(0);
+    const listeners = vi.spyOn(window, "removeEventListener");
     unmount();
+    expect(listeners).toHaveBeenCalledWith("online", expect.any(Function));
+    listeners.mockRestore();
     const calls = api.createMedia.mock.calls.length;
     window.dispatchEvent(new Event("online"));
     await advance(1_000);
     expect(api.createMedia.mock.calls.length).toBe(calls);
+  });
+
+  it("does not send the bytes again once the list says they arrived", async () => {
+    const { result } = await mounted();
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    api.listMedia.mockResolvedValue(NETWORK);
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(70_000);
+    expect(result.current.rows[0]).toMatchObject({ state: "offline", mediaId: "M1" });
+    const sent = api.uploadMediaContent.mock.calls.length;
+
+    api.listMedia.mockResolvedValue(answer(photoList({ setVersion: 4, items: [photoItem("M1", "PROCESSING")] })));
+    await advance(15_000);
+    expect(result.current.rows[0]).toMatchObject({ state: "processing" });
+    expect(api.uploadMediaContent.mock.calls.length).toBe(sent);
+  });
+
+  it("a page that lost its access stops every file, and online does not send them", async () => {
+    const page = pageController();
+    const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });
+    await advance(0);
+    cut();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "retrying" });
+
+    // The page counts every 403 and 404, the list read's own included (`use-checklist`).
+    rerender({ ...page, accessLost: 1 });
+    expect(result.current.rows[0]).toMatchObject({ state: "stopped" });
+    const calls = api.createMedia.mock.calls.length;
+    restore();
+    act(() => void window.dispatchEvent(new Event("online")));
+    await advance(120_000);
+    expect(api.createMedia.mock.calls.length).toBe(calls);
+  });
+
+  it("the leave guard also asks for a file that failed and exists only here, not for one the server refused", async () => {
+    const { result } = await mounted();
+    api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "failed" });
+    expect(result.current.uploading).toBe(true);
+    act(() => result.current.cancelRow(result.current.rows[0].id));
+    expect(result.current.uploading).toBe(false);
+
+    api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "MEDIA_DUPLICATE_CONTENT", fieldErrors: [] });
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "failed" });
+    expect(result.current.uploading).toBe(false);
   });
 });

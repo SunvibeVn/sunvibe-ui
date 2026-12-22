@@ -22,7 +22,7 @@ export type MediaController = {
   hold: QueueHold | null;
   /** Files picked before their category (or with a caption to correct): in page memory until uploaded or dropped (SV-194). */
   kept: readonly Blob[];
-  /** A file is still on its way or kept (the leave guard asks first). */
+  /** A file is not on the server yet: on its way, kept, or failed and worth another try (the leave guard asks first). */
   uploading: boolean;
   addFiles(files: readonly Blob[], placement: UploadPlacement): void;
   keepFiles(files: readonly Blob[]): void;

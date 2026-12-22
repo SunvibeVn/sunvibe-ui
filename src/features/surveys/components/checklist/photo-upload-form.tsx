@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { type ChangeEvent, useId, useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 
@@ -16,6 +15,8 @@ import { SurveyTextField } from "../survey/survey-text-field";
 
 import { useChecklistPage } from "./checklist-context";
 import { useChecklistMedia } from "./media-context";
+import { PhotoKeptNotice } from "./photo-kept-notice";
+import { usePairText } from "./use-pair-text";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif";
 const ASSET = "asset";
@@ -34,6 +35,7 @@ const focusOn = (id: string) => document.getElementById(id)?.focus();
 export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
+  const pair = usePairText();
   const { view } = useChecklistPage();
   const ids = { placement: useId(), category: useId(), caption: useId(), hint: useId() };
   const [placement, setPlacement] = useState<string>(ASSET);
@@ -65,10 +67,10 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
     return true;
   };
 
-  const kept = media?.kept ?? [];
   const uploadKept = () => {
-    if (upload(kept)) media?.dropKept();
+    if (media !== null && upload(media.kept)) media.dropKept();
   };
+  const spaceCode = spaces.find((space) => space.id === spaceId)?.code ?? null;
 
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
@@ -143,21 +145,7 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
       <p id={ids.hint} className="text-xs text-slate-600">
         {t("checklist.media.upload.hint", { maxMb: megabytes(model.limits.maxFileBytes), remaining })}
       </p>
-      {kept.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3">
-          <p role="status" className="text-sm font-semibold text-amber-900">
-            {t("checklist.media.upload.kept", { count: kept.length })}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={uploadKept}>
-              {t("checklist.media.upload.uploadKept", { count: kept.length })}
-            </Button>
-            <Button variant="ghost" onClick={() => media?.dropKept()}>
-              {t("checklist.media.upload.discardKept")}
-            </Button>
-          </div>
-        </div>
-      )}
+      <PhotoKeptNotice target={chosen === "" ? null : pair(spaceCode, chosen)} onUpload={uploadKept} />
       <div className="flex flex-wrap gap-2">
         <label className={PICK}>
           <input type="file" multiple accept={ACCEPT} className="sr-only" aria-describedby={ids.hint} onChange={pick} />

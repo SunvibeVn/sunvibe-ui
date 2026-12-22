@@ -109,11 +109,15 @@ export function useMedia(page: ChecklistController): MediaController {
     const known = listRef.current === null ? null : knownVersionOf(listRef.current);
     const result = await listMedia(checklistId, known);
     if (!live.current) return { kind: "failed" };
+    // Told once the answer is on screen: the queue looks its files up in the list (SV-195).
+    const tellQueue = () => {
+      if (listRef.current !== null) queueRef.current?.apiAnswered(listRef.current);
+    };
     if (result.ok) {
-      queueRef.current?.apiAnswered();
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();
+        tellQueue();
         return { kind: "unchanged" };
       }
       const decision = listDecision({ view: viewRef.current, list: listRef.current }, result.data);
@@ -127,6 +131,7 @@ export function useMedia(page: ChecklistController): MediaController {
         // An older list, but `canHold` is a right of the viewer, not a version: the newest answer about it counts.
         dropHeldDetails();
       }
+      tellQueue();
       if (decision.rereadChecklist) void pageRef.current.reload();
       return { kind: decision.apply ? "applied" : "unchanged" };
     }
@@ -237,9 +242,11 @@ export function useMedia(page: ChecklistController): MediaController {
 
   // A 403 or 404 of a checklist call (the lead was reassigned, the checklist is hidden): no image stays (SM-28).
   const { accessLost } = page;
-  // Reads stay off until the next list read confirms access, so a 403 never loops (review M-1).
+  // Reads stay off until the next list read confirms access, so a 403 never loops (review M-1). No file is sent either.
   useEffect(() => {
-    if (accessLost > 0) imagesRef.current?.revokeAll({ block: true });
+    if (accessLost === 0) return;
+    imagesRef.current?.revokeAll({ block: true });
+    queueRef.current?.halt();
   }, [accessLost]);
 
   // A row that started or ended changes the poll rate; progress events do not (they would postpone the poll).
@@ -321,6 +328,9 @@ export function useMedia(page: ChecklistController): MediaController {
 
   const model = useMemo(() => (list === null ? null : mediaPanelModel(view, list, userId)), [list, view, userId]);
 
+  // Only here, and another try may still bring it over: leaving the page would lose it.
+  const unsent = model?.canUpload === true && rowsToRetry(rows, itemOf).length > 0;
+
   return {
     list,
     model,
@@ -328,7 +338,7 @@ export function useMedia(page: ChecklistController): MediaController {
     rows,
     hold,
     kept,
-    uploading: queueBusy || kept.length > 0,
+    uploading: queueBusy || kept.length > 0 || unsent,
     addFiles: (files: readonly Blob[], placement: UploadPlacement) => queueRef.current?.add(files, placement),
     keepFiles: (files: readonly Blob[]) => setKept((before) => [...before, ...files]),
     dropKept: () => setKept([]),

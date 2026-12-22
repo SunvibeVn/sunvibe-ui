@@ -13,6 +13,7 @@ import { useChecklistPage } from "./checklist-context";
 import { type MediaController, useChecklistMedia } from "./media-context";
 import { NotCarriedNotice } from "./not-carried-notice";
 import { PhotoGrid, type PhotoGridMode } from "./photo-grid";
+import { PhotoKeptNotice } from "./photo-kept-notice";
 import { PhotoRemovedList } from "./photo-removed-list";
 import { PhotoUploadForm } from "./photo-upload-form";
 import { PhotoUploadRows } from "./photo-upload-row";
@@ -73,14 +74,17 @@ function UploadArea({ media, model }: { media: MediaController; model: MediaPane
   const t = useTranslations("OwnerLeads");
   const { view, userId } = useChecklistPage();
   const holder = isEditingHolder(view, userId);
-  if (!holder) return null;
+  if (!holder) return <PhotoKeptNotice />;
   const hold = media.hold;
   return (
     <div className="space-y-3">
       {model.canUpload ? (
         <PhotoUploadForm model={model} />
       ) : (
-        <Alert tone="info">{t(model.intakePaused ? "checklist.media.errors.intakePaused" : "checklist.media.errors.uploadDisabled")}</Alert>
+        <>
+          <Alert tone="info">{t(model.intakePaused ? "checklist.media.errors.intakePaused" : "checklist.media.errors.uploadDisabled")}</Alert>
+          <PhotoKeptNotice />
+        </>
       )}
       {hold !== null && (
         <div aria-live="polite">
@@ -141,6 +145,7 @@ export function PhotosBody({ mode }: { mode: PhotoGridMode }) {
           <CoverageList title={t("checklist.media.required.title")} rows={model.required} />
           <CoverageList title={t("checklist.media.optional.title")} rows={model.optional} optional />
           {mode === "edit" && <UploadArea media={media} model={model} />}
+          {mode === "readOnly" && <PhotoKeptNotice />}
           <PhotoGrid model={model} mode={mode} />
           <PhotoRemovedList model={model} />
         </>

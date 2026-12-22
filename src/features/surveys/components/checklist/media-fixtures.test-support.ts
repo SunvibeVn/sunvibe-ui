@@ -1,5 +1,6 @@
 import { NextIntlClientProvider } from "next-intl";
-import { createElement, type ReactNode } from "react";
+import { type ComponentProps, createElement, type FunctionComponent, type ReactNode } from "react";
+
 import en from "@/i18n/messages/en.json";
 
 import { A, emptyContent, P1, viewOf } from "../../lib/checklist/fixtures.test-support";
@@ -114,10 +115,13 @@ export function uploadRow(overrides: Partial<UploadRow> = {}): UploadRow {
 
 export const photoItem = (id: string, status: MediaItem["status"]): MediaItem => ({ id, mediaNo: 1, status, spaceId: null, category: "DETAIL" });
 
+/** `createElement` takes the children as arguments, which the provider's props ask for by name. */
+const Messages = NextIntlClientProvider as FunctionComponent<Partial<ComponentProps<typeof NextIntlClientProvider>>>;
+
 /** The part inside the workspace's English messages, the checklist page and its photos. */
 export function inChecklist(part: ReactNode, media: MediaController | null, page: ChecklistController = pageController()) {
   return createElement(
-    NextIntlClientProvider,
+    Messages,
     { locale: "en", messages: en, timeZone: "Asia/Ho_Chi_Minh" },
     createElement(ChecklistProvider, { value: page }, createElement(MediaProvider, { value: media }, part)),
   );

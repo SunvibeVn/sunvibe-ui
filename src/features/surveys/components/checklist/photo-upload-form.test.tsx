@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { P1 } from "../../lib/checklist/fixtures.test-support";
 
@@ -60,6 +60,8 @@ describe("PhotoUploadForm (survey-media spec 6.2 Upload)", () => {
 });
 
 describe("PhotoUploadForm: a photo taken before its category is kept (SV-194)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   /** The form over a page that keeps the files, as `useMedia` does. */
   function setupKeeping() {
     const addFiles = vi.fn();
@@ -86,6 +88,7 @@ describe("PhotoUploadForm: a photo taken before its category is kept (SV-194)", 
     expect(screen.getByRole("status").textContent).toContain("1 photo is kept here and not uploaded yet.");
     expect(document.activeElement).toBe(screen.getByLabelText(/^Evidence category/));
 
+    expect(screen.getByText("Choose a category, then upload.")).toBeTruthy();
     choose(/^Evidence category/, "DETAIL");
     expect(addFiles).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
@@ -130,9 +133,24 @@ describe("PhotoUploadForm: a photo taken before its category is kept (SV-194)", 
     expect(addFiles).toHaveBeenCalledWith([expect.any(File)], { spaceId: null, category: "DETAIL", caption: "Front gate" });
   });
 
-  it("drops the kept photos only when the user says so", () => {
+  it("says where the kept photos go, because the placement may have changed since they were taken", () => {
+    setupKeeping();
+    pick("Take photo", photo("camera.jpg"));
+    choose(/^Placement/, P1);
+    choose(/^Evidence category/, "DETAIL");
+    expect(screen.getByText("They go to: Space P1 · Detail.")).toBeTruthy();
+    choose(/^Placement/, "asset");
+    choose(/^Evidence category/, "EXTERIOR_ACCESS");
+    expect(screen.getByText("They go to: Asset (whole property) · Exterior and access.")).toBeTruthy();
+  });
+
+  it("drops the kept photos only when the user says so, and says it twice: a camera photo may exist nowhere else", () => {
     const { addFiles } = setupKeeping();
     pick("Take photo", photo("camera.jpg"));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(confirm).toHaveBeenCalledWith("Discard 1 photo? It was not uploaded and may not be in the phone's gallery.");
+    expect(screen.getByRole("button", { name: "Upload 1 photo" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(screen.queryByRole("button", { name: /^Upload \d/ })).toBeNull();
     expect(addFiles).not.toHaveBeenCalled();
