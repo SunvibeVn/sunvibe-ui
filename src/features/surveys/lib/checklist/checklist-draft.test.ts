@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTabMemory } from "@/features/lead-shared/client";
 
-import { checklistDraftKey, CHECKLIST_DRAFT_GROUPS, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
+import { checklistCorrectionKey, checklistDraftKey, CHECKLIST_DRAFT_GROUPS, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
 import { emptyContent, P1, P2, plain, siteMeta, sourced } from "./fixtures.test-support";
 import { toGroupInput } from "./group-input";
 import { unitKey } from "./units";
@@ -103,7 +103,10 @@ describe("checklist drafts in the tab memory", () => {
 
   it("drops every group draft of one checklist (404), and only those", () => {
     const memory = createTabMemory();
-    const keys = CHECKLIST_DRAFT_GROUPS.map((group) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group }));
+    const keys = CHECKLIST_DRAFT_GROUPS.flatMap((group) => {
+      const key = { userId: "u1", leadId: "L1", checklistId: "C1", group };
+      return [checklistDraftKey(key), checklistCorrectionKey(key)];
+    });
     const other = checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C2", group: "terms" });
     for (const key of [...keys, other]) memory.drafts.set(key, "x");
     dropChecklistDrafts(memory.drafts, { userId: "u1", leadId: "L1", checklistId: "C1" });

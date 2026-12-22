@@ -1,15 +1,15 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useSessionReturn } from "@/features/lead-shared/client";
+import { useFormDraft, useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { otherGroupVersions } from "../../lib/checklist/answer-merge";
-import { type DroppedEdit, droppedEdits, rebaseDraft } from "../../lib/checklist/checklist-draft";
+import { checklistCorrectionKey, type DroppedEdit, droppedEdits, NO_CORRECTION, rebaseDraft } from "../../lib/checklist/checklist-draft";
 import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
@@ -56,7 +56,8 @@ type GroupPanelProps = {
  * changes", "Saving…", "Not saved: <reason>"), the page's checks, the correction box when the rule of 4.5 asks for one
  * or the server's 400 names `correction`, and the compare view after a 409 ("Save mine on top", "Discard mine"). Only
  * this panel waits for its save, except a G1 save that removes a space or switches the scope (A-12). A save that was
- * not accepted takes the focus to the first thing to correct (SV-193).
+ * not accepted takes the focus to the first thing to correct (SV-193). What was typed in the correction box stays, as
+ * the edits do, until they are saved or given up (SV-403).
  */
 export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const t = useTranslations("OwnerLeads");
@@ -64,6 +65,10 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const { view, userId } = page;
   const [state, setState] = useState<PanelState>(idle);
   const [reasons, setReasons] = useState<CorrectionReason[]>([]);
+  const [typedCorrection, setTypedCorrection, clearCorrection] = useFormDraft(
+    checklistCorrectionKey({ userId, leadId: page.leadId, checklistId: page.checklistId, group: panel.group }),
+    NO_CORRECTION,
+  );
   const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
@@ -75,6 +80,11 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const codes = page.spaceCodes;
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
+  const correcting = state.status === "correction";
+  // A correction explains edits: without any (discarded, taken back one by one) it must not turn up at the next ones.
+  useEffect(() => {
+    if (!dirty && !correcting) clearCorrection();
+  });
   const cascade = panel.group === "identification" && g1Cascades(view, panel.input as ChecklistInput["identification"]);
 
   const save = async (correction: ChecklistCorrectionInput | null) => {
@@ -119,6 +129,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     saving.current = false;
     if (outcome.kind === "saved") {
       panel.clearDraft(submitted);
+      clearCorrection();
       page.clearNotKept(panel.group);
       setKept([]);
       setReasons([]);
@@ -159,7 +170,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   else status = t("checklist.panel.neverSaved");
 
   const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
-  const correcting = state.status === "correction";
   const statusColor = correcting || state.status === "failed" ? "text-rose-700" : "text-slate-600";
   const title = t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) });
 
@@ -248,12 +258,17 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
 
       {correcting && (
         <CorrectionBox
+          form={typedCorrection}
+          onChange={setTypedCorrection}
           reasons={reasons}
           server={state.serverCorrection}
           rules={page.rules}
           pending={panel.locked}
           onSubmit={(correction) => void save(correction)}
-          onCancel={() => setState(idle())}
+          onCancel={() => {
+            clearCorrection();
+            setState(idle());
+          }}
         />
       )}
     </section>

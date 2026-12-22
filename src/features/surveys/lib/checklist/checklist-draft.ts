@@ -20,12 +20,25 @@ export function checklistDraftKey({ userId, leadId, checklistId, group }: Checkl
   return { userId, leadId, form: `checklist:${checklistId}:${group}` };
 }
 
+/** What is typed in a correction box: why, and the date and text of its basis (survey-checklist BR-22). */
+export type CorrectionText = { reason: string; basisDate: string; basisText: string };
+
+export const NO_CORRECTION: CorrectionText = { reason: "", basisDate: "", basisText: "" };
+
+/** The key of the correction typed for a group's save: kept beside the edits it explains until they are saved (SV-403). */
+export function checklistCorrectionKey({ userId, leadId, checklistId, group }: ChecklistDraftKey): DraftKey {
+  return { userId, leadId, form: `checklist:${checklistId}:${group}:correction` };
+}
+
 /** Drops the drafts of every group of one checklist (a 404: the checklist is gone or no longer visible, W16-32). */
 export function dropChecklistDrafts(
   store: Pick<DraftStore, "clear">,
   key: Omit<ChecklistDraftKey, "group">,
 ): void {
-  for (const group of CHECKLIST_DRAFT_GROUPS) store.clear(checklistDraftKey({ ...key, group }));
+  for (const group of CHECKLIST_DRAFT_GROUPS) {
+    store.clear(checklistDraftKey({ ...key, group }));
+    store.clear(checklistCorrectionKey({ ...key, group }));
+  }
 }
 
 /** A group's draft: the edits by unit key, the group version they were typed on, and the entries the user created. */
