@@ -6,6 +6,7 @@ import { TestEnvironmentNotice } from "@/components/layout/test-environment-noti
 import { siteConfig } from "@/config/site";
 import { SessionProvider } from "@/features/auth/public";
 import { DraftSessionSync } from "@/features/lead-shared/session-sync";
+import { messagesFor } from "@/i18n/area-messages.server";
 import "./globals.css";
 
 // V9-19 typography uses both Latin and Vietnamese subsets.
@@ -58,7 +59,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${notoSans.variable} ${notoSerif.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <NextIntlClientProvider>
+        <NextIntlClientProvider messages={messagesFor("root")}>
           <SessionProvider>
             {/* Drops the workspace drafts on any sign-out or user change, wherever it happens (SEC-M2). */}
             <DraftSessionSync />
