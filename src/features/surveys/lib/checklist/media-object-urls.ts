@@ -8,8 +8,8 @@ import { type MediaUiError, toMediaUiError } from "../media-ui-error";
 // change, and all of them when a list says `servingEnabled` false. At most 4 reads at a time; a 429 or 503 waits for
 // its Retry-After with the placeholder. Nothing goes into sessionStorage, localStorage, IndexedDB or the Cache API.
 // A read on its way stops with its image: every revoke-all (route leave, pagehide, a 403 or 404, serving off) aborts
-// them all, a photo's revoke aborts its own, its download included (SM-FE-08, SV-074 a). A network error or a 5xx reads again after 5, 15 and 45 s
-// before the photo shows no image (SM-FE-03). The matching photo of another visit is not in this checklist's list:
+// them all, a photo's revoke aborts its own, its download included (SM-FE-08, SV-074 a). A network error or a 5xx
+// reads again after 5, 15 and 45 s before the photo shows no image (SM-FE-03). The matching photo of another visit is not in this checklist's list:
 // a list answer (a 204 included) drops it only once it is a minute old, so it is read at most once a minute (a hold
 // or removal of it then shows), and it goes when the row showing it does (SM-FE-04). After an image says serving is off, a list that says it is on (another
 // instance, A-24) lets images be read again only after 15, 30, 60, 120, then 300 s (SM-FE-05).

@@ -364,6 +364,36 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.listMedia.mock.calls.length).toBe(reads);
   });
 
+  it("a list read sent before the 403 does not bring the held details back: it is read again (SV-074 d)", async () => {
+    const held = {
+      ...photoItem("M1", "READY"),
+      caption: "Front gate",
+      contentAvailable: true,
+      held: { at: "2026-11-03T02:00:00Z", byName: "Ann Admin", byUserId: "U-ADMIN", reason: "SECURITY_INCIDENT" as const },
+    };
+    const before = answer(photoList({ canHold: true, items: [held] }));
+    const lands: ((value: typeof before) => void)[] = [];
+    api.listMedia.mockResolvedValueOnce(before);
+    const page = pageController();
+    const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });
+    await advance(0);
+    api.listMedia.mockImplementation(() => new Promise((resolve) => lands.push(resolve as never)));
+    await advance(60_000);
+    expect(lands).toHaveLength(1);
+
+    rerender({ ...page, accessLost: 1 });
+    lands[0](before);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null, held: { byName: null } }] });
+    expect(lands).toHaveLength(2);
+
+    // The read sent after the refusal is the one that says what the viewer may see.
+    lands[1](before);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: true, items: [{ caption: "Front gate" }] });
+    expect(lands).toHaveLength(2);
+  });
+
   it("the leave guard also asks for a file that failed and exists only here, not for one the server refused", async () => {
     const { result } = await mounted();
     api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });

@@ -99,6 +99,8 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const live = useRef(false);
   /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
   const refusedRef = useRef(false);
+  /** How often a call was refused: a list read sent before the last refusal says nothing about what may show now. */
+  const refusalsRef = useRef(0);
   /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
   const removalsRef = useRef(new Map<string, number>());
 
@@ -116,6 +118,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
 
   /** `canHold` is gone: no caption, actor, reason or image of a held photo stays in memory (SM-FE-07). */
   const dropHeldDetails = useCallback(() => {
+    refusalsRef.current += 1;
     const shown = listRef.current;
     // Without `canHold` the server sent none of it.
     if (shown?.canHold !== true) return;
@@ -140,9 +143,13 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
 
   /** `current`: the list on screen, when this answer says it is current; never when an older answer was refused. */
   const readList = useCallback(async (): Promise<PollResult & { current?: MediaList }> => {
-    const known = listRef.current === null ? null : knownVersionOf(listRef.current);
-    const result = await listMedia(checklistId, known);
-    if (!live.current) return { kind: "failed" };
+    let result: Awaited<ReturnType<typeof listMedia>>;
+    let refusals: number;
+    do {
+      refusals = refusalsRef.current;
+      result = await listMedia(checklistId, listRef.current === null ? null : knownVersionOf(listRef.current));
+      if (!live.current) return { kind: "failed" };
+    } while (result.ok && refusals !== refusalsRef.current);
     if (result.ok) {
       refusedRef.current = false;
       for (const mediaId of [...removalsRef.current.keys()]) giveBack(mediaId);
