@@ -142,6 +142,19 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(forms.map((form) => tabDrafts.get({ userId: USER, leadId: LEAD, form }))).toEqual([undefined, undefined]);
   });
 
+  it("requalifyDraft_leadForbiddenOnTheRead_isForgotten_andTheChecklistEditsStay", async () => {
+    const edits = { userId: USER, leadId: LEAD, form: "checklist:C1:dimensions" } as const;
+    tabDrafts.set(edits, "typed");
+    await openLead();
+    await fillRequalify();
+    expect(held()).toContain(REASON);
+    Object.assign(server, { mark: { status: 503 }, lead: 403, survey: 403 });
+    await send();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(held()).toBeUndefined();
+    expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
   it("requalifyDraft_answerLostAndBlockNotRead_goesWithTheReadThatAllowsNoMark", async () => {
     await openLead();
     await fillRequalify();
