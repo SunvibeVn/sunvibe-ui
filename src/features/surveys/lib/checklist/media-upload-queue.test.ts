@@ -127,6 +127,40 @@ describe("upload queue: SM-FE-01 and SM-FE-02 (SV-071)", () => {
     expect(queue.rows()[0]).toMatchObject({ mediaId: "M1", error: null });
   });
 
+  it("the same file picked again waits while the photo the user cancelled is still being removed", async () => {
+    const { queue, creates, uploads, createReplies, uploadReplies, discarded, states } = setup();
+    const duplicate = { ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M1"] }] };
+    uploadReplies.push({ ok: false, kind: "network" });
+    queue.add([file()], placement);
+    await settle();
+    queue.cancel(queue.rows()[0].id);
+    expect(discarded).toEqual(["M1"]);
+
+    // Picked again under another category: the server still has M1.
+    createReplies.push(duplicate);
+    queue.add([file()], { ...placement, category: "DETAIL" });
+    await settle();
+    expect(queue.rows()[0]).toMatchObject({ state: "queued", error: null });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(states()).toEqual(["uploading"]);
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K2", "K2"]);
+    expect(uploads.at(-1)).toMatchObject({ mediaId: "M2" });
+  });
+
+  it("a photo that could not be removed is named as the duplicate once the waits are used up", async () => {
+    const { queue, creates, createReplies, uploadReplies } = setup();
+    const duplicate = { ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M1"] }] };
+    uploadReplies.push({ ok: false, kind: "network" });
+    queue.add([file()], placement);
+    await settle();
+    queue.cancel(queue.rows()[0].id);
+    createReplies.push(duplicate, duplicate, duplicate, duplicate);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", error: { kind: "duplicate", matchingMediaId: "M1" } });
+    expect(creates).toHaveLength(5);
+  });
+
   it("SM-FE-01: a duplicate of another photo still fails as a duplicate", async () => {
     const { queue, createReplies, uploads } = setup();
     createReplies.push({ ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M9"] }] });

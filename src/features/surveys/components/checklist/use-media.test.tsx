@@ -282,6 +282,21 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.removeMedia).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ["a server that is starting again is asked again, five times at most", 503, 5],
+    ["too many requests is asked again, five times at most", 429, 5],
+    ["a refused removal is not", 409, 1],
+  ])("a cancelled photo: %s", async (_name, status, times) => {
+    const { result } = await mounted();
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    api.removeMedia.mockResolvedValue({ ok: false, kind: "http", status, code: null, fieldErrors: [] });
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    act(() => result.current.cancelRow(result.current.rows[0].id));
+    await advance(1_200_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(times);
+  });
+
   it("a list older than the screen does not say a photo is missing", async () => {
     const { result } = await mounted();
     api.uploadMediaContent.mockResolvedValue(NETWORK);

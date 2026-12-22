@@ -84,7 +84,8 @@ export type UploadQueueDeps = {
   onAnswer(setVersion: number | undefined): void;
   /**
    * The user cancelled a row whose photo record exists (or whose create answered after the cancel): the page removes
-   * the record if it still awaits content, so it neither holds a place nor refuses the same file as a duplicate (A-16).
+   * the record, so it neither holds a place nor refuses the same file as a duplicate (A-16). Not a photo the list on
+   * screen already shows with its bytes; one whose bytes arrived unseen is removed too, the user cancelled it.
    */
   discard(mediaId: string): void;
   /** The largest file the server takes (`limits.maxFileBytes` of the list), or null while unknown. */
@@ -154,6 +155,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
    * holds its place until its work ends (at most 3 files read or sent at a time, SM-FE-02).
    */
   let inFlight = 0;
+  /** The records given back (`discard`): their removal may still be on its way when the same file is picked again. */
+  const givenBack = new Set<string>();
 
   const publish = () => {
     snapshot = rows.map(({ id, placement, sizeBytes, uploadKey, mediaId, state, progress, error, giveUp }) => ({
@@ -247,12 +250,17 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     }
   }
 
-  /** The next wait after a state-unknown answer; false once the waits are used up. */
-  function waitAgain(row: Row): boolean {
+  function giveBack(mediaId: string) {
+    givenBack.add(mediaId);
+    deps.discard(mediaId);
+  }
+
+  /** The next wait after a state-unknown answer, or for the server (`queued`); false once the waits are used up. */
+  function waitAgain(row: Row, state: "queued" | "retrying" = "retrying"): boolean {
     if (row.unknownAttempts >= UNKNOWN_BACKOFF_MS.length) return false;
     const ms = UNKNOWN_BACKOFF_MS[row.unknownAttempts];
     row.unknownAttempts += 1;
-    wait(row, "retrying", ms, { kind: "state-unknown" });
+    wait(row, state, ms, state === "retrying" ? { kind: "state-unknown" } : null);
     return true;
   }
 
@@ -386,7 +394,7 @@ export function createUploadQueue(deps: UploadQueueDeps) {
         contentSha256: row.hash.hex,
       });
       if (!alive(row, "creating")) {
-        if (row.cancelled && result.ok && result.data.media?.id) deps.discard(result.data.media.id);
+        if (row.cancelled && result.ok && result.data.media?.id) giveBack(result.data.media.id);
         return;
       }
       if (!result.ok) {
@@ -399,6 +407,9 @@ export function createUploadQueue(deps: UploadQueueDeps) {
           await send(row);
           return;
         }
+        // The duplicate is a photo the user cancelled: it is being removed, so the file waits for its place.
+        const leaving = error.kind === "duplicate" && error.matchingMediaId !== undefined && givenBack.has(error.matchingMediaId);
+        if (leaving && waitAgain(row, "queued")) return;
         if (error.kind === "limit-pending") wait(row, "queued", PENDING_RETRY_MS, error);
         // The answer was lost, not the create: the row keeps its key, which finds the record if there is one (SV-192).
         else if (error.kind !== "state-unknown") fail(row, error);
@@ -523,15 +534,15 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       pump();
     },
     /**
-     * Takes a row off the uploader: a running upload is aborted, and a record that has no bytes yet is given back
-     * (`discard`); a photo the server already has stays in the grid.
+     * Takes a row off the uploader: a running upload is aborted and its record is given back (`discard`); a photo
+     * known to be on the server (`processing`) stays in the grid.
      */
     cancel(rowId: string): void {
       const row = rows.find((entry) => entry.id === rowId);
       if (row === undefined) return;
       row.cancelled = true;
       drop(row);
-      if (row.mediaId !== null && row.state !== "processing") deps.discard(row.mediaId);
+      if (row.mediaId !== null && row.state !== "processing") giveBack(row.mediaId);
       publish();
       pump();
     },

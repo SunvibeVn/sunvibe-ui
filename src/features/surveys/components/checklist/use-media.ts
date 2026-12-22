@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import type { ApiResult } from "@/features/auth/client";
+
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
 import { newClientId } from "../../lib/checklist/client-id";
 import { heldDetailsLost, heldMediaIds, withoutHeldDetails } from "../../lib/checklist/media-held-details";
@@ -54,6 +56,16 @@ function pageErrorOf(error: MediaUiError): ChecklistUiError | null {
 const PENDING = new Set(["AWAITING_CONTENT", "RECEIVING", "PROCESSING"]);
 const hasPending = (list: MediaList | null): boolean => (list?.items ?? []).some((item) => PENDING.has(item.status ?? ""));
 
+/** How often the removal of a cancelled photo is sent. */
+const MAX_REMOVAL_TIMES = 5;
+
+/** The server did not take the call, which says nothing about the call itself: it may be sent again. */
+function notTaken(result: ApiResult<unknown>): boolean {
+  if (result.ok) return false;
+  if (result.kind === "http") return result.status === 429 || result.status >= 500;
+  return result.kind === "network" || result.kind === "unavailable";
+}
+
 /** The list on screen is older than the checklist read (a save or takeover changed what it counts). */
 function listBehind(list: MediaList, view: ChecklistController["view"]): boolean {
   const basis = list.basis;
@@ -85,8 +97,8 @@ export function useMedia(page: ChecklistController): MediaController {
   const live = useRef(false);
   /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
   const refusedRef = useRef(false);
-  /** Removals of cancelled photos that did not reach the server: sent again once a list read is answered. */
-  const removalsRef = useRef(new Set<string>());
+  /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
+  const removalsRef = useRef(new Map<string, number>());
 
   useEffect(() => {
     viewRef.current = view;
@@ -110,14 +122,15 @@ export function useMedia(page: ChecklistController): MediaController {
   }, []);
 
   /**
-   * Gives back the record of a photo the user cancelled. Without a connection it is remembered: the bytes may have
-   * arrived, and the photo must not turn up on the checklist after all.
+   * Gives back the record of a photo the user cancelled. Without a connection, or while the server cannot take it, it
+   * is remembered: the bytes may have arrived, and the photo must not turn up on the checklist after all.
    */
   const giveBack = useCallback((mediaId: string) => {
+    const times = (removalsRef.current.get(mediaId) ?? 0) + 1;
     removalsRef.current.delete(mediaId);
     void removeMedia(mediaId, { correction: null }).then((result) => {
       if (!live.current) return;
-      if (!result.ok && (result.kind === "network" || result.kind === "unavailable")) removalsRef.current.add(mediaId);
+      if (notTaken(result) && times < MAX_REMOVAL_TIMES) removalsRef.current.set(mediaId, times);
       else pollerRef.current?.readNow();
     });
   }, []);
@@ -129,7 +142,7 @@ export function useMedia(page: ChecklistController): MediaController {
     if (!live.current) return { kind: "failed" };
     if (result.ok) {
       refusedRef.current = false;
-      for (const mediaId of [...removalsRef.current]) giveBack(mediaId);
+      for (const mediaId of [...removalsRef.current.keys()]) giveBack(mediaId);
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();
@@ -185,7 +198,7 @@ export function useMedia(page: ChecklistController): MediaController {
       },
       onAnswer: () => pollerRef.current?.refresh(),
       discard: (mediaId) => {
-        // Only a record that still has no bytes is given back (a free removal of the holder's own photo, spec 4.7).
+        // Not a photo the list already shows with its bytes (a free removal of the holder's own photo, spec 4.7).
         const all = [...(listRef.current?.items ?? []), ...(listRef.current?.notAcceptedItems ?? [])];
         const status = all.find((item) => item.id === mediaId)?.status;
         if (status !== undefined && status !== "AWAITING_CONTENT" && status !== "RECEIVING") return;
