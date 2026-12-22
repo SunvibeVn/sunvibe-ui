@@ -38,7 +38,7 @@ export function forgetChecklist(store: Pick<DraftStore, "clear">, key: Omit<Chec
   dropChecklistDrafts(store, key);
 }
 
-/** Drops the intake draft and every checklist draft of a lead (a 404 on a checklist start, spec 6.2). */
+/** Drops the intake draft and every checklist draft of a lead (a 404 on a checklist start or of the lead page, spec 6.2). */
 export function forgetLeadChecklists(store: Pick<DraftStore, "clearMatching">, key: { userId: string; leadId: string }): void {
   store.clearMatching(
     (draft) =>

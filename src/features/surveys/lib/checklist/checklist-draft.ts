@@ -1,7 +1,7 @@
 import type { DraftKey, DraftStore } from "@/features/lead-shared/client";
 
 import { CHECKLIST_GROUP_PATHS, type ChecklistContent, type ChecklistGroupPath, type ChecklistView } from "../../types";
-import { contextOf } from "./correction-rule";
+import { contextOf, type CorrectionReason } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, unitsOfInput } from "./group-input";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
@@ -24,6 +24,25 @@ export function checklistDraftKey({ userId, leadId, checklistId, group }: Checkl
 export type CorrectionText = { reason: string; basisDate: string; basisText: string };
 
 export const NO_CORRECTION: CorrectionText = { reason: "", basisDate: "", basisText: "" };
+
+/** A typed correction with the edits it was typed for, their unit keys as one JSON text. */
+export type CorrectionDraft = CorrectionText & { editKeys: string };
+
+export const NO_CORRECTION_DRAFT: CorrectionDraft = { ...NO_CORRECTION, editKeys: "" };
+
+/**
+ * The edits a correction explains: those its reasons name, else every edit (the server asked, or the reasons are about
+ * what the edits clear in other groups).
+ */
+export function correctedEdits(reasons: readonly CorrectionReason[], edits: GroupEdits): string {
+  const named = [...new Set(reasons.map((reason) => reason.unitKey))].filter((key) => Object.hasOwn(edits, key));
+  return JSON.stringify(named.length > 0 ? named : Object.keys(edits));
+}
+
+/** True when none of the edits a correction was typed for is left: it must not turn up as the reason of another one. */
+export function correctionOutlived(editKeys: string, edits: GroupEdits): boolean {
+  return editKeys === "" || !(JSON.parse(editKeys) as string[]).some((key) => Object.hasOwn(edits, key));
+}
 
 /** The key of the correction typed for a group's save: kept beside the edits it explains until they are saved (SV-403). */
 export function checklistCorrectionKey({ userId, leadId, checklistId, group }: ChecklistDraftKey): DraftKey {

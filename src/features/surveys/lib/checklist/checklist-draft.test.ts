@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTabMemory } from "@/features/lead-shared/client";
 
-import { checklistCorrectionKey, checklistDraftKey, CHECKLIST_DRAFT_GROUPS, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
+import { checklistCorrectionKey, checklistDraftKey, CHECKLIST_DRAFT_GROUPS, correctedEdits, correctionOutlived, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
 import { emptyContent, P1, P2, plain, siteMeta, sourced } from "./fixtures.test-support";
 import { toGroupInput } from "./group-input";
 import { unitKey } from "./units";
@@ -112,5 +112,27 @@ describe("checklist drafts in the tab memory", () => {
     dropChecklistDrafts(memory.drafts, { userId: "u1", leadId: "L1", checklistId: "C1" });
     expect(keys.map((key) => memory.drafts.get(key))).toEqual(keys.map(() => undefined));
     expect(memory.drafts.get(other)).toBe("x");
+  });
+});
+
+describe("the edits a typed correction explains (SV-403)", () => {
+  const seen = (unitKey: string) => ({ kind: "entered-by" as const, unitKey, name: "Lan" });
+
+  it("correctedEdits_reasonsNameAnEdit_areThatEditAlone", () => {
+    expect(correctedEdits([seen("a"), seen("a"), seen("elsewhere")], { a: 1, b: 2 })).toBe(JSON.stringify(["a"]));
+  });
+
+  it.each([
+    ["the server asked, with no reason", []],
+    ["the reasons are about other groups", [seen("elsewhere")]],
+  ])("correctedEdits_%s_areAllEdits", (_name, reasons) => {
+    expect(correctedEdits(reasons, { a: 1, b: 2 })).toBe(JSON.stringify(["a", "b"]));
+  });
+
+  it("correctionOutlived_whenNoneOfItsEditsIsLeft", () => {
+    const keys = JSON.stringify(["a", "b"]);
+    expect(correctionOutlived(keys, { b: 2, c: 3 })).toBe(false);
+    expect(correctionOutlived(keys, { c: 3 })).toBe(true);
+    expect(correctionOutlived("", { c: 3 })).toBe(true);
   });
 });
