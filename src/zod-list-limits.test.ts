@@ -87,4 +87,8 @@ describe.each(LISTS)("$name, read by zod (SV-240)", ({ schema, max, form, good, 
       expect(places.some((at) => at === element || at.startsWith(`${element}.`)), element).toBe(true);
     }
   });
+
+  it("aboveItsMaximum_elementsAreNotRead: a thousand bad elements are one issue, the size", () => {
+    expect(issuesOf(schema, form(times(1000, () => bad)))).toEqual([tooMany]);
+  });
 });
