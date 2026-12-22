@@ -120,7 +120,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const dropHeldDetails = useCallback(() => {
     refusalsRef.current += 1;
     const shown = listRef.current;
-    if (shown !== null) return;
+    if (refusalsRef.current > 0) return;
     // Without `canHold` the server sent none of it.
     if (shown?.canHold !== true) return;
     for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
