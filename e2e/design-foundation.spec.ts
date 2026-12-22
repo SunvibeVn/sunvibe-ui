@@ -209,6 +209,9 @@ test.describe("header scroll and focus", () => {
 
   test("header_shiftTabUpNeverUnderHeader", async ({ page }) => {
     await page.goto("/");
+    // The hero renders this button only once hydrated. Inserted earlier, the fixture is a hydration mismatch inside <main>:
+    // React renders the page again, and the header may never hide.
+    await expect(page.getByRole("button", { name: "Ảnh sau" })).toBeVisible();
     await page.locator("main").evaluate((main) => {
       const create = (text: string, gap: number) => {
         const button = document.createElement("button");
