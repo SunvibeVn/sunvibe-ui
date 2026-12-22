@@ -8,8 +8,8 @@ import { type MediaUiError, toMediaUiError } from "../media-ui-error";
 // change, and all of them when a list says `servingEnabled` false. At most 4 reads at a time; a 429 or 503 waits for
 // its Retry-After with the placeholder. Nothing goes into sessionStorage, localStorage, IndexedDB or the Cache API.
 // A read on its way stops with its image: every revoke-all (route leave, pagehide, a 403 or 404, serving off) aborts
-// them all, a photo's revoke aborts its own (SM-FE-08). A network error or a 5xx reads again after 5, 15 and 45 s
-// before the photo shows no image (SM-FE-03). The matching photo of another visit is not in this checklist's list:
+// them all, a photo's revoke aborts its own, its download included (SM-FE-08, SV-074 a). A network error or a 5xx
+// reads again after 5, 15 and 45 s before the photo shows no image (SM-FE-03). The matching photo of another visit is not in this checklist's list:
 // a list answer (a 204 included) drops it only once it is a minute old, so it is read at most once a minute (a hold
 // or removal of it then shows), and it goes when the row showing it does (SM-FE-04). After an image says serving is off, a list that says it is on (another
 // instance, A-24) lets images be read again only after 15, 30, 60, 120, then 300 s (SM-FE-05).
@@ -54,7 +54,8 @@ const keyOf = (mediaId: string, variant: MediaVariant) => `${mediaId}:${variant}
 
 export function createObjectUrlStore(deps: ObjectUrlDeps) {
   const entries = new Map<string, Stored>();
-  const downloads = new Set<string>();
+  /** The URLs handed over for a download, each with its photo. */
+  const downloads = new Map<string, string>();
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let queue: Job[] = [];
   /** The reads on their way, each with the controller that stops it. */
@@ -98,6 +99,21 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     for (const [key, entry] of [...entries]) if (entry.mediaId === mediaId) revokeEntry(key);
     queue = queue.filter((job) => job.mediaId !== mediaId || job.download);
     for (const job of running) if (job.mediaId === mediaId && !job.download) job.controller.abort();
+    cancelDownload(mediaId);
+    for (const [url, owner] of [...downloads]) if (owner === mediaId) releaseDownload(url);
+  }
+
+  /** Stops the photo's downloads that have no file yet; they answer `aborted`. */
+  function cancelDownload(mediaId: string) {
+    const mine = (job: Job) => job.download && job.mediaId === mediaId;
+    const waiting = queue.filter(mine);
+    queue = queue.filter((job) => !mine(job));
+    for (const job of waiting) job.done?.({ ok: false, error: { kind: "aborted" } });
+    for (const job of running) if (mine(job)) job.controller.abort();
+  }
+
+  function releaseDownload(url: string) {
+    if (downloads.delete(url)) deps.revokeObjectURL(url);
   }
 
   function unblock() {
@@ -110,8 +126,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     if (options.block) blocked = true;
     generation += 1;
     for (const key of [...entries.keys()]) revokeEntry(key);
-    for (const url of downloads) deps.revokeObjectURL(url);
-    downloads.clear();
+    for (const url of [...downloads.keys()]) releaseDownload(url);
     for (const job of queue) job.done?.({ ok: false, error: { kind: "aborted" } });
     queue = [];
     // Their answers would be dropped anyway (older generation): stop them now.
@@ -191,8 +206,8 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     }
   }
 
-  function settle(job: Job, result: ImageResult, mine: number) {
-    const stale = disposed || mine !== generation || (!job.download && !entries.has(job.key));
+  function settle(job: Running, result: ImageResult, mine: number) {
+    const stale = disposed || mine !== generation || (job.download ? job.controller.signal.aborted : !entries.has(job.key));
     if (result.ok) {
       const url = deps.createObjectURL(result.data);
       if (stale) {
@@ -202,7 +217,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       }
       servingOffByImage = 0;
       if (job.download) {
-        downloads.add(url);
+        downloads.set(url, job.mediaId);
         job.done?.({ ok: true, url });
         return;
       }
@@ -297,9 +312,9 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
         pump();
       });
     },
-    releaseDownload(url: string): void {
-      if (downloads.delete(url)) deps.revokeObjectURL(url);
-    },
+    /** The part that asked for the photo's download went: a read on its way stops, a finished file stays with the browser. */
+    cancelDownload,
+    releaseDownload,
     /** A list arrived: serving off revokes everything; a photo no longer servable loses its URLs. */
     applyList(list: MediaList): void {
       const wasServing = serving;

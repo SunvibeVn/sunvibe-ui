@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { otherGroupVersions } from "../../lib/checklist/answer-merge";
@@ -21,7 +22,6 @@ import { useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
-import { useSessionReturn } from "./use-session-return";
 
 type ReasonKey = "reasonInvalid" | "reasonServer" | "reasonFailed" | "reasonForbidden" | "reasonIneligible" | "reasonStale";
 

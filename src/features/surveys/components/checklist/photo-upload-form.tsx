@@ -6,7 +6,7 @@ import { type ChangeEvent, useId, useState } from "react";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 
-import { captionInput, CAPTION_MAX, categoriesFor, megabytes, remainingPlaces } from "../../lib/checklist/media-form";
+import { captionInput, CAPTION_MAX, categoriesFor, limitMegabytes, remainingPlaces } from "../../lib/checklist/media-form";
 import type { MediaPanelModel } from "../../lib/checklist/media-panel-model";
 import type { SurveyProblem } from "../../schemas/survey/survey-text";
 import type { MediaCategory } from "../../types";
@@ -143,7 +143,7 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
         error={problem !== null && problem !== "category" ? problemText(t, problem, "text", CAPTION_MAX) : undefined}
       />
       <p id={ids.hint} className="text-xs text-slate-600">
-        {t("checklist.media.upload.hint", { maxMb: megabytes(model.limits.maxFileBytes), remaining })}
+        {t("checklist.media.upload.hint", { maxMb: limitMegabytes(model.limits.maxFileBytes), remaining })}
       </p>
       <PhotoKeptNotice target={chosen === "" ? null : pair(spaceCode, chosen)} onUpload={uploadKept} />
       <div className="flex flex-wrap gap-2">

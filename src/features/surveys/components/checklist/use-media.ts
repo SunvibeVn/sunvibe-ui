@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApiResult } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
 import { newClientId } from "../../lib/checklist/client-id";
@@ -36,7 +37,6 @@ import { uploadMediaContent } from "../../services/media-upload-transport";
 import type { MediaHoldReason, MediaItem, MediaList, MediaRemovalInput, MediaVariant } from "../../types";
 import type { ChecklistController } from "./checklist-context";
 import type { MediaCommandOutcome, MediaController } from "./media-context";
-import { useSessionReturn } from "./use-session-return";
 
 /** The photo refusals the checklist page answers itself (404 leaves, 403 and read-only reload), as its own kinds. */
 const PAGE_KINDS: ReadonlySet<MediaUiError["kind"]> = new Set([
@@ -81,9 +81,10 @@ function listBehind(list: MediaList, view: ChecklistController["view"]): boolean
 /**
  * The photos of the checklist page (survey-media spec 6.2): the list read in the browser and polled by its rules,
  * applied only when it is not older than the screen (asking for a checklist read when it is newer), the uploader
- * queue, and the removal. A 404 or 403 of the list goes to the page like the W16 checklist calls.
+ * queue, and the removal. A 404 or 403 of the list goes to the page like the W16 checklist calls. `media` stays the same
+ * object while only the progress in `rows` changes (SV-258).
  */
-export function useMedia(page: ChecklistController): MediaController {
+export function useMedia(page: ChecklistController): { media: MediaController; rows: readonly UploadRow[] } {
   const { checklistId, view, userId } = page;
   const [list, setList] = useState<MediaList | null>(null);
   const [loadError, setLoadError] = useState<MediaUiError | null>(null);
@@ -98,6 +99,8 @@ export function useMedia(page: ChecklistController): MediaController {
   const live = useRef(false);
   /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
   const refusedRef = useRef(false);
+  /** How often the held details were dropped: a list read sent before that says nothing about what may show now. */
+  const refusalsRef = useRef(0);
   /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
   const removalsRef = useRef(new Map<string, number>());
 
@@ -115,8 +118,10 @@ export function useMedia(page: ChecklistController): MediaController {
 
   /** `canHold` is gone: no caption, actor, reason or image of a held photo stays in memory (SM-FE-07). */
   const dropHeldDetails = useCallback(() => {
+    refusalsRef.current += 1;
     const shown = listRef.current;
-    if (shown === null) return;
+    // Without `canHold` the server sent none of it.
+    if (shown?.canHold !== true) return;
     for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
     listRef.current = withoutHeldDetails(shown);
     setList(listRef.current);
@@ -138,9 +143,13 @@ export function useMedia(page: ChecklistController): MediaController {
 
   /** `current`: the list on screen, when this answer says it is current; never when an older answer was refused. */
   const readList = useCallback(async (): Promise<PollResult & { current?: MediaList }> => {
-    const known = listRef.current === null ? null : knownVersionOf(listRef.current);
-    const result = await listMedia(checklistId, known);
-    if (!live.current) return { kind: "failed" };
+    let result: Awaited<ReturnType<typeof listMedia>>;
+    let refusals: number;
+    do {
+      refusals = refusalsRef.current;
+      result = await listMedia(checklistId, listRef.current === null ? null : knownVersionOf(listRef.current));
+      if (!live.current) return { kind: "failed" };
+    } while (result.ok && refusals !== refusalsRef.current);
     if (result.ok) {
       refusedRef.current = false;
       for (const mediaId of [...removalsRef.current.keys()]) giveBack(mediaId);
@@ -284,11 +293,13 @@ export function useMedia(page: ChecklistController): MediaController {
   // A 403 or 404 of a checklist call (the lead was reassigned, the checklist is hidden): no image stays (SM-28).
   const { accessLost } = page;
   // Reads stay off until the next list read confirms access, so a 403 never loops (review M-1). No file is sent either.
+  // What only `canHold` shows of a held photo goes too; that read says whether it comes back (SV-074 d).
   useEffect(() => {
     if (accessLost === 0) return;
+    dropHeldDetails();
     imagesRef.current?.revokeAll({ block: true });
     queueRef.current?.halt();
-  }, [accessLost]);
+  }, [accessLost, dropHeldDetails]);
 
   // A row that started or ended changes the poll rate; progress events do not (they would postpone the poll).
   const queueBusy = rows.some((row) => RUNNING.has(row.state));
@@ -373,27 +384,29 @@ export function useMedia(page: ChecklistController): MediaController {
     [],
   );
   const releaseImage = useCallback((mediaId: string) => imagesRef.current?.release(mediaId), []);
+  const cancelDownload = useCallback((mediaId: string) => imagesRef.current?.cancelDownload(mediaId), []);
 
   const model = useMemo(() => (list === null ? null : mediaPanelModel(view, list, userId)), [list, view, userId]);
 
   // Only here, and another try may still bring it over, after a pause of the intake too: leaving would lose it.
   const unsent = (model?.canUpload === true || model?.intakePaused === true) && rowsToRetry(rows, itemOf).length > 0;
 
-  return {
+  const uploading = queueBusy || kept.length > 0 || unsent;
+
+  const media = useMemo<MediaController>(() => ({
     list,
     model,
     loadError,
-    rows,
     hold,
     kept,
-    uploading: queueBusy || kept.length > 0 || unsent,
+    uploading,
     addFiles: (files: readonly Blob[], placement: UploadPlacement) => queueRef.current?.add(files, placement),
     keepFiles: (files: readonly Blob[]) => setKept((before) => [...before, ...files]),
     dropKept: () => setKept([]),
     uploadAgain: (rowId: string) => queueRef.current?.againAsNew(rowId),
     tryAgain: (rowId: string) => queueRef.current?.retry(rowId),
     retryAll: () => {
-      for (const { id, again } of rowsToRetry(rows, itemOf)) {
+      for (const { id, again } of rowsToRetry(queueRef.current?.rows() ?? [], itemOf)) {
         if (again === "same") queueRef.current?.retry(id);
         else queueRef.current?.againAsNew(id);
       }
@@ -412,6 +425,24 @@ export function useMedia(page: ChecklistController): MediaController {
     releaseImage,
     download: (mediaId: string) =>
       imagesRef.current?.download(mediaId) ?? Promise.resolve({ ok: false as const, error: { kind: "aborted" as const } }),
+    cancelDownload,
     releaseDownload: (url: string) => imagesRef.current?.releaseDownload(url),
-  };
+  }), [
+    list,
+    model,
+    loadError,
+    hold,
+    kept,
+    uploading,
+    itemOf,
+    remove,
+    deselect,
+    holdCommand,
+    imagesVersion,
+    imageEpoch,
+    requestImage,
+    releaseImage,
+    cancelDownload,
+  ]);
+  return { media, rows };
 }

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { useSession } from "@/features/auth/client";
 import { LIST_PATH } from "@/features/lead-shared";
-import { listFlash, tabDrafts, useDraftSessionSync } from "@/features/lead-shared/client";
+import { listFlash, tabDrafts, useDraftSessionSync, useSessionReturn } from "@/features/lead-shared/client";
 
 import { type ChecklistUiError, toChecklistUiError } from "../../lib/checklist-ui-error";
 import { checklistDraftKey, type DroppedEdit, rebaseOtherDrafts } from "../../lib/checklist/checklist-draft";
@@ -44,7 +44,6 @@ import type {
 } from "../../types";
 import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
-import { useSessionReturn } from "./use-session-return";
 
 const NO_CODES: ReadonlyMap<string, string> = new Map();
 

@@ -17,8 +17,7 @@ export type MediaController = {
   model: MediaPanelModel | null;
   /** The first list read failed (nothing shown yet). */
   loadError: MediaUiError | null;
-  /** The uploader's rows and the queue's hold. */
-  rows: readonly UploadRow[];
+  /** The hold of the uploader's queue; its rows are apart (`useUploadRows`). */
   hold: QueueHold | null;
   /** Files picked before their category (or with a caption to correct): in page memory until uploaded or dropped (SV-194). */
   kept: readonly Blob[];
@@ -53,6 +52,8 @@ export type MediaController = {
   releaseImage(mediaId: string): void;
   /** Reads the full file for a download; `releaseDownload` revokes its URL once the browser took it. */
   download(mediaId: string): Promise<DownloadResult>;
+  /** The part that asked for the download went: the read on its way stops (SV-074 a). Stable across renders. */
+  cancelDownload(mediaId: string): void;
   releaseDownload(url: string): void;
 };
 
@@ -63,4 +64,17 @@ export const MediaProvider = MediaContext.Provider;
 /** The photos controller, or null when photos are not available on this checklist (A-1). */
 export function useChecklistMedia(): MediaController | null {
   return useContext(MediaContext);
+}
+
+const NO_ROWS: readonly UploadRow[] = [];
+const UploadRowsContext = createContext(NO_ROWS);
+
+export const UploadRowsProvider = UploadRowsContext.Provider;
+
+/**
+ * The uploader's rows. Apart from the controller because every progress event of an upload changes them: only the part
+ * that lists them renders again, not each panel of the checklist that asks for the photos (SV-258).
+ */
+export function useUploadRows(): readonly UploadRow[] {
+  return useContext(UploadRowsContext);
 }

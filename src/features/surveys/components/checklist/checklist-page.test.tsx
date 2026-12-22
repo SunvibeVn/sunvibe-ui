@@ -183,7 +183,8 @@ describe("ChecklistPage when the session cannot be refreshed (SV-191)", { timeou
 
     expect(note()).toBe(field);
     expect(field.value).toBe("Two rooms in a row");
-    expect(within(uploads() as HTMLElement).getAllByText("Waiting").length).toBeGreaterThan(0);
+    // The notice shows first, the state of the photo a moment later.
+    expect((await within(uploads() as HTMLElement).findAllByText("Waiting")).length).toBeGreaterThan(0);
     expect(server.uploadKeys).toEqual([]);
 
     server.session = "ok";
@@ -204,7 +205,8 @@ describe("ChecklistPage when the session cannot be refreshed (SV-191)", { timeou
     server.downAfterList = true;
     await openChecklist();
     await screen.findByText(outage);
-    expect(screen.getByText("No image")).toBeTruthy();
+    // The notice shows first, the image a moment later.
+    expect(await screen.findByText("No image")).toBeTruthy();
     Object.assign(server, { session: "ok", downAfterList: false });
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
     expect((await screen.findByRole("img", { name: "Photo #1" })).getAttribute("src")).toBe("blob:photo");

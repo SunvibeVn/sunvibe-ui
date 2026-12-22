@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { P1 } from "./fixtures.test-support";
-import { captionInput, categoriesFor, megabytes, remainingPlaces } from "./media-form";
+import { captionInput, categoriesFor, limitMegabytes, megabytes, remainingPlaces } from "./media-form";
 import type { CoverageRow } from "./media-panel-model";
 
 const row = (spaceId: string | null, category: CoverageRow["category"], state: CoverageRow["state"] = "MISSING"): CoverageRow => ({
@@ -39,7 +39,15 @@ describe("upload form rules (survey-media spec 6.2 Upload, A-11, A-12)", () => {
     expect(megabytes(20_971_520)).toBe("20");
     expect(megabytes(2_411_724)).toBe("2.3");
     expect(megabytes(1000)).toBe("0.1");
+    expect(limitMegabytes(20_971_520)).toBe("20");
     expect(remainingPlaces({ maxSelected: 100, selectedCount: 97 })).toBe(3);
     expect(remainingPlaces({ maxSelected: 100, selectedCount: 104 })).toBe(0);
+  });
+
+  it("never names a limit above the server's own: a limit that is no whole number of MB is rounded down (SV-074 b)", () => {
+    // 19.07 MB: a file of 19.1 MB is refused.
+    expect(limitMegabytes(20_000_000)).toBe("19");
+    expect(limitMegabytes(10_000_000)).toBe("9.5");
+    expect(limitMegabytes(1000)).toBe("0.1");
   });
 });
