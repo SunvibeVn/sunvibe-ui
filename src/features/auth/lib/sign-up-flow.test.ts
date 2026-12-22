@@ -19,7 +19,7 @@ import { readSignUpProgress, type SignUpProgress, writeSignUpProgress } from "./
 import { memoryStorage } from "./test-support/memory-storage";
 
 const COOKIE_TEXT =
-  "Sunvibe needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
+  "43space needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
 const GENERIC = "We couldn't reach the server. Please try again.";
 
 class FakeJar {
@@ -419,7 +419,7 @@ describe("email sign-up (auth-email-access spec 6.2)", () => {
     t.registration.verifyEmailCode.mockResolvedValue(fail(409, "EMAIL_ACCOUNT_EXISTS"));
     expect(await verifySignUpCode({ code: "123456" }, t.deps)).toEqual({
       status: "error",
-      message: "This email already has a Sunvibe account.",
+      message: "This email already has a 43space account.",
       conflict: "account-exists",
     });
   });
@@ -429,7 +429,7 @@ describe("email sign-up (auth-email-access spec 6.2)", () => {
     t.registration.verifyEmailCode.mockResolvedValue(fail(409, "EMAIL_NOT_AVAILABLE"));
     expect(await verifySignUpCode({ code: "123456" }, t.deps)).toEqual({
       status: "error",
-      message: "This email can't be used right now. Try another email or contact Sunvibe.",
+      message: "This email can't be used right now. Try another email or contact 43space.",
       conflict: "not-available",
     });
   });
@@ -482,7 +482,7 @@ describe("email sign-up (auth-email-access spec 6.2)", () => {
     t.api.registerWithEmail.mockResolvedValue(fail(409, "EMAIL_NOT_AVAILABLE"));
     expect(await completeSignUp(DETAILS, t.deps)).toEqual({
       status: "error",
-      message: "This email can't be used right now. Try another email or contact Sunvibe.",
+      message: "This email can't be used right now. Try another email or contact 43space.",
       conflict: "not-available",
       values: { fullName: DETAILS.fullName },
     });

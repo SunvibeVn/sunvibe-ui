@@ -29,12 +29,12 @@ describe("vi.json OwnerIntake verbatim brief texts", () => {
   const m = vi.OwnerIntake;
 
   it("has the BR-12 service-area notice", () => {
-    expect(m.serviceArea).toBe("Hiện Sunvibe nhận ký gửi tại TP. Đà Nẵng");
+    expect(m.serviceArea).toBe("Hiện 43space nhận ký gửi tại TP. Đà Nẵng");
   });
 
   it("has the BR-12 confirmation text", () => {
     expect(m.success.confirmation).toBe(
-      "Sunvibe đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai.",
+      "43space đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai.",
     );
   });
 
@@ -58,7 +58,7 @@ describe("vi.json OwnerIntake verbatim brief texts", () => {
   });
 
   it("has the owner's page description and intro, without land (D-47)", () => {
-    const text = "Đăng ký thông tin bất động sản cần cho thuê; Sunvibe sẽ liên hệ tư vấn và hỗ trợ Quý khách.";
+    const text = "Đăng ký thông tin bất động sản cần cho thuê; 43space sẽ liên hệ tư vấn và hỗ trợ Quý khách.";
     expect(m.page.description).toBe(text);
     expect(m.page.intro).toBe(text);
     expect(m.page.description).not.toMatch(/đất/i);
@@ -173,13 +173,13 @@ const WORKSPACE_NAMESPACES = ["Workspace", "OwnerLeads", "SaleTerritories", "Sur
 describe("TestEnvironment, the banner of every host but www (W35a Task U1)", () => {
   it("vi.json has the D-10 text verbatim", () => {
     expect(vi.TestEnvironment.notice).toBe(
-      "Môi trường thử nghiệm của Sunvibe. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào.",
+      "Môi trường thử nghiệm của 43space. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào.",
     );
   });
 
   it("en.json has its plain English equivalent for the English screens (G2 D-48)", () => {
     expect(en.TestEnvironment.notice).toBe(
-      "Sunvibe test environment. Use fake data only; data may be deleted at any time.",
+      "43space test environment. Use fake data only; data may be deleted at any time.",
     );
     expect(keyPaths(en.TestEnvironment)).toEqual(keyPaths(vi.TestEnvironment));
   });
@@ -233,12 +233,12 @@ describe("NotFound and SiteError, the error pages (marketing-landing SV-250)", (
   it("notFoundTexts_viAndEn_verbatim", () => {
     expect(vi.NotFound).toEqual({
       title: "Không tìm thấy trang",
-      message: "Đường dẫn có thể không đúng, hoặc trang không còn trên Sunvibe.",
+      message: "Đường dẫn có thể không đúng, hoặc trang không còn trên 43space.",
       home: "Về trang chủ",
     });
     expect(en.NotFound).toEqual({
       title: "Page not found",
-      message: "The link may be wrong, or the page is no longer on Sunvibe.",
+      message: "The link may be wrong, or the page is no longer on 43space.",
       home: "Back to home",
     });
   });

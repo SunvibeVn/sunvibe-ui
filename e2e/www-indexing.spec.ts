@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 //
 // Runs against a build: E2E_SERVER=production npm run e2e -- --grep @production
 
-const BANNER = "Môi trường thử nghiệm của Sunvibe";
+const BANNER = "Môi trường thử nghiệm của 43space";
 
 test.use({ trace: "off" });
 

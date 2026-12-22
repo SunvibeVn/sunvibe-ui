@@ -32,7 +32,7 @@ test("notFound_unknownPublicPath_brandedVietnamese @production", async ({ page }
 
   expect(response?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1, name: "Không tìm thấy trang" })).toBeVisible();
-  await expect(page.getByText("Đường dẫn có thể không đúng, hoặc trang không còn trên Sunvibe.")).toBeVisible();
+  await expect(page.getByText("Đường dẫn có thể không đúng, hoặc trang không còn trên 43space.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Về trang chủ" })).toHaveAttribute("href", "/");
   await expect(page.getByText("This page could not be found")).toHaveCount(0);
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);

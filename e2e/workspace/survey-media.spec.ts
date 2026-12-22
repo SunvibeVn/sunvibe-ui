@@ -291,7 +291,7 @@ test.describe("Survey photos (survey-media media-b)", () => {
     const pending = sale.waitForEvent("download");
     await viewer.getByRole("button", { name: "Download", exact: true }).click();
     const download = await pending;
-    expect(download.suggestedFilename()).toBe("sunvibe-checklist-1-photo-1.jpg");
+    expect(download.suggestedFilename()).toBe("43space-checklist-1-photo-1.jpg");
     const bytes = await readFile((await download.path()) ?? "");
     expect(jpegHasMetadata(bytes)).toBe(false);
     expect(bytes.includes(Buffer.from("GPS", "latin1"))).toBe(false);
@@ -322,7 +322,7 @@ test.describe("Survey photos (survey-media media-b)", () => {
     await expect(viewer.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
     const pending = leader.waitForEvent("download");
     await viewer.getByRole("button", { name: "Download", exact: true }).click();
-    expect((await pending).suggestedFilename()).toBe("sunvibe-checklist-1-photo-2.jpg");
+    expect((await pending).suggestedFilename()).toBe("43space-checklist-1-photo-2.jpg");
     await viewer.getByRole("button", { name: "Close", exact: true }).first().click();
   });
 
