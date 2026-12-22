@@ -206,6 +206,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       if (!RUNNING.has(row.state)) continue;
       clearTimeout(row.timer);
       row.controller?.abort();
+      // An upload cut off here may have arrived whole: it is looked up before "Try again" sends it.
+      if (row.state === "uploading") row.unverified = true;
       Object.assign(row, { state: "stopped", controller: null, progress: null });
     }
     publish();
@@ -296,9 +298,13 @@ export function createUploadQueue(deps: UploadQueueDeps) {
   function again(row: Row, found: "awaiting" | "unread") {
     const heardBefore = row.heard;
     if (found === "awaiting") row.heard = true;
+    if (found === "awaiting" && spent(row)) {
+      fail(row, { kind: "state-unknown" }, true);
+      return;
+    }
     if (waitAgain(row)) return;
     if (found === "unread") set(row, { state: "offline", error: null, heard: false });
-    else if (heardBefore || spent(row)) fail(row, { kind: "state-unknown" }, true);
+    else if (heardBefore) fail(row, { kind: "state-unknown" }, true);
     // The run that called this ends now and takes the next waiting file, this one included.
     else set(row, { state: "waiting", error: null, unknownAttempts: 0 });
   }

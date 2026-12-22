@@ -802,7 +802,7 @@ describe("upload queue: the connection goes and returns (SV-195)", () => {
     await vi.advanceTimersByTimeAsync(600_000);
     expect(states()).toEqual(["failed"]);
     expect(queue.rows()[0]).toMatchObject({ giveUp: true, error: { kind: "state-unknown" } });
-    expect(sentTimes).toBeLessThanOrEqual(10);
+    expect(sentTimes).toBe(5);
 
     // The user can still ask for more.
     queue.retry(queue.rows()[0].id);
@@ -813,6 +813,20 @@ describe("upload queue: the connection goes and returns (SV-195)", () => {
     await settle();
     expect(sentTimes).toBe(asked + 1);
     expect(states()).toEqual(["retrying"]);
+  });
+
+  it("a stop while the bytes are on their way: Try again looks first whether they arrived", async () => {
+    const arrived = listWith({ id: "M1", status: "PROCESSING" });
+    const { queue, uploads, states } = setup({ readList: async () => arrived });
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["uploading"]);
+    queue.halt();
+    expect(states()).toEqual(["stopped"]);
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    expect(states()).toEqual(["processing"]);
+    expect(uploads).toHaveLength(1);
   });
 
   it("online events in a burst wake the waits once", async () => {

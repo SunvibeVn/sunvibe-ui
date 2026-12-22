@@ -226,6 +226,28 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.uploadMediaContent.mock.calls.length).toBe(sent);
   });
 
+  it("a list older than the screen does not say a photo is missing", async () => {
+    const { result } = await mounted();
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    // Answered before the photo was created, and older than the list on screen: the screen keeps its own.
+    api.listMedia.mockResolvedValue(answer(photoList({ setVersion: 2 })));
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(result.current.rows[0]).toMatchObject({ state: "retrying", mediaId: "M1" });
+  });
+
+  it("the leave guard keeps asking for a failed file while the intake is paused", async () => {
+    const { result } = await mounted();
+    api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    api.listMedia.mockResolvedValue(answer(photoList({ setVersion: 4, uploadEnabled: false, intakePaused: true })));
+    act(() => result.current.reloadList());
+    await advance(0);
+    expect(result.current.model).toMatchObject({ canUpload: false, intakePaused: true });
+    expect(result.current.uploading).toBe(true);
+  });
+
   it("a page that lost its access stops every file, and online does not send them", async () => {
     const page = pageController();
     const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });

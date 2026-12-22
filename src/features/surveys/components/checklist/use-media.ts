@@ -105,20 +105,18 @@ export function useMedia(page: ChecklistController): MediaController {
     setList(listRef.current);
   }, []);
 
-  const readList = useCallback(async (): Promise<PollResult> => {
+  /** `current`: the list on screen, when this answer says it is current; never when an older answer was refused. */
+  const readList = useCallback(async (): Promise<PollResult & { current?: MediaList }> => {
     const known = listRef.current === null ? null : knownVersionOf(listRef.current);
     const result = await listMedia(checklistId, known);
     if (!live.current) return { kind: "failed" };
-    // Told once the answer is on screen: the queue looks its files up in the list (SV-195).
-    const tellQueue = () => {
-      if (listRef.current !== null) queueRef.current?.apiAnswered(listRef.current);
-    };
     if (result.ok) {
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();
-        tellQueue();
-        return { kind: "unchanged" };
+        if (listRef.current === null) return { kind: "unchanged" };
+        queueRef.current?.apiAnswered(listRef.current);
+        return { kind: "unchanged", current: listRef.current };
       }
       const decision = listDecision({ view: viewRef.current, list: listRef.current }, result.data);
       if (decision.apply) {
@@ -127,13 +125,14 @@ export function useMedia(page: ChecklistController): MediaController {
         imagesRef.current?.applyList(result.data);
         setList(result.data);
         setLoadError(null);
+        // Told once the answer is on screen: the queue looks its files up in it (SV-195).
+        queueRef.current?.apiAnswered(result.data);
       } else if (heldDetailsLost(listRef.current, result.data)) {
         // An older list, but `canHold` is a right of the viewer, not a version: the newest answer about it counts.
         dropHeldDetails();
       }
-      tellQueue();
       if (decision.rereadChecklist) void pageRef.current.reload();
-      return { kind: decision.apply ? "applied" : "unchanged" };
+      return decision.apply ? { kind: "applied", current: result.data } : { kind: "unchanged" };
     }
     const error = toMediaUiError(result, "list") ?? { kind: "retry" as const };
     // A 429 keeps the list on screen and waits for its Retry-After (spec 6.2).
@@ -157,10 +156,7 @@ export function useMedia(page: ChecklistController): MediaController {
       hash: (file) => sha256OfBlob(file),
       create: (id, input) => createMedia(id, input),
       upload: (input) => uploadMediaContent(input),
-      readList: async () => {
-        const result = await readList();
-        return result.kind === "applied" || result.kind === "unchanged" ? listRef.current : null;
-      },
+      readList: async () => (await readList()).current ?? null,
       onPageFailure: (error) => {
         failPage(error);
       },
@@ -328,8 +324,8 @@ export function useMedia(page: ChecklistController): MediaController {
 
   const model = useMemo(() => (list === null ? null : mediaPanelModel(view, list, userId)), [list, view, userId]);
 
-  // Only here, and another try may still bring it over: leaving the page would lose it.
-  const unsent = model?.canUpload === true && rowsToRetry(rows, itemOf).length > 0;
+  // Only here, and another try may still bring it over, after a pause of the intake too: leaving would lose it.
+  const unsent = (model?.canUpload === true || model?.intakePaused === true) && rowsToRetry(rows, itemOf).length > 0;
 
   return {
     list,
