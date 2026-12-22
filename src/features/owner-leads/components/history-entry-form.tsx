@@ -188,6 +188,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
       onMessage({ kind: "failed" });
       return prev;
     }
+    const leftKey = noteKeys.held();
     const outcome = await sendStatusChange(leadId, request, version);
     switch (outcome.kind) {
       case "saved":
@@ -196,7 +197,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         await controller.reload();
         clearActivity(sent);
         // The text went out with the status: a key left from an earlier try to add it as a note is not for the next note.
-        noteKeys.drop();
+        if (leftKey !== undefined) noteKeys.drop(leftKey);
         clearDuplicate(sentDuplicate);
         clearTarget();
         onSaved();

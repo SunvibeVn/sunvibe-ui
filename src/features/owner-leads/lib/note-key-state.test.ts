@@ -33,6 +33,17 @@ describe("the Idempotency-Key of a note (SV-245)", () => {
     expect(of().keyFor("called, no answer")).not.toBe(first);
   });
 
+  it("stays when the answer that ends another sending comes late", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called");
+    expect(of().held()).toBe(first);
+    const second = of().keyFor("called twice");
+    of().drop(first);
+    expect(of().held()).toBe(second);
+    of().drop(second);
+    expect(of().held()).toBeUndefined();
+  });
+
   it("belongs to one lead and one person", () => {
     const { of } = keysIn();
     const first = of().keyFor("called");

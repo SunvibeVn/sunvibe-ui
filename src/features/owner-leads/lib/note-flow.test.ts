@@ -217,3 +217,22 @@ describe("submitNote, a note sent again (SV-245)", () => {
     expect(await server.send("a")).toEqual({ kind: "still-saving", correlationId: "c-8" });
   });
 });
+
+describe("submitNote, a late answer", () => {
+  it.each([
+    ["saved", { ok: true, data: created, status: 201, replayed: false }],
+    ["refused its key", http(409, "IDEMPOTENCY_KEY_REUSED")],
+  ] as const)("leaves the key of the note written since: the first one was %s", async (_name, answer) => {
+    const { drafts } = createTabMemory();
+    let made = 0;
+    const keys = createNoteKeys(drafts, { userId: "U1", leadId: "L1" }, () => `key-${(made += 1)}`);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const first = submitNote({ leadId: "L1", note: "a", nextAction: "" }, { addNote: () => gate.then(() => answer), keys });
+    // The page was left and opened again: the next note goes out before the answer of the first.
+    await submitNote({ leadId: "L1", note: "b", nextAction: "" }, { addNote: async () => ({ ok: false, kind: "network" }), keys });
+    release();
+    await first;
+    expect(keys.held()).toBe("key-2");
+  });
+});

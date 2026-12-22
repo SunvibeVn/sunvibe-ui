@@ -5,11 +5,14 @@ import { newIdempotencyKey } from "@/lib/api/idempotency-key";
 export type NoteKeys = {
   /** The key of this text: the same for every sending of it, a new one as soon as the text differs. */
   keyFor(text: string): string;
+  /** The key kept now, if any. */
+  held(): string | undefined;
   /**
    * Forgets the key: the note was saved, the server refused the key, or the person changed or gave up the text. The same
    * words typed again later are another note ("called, no answer" twice), and an old key would get the first one back.
+   * With `key` only that one goes: a late answer leaves the key of a note written since.
    */
-  drop(): void;
+  drop(key?: string): void;
 };
 
 /**
@@ -23,17 +26,19 @@ export function createNoteKeys(
   newKey: () => string = () => newIdempotencyKey(),
 ): NoteKeys {
   const place = { userId: owner.userId, leadId: owner.leadId, form: "noteKey" } as const;
+  const kept = (): [key: string, text: string] | null => JSON.parse(drafts.get(place) ?? "null");
+  const held = () => kept()?.[0];
   return {
     keyFor(text) {
-      const kept = drafts.get(place);
-      if (kept !== undefined) {
-        const [key, sent] = JSON.parse(kept) as [string, string];
-        if (sent === text) return key;
-      }
+      const last = kept();
+      if (last !== null && last[1] === text) return last[0];
       const key = newKey();
       drafts.set(place, JSON.stringify([key, text]));
       return key;
     },
-    drop: () => drafts.clear(place),
+    held,
+    drop: (key) => {
+      if (key === undefined || key === held()) drafts.clear(place);
+    },
   };
 }

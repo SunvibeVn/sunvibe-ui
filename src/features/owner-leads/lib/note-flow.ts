@@ -11,7 +11,7 @@ import { noteProblem, type NoteProblem } from "./note-length";
 export type NoteFlowDeps = {
   addNote?: (leadId: string, input: AddNoteInput, idempotencyKey: string) => Promise<ApiResult<LeadNoteResult>>;
   /** The Idempotency-Key of the note, kept with its draft. */
-  keys: NoteKeys;
+  keys: Pick<NoteKeys, "keyFor" | "drop">;
 };
 
 /** What happened to a submitted note; the form maps each kind to a message and an action (spec 5.2). */
@@ -69,10 +69,11 @@ export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<Note
   const body: AddNoteInput = { note: input.note.trim() };
   if (nextActionAt !== undefined) body.nextActionAt = nextActionAt;
 
-  const result = await (deps.addNote ?? addNote)(input.leadId, body, deps.keys.keyFor(JSON.stringify(body)));
+  const key = deps.keys.keyFor(JSON.stringify(body));
+  const result = await (deps.addNote ?? addNote)(input.leadId, body, key);
   const error = toLeadUiError(result);
   if (error === null && result.ok) {
-    deps.keys.drop();
+    deps.keys.drop(key);
     return { kind: "saved", result: result.data, ...(result.replayed && { replayed: true as const }) };
   }
 
@@ -87,7 +88,7 @@ export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<Note
       return withCorrelation({ kind: "closed" }, correlationId);
     case "stale":
       if (code === "IDEMPOTENCY_KEY_REUSED") {
-        deps.keys.drop();
+        deps.keys.drop(key);
         return withCorrelation({ kind: "key-refused" }, correlationId);
       }
       if (code === "CONCURRENT_MODIFICATION" && nextActionAt === undefined) {
