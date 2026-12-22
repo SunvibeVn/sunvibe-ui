@@ -35,7 +35,7 @@ export function NoteField({
   const t = useTranslations("OwnerLeads");
   const id = useId();
   const value = panel.units.get(unitKey);
-  const rel = problemsUnder(problems, unitPath(panel.group, panel.input as never, unitKey));
+  const rel = problemsUnder(problems, unitPath(panel.group, panel.input, unitKey));
   const stored = panel.storedUnits.get(unitKey);
   return (
     <div id={fieldAnchor(panel.group, spaceIdOfKey(unitKey), field)} className="scroll-mt-36 md:scroll-mt-20 space-y-1">

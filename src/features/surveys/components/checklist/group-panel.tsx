@@ -20,6 +20,7 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
+import { saveBody } from "../../lib/checklist/group-input";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
 import { sameUnit } from "../../lib/checklist/unit-equality";
 import { movedProblems, unitPath } from "../../lib/checklist/unit-path";
@@ -106,10 +107,10 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     const unchangedPaths = new Set<string>();
     for (const [key, value] of panel.units) {
       if (!panel.storedUnits.has(key) || !sameUnit(panel.storedUnits.get(key), value)) continue;
-      const path = unitPath(panel.group, panel.input as never, key);
+      const path = unitPath(panel.group, panel.input, key);
       if (path !== null) unchangedPaths.add(path);
     }
-    const problems = checkGroupInput(panel.group, panel.input as never, { ...page.rules, unchangedPaths });
+    const problems = checkGroupInput(panel.group, panel.input, { ...page.rules, unchangedPaths });
     if (Object.keys(problems).length > 0) {
       setChecked(panel.input);
       setState((prev) => panelEvent(prev, { type: "invalid", problems }));
@@ -118,7 +119,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     }
     if (correction === null) {
       const found = [
-        ...correctionReasons(panel.group, panel.content as never, panel.input as never, userId, view.visit, page.ctx),
+        ...correctionReasons(panel.group, panel.content, panel.input, userId, view.visit, page.ctx),
         ...(cascade ? cascadeReasons(view, panel.input as ChecklistInput["identification"], userId) : []),
       ];
       setReasons(found);
@@ -132,14 +133,10 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     if (!started.accepted) return;
     saving.current = true;
     setState(started.state);
-    const body = {
-      expectedVersion: panel.draftVersion ?? panel.version,
-      correction,
-      content: panel.input,
-      ...(panel.group === "identification" ? { otherGroupVersions: otherGroupVersions(view) } : {}),
-    };
+    const head = { expectedVersion: panel.draftVersion ?? panel.version, correction };
+    const body = saveBody(panel.group, panel.input, head, otherGroupVersions(view));
     const submitted = panel.draftText;
-    const outcome = await page.save(panel.group, body as never, cascade);
+    const outcome = await page.save(panel.group, body, cascade);
     saving.current = false;
     if (outcome.kind === "saved") {
       panel.clearDraft(submitted);
@@ -234,7 +231,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                 const rebased = rebaseDraft(
                   { version: panel.draftVersion ?? panel.version, edits: panel.edits, created: [...panel.created] },
                   panel.group,
-                  panel.content as never,
+                  panel.content,
                   page.ctx,
                 );
                 setKept(droppedEdits(rebased.dropped, panel.edits));

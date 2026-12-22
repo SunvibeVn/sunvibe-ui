@@ -7,11 +7,15 @@ import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
+import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
-import { A, B, emptyContent, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { FULL_INPUT, fullContent } from "../../lib/checklist/full-checklist.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
 import { spaceCodes } from "../../lib/checklist/readiness-view";
+import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistView } from "../../types";
+import { SurveyCallsProvider } from "../survey/survey-calls-context";
 
 const session = vi.hoisted(() => ({ status: "signed-in" }));
 vi.mock("@/features/auth/client", async (importOriginal) => ({
@@ -21,9 +25,12 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
 
 import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
 import { AmenitiesPanel } from "./amenities-panel";
+import { ConditionPanel } from "./condition-panel";
 import { DimensionsPanel } from "./dimensions-panel";
 import { IdentificationPanel } from "./identification-panel";
+import { PartsPanel } from "./parts-panel";
 import { SafetyPanel } from "./safety-panel";
+import { TermsPanel } from "./terms-panel";
 
 const VIEW = viewOf(emptyContent("PARTS"));
 const noop = () => undefined;
@@ -521,6 +528,86 @@ describe("GroupPanel: the correction typed for a save (SV-403)", () => {
     // After Cancel the lost connection is still to come; the save after it is asked for a correction.
     if (within(panel()).queryByRole("group", { name: "Correction" }) === null) await press(saveButton());
     expect(reason().value).toBe("");
+  });
+});
+
+/** One edit per group, and the body it makes of the full checklist: every other unit as it was read (A-4). */
+const [G2_P1, G2_P2] = FULL_INPUT.parts.spaces;
+const [G3_P1, G3_P2] = FULL_INPUT.dimensions.spaces;
+const [G4_P1, G4_P2] = FULL_INPUT.condition.spaces;
+const [ELEVATOR] = FULL_INPUT.amenities.sharedItems;
+const HOUSE_RULES = { ...FULL_INPUT.terms.common.houseRules, value: "No shoes" };
+const SAVES = [
+  {
+    group: "identification",
+    edited: (
+      // The wards of the catalog are still on their way.
+      <SurveyCallsProvider value={{ getLeadSurvey: unused, listWards: () => new Promise(noop) }}>
+        <IdentificationPanel />
+      </SurveyCallsProvider>
+    ),
+    key: unitKey.field("identification", "generalNote"),
+    value: "Gate is red",
+    content: { ...FULL_INPUT.identification, generalNote: "Gate is red" },
+    // Only a G1 save says which versions of the other groups it was made on (A-12).
+    others: { otherGroupVersions: { parts: 3, dimensions: 3, condition: 3, safety: 3, amenities: 3, terms: 3 } },
+  },
+  {
+    group: "parts",
+    edited: <PartsPanel />,
+    key: unitKey.spaceField("parts", P2, "floor"),
+    value: plain("VALUE", "Attic"),
+    content: { ...FULL_INPUT.parts, spaces: [G2_P1, { ...G2_P2, floor: plain("VALUE", "Attic") }] },
+  },
+  {
+    group: "dimensions",
+    edited: <DimensionsPanel />,
+    key: unitKey.spaceField("dimensions", P1, "layoutNote"),
+    value: "Two rooms",
+    content: { spaces: [{ ...G3_P1, layoutNote: "Two rooms" }, G3_P2] },
+  },
+  {
+    group: "condition",
+    edited: <ConditionPanel />,
+    key: unitKey.spaceField("condition", P2, "occupancy"),
+    value: plain("VALUE", "SUSPENDED"),
+    content: { ...FULL_INPUT.condition, spaces: [G4_P1, { ...G4_P2, occupancy: plain("VALUE", "SUSPENDED") }] },
+  },
+  {
+    group: "safety",
+    edited: <SafetyPanel />,
+    key: unitKey.field("safety", "egress"),
+    value: plain("VALUE", "Two stairs"),
+    content: { ...FULL_INPUT.safety, egress: plain("VALUE", "Two stairs") },
+  },
+  {
+    group: "amenities",
+    edited: <AmenitiesPanel />,
+    key: unitKey.sharedItem("ELEVATOR"),
+    value: { ...ELEVATOR, presence: "YES" },
+    content: { ...FULL_INPUT.amenities, sharedItems: [{ ...ELEVATOR, presence: "YES" }] },
+  },
+  {
+    group: "terms",
+    edited: <TermsPanel />,
+    key: unitKey.commonTerm("houseRules"),
+    value: HOUSE_RULES,
+    content: { ...FULL_INPUT.terms, common: { ...FULL_INPUT.terms.common, houseRules: HOUSE_RULES } },
+  },
+] as const;
+
+describe("the body each group sends (SV-259)", () => {
+  it.each(SAVES)("savedBody_holdsTheVersionTheCorrectionAndEveryUnit: $group", async ({ group, edited, key, value, content, ...rest }) => {
+    const view = viewOf(fullContent(), 3);
+    const save = vi.fn(() => Promise.resolve({ kind: "saved" }));
+    const page = controller({ view, save: save as unknown as ChecklistController["save"] });
+    tabDrafts.resetFor(A);
+    tabDrafts.set(checklistDraftKey({ ...page, group }), writeChecklistDraft(3, { [key]: value }, []));
+    render(inPage(page, edited));
+    await press(screen.getByRole("button", { name: "Save" }));
+
+    const others = "others" in rest ? rest.others : {};
+    expect(save.mock.calls).toStrictEqual([[group, { expectedVersion: 3, correction: null, content, ...others }, false]]);
   });
 });
 
