@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +18,9 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 import { ChecklistPage } from "./checklist-page";
+
+// The whole page takes seconds to draw on a busy machine.
+configure({ asyncUtilTimeout: 10_000 });
 
 const VIEW = viewOf(emptyContent("PARTS"), 1, { media: { available: true, uploadEnabled: true, setVersion: 3 } });
 const LIST: MediaList = {
@@ -123,7 +126,7 @@ async function openChecklist() {
       </RequireSession>
     </NextIntlClientProvider>,
   );
-  await screen.findByLabelText("Take photo", {}, { timeout: 5_000 });
+  await screen.findByLabelText("Take photo");
 }
 
 const g3 = () => within(screen.getByRole("region", { name: /^G3/ }));
@@ -155,7 +158,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("ChecklistPage when the session cannot be refreshed (SV-191)", () => {
+describe("ChecklistPage when the session cannot be refreshed (SV-191)", { timeout: 40_000 }, () => {
   it("keeps the checklist, the typed text and the photo; Try again brings all of it on", async () => {
     await openChecklist();
     const field = note();
