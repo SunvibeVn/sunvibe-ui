@@ -1,7 +1,7 @@
 import type { DraftKey, DraftStore } from "@/features/lead-shared/client";
 
 import { CHECKLIST_GROUP_PATHS, type ChecklistContent, type ChecklistGroupPath, type ChecklistView } from "../../types";
-import { contextOf } from "./correction-rule";
+import { contextOf, type CorrectionReason } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, unitsOfInput } from "./group-input";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
@@ -20,12 +20,45 @@ export function checklistDraftKey({ userId, leadId, checklistId, group }: Checkl
   return { userId, leadId, form: `checklist:${checklistId}:${group}` };
 }
 
+/** What is typed in a correction box: why, and the date and text of its basis (survey-checklist BR-22). */
+export type CorrectionText = { reason: string; basisDate: string; basisText: string };
+
+export const NO_CORRECTION: CorrectionText = { reason: "", basisDate: "", basisText: "" };
+
+/** A typed correction with the edits it was typed for, their unit keys as one JSON text. */
+export type CorrectionDraft = CorrectionText & { editKeys: string };
+
+export const NO_CORRECTION_DRAFT: CorrectionDraft = { ...NO_CORRECTION, editKeys: "" };
+
+/**
+ * The edits a correction explains: those its reasons name. Every edit when a reason names none (a charge override names
+ * the common charge, a G1 change the units it clears in other groups) or the server asked: no text is dropped too early.
+ */
+export function correctedEdits(reasons: readonly CorrectionReason[], edits: GroupEdits): string {
+  const named = [...new Set(reasons.map((reason) => reason.unitKey))];
+  const known = named.length > 0 && named.every((key) => Object.hasOwn(edits, key));
+  return JSON.stringify(known ? named : Object.keys(edits));
+}
+
+/** True when none of the edits a correction was typed for is left: it must not turn up as the reason of another one. */
+export function correctionOutlived(editKeys: string, edits: GroupEdits): boolean {
+  return editKeys === "" || !(JSON.parse(editKeys) as string[]).some((key) => Object.hasOwn(edits, key));
+}
+
+/** The key of the correction typed for a group's save: kept beside the edits it explains until they are saved (SV-403). */
+export function checklistCorrectionKey({ userId, leadId, checklistId, group }: ChecklistDraftKey): DraftKey {
+  return { userId, leadId, form: `checklist:${checklistId}:${group}:correction` };
+}
+
 /** Drops the drafts of every group of one checklist (a 404: the checklist is gone or no longer visible, W16-32). */
 export function dropChecklistDrafts(
   store: Pick<DraftStore, "clear">,
   key: Omit<ChecklistDraftKey, "group">,
 ): void {
-  for (const group of CHECKLIST_DRAFT_GROUPS) store.clear(checklistDraftKey({ ...key, group }));
+  for (const group of CHECKLIST_DRAFT_GROUPS) {
+    store.clear(checklistDraftKey({ ...key, group }));
+    store.clear(checklistCorrectionKey({ ...key, group }));
+  }
 }
 
 /** A group's draft: the edits by unit key, the group version they were typed on, and the entries the user created. */

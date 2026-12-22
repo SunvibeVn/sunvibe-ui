@@ -13,7 +13,7 @@ import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
 import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
-import { SurveyPanelProvider, SurveySection, type SurveyState } from "@/features/surveys/client";
+import { forgetLeadChecklists, SurveyPanelProvider, SurveySection, type SurveyState } from "@/features/surveys/client";
 
 import { add, isBusy, remove } from "../lib/command-lock";
 import { detailFailureAction } from "../lib/detail-failure";
@@ -110,6 +110,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setSurveyLoaded(null);
     // What someone told about the survey goes with it (SV-158): nothing of that text can be sent any more.
     tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+    // So do the checklist edits and the corrections typed for them (SV-403).
+    forgetLeadChecklists(tabDrafts, { userId, leadId });
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);

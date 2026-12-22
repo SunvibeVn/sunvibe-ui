@@ -79,7 +79,7 @@ const TWO: LeadSelection = [lead("L7", 1, "u-sale"), lead("L9", 2, "u-sale")];
 const NOTE_KEY: DraftKey = { userId: "u-leader", leadId: "", form: "bulkAssignNote" };
 
 function renderDialog(selection: LeadSelection = TWO) {
-  const props = { onClose: vi.fn(), onBusy: vi.fn(), onEnd: vi.fn() };
+  const props = { onClose: vi.fn(), onBusy: vi.fn(), onEnd: vi.fn(), onRefused: vi.fn() };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <BulkAssignDialog userId="u-leader" selection={selection} {...props} />

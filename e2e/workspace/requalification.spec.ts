@@ -21,12 +21,14 @@ import {
   historySection,
   isDetailCall,
   isListCall,
+  leadCard,
   leadLink,
   leadRow,
   mainArea,
   newStaffContext,
   openEntry,
   openLead,
+  PHONE,
   recordApiCalls,
   saveEntry,
   signInAs,
@@ -472,6 +474,31 @@ test.describe("Bulk assignment of owner leads (acquisition-owner-lead-bulk-assig
     await expect(mainArea(page).getByRole("button", { name: B.assign, exact: true })).toHaveCount(0);
 
     expect(calls.filter((call) => isDetailCall(call)), "no detail read while selecting").toEqual([]);
+  });
+
+  test("AC-15: on a 390 px phone a card's box and the panel of the selection fit without sideways scroll", async () => {
+    await allLeads(page);
+    try {
+      await page.setViewportSize(PHONE);
+      await expect(await findLeadLink(page, L10)).toBeVisible();
+      await leadCard(page, L10).getByRole("checkbox", { name: `Select ${L10.code}`, exact: true }).check();
+      await expect(selectedCount(page)).toHaveText("1 lead selected");
+      for (const name of [B.assign, B.clear]) {
+        const button = await mainArea(page).getByRole("button", { name, exact: true }).boundingBox();
+        expect(button, `"${name}" is on screen`).not.toBeNull();
+        expect(button?.x ?? -1, `left edge of "${name}"`).toBeGreaterThanOrEqual(0);
+        expect((button?.x ?? 0) + (button?.width ?? 0), `right edge of "${name}"`).toBeLessThanOrEqual(PHONE.width);
+      }
+      const widths = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+      }));
+      expect(widths.scroll, "scrollWidth <= clientWidth on a 390 px phone").toBeLessThanOrEqual(widths.client);
+      await mainArea(page).getByRole("button", { name: B.clear, exact: true }).click();
+      await expect(selectedCount(page)).toHaveCount(0);
+    } finally {
+      await page.setViewportSize(DESKTOP);
+    }
   });
 
   test("AC-18 to AC-22 with AC-2: L7 and L9 go from E2E Sale to E2E Trưởng nhóm in one action, with the note on their History", async () => {
