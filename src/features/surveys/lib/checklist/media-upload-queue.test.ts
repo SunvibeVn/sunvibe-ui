@@ -399,6 +399,22 @@ describe("upload queue (survey-media spec 6.2 Uploader; SM-27)", () => {
     expect(queue.stopped()).toBe(true);
   });
 
+  it.each([
+    ["a sign-out", { ok: false, kind: "signed-out" }, "signed-out"],
+    ["a 403", http(403, "ACCESS_DENIED"), "forbidden"],
+  ] as const)("%s stops every file, the running ones too, and nothing starts by itself again", async (_what, reply, kind) => {
+    const { queue, creates, uploads, createReplies, pageFailures, states } = setup();
+    createReplies.push(created("M1"), reply);
+    queue.add([file(), file(), file(), file()], placement);
+    await settle();
+
+    expect(states()).toEqual(["stopped", "stopped", "stopped", "stopped"]);
+    expect(pageFailures).toEqual([kind]);
+    const sent = [creates.length, uploads.length];
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect([creates.length, uploads.length]).toEqual(sent);
+  });
+
   it("cancel aborts a running upload; dispose aborts everything", async () => {
     const { queue, uploads } = setup();
     queue.add([file(), file()], placement);
