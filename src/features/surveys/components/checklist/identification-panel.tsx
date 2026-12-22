@@ -26,6 +26,7 @@ import { FieldControl } from "./field-control";
 import { GroupPanel } from "./group-panel";
 import { useChecklistMedia } from "./media-context";
 import { NoteField } from "./note-field";
+import { ProblemText } from "./problem-text";
 import { Provenance } from "./provenance";
 import { UnsourcedReminder } from "./unsourced-reminder";
 import { type Panel, usePanel } from "./use-panel";
@@ -189,7 +190,7 @@ export function IdentificationPanel() {
               </div>
             ))}
             {problemsUnder(problems, "content.spaces")[""] !== undefined && (
-              <p className="text-sm text-rose-600">{checklistProblemText(t, problemsUnder(problems, "content.spaces")[""])}</p>
+              <ProblemText>{checklistProblemText(t, problemsUnder(problems, "content.spaces")[""])}</ProblemText>
             )}
             <Button
               variant="secondary"

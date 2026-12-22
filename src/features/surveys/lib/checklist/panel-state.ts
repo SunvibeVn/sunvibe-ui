@@ -35,6 +35,7 @@ export type PanelEvent =
   | { type: "correction"; server: boolean }
   | { type: "cancel" };
 
+/** The state after `event`; the marks of an earlier try stay only while they are what this one is refused for. */
 export function panelEvent(state: PanelState, event: PanelEvent): PanelState {
   switch (event.type) {
     case "saved":
@@ -42,12 +43,12 @@ export function panelEvent(state: PanelState, event: PanelEvent): PanelState {
       return idle();
     case "failed":
       return event.staleGroup === undefined
-        ? { ...state, status: "failed", reason: event.reason }
-        : { ...state, status: "failed", reason: event.reason, staleGroup: event.staleGroup };
+        ? { ...state, status: "failed", reason: event.reason, problems: {} }
+        : { ...state, status: "failed", reason: event.reason, problems: {}, staleGroup: event.staleGroup };
     case "invalid":
       return { ...state, status: "failed", reason: event.reason ?? "invalid", problems: event.problems };
     case "correction":
-      return { ...state, status: "correction", reason: null, serverCorrection: event.server };
+      return { ...state, status: "correction", reason: null, problems: {}, serverCorrection: event.server };
   }
 }
 
