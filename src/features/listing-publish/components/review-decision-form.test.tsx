@@ -303,6 +303,45 @@ describe("ReviewDecisionForm and the checklist the review read returns (SV-413, 
     fireEvent.click(submitButton());
     await waitFor(() => expect(decideListingRevision).toHaveBeenCalledWith(LISTING_ID, 2, { dataVersion: 9, outcome: "APPROVED", checks: CHECKLIST }));
   });
+
+  it("reviewDecisionForm_checklistGrows_newBoxesWait: a later read with more codes keeps the ticks, and Approve waits for the new boxes", async () => {
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(DECIDED);
+    const view = render(page(CHECKLIST));
+    choose(v.outcomes.APPROVED);
+    tickAll(CHECK_TEXTS);
+    expect(submitButton().disabled).toBe(false);
+
+    view.rerender(page(SEVEN));
+    expect(boxLabels()).toEqual(SEVEN_TEXTS);
+    const ticked = within(group(d.checks) as HTMLElement).getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked);
+    expect(ticked).toEqual([true, true, true, true, true, false, false]);
+    expect(submitButton().disabled).toBe(true);
+
+    tickAll(SEVEN_TEXTS.slice(5));
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(decideListingRevision).toHaveBeenCalledWith(LISTING_ID, 2, { dataVersion: 9, outcome: "APPROVED", checks: SEVEN }));
+  });
+
+  it("reviewDecisionForm_checklistAboveBound_nothingSentOneSentence: more than 20 codes send nothing, and the form says to reload", async () => {
+    render(page(Array.from({ length: 21 }, (_, index) => `CHECK_${index + 1}`)));
+    choose(v.outcomes.APPROVED);
+    within(group(d.checks) as HTMLElement).getAllByRole("checkbox").forEach((box) => fireEvent.click(box));
+    fireEvent.click(submitButton());
+
+    expect((await screen.findByRole("alert")).textContent).toBe(d.answers.invalid);
+    expect(decideListingRevision).not.toHaveBeenCalled();
+  });
+
+  it("reviewDecisionForm_noteOverBoundPressed_fieldErrorOnly: a press with a note above 1,000 characters sends nothing and says so under the note, not in the sentence for the whole form", async () => {
+    render(page(CHECKLIST));
+    choose(v.outcomes.NEEDS_CHANGES);
+    typeNote("a".repeat(1001));
+    fireEvent.click(submitButton());
+
+    expect(await screen.findByText(d.answers.noteInvalid)).toBeTruthy();
+    expect(screen.queryByText(d.answers.invalid)).toBeNull();
+    expect(decideListingRevision).not.toHaveBeenCalled();
+  });
 });
 
 describe("ReviewDecisionForm and the takedown marks (listing-publish E06-S9, US-4 AC-7, spec section 6, E06S9-D11, D14, SU-8)", () => {
@@ -439,5 +478,31 @@ describe("ReviewDecisionForm and the takedown marks (listing-publish E06-S9, US-
     fireEvent.click(submitButton());
     expect(await screen.findByText(d.answers.handlingNoteInvalid)).toBeTruthy();
     expect(screen.queryByText(d.answers.invalid)).toBeNull();
+  });
+
+  it("reviewDecisionForm_noteOverBound_fieldErrorOnBlur: leaving the note, or the handling reason, with more than 1,000 characters shows its error under the field and sends nothing", () => {
+    const tooLong = "a".repeat(1001);
+    const messageOf = (field: HTMLElement) => document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent;
+
+    const returned = renderMarked();
+    choose(v.outcomes.NEEDS_CHANGES);
+    typeNote(tooLong);
+    const note = screen.getByRole("textbox", { name: d.note });
+    expect(note.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(note);
+    expect(messageOf(note)).toBe(d.answers.noteInvalid);
+    expect(note.getAttribute("aria-invalid")).toBe("true");
+    returned.unmount();
+
+    renderMarked();
+    choose(v.outcomes.APPROVED);
+    const handling = handlingBox() as HTMLTextAreaElement;
+    fireEvent.change(handling, { target: { value: tooLong } });
+    expect(handling.getAttribute("aria-invalid")).toBeNull();
+    fireEvent.blur(handling);
+    expect(messageOf(handling)).toBe(d.answers.handlingNoteInvalid);
+    expect(handling.getAttribute("aria-invalid")).toBe("true");
+
+    expect(decideListingRevision).not.toHaveBeenCalled();
   });
 });
