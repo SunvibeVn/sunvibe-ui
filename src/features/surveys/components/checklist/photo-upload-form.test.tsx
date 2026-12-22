@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { P1 } from "../../lib/checklist/fixtures.test-support";
@@ -55,5 +56,85 @@ describe("PhotoUploadForm (survey-media spec 6.2 Upload)", () => {
     expect(addFiles).not.toHaveBeenCalled();
     expect(screen.getByText("Choose a category first.")).toBeTruthy();
     expect(screen.getByLabelText(/^Evidence category/).getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("PhotoUploadForm: a photo taken before its category is kept (SV-194)", () => {
+  /** The form over a page that keeps the files, as `useMedia` does. */
+  function setupKeeping() {
+    const addFiles = vi.fn();
+    function Page() {
+      const [kept, setKept] = useState<readonly Blob[]>([]);
+      const media = mediaController({
+        addFiles,
+        kept,
+        keepFiles: (files) => setKept((before) => [...before, ...files]),
+        dropKept: () => setKept([]),
+      });
+      return inChecklist(media.model === null ? null : <PhotoUploadForm model={media.model} />, media);
+    }
+    render(<Page />);
+    return { addFiles };
+  }
+
+  it("keeps the photo, says so, moves to the category, and uploads it once the category is chosen", () => {
+    const { addFiles } = setupKeeping();
+    const shot = photo("camera.jpg");
+    pick("Take photo", shot);
+
+    expect(addFiles).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toContain("1 photo is kept here and not uploaded yet.");
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Evidence category/));
+
+    choose(/^Evidence category/, "DETAIL");
+    expect(addFiles).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
+    expect(addFiles).toHaveBeenCalledTimes(1);
+    expect(addFiles).toHaveBeenCalledWith([shot], { spaceId: null, category: "DETAIL", caption: null });
+    expect(screen.queryByRole("button", { name: /^Upload \d/ })).toBeNull();
+  });
+
+  it("keeps every photo of a library pick and of the next shots, in order", () => {
+    const { addFiles } = setupKeeping();
+    const picked = [photo("a.jpg"), photo("b.jpg")];
+    const shot = photo("c.jpg");
+    pick("Choose photos", ...picked);
+    pick("Take photo", shot);
+    choose(/^Evidence category/, "EXTERIOR_ACCESS");
+    fireEvent.click(screen.getByRole("button", { name: "Upload 3 photos" }));
+    expect(addFiles).toHaveBeenCalledWith([...picked, shot], { spaceId: null, category: "EXTERIOR_ACCESS", caption: null });
+  });
+
+  it("asks again, still keeping the photo, when it is sent without a category", () => {
+    const { addFiles } = setupKeeping();
+    pick("Take photo", photo("camera.jpg"));
+    choose(/^Evidence category/, "DETAIL");
+    choose(/^Placement/, P1);
+    fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
+
+    expect(addFiles).not.toHaveBeenCalled();
+    expect(screen.getByText("Choose a category first.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Upload 1 photo" })).toBeTruthy();
+  });
+
+  it("keeps the photo when the caption is refused, and moves to the caption", () => {
+    const { addFiles } = setupKeeping();
+    choose(/^Evidence category/, "DETAIL");
+    choose(/^Caption/, "Call 0901234567");
+    pick("Take photo", photo("camera.jpg"));
+    expect(addFiles).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Caption/));
+
+    choose(/^Caption/, "Front gate");
+    fireEvent.click(screen.getByRole("button", { name: "Upload 1 photo" }));
+    expect(addFiles).toHaveBeenCalledWith([expect.any(File)], { spaceId: null, category: "DETAIL", caption: "Front gate" });
+  });
+
+  it("drops the kept photos only when the user says so", () => {
+    const { addFiles } = setupKeeping();
+    pick("Take photo", photo("camera.jpg"));
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(screen.queryByRole("button", { name: /^Upload \d/ })).toBeNull();
+    expect(addFiles).not.toHaveBeenCalled();
   });
 });

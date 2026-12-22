@@ -1375,7 +1375,10 @@
           "choose": "Choose photos",
           "take": "Take photo",
           "hint": "JPEG, PNG, WebP or HEIC, up to {maxMb} MB each. {remaining, plural, =0 {This checklist has no place for more photos.} one {# more photo fits in this checklist.} other {# more photos fit in this checklist.}}",
-          "pickCategory": "Choose a category first."
+          "pickCategory": "Choose a category first.",
+          "kept": "{count, plural, one {# photo is} other {# photos are}} kept here and not uploaded yet. Choose a category, then upload.",
+          "uploadKept": "Upload {count, plural, one {# photo} other {# photos}}",
+          "discardKept": "Discard"
         },
         "rows": {
           "title": "Uploads",

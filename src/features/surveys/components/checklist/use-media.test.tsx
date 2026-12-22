@@ -1,4 +1,5 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MediaList } from "../../types";
@@ -74,6 +75,48 @@ describe("useMedia uploads (survey-media spec 6.2)", () => {
     await advance(0);
     unmount();
     expect(signal?.aborted).toBe(true);
+  });
+
+  it("keeps files picked without a category until they are dropped; the leave guard asks meanwhile (SV-194)", async () => {
+    const { result } = await mounted();
+    const files = [photo(), photo()];
+    act(() => result.current.keepFiles([files[0]]));
+    act(() => result.current.keepFiles([files[1]]));
+    expect(result.current.kept).toEqual(files);
+    expect(result.current.uploading).toBe(true);
+    expect(api.createMedia).not.toHaveBeenCalled();
+
+    act(() => result.current.dropKept());
+    expect(result.current.kept).toEqual([]);
+    expect(result.current.uploading).toBe(false);
+  });
+
+  it("leaves no file and no dead row behind a page Next keeps hidden", async () => {
+    api.uploadMediaContent.mockReturnValue(new Promise(() => undefined));
+    const page = pageController();
+    let media!: ReturnType<typeof useMedia>;
+    function Page() {
+      media = useMedia(page);
+      return null;
+    }
+    const at = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Page />
+      </Activity>
+    );
+    const { rerender } = render(at("visible"));
+    await advance(0);
+    act(() => {
+      media.addFiles([photo()], placement);
+      media.keepFiles([photo()]);
+    });
+    await advance(0);
+    expect([media.rows.length, media.kept.length]).toEqual([1, 1]);
+
+    rerender(at("hidden"));
+    rerender(at("visible"));
+    await advance(0);
+    expect([media.rows.length, media.kept.length, media.uploading]).toEqual([0, 0, false]);
   });
 
   it("keeps the list on screen when a later read fails", async () => {

@@ -20,9 +20,13 @@ export type MediaController = {
   /** The uploader's rows and the queue's hold. */
   rows: readonly UploadRow[];
   hold: QueueHold | null;
-  /** A file is still on its way (the leave guard asks first). */
+  /** Files picked before their category (or with a caption to correct): in page memory until uploaded or dropped (SV-194). */
+  kept: readonly Blob[];
+  /** A file is still on its way or kept (the leave guard asks first). */
   uploading: boolean;
   addFiles(files: readonly Blob[], placement: UploadPlacement): void;
+  keepFiles(files: readonly Blob[]): void;
+  dropKept(): void;
   uploadAgain(rowId: string): void;
   /** "Try again": the same photo's bytes again, for a row whose record still awaits content. */
   tryAgain(rowId: string): void;

@@ -141,6 +141,7 @@ export function useMedia(page: ChecklistController): MediaController {
   const queueRef = useRef<UploadQueue | null>(null);
   const [rows, setRows] = useState<readonly UploadRow[]>([]);
   const [hold, setHold] = useState<QueueHold | null>(null);
+  const [kept, setKept] = useState<readonly Blob[]>([]);
 
   // The uploader queue and the poller live while the panel is mounted; the poller reads at once, then by the rules
   // of spec 6.2. Leaving the page (or another user) stops every running upload; nothing is kept.
@@ -214,6 +215,10 @@ export function useMedia(page: ChecklistController): MediaController {
       window.removeEventListener("pageshow", onPageShow);
       detachImages();
       queue.dispose();
+      // Next may keep this page hidden (Activity): no file, and no row of the queue that is gone, waits behind it.
+      setRows([]);
+      setHold(null);
+      setKept([]);
       // Route leave, sign-out or user change (the scope remounts): every object URL is revoked.
       images.dispose();
     };
@@ -316,8 +321,11 @@ export function useMedia(page: ChecklistController): MediaController {
     loadError,
     rows,
     hold,
-    uploading: queueBusy,
+    kept,
+    uploading: queueBusy || kept.length > 0,
     addFiles: (files: readonly Blob[], placement: UploadPlacement) => queueRef.current?.add(files, placement),
+    keepFiles: (files: readonly Blob[]) => setKept((before) => [...before, ...files]),
+    dropKept: () => setKept([]),
     uploadAgain: (rowId: string) => queueRef.current?.againAsNew(rowId),
     tryAgain: (rowId: string) => queueRef.current?.retry(rowId),
     cancelRow: (rowId: string) => queueRef.current?.cancel(rowId),
