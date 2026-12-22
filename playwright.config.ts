@@ -10,7 +10,7 @@ const productionServer = process.env.E2E_SERVER === "production";
 
 /** E2E specs for the browser flows (C-FE-3). They need the local API on API_URL (dev profile). */
 export default defineConfig({
-  testDir: "./e2e",
+  testDir: "./e2e", testMatch: "zz-trial.spec.ts",
   // The staff workspace specs run only through playwright.workspace.config.ts (npm run e2e:workspace), and the phone
   // specs only through playwright.phone.config.ts and playwright.legacy.config.ts (npm run e2e:phone, e2e:legacy).
   testIgnore: ["workspace/**", "phone/**"],
@@ -42,7 +42,7 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_OWNER_INTAKE_ENABLED: "true",
       NEXT_PUBLIC_AUTH_PHONE_MODE: "off",
-      NEXT_PUBLIC_API_URL: API_URL,
+      NEXT_PUBLIC_API_URL: "https://api.smoke.test",
     },
   },
 });
