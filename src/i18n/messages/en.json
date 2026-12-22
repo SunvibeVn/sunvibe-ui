@@ -371,6 +371,7 @@
       "leadNotFound": "Lead not found, or you can no longer see it.",
       "invalidTransition": "The lead cannot move to this status.",
       "concurrent": "Someone else just updated this lead. The lead has been reloaded. Your text is kept.",
+      "noteStillSaving": "This note is still being saved from your first try. Wait a moment, then press Save again: it is not added twice.",
       "ineligibleAssignee": "This person no longer takes leads. The staff list has been reloaded.",
       "badRequest": "Some details are not valid. Please check them.",
       "fields": {

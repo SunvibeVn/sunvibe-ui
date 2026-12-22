@@ -106,14 +106,21 @@ function surveyLoader(deps: OwnerLeadsDeps): (key: DetailKey) => Promise<ApiResu
   return loader;
 }
 
-/** POST /api/v1/staff/owner-leads/{leadId}/activities. */
+/**
+ * POST /api/v1/staff/owner-leads/{leadId}/activities with the Idempotency-Key of the note: the API saves the same key and
+ * note of one user once within 24 hours and answers a repeat with the first entry (`replayed`).
+ */
 export function addNote(
   leadId: string,
   input: AddNoteInput,
+  idempotencyKey: string,
   deps: OwnerLeadsDeps = DEFAULT_DEPS,
 ): Promise<ApiResult<LeadNoteResult>> {
   return deps.callApi((client) =>
-    client.POST("/api/v1/staff/owner-leads/{leadId}/activities", { params: { path: { leadId } }, body: input }),
+    client.POST("/api/v1/staff/owner-leads/{leadId}/activities", {
+      params: { path: { leadId }, header: { "Idempotency-Key": idempotencyKey } },
+      body: input,
+    }),
   );
 }
 

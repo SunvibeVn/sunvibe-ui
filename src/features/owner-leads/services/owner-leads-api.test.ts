@@ -22,7 +22,7 @@ import {
   type OwnerLeadsDeps,
 } from "./owner-leads-api";
 
-type Sent = { method: string; url: URL; body: unknown };
+type Sent = { method: string; url: URL; body: unknown; headers: Headers };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -35,7 +35,7 @@ function fakeServer(reply: (sent: Sent) => Response | Promise<Response> = () => 
     baseUrl: "http://api.test",
     fetch: async (request) => {
       const text = request.method === "GET" || request.method === "DELETE" ? "" : await request.text();
-      const entry: Sent = { method: request.method, url: new URL(request.url), body: text ? JSON.parse(text) : undefined };
+      const entry: Sent = { method: request.method, url: new URL(request.url), body: text ? JSON.parse(text) : undefined, headers: request.headers };
       sent.push(entry);
       return reply(entry);
     },
@@ -178,10 +178,13 @@ describe("getLead", () => {
 describe("writes", () => {
   it("addNote POSTs note and nextActionAt to activities", async () => {
     const { sent, deps } = fakeServer(() => json({}, 201));
-    await addNote("L1", { note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" }, deps);
+    await addNote("L1", { note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" }, "0b6c1c9e-5a8f-4c43-9d36-8f1f7c1e2a10", deps);
     expect(sent[0].method).toBe("POST");
     expect(sent[0].url.pathname).toBe("/api/v1/staff/owner-leads/L1/activities");
     expect(sent[0].body).toEqual({ note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" });
+    // SV-245: the key goes in its header, never in the body or the URL.
+    expect(sent[0].headers.get("Idempotency-Key")).toBe("0b6c1c9e-5a8f-4c43-9d36-8f1f7c1e2a10");
+    expect(sent[0].url.search).toBe("");
   });
 
   it("changeStatus POSTs the body to status-changes", async () => {

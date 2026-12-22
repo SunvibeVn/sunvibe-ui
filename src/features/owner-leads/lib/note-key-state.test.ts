@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { createTabMemory } from "@/features/lead-shared/client";
+
+import { createNoteKeys } from "./note-key-state";
+
+const OWNER = { userId: "U1", leadId: "L1" };
+
+function keysIn(memory = createTabMemory()) {
+  let made = 0;
+  const newKey = () => `key-${(made += 1)}`;
+  const of = (owner = OWNER) => createNoteKeys(memory.drafts, owner, newKey);
+  return { memory, of };
+}
+
+describe("the Idempotency-Key of a note (SV-245)", () => {
+  it("is the same for every sending of the same text, also after the form was drawn again", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called, no answer");
+    expect(of().keyFor("called, no answer")).toBe(first);
+    expect(of().keyFor("called, no answer")).toBe(first);
+  });
+
+  it("is new when the text changes", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called");
+    expect(of().keyFor("called twice")).not.toBe(first);
+  });
+
+  it("is new after the note was saved, for the same text too", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called, no answer");
+    of().drop();
+    expect(of().keyFor("called, no answer")).not.toBe(first);
+  });
+
+  it("belongs to one lead and one person", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called");
+    expect(of({ ...OWNER, leadId: "L2" }).keyFor("called")).not.toBe(first);
+    expect(of({ ...OWNER, userId: "U2" }).keyFor("called")).not.toBe(first);
+    expect(of().keyFor("called")).toBe(first);
+  });
+
+  it("goes with the drafts on a sign-out, the kept text included", () => {
+    const { memory, of } = keysIn();
+    memory.guard.observe({ status: "signed-in", user: { userId: "U1" } });
+    const first = of().keyFor("called");
+    memory.guard.observe({ status: "signed-out", user: null });
+    expect(memory.drafts.get({ ...OWNER, form: "noteKey" })).toBeUndefined();
+    expect(of().keyFor("called")).not.toBe(first);
+  });
+
+  it("makes a key the API accepts", () => {
+    expect(createNoteKeys(createTabMemory().drafts, OWNER).keyFor("called")).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+  });
+});

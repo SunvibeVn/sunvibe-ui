@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/features/auth/client";
 import { statusLabelKey } from "@/features/lead-shared";
-import { useDraft } from "@/features/lead-shared/client";
+import { tabDrafts, useDraft } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type CommandMessage, failureMessage } from "../lib/command-flow";
@@ -23,6 +23,7 @@ import {
   noteMessage,
 } from "../lib/history-entry";
 import { submitNote } from "../lib/note-flow";
+import { createNoteKeys } from "../lib/note-key-state";
 import { utf16Length } from "../lib/note-length";
 import {
   type OriginalChoice,
@@ -141,10 +142,13 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         : { kind: "none" };
 
   async function saveNote(prev: EntryState, sent: string): Promise<EntryState> {
-    const outcome = await submitNote({ leadId, note: activity, nextAction: "" });
+    const keys = createNoteKeys(tabDrafts, { userId, leadId });
+    const outcome = await submitNote({ leadId, note: activity, nextAction: "" }, { keys });
     switch (outcome.kind) {
       case "saved":
         controller.applyNoteResult(outcome.result);
+        // The note was saved by an earlier sending: what happened to the lead since is not on the page.
+        if (outcome.replayed) await controller.reload();
         clearActivity(sent);
         clearTarget();
         onSaved();
@@ -159,6 +163,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         }
         return prev;
       case "stale":
+      case "still-saving":
         await controller.reload();
         break;
       case "gone":

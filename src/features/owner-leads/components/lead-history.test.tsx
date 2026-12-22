@@ -297,3 +297,93 @@ describe("LeadHistory, a server without the paged read", { timeout: 40_000 }, ()
     expect(card().querySelectorAll("thead th")).toHaveLength(5);
   });
 });
+
+const line = (text: string) => screen.queryByText(text);
+
+describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
+  it("makes one note of a lost answer and the next Save", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("called, no answer");
+    server.nextNote = "lost";
+    await save();
+    expect(await screen.findByText(en.OwnerLeads.errors.generic)).toBeTruthy();
+    expect((screen.getByLabelText(H.activityLabel) as HTMLInputElement).value).toBe("called, no answer");
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.history.filter(({ note }) => note === "called, no answer")).toHaveLength(1);
+    expect(rows().slice(2)).toEqual([["3", "note 3"], ["4", "called, no answer"]]);
+    expect(server.keys).toHaveLength(2);
+    expect(server.keys[0]).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+    expect(server.keys[1]).toBe(server.keys[0]);
+  });
+
+  it("still makes one note when the page was left and opened again before the next Save", async () => {
+    const { unmount } = await openLead();
+    await typeEntry("called, no answer");
+    server.nextNote = "lost";
+    await save();
+    await screen.findByText(en.OwnerLeads.errors.generic);
+    unmount();
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(5));
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.history).toHaveLength(4);
+    expect(numbers()).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("sends the next note under a new key, with the same text too", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    for (const count of [4, 5]) {
+      await typeEntry("called, no answer");
+      await save();
+      await waitFor(() => expect(rows()).toHaveLength(count));
+    }
+    expect(new Set(server.keys).size).toBe(2);
+    expect(server.history).toHaveLength(5);
+  });
+
+  it("shows what happened to the lead since when the retry finds the note saved", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("called, no answer");
+    server.nextNote = "lost";
+    await save();
+    await screen.findByText(en.OwnerLeads.errors.generic);
+    server.history.push({ ...entry(5), type: "STATUS_CHANGED", note: "too expensive", fromStatus: "ON_HOLD", toStatus: "REJECTED" });
+    Object.assign(server, { status: "REJECTED", version: 4 });
+    await save();
+    await waitFor(() => expect(rows().slice(3)).toEqual([["4", "called, no answer"], ["5", "too expensive"]]));
+    expect(line(H.saved)).toBeTruthy();
+    expect(line(H.keptDraft)).toBeNull();
+    expect(screen.queryByLabelText(H.add)).toBeNull();
+  });
+
+  it("says that the first sending is still being saved, and keeps the text and the key", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("called, no answer");
+    server.nextNote = "CONCURRENT_MODIFICATION";
+    await save();
+    expect(await screen.findByText(en.OwnerLeads.errors.noteStillSaving)).toBeTruthy();
+    expect(line(en.OwnerLeads.errors.concurrent)).toBeNull();
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.keys[1]).toBe(server.keys[0]);
+  });
+
+  it("sends a refused key's note under a new one", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("called, no answer");
+    server.nextNote = "IDEMPOTENCY_KEY_REUSED";
+    await save();
+    expect(await screen.findByText(en.OwnerLeads.errors.generic)).toBeTruthy();
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.keys[1]).not.toBe(server.keys[0]);
+    expect(server.history).toHaveLength(4);
+  });
+});
