@@ -373,6 +373,11 @@ describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000
   const press = (name: string) => act(async () => void fireEvent.click(g3().getByRole("button", { name })));
   const TYPED = ["Measured again with the owner", "2026-10-23", "Laser meter on site"];
 
+  beforeEach(() => {
+    // jsdom lays nothing out: it has no scrollIntoView.
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
   /** Changes what B measured, writes the correction and saves it into a connection that is gone. */
   async function saveWithoutConnection() {
     server.view = measuredByB();
