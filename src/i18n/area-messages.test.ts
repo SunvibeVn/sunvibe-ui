@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { messagesFor, type MessageArea } from "./area-messages.server";
-import { createNamespaceReader, isRenderedFile, providerOf } from "./client-namespaces.test-support";
+import { type AreaTexts, createNamespaceReader, isRenderedFile } from "./client-namespaces.test-support";
+import en from "./messages/en.json";
+import vi from "./messages/vi.json";
 
 // SV-026: a page is sent only the namespaces its area names, so a text that is not sent would show its key instead.
 
@@ -18,7 +20,11 @@ const sources = readdirSync(path.join(REPO, "src"), { recursive: true, encoding:
   .map((file) => `src/${file.replaceAll("\\", "/")}`)
   .filter((file) => /\.tsx?$/.test(file) && !/\.test(?:-support)?\.tsx?$/.test(file));
 const rendered = sources.filter(isRenderedFile).sort();
-const sentMessages = (area: string): object => messagesFor(area as MessageArea);
+const ENGLISH: readonly string[] = ["workspace", "property-confirmations"] satisfies MessageArea[];
+const textsOf = (area: string): AreaTexts => ({
+  sent: messagesFor(area as MessageArea),
+  all: ENGLISH.includes(area) ? en : vi,
+});
 
 describe("every page is sent the texts its client components read (SV-026)", () => {
   const reader = createNamespaceReader(readFile);
@@ -40,7 +46,7 @@ describe("every page is sent the texts its client components read (SV-026)", () 
   // Red here: the namespace is named in src/i18n/area-messages.server.ts as one this area does not read. Add it to the
   // area there, or take it off the list so that every page gets it.
   it.each(rendered)("%s", (file) => {
-    expect(reader.missingIn(file, sentMessages)).toEqual([]);
+    expect(reader.missingIn(file, textsOf)).toEqual([]);
   });
 
   it("finds what the pages read, through the entries of the features", () => {
@@ -53,11 +59,16 @@ describe("every page is sent the texts its client components read (SV-026)", () 
     expect(namespacesOf("src/app/(marketing)/page.tsx")).not.toContain("Home");
   });
 
-  it("only the layouts, one page and AreaMessagesProvider hold a provider", () => {
+  it("knows every provider: only a layout or a page holds one, with the messages of an area", () => {
     const holders = sources.filter((file) => /<(?:NextIntlClientProvider|AreaMessagesProvider)\b/.test(readFile(file) ?? ""));
-    const outside = holders.filter((file) => !isRenderedFile(file));
-    expect(outside).toEqual(["src/components/layout/area-messages-provider.tsx"]);
-    for (const file of holders.filter(isRenderedFile)) expect(() => providerOf(file, readFile(file) ?? "")).not.toThrow();
+    const others = holders.filter((file) => !/^src\/app\/(?:.+\/)?(?:layout|page)\.tsx$/.test(file));
+    expect(others).toEqual(["src/components/layout/area-messages-provider.tsx"]);
+    for (const file of holders.filter(isRenderedFile)) expect(reader.providerOf(file), file).toBeDefined();
+  });
+
+  it("has no page in JavaScript, which the check would not read", () => {
+    const files = readdirSync(path.join(REPO, "src/app"), { recursive: true, encoding: "utf8" });
+    expect(files.filter((file) => /\.jsx?$/.test(file))).toEqual([]);
   });
 });
 
@@ -86,13 +97,21 @@ describe("messagesFor (SV-026)", () => {
 describe("the check itself", () => {
   const LAYOUT = `import { NextIntlClientProvider } from "next-intl";
 export default function L({ children }) { return <NextIntlClientProvider messages={messagesFor("root")}>{children}</NextIntlClientProvider>; }`;
-  const areas: Record<string, object> = { root: { Shared: {} }, shop: { Shop: { form: {} } }, staff: { Staff: {} } };
+  const all = { Shared: {}, Shop: { form: { send: "Send" }, list: { empty: "None" } }, Staff: {} };
+  const areas: Record<string, object> = {
+    root: { Shared: all.Shared },
+    shop: { Shop: all.Shop },
+    "shop-form": { Shop: { form: all.Shop.form } },
+    staff: { Staff: all.Staff },
+  };
   const reads = (namespace: string) => `"use client";
 import { useTranslations } from "next-intl";
 export function C() { return useTranslations("${namespace}")("a"); }`;
 
+  const layout = (provider: string, area: string) => `export default () => <${provider} messages={messagesFor("${area}")} />;`;
+
   const missing = (files: Record<string, string>, entry = "src/app/page.tsx") =>
-    createNamespaceReader((file) => ({ "src/app/layout.tsx": LAYOUT, ...files })[file]).missingIn(entry, (area) => areas[area]);
+    createNamespaceReader((file) => ({ "src/app/layout.tsx": LAYOUT, ...files })[file]).missingIn(entry, (area) => ({ sent: areas[area], all }));
 
   it("names the page, the namespace and the component of a text that is not sent", () => {
     const page = `import { C } from "@/features/x"; export default () => <C />;`;
@@ -120,13 +139,39 @@ export function C() { return useTranslations("${namespace}")("a"); }`;
   });
 
   it("adds an area to the layouts above it, and a plain provider replaces them", () => {
-    const layout = (provider: string, area: string) => `export default () => <${provider} messages={messagesFor("${area}")} />;`;
     const page = `import { C } from "@/c"; import { S } from "@/s"; export default 1;`;
     const files = { "src/app/(a)/b/page.tsx": page, "src/c.tsx": reads("Shop.form"), "src/s.tsx": reads("Shared").replace("C()", "S()") };
     const entry = "src/app/(a)/b/page.tsx";
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("AreaMessagesProvider", "shop") }, entry)).toEqual([]);
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("NextIntlClientProvider", "shop") }, entry)).toHaveLength(1);
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("NextIntlClientProvider", "staff") }, entry)).toHaveLength(2);
+  });
+
+  it("a header beside the provider gets only the texts from above it", () => {
+    const layout = (body: string) => `import { C } from "@/c"; export default ({ children }) => ${body};`;
+    const provider = (children: string) => `<AreaMessagesProvider messages={messagesFor("shop")}>${children}</AreaMessagesProvider>`;
+    const check = (body: string) =>
+      missing({ "src/app/(a)/layout.tsx": layout(body), "src/c.tsx": reads("Shop") }, "src/app/(a)/layout.tsx");
+    expect(check(`<Shell header={<C />}>${provider("{children}")}</Shell>`)).toHaveLength(1);
+    expect(check(provider("<Shell header={<C />}>{children}</Shell>"))).toEqual([]);
+  });
+
+  it("a namespace sent in part: a key of a group that is not sent is missing", () => {
+    const files = (key: string) => ({
+      "src/app/(a)/layout.tsx": layout("NextIntlClientProvider", "shop-form"),
+      "src/app/(a)/page.tsx": `import { C } from "@/c"; export default C;`,
+      "src/c.tsx": reads("Shop").replace('"a"', key),
+    });
+    expect(missing(files('"form.send"'), "src/app/(a)/page.tsx")).toEqual([]);
+    expect(missing(files('"list.empty"'), "src/app/(a)/page.tsx")).toEqual([
+      'src/app/(a)/page.tsx is not sent "Shop.list.empty", which src/c.tsx reads',
+    ]);
+    expect(missing(files("`list.${name}`"), "src/app/(a)/page.tsx")).toHaveLength(1);
+  });
+
+  it("follows a namespace export", () => {
+    const files = { "src/all.ts": `export * as shop from "./shop";`, "src/shop/index.ts": `export { C } from "./c";`, "src/shop/c.tsx": reads("Shop") };
+    expect(missing({ ...files, "src/app/page.tsx": `import { shop } from "@/all"; export default shop.C;` })).toHaveLength(1);
   });
 
   it("the global error page has no provider", () => {
@@ -138,6 +183,9 @@ export function C() { return useTranslations("${namespace}")("a"); }`;
     expect(() => missing(page(`export default () => useTranslations(name);`))).toThrow(/literal/);
     expect(() => missing(page(`export default () => useTranslations();`))).toThrow(/literal/);
     expect(() => missing({ "src/app/page.tsx": `import * as intl from "next-intl"; export default 1;` })).toThrow(/by its name/);
+    expect(() => missing({ "src/app/page.tsx": `import { useTranslations } from "use-intl"; export default 1;` })).toThrow(/next-intl/);
+    const passedOn = { "src/app/page.tsx": `import { useTranslations } from "@/t"; export default 1;`, "src/t.ts": `export { useTranslations } from "next-intl";` };
+    expect(() => missing(passedOn)).toThrow(/pass on/);
     expect(() => missing({ "src/app/page.tsx": `export default () => <NextIntlClientProvider messages={en} />;` })).toThrow(/messagesFor/);
   });
 });

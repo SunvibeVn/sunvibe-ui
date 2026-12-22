@@ -8,16 +8,19 @@ import { messagesFor } from "@/i18n/area-messages.server";
 // header's sign-in item read in the browser, so that nothing here reads the request and the page stays static.
 export default function PublicListingLayout({ children }: LayoutProps<"/">) {
   return (
-    <SiteShell
-      publicBaseText
-      headerActions={
-        <>
-          <WorkspaceLink />
-          <UserMenuPanel />
-        </>
-      }
-    >
-      <AreaMessagesProvider messages={messagesFor("public-site")}>{children}</AreaMessagesProvider>
-    </SiteShell>
+    // Around the frame, so that the header can hold a form of these pages too.
+    <AreaMessagesProvider messages={messagesFor("public-site")}>
+      <SiteShell
+        publicBaseText
+        headerActions={
+          <>
+            <WorkspaceLink />
+            <UserMenuPanel />
+          </>
+        }
+      >
+        {children}
+      </SiteShell>
+    </AreaMessagesProvider>
   );
 }
