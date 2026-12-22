@@ -13,6 +13,7 @@ import type { ChecklistProblem } from "../../schemas/checklist";
 import { SurveyTextField } from "../survey/survey-text-field";
 
 import { checklistProblemText } from "./checklist-copy";
+import { ProblemText } from "./problem-text";
 
 /** How a field's value is entered (survey-checklist spec 4.6). */
 export type ValueKind =
@@ -453,7 +454,7 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, disabl
               {t("checklist.terms.addFee")}
             </Button>
           )}
-          {error("") !== undefined && <p className="text-sm text-rose-600">{error("")}</p>}
+          {error("") !== undefined && <ProblemText>{error("")}</ProblemText>}
         </div>
       );
     }

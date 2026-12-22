@@ -43,6 +43,7 @@ import type {
 } from "../../types";
 import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
+import { useSessionReturn } from "./use-session-return";
 
 export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: ChecklistView } | { state: "error"; error: ChecklistUiError };
 
@@ -142,6 +143,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       live.current = false;
     };
   }, [userId, read]);
+
+  // Back after an outage the page stayed through (SV-191): the read says what the user may still see and do.
+  useSessionReturn(() => void read());
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a checklist the user can no longer see never shows again while the new read runs (W16-32), and the map of G1

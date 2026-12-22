@@ -9,6 +9,7 @@ import { ArrowLeftIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
+import { SessionOutageNotice } from "@/features/auth/client";
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
 import { contextOf } from "../../lib/checklist/correction-rule";
@@ -65,7 +66,8 @@ function LeaveGuard({ userId, leadId, checklistId, reviewTyped }: LeaveGuardProp
  * A-16): read in the browser only; a `[leadId]` that is not the checklist's lead redirects to the right route. Header,
  * banners, the status and decision of the revision, the read-only reason or the takeover prompt, tabs Edit, Preview and
  * for a reviewer Review (in the URL), the takeovers with their snapshots. English, Vietnam dates and times, one column
- * below `md`.
+ * below `md`. Once loaded it stays on screen while the session cannot be restored, with the notice that says so: its
+ * photos on their way and typed review exist only here (SV-191).
  */
 export function ChecklistPage({ leadId, checklistId }: { leadId: string; checklistId: string }) {
   const t = useTranslations("OwnerLeads");
@@ -167,6 +169,8 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
       <ChecklistMediaScope>
         <LeaveGuard userId={controller.userId} leadId={controller.leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         <div className="space-y-4">
+          {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
+          <SessionOutageNotice className="sticky top-16 z-[35] md:top-20" />
           {back}
           <ChecklistHeader />
           {snapshot !== null ? (

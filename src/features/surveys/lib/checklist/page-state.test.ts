@@ -98,6 +98,8 @@ describe("checkpointFailure (security M2: a 404 on a snapshot leaves like any 40
     expect(checkpointFailure({ kind: "not-found" })).toBe("leave");
     expect(checkpointFailure({ kind: "signed-out" })).toBe("session");
     expect(checkpointFailure({ kind: "retry" })).toBe("inline");
+    // The page stays during an outage (SV-191): the snapshot says it did not load.
+    expect(checkpointFailure({ kind: "unavailable" })).toBe("inline");
     expect(checkpointFailure({ kind: "forbidden" })).toBe("inline");
   });
 });

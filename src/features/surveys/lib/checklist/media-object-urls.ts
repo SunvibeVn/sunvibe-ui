@@ -44,7 +44,8 @@ export type ObjectUrlDeps = {
   onChange(): void;
 };
 
-type Stored = ImageEntry & { mediaId: string };
+/** `missed`: no answer came (not a refusal of the photo), so another read may still get it. */
+type Stored = ImageEntry & { mediaId: string; missed?: true };
 
 type Job = { key: string; mediaId: string; variant: MediaVariant; download: boolean; done?: (result: DownloadResult) => void };
 type Running = Job & { controller: AbortController };
@@ -252,7 +253,8 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       readAgainLater(job, IMAGE_RETRY_MS[failed]);
       return;
     }
-    if (!job.download) entries.set(job.key, { state: "unavailable", mediaId: job.mediaId });
+    const missed = transient || result.kind === "unavailable";
+    if (!job.download) entries.set(job.key, { state: "unavailable", mediaId: job.mediaId, ...(missed ? { missed } : {}) });
     job.done?.({ ok: false, error });
     changed();
   }
@@ -349,6 +351,14 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       const rechecked = recheckOtherVisit();
       if (blocked) unblock();
       else if (!rechecked) return;
+      changed();
+    },
+    /** The session is back after an outage the page stayed through (SV-191): images that got no answer are read again. */
+    sessionReturned(): void {
+      const missed = [...entries].filter(([, entry]) => entry.missed);
+      if (missed.length === 0) return;
+      for (const [key] of missed) revokeEntry(key);
+      epoch += 1;
       changed();
     },
     /** Grows whenever reads may start again; the parts showing images ask again on a new value. */

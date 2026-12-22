@@ -133,8 +133,12 @@ describe("submitFailureStep (spec 7.3: by code and field)", () => {
     });
   });
 
+  it("says that nothing was sent while the session cannot be restored: the page stays (SV-191)", () => {
+    expect(submitFailureStep({ kind: "unavailable" })).toEqual({ kind: "message", texts: ["checklist.errors.session"], reload: false });
+  });
+
   it("leaves the answers of the page to the page", () => {
-    for (const kind of ["not-found", "signed-out", "unavailable", "forbidden", "read-only", "takeover-required", "surveyor-ineligible"] as const) {
+    for (const kind of ["not-found", "signed-out", "forbidden", "read-only", "takeover-required", "surveyor-ineligible"] as const) {
       expect(submitFailureStep({ kind })).toEqual({ kind: "page" });
     }
   });

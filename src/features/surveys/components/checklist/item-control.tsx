@@ -38,12 +38,19 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
   const rel = problemsUnder(problems, unitPath(panel.group, panel.input as never, unitKey));
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
+  const receiverError = error("receivedByUserId") ?? (needsRelayBasis(stored, item, userId) ? undefined : error("relayBasis", "text", 500));
   const set = (patch: Partial<Item>) => panel.setUnit(unitKey, { ...item, ...patch });
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <FormField id={`${id}-presence`} label={t("checklist.fields.presence")} error={error("presence")}>
-          <Select id={`${id}-presence`} value={item.presence} onChange={(event) => set({ presence: event.target.value as Item["presence"] })}>
+          <Select
+            id={`${id}-presence`}
+            value={item.presence}
+            invalid={error("presence") !== undefined}
+            aria-describedby={describedBy(`${id}-presence`, error("presence"))}
+            onChange={(event) => set({ presence: event.target.value as Item["presence"] })}
+          >
             <option value="YES">{t("checklist.values.yesNo.YES")}</option>
             <option value="NO">{t("checklist.values.yesNo.NO")}</option>
           </Select>
@@ -52,6 +59,8 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
           <Select
             id={`${id}-source`}
             value={item.source}
+            invalid={error("source") !== undefined}
+            aria-describedby={describedBy(`${id}-source`, error("source"))}
             onChange={(event) => {
               const source = event.target.value as Item["source"];
               set(source === "OWNER_STATED" ? { source } : { source, confirmedOn: null, receivedByUserId: null, relayBasis: null });
@@ -78,13 +87,14 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
             id={`${id}-receiver`}
             label={t("checklist.receiver.label")}
             required
-            error={error("receivedByUserId") ?? (needsRelayBasis(stored, item, userId) ? undefined : error("relayBasis", "text", 500))}
+            error={receiverError}
             hint={t("checklist.receiver.nobodyListed")}
           >
             <Select
               id={`${id}-receiver`}
               value={item.receivedByUserId ?? ""}
-              aria-describedby={describedBy(`${id}-receiver`, error("receivedByUserId"), true)}
+              invalid={receiverError !== undefined}
+              aria-describedby={describedBy(`${id}-receiver`, receiverError, true)}
               onChange={(event) =>
                 set({
                   receivedByUserId: event.target.value === "" ? null : event.target.value,

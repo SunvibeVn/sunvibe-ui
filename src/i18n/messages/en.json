@@ -953,7 +953,8 @@
         "takeoverNotAllowed": "You cannot take over this draft now. The checklist has been reloaded.",
         "alreadyDecided": "This revision has a decision now. It is shown above.",
         "badRequest": "Some details are not valid. Please check them.",
-        "failed": "Something went wrong. Please try again."
+        "failed": "Something went wrong. Please try again.",
+        "session": "Nothing was sent: we couldn''t reach the server to restore your session. Choose “Try again” at the top of the page, then do this again."
       },
       "takeover": {
         "prompt": "You are the new assignee. Take over this draft before editing.",
@@ -1021,6 +1022,7 @@
         "unsaved": "Unsaved changes",
         "notSaved": "Not saved: {reason}",
         "notSavedNetwork": "Not saved. Check your connection and save again.",
+        "notSavedSession": "Not saved. We couldn''t reach the server to restore your session. Choose “Try again” above, then save.",
         "reasonInvalid": "check the marked fields.",
         "reasonServer": "some details are not valid.",
         "reasonFailed": "please try again.",

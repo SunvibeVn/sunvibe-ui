@@ -12,6 +12,7 @@ export type {
 } from "./session/api-client";
 export { RequireRole } from "./components/require-role";
 export { RequireSession } from "./components/require-session";
+export { SessionOutageNotice } from "./components/session-outage-notice";
 export { useSessionTexts } from "./components/session-screens";
 export { englishSessionTexts } from "./lib/english-session-texts";
 export { ForbiddenNotice } from "./components/forbidden-notice";

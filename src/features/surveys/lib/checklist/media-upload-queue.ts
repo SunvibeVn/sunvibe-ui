@@ -134,7 +134,6 @@ const STOPS: ReadonlySet<MediaUiError["kind"]> = new Set([
   "not-found",
   "forbidden",
   "signed-out",
-  "unavailable",
   "surveyor-ineligible",
 ]);
 
@@ -144,6 +143,8 @@ const secondsOr = (error: MediaUiError, fallbackMs: number): number =>
 export function createUploadQueue(deps: UploadQueueDeps) {
   let rows: Row[] = [];
   let snapshot: readonly UploadRow[] = [];
+  /** A call was not sent because the session cannot be restored for now: nothing starts until it is back (SV-191). */
+  let sessionLost = false;
   let holdState: QueueHold | null = null;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   let isStopped = false;
@@ -244,6 +245,11 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       case "rate-expensive":
         set(row, { state: "waiting", error, progress: null, controller: null });
         holdQueue("expensive", secondsOr(error, EXPENSIVE_HOLD_MS));
+        return true;
+      case "unavailable":
+        // Still signed in: the file keeps its record and key and waits for the session, not for a tap on its row.
+        sessionLost = true;
+        set(row, { state: "waiting", error: null, progress: null, controller: null });
         return true;
       default:
         return false;
@@ -444,7 +450,7 @@ export function createUploadQueue(deps: UploadQueueDeps) {
   }
 
   function pump() {
-    if (disposed || isStopped || holdState !== null) return;
+    if (disposed || isStopped || sessionLost || holdState !== null) return;
     for (const row of rows) {
       if (inFlight >= MAX_PARALLEL_UPLOADS) break;
       if (row.state !== "waiting") continue;
@@ -511,6 +517,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     add(files: readonly Blob[], placement: UploadPlacement): void {
       if (disposed || files.length === 0) return;
       isStopped = false;
+      // Without a session the first call says so again, and nothing is sent.
+      sessionLost = false;
       rows = [...rows, ...files.map((file) => newRow(file, placement))];
       publish();
       pump();
@@ -518,6 +526,11 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     rows: (): readonly UploadRow[] => snapshot,
     hold: (): QueueHold | null => holdState,
     stopped: (): boolean => isStopped,
+    /** The session is back after an outage: the files that waited for it go on. */
+    sessionReturned(): void {
+      sessionLost = false;
+      pump();
+    },
     /** Whether a file is still on its way (the leave guard asks before leaving). */
     running: (): boolean => rows.some((row) => RUNNING.has(row.state)),
     /** "Upload again": the same file as a new photo (a new key); the old row goes. */

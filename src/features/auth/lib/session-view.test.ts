@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionSnapshot, SessionUser } from "../session/session-store";
 import {
   afterSignOut,
+  contentKept,
   exitView,
   nextExit,
   fillSeconds,
@@ -43,6 +44,21 @@ describe("sessionView (W10-34)", () => {
 
   it("sessionView_signedIn_isContent", () => {
     expect(sessionView({ status: "signed-in", user })).toBe("content");
+  });
+});
+
+describe("contentKept (SV-191)", () => {
+  it("keeps the page of the same user while the session cannot be confirmed, only when a part of it asks", () => {
+    expect(contentKept({ status: "unavailable", user }, 1)).toBe(true);
+    expect(contentKept({ status: "restoring", user }, 1)).toBe(true);
+    expect(contentKept({ status: "unavailable", user }, 0)).toBe(false);
+  });
+
+  it("never for a session that is over, or for nobody", () => {
+    expect(contentKept({ status: "signed-out", user: null, endedBy: "expired" }, 1)).toBe(false);
+    expect(contentKept({ status: "signed-out", user }, 1)).toBe(false);
+    expect(contentKept({ status: "restoring", user: null }, 1)).toBe(false);
+    expect(contentKept({ status: "unavailable", user: null }, 1)).toBe(false);
   });
 });
 

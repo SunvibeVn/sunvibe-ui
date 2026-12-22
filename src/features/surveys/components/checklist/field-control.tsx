@@ -17,6 +17,7 @@ import { SurveyTextField } from "../survey/survey-text-field";
 
 import { useChecklistPage } from "./checklist-context";
 import { checklistProblemText } from "./checklist-copy";
+import { ProblemText } from "./problem-text";
 import { Provenance } from "./provenance";
 import type { Panel } from "./use-panel";
 import { type ValueKind, ValueEditor } from "./value-editor";
@@ -109,6 +110,7 @@ export function FieldControl({
     state === "UNKNOWN" && unconfirmed ? t("checklist.states.UNCONFIRMED") : t(`checklist.states.${state}`);
   const sources = sourced ? SOURCES[sourced].filter((source) => source !== "OWNER_FORM" || ownerFormAllowed) : [];
   const relayNeeded = needsRelayBasis(stored, unit, userId);
+  const receiverError = error("receivedByUserId") ?? (relayNeeded ? undefined : error("relayBasis", "text", 500));
   const options = receiverOptions(view.leadStaff ?? [], userId);
 
   return (
@@ -133,7 +135,7 @@ export function FieldControl({
           </label>
         ))}
       </div>
-      {error("state") !== undefined && <p className="text-sm text-rose-600">{error("state")}</p>}
+      {error("state") !== undefined && <ProblemText>{error("state")}</ProblemText>}
       {aids}
       {unit.state === "VALUE" && renderValue !== undefined && renderValue(unit.value, (value) => set(afterEdit({ ...unit, value })), problemsUnder(rel, "value"))}
       {unit.state === "VALUE" && renderValue === undefined && (
@@ -148,7 +150,7 @@ export function FieldControl({
         />
       )}
       {unit.state === "VALUE" && rel.value !== undefined && kind.kind !== "text" && kind.kind !== "integer" && kind.kind !== "area" && kind.kind !== "date" && kind.kind !== "enum" && (
-        <p className="text-sm text-rose-600">{error("value")}</p>
+        <ProblemText>{error("value")}</ProblemText>
       )}
       {unit.state === "NOT_APPLICABLE" && (
         <SurveyTextField
@@ -204,7 +206,7 @@ export function FieldControl({
                 id={`${baseId}-receiver`}
                 label={t("checklist.receiver.label")}
                 required
-                error={error("receivedByUserId") ?? (relayNeeded ? undefined : error("relayBasis", "text", 500))}
+                error={receiverError}
                 hint={
                   <span className="block space-y-1">
                     <span className="block">{t("checklist.receiver.notListed")}</span>
@@ -215,8 +217,8 @@ export function FieldControl({
                 <Select
                   id={`${baseId}-receiver`}
                   value={unit.receivedByUserId ?? ""}
-                  invalid={error("receivedByUserId") !== undefined}
-                  aria-describedby={describedBy(`${baseId}-receiver`, error("receivedByUserId"), true)}
+                  invalid={receiverError !== undefined}
+                  aria-describedby={describedBy(`${baseId}-receiver`, receiverError, true)}
                   onChange={(event) =>
                     set({
                       ...unit,
