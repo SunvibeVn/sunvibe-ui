@@ -10,7 +10,9 @@ import { Pagination } from "@/components/ui/pagination";
 import { paginationRange } from "@/components/ui/pagination-range";
 import { Tabs } from "@/components/ui/tabs";
 import { useSession } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import { viewerOf } from "@/features/workspace";
+import { useTabReturn } from "@/lib/use-tab-return";
 import { type ListOutcome, useUrlList } from "@/lib/use-url-list";
 
 import { groupSurveyRows } from "../lib/survey-groups";
@@ -39,6 +41,10 @@ const hrefOf = (state: SurveyListState): string => `${SURVEYS_PATH}?${serializeS
 /** The Reviews tab reads the review queue instead (`ReviewQueue`). */
 const isReviewsTab = (state: SurveyListState): boolean => state.tab === "reviews";
 
+/** A read that got no answer says nothing about the rows on screen; a 403 does. */
+const keepsRows = (error: SurveyUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
+const always = (): boolean => true;
+
 async function loadSurveys(state: SurveyListState): Promise<ListOutcome<NonNullable<SurveyPage>, SurveyUiError>> {
   const result = await listSurveys(toSurveyApiQuery(state));
   const error = toSurveyUiError(result);
@@ -47,14 +53,14 @@ async function loadSurveys(state: SurveyListState): Promise<ListOutcome<NonNulla
 
 function SurveyListContent() {
   const t = useTranslations("Surveys");
-  const { user } = useSession();
+  const { user, status: sessionStatus } = useSession();
   const userId = user?.userId ?? null;
   // Key on the role values: the session store replaces `roles` on every token refresh.
   const rolesKey = (user?.roles ?? []).join(",");
   const viewer = useMemo(() => viewerOf(rolesKey === "" ? [] : rolesKey.split(",")), [rolesKey]);
   // The URL is read for THIS viewer, so a SALE never sends `scope=all` (spec 6.5).
   const parse = useCallback((params: URLSearchParams) => parseSurveyListState(params, viewer), [viewer]);
-  const { state, normalized, page, status, retry, setFilter } = useUrlList({
+  const { state, normalized, page, status, retry, refresh, setFilter } = useUrlList({
     path: SURVEYS_PATH,
     userId,
     parse,
@@ -62,10 +68,17 @@ function SurveyListContent() {
     withFilter: withSurveyFilter,
     load: loadSurveys,
     skips: isReviewsTab,
+    keepsRows,
     // An appointment that moved to someone else meanwhile does not show again on Back while the new read runs.
     forgetWhenHidden: true,
   });
   const reviews = isReviewsTab(state);
+
+  // As the lead list (SV-200). The Reviews tab reads again only after an outage: its queue is never polled.
+  useTabReturn(() => {
+    if (sessionStatus === "signed-in") refresh(always);
+  });
+  useSessionReturn(() => refresh(always));
 
   if (userId === null) return null;
 

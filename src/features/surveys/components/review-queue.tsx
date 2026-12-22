@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { paginationRange } from "@/components/ui/pagination-range";
 import { useSession } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { reviewHref, reviewReasonKey, reviewRows } from "../lib/review-queue";
@@ -106,7 +107,8 @@ function Rows({ page, state }: { page: ChecklistReviewQueue; state: SurveyListSt
 /**
  * The "Reviews" tab of `/workspace/surveys` (survey-checklist submission spec 6.2, A-9): the submitted revisions of the
  * leads the viewer can see, oldest first, each with who submitted it and whether this viewer can review it or why not.
- * One read per user and URL: the queue has no read budget, so it is never polled (handoff 6).
+ * One read per user and URL, and one after an outage of the session: the queue has no read budget, so it is never polled
+ * (handoff 6).
  */
 export function ReviewQueue({ state }: { state: SurveyListState }) {
   const t = useTranslations("Surveys");
@@ -119,6 +121,8 @@ export function ReviewQueue({ state }: { state: SurveyListState }) {
   useEffect(() => {
     userIdRef.current = userId;
   }, [userId]);
+
+  useSessionReturn(() => setReloads((count) => count + 1));
 
   // Next keeps this route hidden (Activity) and shows it again on Back: forget the rows until the new read answers.
   useLayoutEffect(() => () => setLoaded(null), []);

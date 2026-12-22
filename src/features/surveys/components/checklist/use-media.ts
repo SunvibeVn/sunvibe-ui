@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApiResult } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
 import { newClientId } from "../../lib/checklist/client-id";
@@ -36,7 +37,6 @@ import { uploadMediaContent } from "../../services/media-upload-transport";
 import type { MediaHoldReason, MediaItem, MediaList, MediaRemovalInput, MediaVariant } from "../../types";
 import type { ChecklistController } from "./checklist-context";
 import type { MediaCommandOutcome, MediaController } from "./media-context";
-import { useSessionReturn } from "./use-session-return";
 
 /** The photo refusals the checklist page answers itself (404 leaves, 403 and read-only reload), as its own kinds. */
 const PAGE_KINDS: ReadonlySet<MediaUiError["kind"]> = new Set([

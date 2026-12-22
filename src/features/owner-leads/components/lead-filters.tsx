@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import {
   type EligibleAssignee,
   type LeadStatus,
@@ -63,6 +64,9 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
   const [wards, setWards] = useState<Loaded<Ward> | null>(null);
   const [assignees, setAssignees] = useState<Loaded<EligibleAssignee> | null>(null);
   const loadAssignees = viewer.access === "ALL";
+  // The page stays through an outage of the session (SV-200): what could not be read then is read after it.
+  const [round, setRound] = useState(0);
+  useSessionReturn(() => setRound((count) => count + 1));
 
   useEffect(() => {
     if (userId === "") return;
@@ -74,7 +78,7 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, round]);
 
   useEffect(() => {
     // The endpoint answers 403 to a SALE: it is asked for ALL viewers only.
@@ -87,7 +91,7 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId, loadAssignees]);
+  }, [userId, loadAssignees, round]);
 
   // Another user's answer is never shown.
   const wardList = wards?.userId === userId ? wards : null;

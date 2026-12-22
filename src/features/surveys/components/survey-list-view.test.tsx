@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
@@ -104,5 +104,33 @@ describe("SurveyListView", () => {
     renderList();
 
     expect((await screen.findByRole("alert")).textContent).toContain("You are not allowed to see these surveys.");
+  });
+
+  describe("when its tab is shown again (SV-200)", () => {
+    const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+
+    it("reads once, without the loading state, and keeps what is shown when no answer comes", async () => {
+      vi.mocked(listSurveys).mockResolvedValue(EMPTY);
+      renderList();
+      await screen.findByText("You have no scheduled surveys.");
+
+      vi.mocked(listSurveys).mockResolvedValue({ ok: false, kind: "network" });
+      await comeBack();
+      expect(listSurveys).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("You have no scheduled surveys.")).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("a refusal replaces what is shown", async () => {
+      vi.mocked(listSurveys).mockResolvedValue(EMPTY);
+      renderList();
+      await screen.findByText("You have no scheduled surveys.");
+
+      vi.mocked(listSurveys).mockResolvedValue(failed(403));
+      await comeBack();
+      expect(screen.queryByText("You have no scheduled surveys.")).toBeNull();
+      expect(screen.getByRole("alert").textContent).toContain("You are not allowed to see these surveys.");
+    });
   });
 });

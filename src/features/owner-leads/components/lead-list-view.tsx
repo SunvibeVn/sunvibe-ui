@@ -11,7 +11,8 @@ import { paginationRange } from "@/components/ui/pagination-range";
 import { Tabs } from "@/components/ui/tabs";
 import { ForbiddenNotice, useSession } from "@/features/auth/client";
 import { type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, type ListFlashKind } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, type ListFlashKind, useSessionReturn } from "@/features/lead-shared/client";
+import { useTabReturn } from "@/lib/use-tab-return";
 import { type ListOutcome, useUrlList } from "@/lib/use-url-list";
 
 import type { BulkAssignEnd } from "../lib/bulk-assign-flow";
@@ -63,6 +64,9 @@ async function loadLeads(state: ListState): Promise<ListOutcome<LeadPage, LeadUi
   return error === null && result.ok ? { kind: "page", page: result.data } : { kind: "error", error: error ?? { kind: "retry" } };
 }
 
+/** A read that got no answer says nothing about the rows on screen; a 403 does. */
+const keepsRows = (error: LeadUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
+
 function ListSkeleton() {
   const t = useTranslations("OwnerLeads");
   return (
@@ -95,7 +99,7 @@ function ListError({ error, onRetry }: { error: LeadUiError; onRetry: () => void
 
 function LeadListContent() {
   const t = useTranslations("OwnerLeads");
-  const { user } = useSession();
+  const { user, status: sessionStatus } = useSession();
   const pathname = usePathname();
   const userId = user?.userId ?? null;
   // The session store replaces `roles` (a new array) on every token refresh: key on the values, or each refresh
@@ -105,13 +109,14 @@ function LeadListContent() {
   const viewer = useMemo(() => viewerOf(rolesKey === "" ? [] : rolesKey.split(",")), [rolesKey]);
   // The URL is read for THIS viewer (a SALE always lands on "mine", W11-23).
   const parse = useCallback((params: URLSearchParams) => parseListState(params, viewer), [viewer]);
-  const { state, canonical, normalized, page, status, retry, setFilter } = useUrlList({
+  const { state, canonical, normalized, page, status, retry, refresh, setFilter } = useUrlList({
     path: LIST_PATH,
     userId,
     parse,
     serialize: serializeListState,
     withFilter,
     load: loadLeads,
+    keepsRows,
   });
 
   const [notice, setNotice] = useState<ListFlashKind | null>(null);
@@ -155,17 +160,27 @@ function LeadListContent() {
     setOwned(NOTHING_OWNED);
     setEnded(null);
   }
-  // The answer of a bulk assignment is handled after it returns: it is shown for the user and the URL current then.
-  const current = useRef({ userId, canonical });
-  useLayoutEffect(() => {
-    current.current = { userId, canonical };
-  });
-
-  if (userId === null) return null;
-
   const rows = page?.items ?? NO_LEADS;
   const bulkOn = state.scope === "all";
   const selection = bulkOn ? selectionOf(owned, page) : NO_SELECTION;
+  // New rows drop the selection: none are read, and none land, while the user works on one.
+  const idle = selection.length === 0 && dialogLeads === null && !busy;
+  // The answer of a bulk assignment is handled after it returns: it is shown for the user and the URL current then.
+  const current = useRef({ userId, canonical, idle });
+  useLayoutEffect(() => {
+    current.current = { userId, canonical, idle };
+  });
+
+  // The tab is shown again, or the session is back after an outage: new leads show without a reload (SV-200). While the
+  // session cannot be restored nothing is read by itself (auth-browser-session S-17).
+  const readAgain = () => refresh(() => current.current.idle);
+  useTabReturn(() => {
+    if (sessionStatus === "signed-in") readAgain();
+  });
+  useSessionReturn(readAgain);
+
+  if (userId === null) return null;
+
   const showPanel = bulkOn && status.kind === "ready" && rows.some((row) => selectable(row) !== null);
   const rowSelection: RowSelection | undefined = bulkOn
     ? {
