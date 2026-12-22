@@ -216,3 +216,23 @@ describe("LeadListView bulk assignment (acquisition-owner-lead-bulk-assign spec 
     expect(screen.queryByRole("button", { name: "Assign selected" })).toBeNull();
   });
 });
+
+describe("LeadListView with no lead to show", () => {
+  beforeEach(() => {
+    vi.mocked(listLeads)
+      .mockReset()
+      .mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [], page: 0, size: 20, totalElements: 0 } });
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+  });
+
+  it.each([
+    ["scope=mine", "You have no leads yet. New leads assigned to you will show here."],
+    ["scope=all", "There are no unassigned leads."],
+    ["scope=mine&status=ON_HOLD", "No leads match the filters."],
+  ])("says why the list is empty: %s", async (query, text) => {
+    showAs(["SALE_LEADER"], query);
+    renderList();
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+});

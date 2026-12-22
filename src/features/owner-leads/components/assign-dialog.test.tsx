@@ -142,6 +142,20 @@ describe("AssignDialog", () => {
     expect(assignLead).not.toHaveBeenCalled();
   });
 
+  it("sends the assignment to another person with the note and the version, then closes", async () => {
+    vi.mocked(listAssignees).mockResolvedValue(loaded(STAFF));
+    vi.mocked(assignLead).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { id: "L-1", version: 5 } });
+    const props = renderDialog({ id: "L-1", status: "CONTACTED", assignedUserId: "u-lan", assignedUserName: "Lan Nguyen" });
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+
+    fireEvent.change(assigneeSelect(), { target: { value: "u-minh" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Lan is away" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+
+    await vi.waitFor(() => expect(props.onDone).toHaveBeenCalledWith({ kind: "assigned" }));
+    expect(assignLead).toHaveBeenCalledWith("L-1", { assigneeUserId: "u-minh", note: "Lan is away", expectedVersion: 4 });
+  });
+
   it("shows a failed staff list with its support code, and Try again loads it again", async () => {
     vi.mocked(listAssignees)
       .mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [], correlationId: "c0ffee12" })
