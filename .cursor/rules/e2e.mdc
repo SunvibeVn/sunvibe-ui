@@ -19,10 +19,11 @@ alwaysApply: false
 - A missing API, password, Mailpit or SMS log fails the specs that need it, and the message names what is missing: the
   readiness checks of e2e/support throw instead of answering false (SV-254). To run without the API, name the spec files
   that need none, or use --grep. A run with skipped specs is "not run", not a pass: report the skip count.
-- Every run ends with a line `E2E evidence:` with the command, the UI commit, the server checkout, uncommitted changes and the
-  counts (SV-284): paste it into the pull request, one line per suite. The server side is the checkout at
+- Every run ends with a line `E2E evidence:` with the command, the UI commit, the server checkout, uncommitted changes, the
+  result and the counts (SV-284): paste it into the pull request, one line per suite. The server side is the checkout at
   ../sunvibe-server, or at E2E_SERVER_DIR for a worktree: the API does not tell its version, so set it to the folder the
-  API was started from.
+  API was started from. When the line says the UI server was already running, stop that server (your own) and run again:
+  it may serve another worktree.
 - `next dev` hides what only a production server does (e2e/reset-link-address.spec.ts): tag such specs @production and
   run them with E2E_SERVER=production npm run e2e -- --grep @production. They need no API, because a production build
   refuses a non-https API URL. It is a switch of the main suite, not a suite of its own.

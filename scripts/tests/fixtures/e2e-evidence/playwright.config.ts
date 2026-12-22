@@ -8,6 +8,6 @@ export default defineConfig({
   testMatch: "evidence.spec.ts",
   workers: 1,
   reporter: [["json", { outputFile: process.env.FIXTURE_JSON }], ["../../../../e2e/support/evidence-reporter.ts"]],
-  metadata: runMetadata(),
+  metadata: runMetadata(process.env.FIXTURE_UI_URL ?? "http://localhost:1"),
   captureGitInfo: { commit: false, diff: false },
 });

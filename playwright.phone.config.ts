@@ -20,7 +20,7 @@ export function phoneSuiteConfig(mode: "on" | "legacy-login") {
     forbidOnly: Boolean(process.env.CI),
     retries: 0,
     reporter: RUN_REPORTERS,
-    metadata: runMetadata(),
+    metadata: runMetadata(BASE_URL),
     use: {
       baseURL: BASE_URL,
       locale: "vi-VN",

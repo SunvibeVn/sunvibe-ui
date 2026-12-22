@@ -23,9 +23,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   reporter: RUN_REPORTERS,
-  metadata: runMetadata(),
-  // The CI job uploads the report of a failed run: Playwright adds no commit, author or pull request data of its own
-  // (SV-282). The commit is in the metadata above.
+  metadata: runMetadata(BASE_URL),
+  // The CI job uploads the report of a failed run: no commit message, author or diff in it (SV-282). On GitHub Actions
+  // Playwright still adds the pull request's title and links, which are public.
   captureGitInfo: { commit: false, diff: false },
   use: {
     baseURL: BASE_URL,
