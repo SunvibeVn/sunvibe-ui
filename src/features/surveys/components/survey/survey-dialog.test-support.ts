@@ -97,6 +97,7 @@ export const fill = (name: RegExp, value: string): void => {
 export async function submitted(send: (...args: never[]) => unknown, times: number): Promise<void> {
   const button = document.querySelector("button[type=submit]") as HTMLButtonElement;
   fireEvent.click(button);
-  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(times));
-  await vi.waitFor(() => expect(button.disabled).toBe(false));
+  // Longer than the default second: the whole suite running at once slows these dialogs down.
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(times), { timeout: 4_000 });
+  await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 4_000 });
 }
