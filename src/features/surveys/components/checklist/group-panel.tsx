@@ -22,7 +22,7 @@ import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
 import { sameUnit } from "../../lib/checklist/unit-equality";
-import { unitPath } from "../../lib/checklist/unit-path";
+import { movedProblems, unitPath } from "../../lib/checklist/unit-path";
 import { type ChecklistProblems, checkGroupInput } from "../../schemas/checklist";
 import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistInput } from "../../types";
 
@@ -56,7 +56,8 @@ type GroupPanelProps = {
   panel: Panel;
   /** G-number of the group (1..8). */
   groupNumber: number;
-  children: (problems: ChecklistProblems) => ReactNode;
+  /** `check`: the save check the problems come from, by identity (`FeeList`). */
+  children: (problems: ChecklistProblems, check: unknown) => ReactNode;
 };
 
 /**
@@ -72,6 +73,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const page = useChecklistPage();
   const { view, userId } = page;
   const [state, setState] = useState<PanelState>(idle);
+  /** The body that the problems of `state` were found in: their paths name its rows. */
+  const [checked, setChecked] = useState(panel.input);
   const [reasons, setReasons] = useState<CorrectionReason[]>([]);
   const [typedCorrection, setTypedCorrection, clearCorrection] = useFormDraft(
     checklistCorrectionKey({ userId, leadId: page.leadId, checklistId: page.checklistId, group: panel.group }),
@@ -108,6 +111,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     }
     const problems = checkGroupInput(panel.group, panel.input as never, { ...page.rules, unchangedPaths });
     if (Object.keys(problems).length > 0) {
+      setChecked(panel.input);
       setState((prev) => panelEvent(prev, { type: "invalid", problems }));
       focusProblem();
       return;
@@ -147,6 +151,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       return;
     }
     const event = saveFailureEvent(outcome.error);
+    setChecked(panel.input);
     focusProblem();
     if (event.type === "correction") {
       // The server's rule found what the page cannot see (a tombstone): the box opens and the edits stay (A-29).
@@ -245,7 +250,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
         </div>
       )}
 
-      {children(state.problems)}
+      {children(movedProblems(state.problems, checked, panel.input), state.problems)}
 
       <div data-save-bar className={correcting ? "" : SAVE_BAR}>
         {!correcting && (

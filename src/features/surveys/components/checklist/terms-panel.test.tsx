@@ -134,7 +134,8 @@ describe("TermsPanel fee rows (survey-checklist SV-324)", () => {
     for (const group of [content.identification, content.terms]) group.spaces = group.spaces?.filter((space) => space.spaceId === P2) as never;
     rerender(termsOf(content));
     expect(terms()).toHaveLength(1);
-    expect(terms()[0].querySelectorAll("[aria-invalid=true]")).toHaveLength(1);
+    // Its value and its source.
+    expect(terms()[0].querySelectorAll("[aria-invalid=true]")).toHaveLength(2);
     expect(amounts(field).map((box) => [box.value, box.getAttribute("aria-invalid")])).toEqual([["2.000.000", null]]);
   });
 });

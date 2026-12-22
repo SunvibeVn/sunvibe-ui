@@ -58,6 +58,8 @@ type FieldControlProps = {
   /** UNKNOWN reads "Not confirmed" (G8 and available-from, BR-16). */
   unconfirmed?: boolean;
   problems: ChecklistProblems;
+  /** The save check behind `problems`, for a list of fees; `problems` itself when they are not moved. */
+  check?: unknown;
   /** Input aids beside the field ("Use the owner's form", "Use the lead address"). */
   aids?: ReactNode;
   /** Only a value (a charge override or space fees: null or a term in state VALUE, spec 4.6): no state choice. */
@@ -83,6 +85,7 @@ export function FieldControl({
   ownerFormAllowed,
   unconfirmed,
   problems,
+  check = problems,
   aids,
   renderValue,
   valueOnly = false,
@@ -146,7 +149,7 @@ export function FieldControl({
           value={unit.value}
           onChange={(value) => set(afterEdit({ ...unit, value }))}
           problems={problemsUnder(rel, "value")}
-          check={problems}
+          check={check}
           disabled={disabled}
         />
       )}
