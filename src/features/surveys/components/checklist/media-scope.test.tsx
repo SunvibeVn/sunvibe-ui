@@ -7,7 +7,7 @@ import en from "@/i18n/messages/en.json";
 import { A, B } from "../../lib/checklist/fixtures.test-support";
 
 import { ChecklistProvider } from "./checklist-context";
-import { useChecklistMedia } from "./media-context";
+import { useChecklistMedia, useUploadRows } from "./media-context";
 import { pageController, photoList } from "./media-fixtures.test-support";
 import { ChecklistMediaScope } from "./media-scope";
 
@@ -19,11 +19,12 @@ vi.mock("../../services/media-api", async (importOriginal) => ({
 
 function Photos() {
   const media = useChecklistMedia();
+  const rows = useUploadRows();
   const pick = () => {
     media?.addFiles([new Blob(["x"])], { spaceId: null, category: "DETAIL", caption: null });
     media?.keepFiles([new Blob(["y"])]);
   };
-  return <button onClick={pick}>{`${media?.rows.length} uploads, ${media?.kept.length} kept`}</button>;
+  return <button onClick={pick}>{`${rows.length} uploads, ${media?.kept.length} kept`}</button>;
 }
 const pageOf = (userId: string) => (
   <NextIntlClientProvider locale="en" messages={en}>

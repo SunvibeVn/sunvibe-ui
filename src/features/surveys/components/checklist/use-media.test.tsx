@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaList } from "../../types";
 
 import { pageController, photoItem, photoList } from "./media-fixtures.test-support";
-import { useMedia } from "./use-media";
+import { useMedia as useMediaAndRows } from "./use-media";
 
 const api = vi.hoisted(() => ({ listMedia: vi.fn(), createMedia: vi.fn(), uploadMediaContent: vi.fn(), removeMedia: vi.fn() }));
 vi.mock("../../services/media-api", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
@@ -22,6 +22,12 @@ const accepted = (id: string) => ({ ok: true, status: 202, replayed: false, data
 const placement = { spaceId: null, category: "DETAIL" as const, caption: null };
 const photo = () => new Blob(["x"]);
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** The controller and the uploader's rows as one value. */
+function useMedia(page: Parameters<typeof useMediaAndRows>[0]) {
+  const { media, rows } = useMediaAndRows(page);
+  return { ...media, rows };
+}
 
 async function mounted() {
   const page = pageController();
@@ -96,6 +102,7 @@ describe("useMedia uploads (survey-media spec 6.2)", () => {
     const page = pageController();
     let media!: ReturnType<typeof useMedia>;
     function Page() {
+      // eslint-disable-next-line react-hooks/globals -- the test reads the hook from outside the page
       media = useMedia(page);
       return null;
     }

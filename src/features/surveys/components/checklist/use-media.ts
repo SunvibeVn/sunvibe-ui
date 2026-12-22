@@ -81,9 +81,10 @@ function listBehind(list: MediaList, view: ChecklistController["view"]): boolean
 /**
  * The photos of the checklist page (survey-media spec 6.2): the list read in the browser and polled by its rules,
  * applied only when it is not older than the screen (asking for a checklist read when it is newer), the uploader
- * queue, and the removal. A 404 or 403 of the list goes to the page like the W16 checklist calls.
+ * queue, and the removal. A 404 or 403 of the list goes to the page like the W16 checklist calls. `media` stays the same
+ * object while only the progress in `rows` changes (SV-258).
  */
-export function useMedia(page: ChecklistController): MediaController {
+export function useMedia(page: ChecklistController): { media: MediaController; rows: readonly UploadRow[] } {
   const { checklistId, view, userId } = page;
   const [list, setList] = useState<MediaList | null>(null);
   const [loadError, setLoadError] = useState<MediaUiError | null>(null);
@@ -376,21 +377,22 @@ export function useMedia(page: ChecklistController): MediaController {
   // Only here, and another try may still bring it over, after a pause of the intake too: leaving would lose it.
   const unsent = (model?.canUpload === true || model?.intakePaused === true) && rowsToRetry(rows, itemOf).length > 0;
 
-  return {
+  const uploading = queueBusy || kept.length > 0 || unsent;
+
+  const media = useMemo<MediaController>(() => ({
     list,
     model,
     loadError,
-    rows,
     hold,
     kept,
-    uploading: queueBusy || kept.length > 0 || unsent,
+    uploading,
     addFiles: (files: readonly Blob[], placement: UploadPlacement) => queueRef.current?.add(files, placement),
     keepFiles: (files: readonly Blob[]) => setKept((before) => [...before, ...files]),
     dropKept: () => setKept([]),
     uploadAgain: (rowId: string) => queueRef.current?.againAsNew(rowId),
     tryAgain: (rowId: string) => queueRef.current?.retry(rowId),
     retryAll: () => {
-      for (const { id, again } of rowsToRetry(rows, itemOf)) {
+      for (const { id, again } of rowsToRetry(queueRef.current?.rows() ?? [], itemOf)) {
         if (again === "same") queueRef.current?.retry(id);
         else queueRef.current?.againAsNew(id);
       }
@@ -411,5 +413,22 @@ export function useMedia(page: ChecklistController): MediaController {
       imagesRef.current?.download(mediaId) ?? Promise.resolve({ ok: false as const, error: { kind: "aborted" as const } }),
     cancelDownload,
     releaseDownload: (url: string) => imagesRef.current?.releaseDownload(url),
-  };
+  }), [
+    list,
+    model,
+    loadError,
+    hold,
+    kept,
+    uploading,
+    itemOf,
+    remove,
+    deselect,
+    holdCommand,
+    imagesVersion,
+    imageEpoch,
+    requestImage,
+    releaseImage,
+    cancelDownload,
+  ]);
+  return { media, rows };
 }

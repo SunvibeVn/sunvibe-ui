@@ -3,12 +3,16 @@
 import type { ReactNode } from "react";
 
 import { useChecklistPage } from "./checklist-context";
-import { MediaProvider } from "./media-context";
+import { MediaProvider, UploadRowsProvider } from "./media-context";
 import { useMedia } from "./use-media";
 
 function MediaRoot({ children }: { children: ReactNode }) {
-  const media = useMedia(useChecklistPage());
-  return <MediaProvider value={media}>{children}</MediaProvider>;
+  const { media, rows } = useMedia(useChecklistPage());
+  return (
+    <MediaProvider value={media}>
+      <UploadRowsProvider value={rows}>{children}</UploadRowsProvider>
+    </MediaProvider>
+  );
 }
 
 /**
