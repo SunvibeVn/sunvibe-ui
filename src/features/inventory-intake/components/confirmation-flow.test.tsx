@@ -20,7 +20,7 @@ import { listConfirmations } from "../services/confirmations-api";
 
 import { PropertyConfirmationsSection } from "./confirmation-flow";
 
-const refusal = (status: number) => ({ ok: false, kind: "http", status, fieldErrors: [], correlationId: "c0ffee12" }) as const;
+const refusal = (status: number) => ({ ok: false as const, kind: "http" as const, status, fieldErrors: [], correlationId: "c0ffee12" });
 
 async function open() {
   render(

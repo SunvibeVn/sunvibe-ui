@@ -544,7 +544,7 @@ describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 
 
 describe("LeadListView, the assign dialog of a user who may no longer assign (SV-297)", () => {
   const ASSIGNED = "scope=all&status=ASSIGNED";
-  const forbidden = { ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [], correlationId: "c0ffee12" } as const;
+  const forbidden = { ok: false as const, kind: "http" as const, status: 403, code: "ACCESS_DENIED", fieldErrors: [], correlationId: "c0ffee12" };
 
   beforeEach(() => {
     vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
