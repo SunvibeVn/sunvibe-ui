@@ -355,3 +355,56 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(result.current.uploading).toBe(false);
   });
 });
+
+// SV-267: the photos wait up to a minute when a change of the checklist meets a list read that is already on its way.
+describe("useMedia, a change while the list is being read (SV-267)", () => {
+  /** The page, with the idle poll of the first minute on its way and not answered yet. */
+  async function pollOnItsWay() {
+    const before = pageController();
+    const hook = renderHook(({ page }) => useMedia(page), { initialProps: { page: before } });
+    await advance(0);
+    let arrive!: (list: MediaList) => void;
+    api.listMedia.mockReturnValueOnce(new Promise((resolve) => (arrive = (list) => resolve(answer(list)))));
+    await advance(60_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(2);
+    return { ...hook, before, answerPoll: (list: MediaList) => act(async () => arrive(list)) };
+  }
+
+  it("mediaList_checklistTakenOverMeanwhile_isReadAgainAtOnce", async () => {
+    const { rerender, before, answerPoll } = await pollOnItsWay();
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    api.listMedia.mockResolvedValue(answer({ ...photoList(), basis: { ...photoList().basis, checklistVersion: version } }));
+    rerender({ page: { ...before, view: { ...before.view, version } } });
+    // The answer was made before the takeover: it is older than the checklist on screen and is not applied.
+    await answerPoll(photoList());
+    await advance(1_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(3);
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(3);
+  });
+
+  it("mediaList_checklistTakenOverDuringTheFirstRead_isReadAgainAtOnce", async () => {
+    const page = pageController();
+    let arrive!: (list: MediaList) => void;
+    api.listMedia.mockReturnValueOnce(new Promise((resolve) => (arrive = (list) => resolve(answer(list)))));
+    const { result, rerender } = renderHook(({ page: shown }) => useMedia(shown), { initialProps: { page } });
+    await advance(0);
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    const taken = { ...photoList(), basis: { ...photoList().basis, checklistVersion: version } };
+    api.listMedia.mockResolvedValue(answer(taken));
+    rerender({ page: { ...page, view: { ...page.view, version } } });
+    await act(async () => arrive(photoList()));
+    await advance(1_000);
+    expect(result.current.list).toEqual(taken);
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("mediaList_serverKeepsAnsweringAnOlderList_isNotAskedInALoop", async () => {
+    const page = pageController();
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    renderHook(() => useMedia({ ...page, view: { ...page.view, version } }));
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,7 +1,7 @@
 // Polling of the photo list (survey-media spec 6.2 Polling, A-26): while a photo is uploading or processing, every 3 s
 // for 2 minutes counted from the first pending photo (later uploads do not restart it), then every 15 s; while the
 // page is visible and nothing is pending, every 60 s; a page that becomes visible or comes back from the bfcache reads
-// at once; a 429 waits for its Retry-After. One read at a time.
+// at once; a 429 waits for its Retry-After. One read at a time: a change told during a read is read right after it (SV-267).
 
 export const POLL_FAST_MS = 3_000;
 export const POLL_SLOW_MS = 15_000;
@@ -24,6 +24,8 @@ export type MediaPollerDeps = {
 export function createMediaPoller(deps: MediaPollerDeps) {
   let running = false;
   let inFlight = false;
+  /** Something changed after the running read was sent, so its answer may not know it yet. */
+  let askedMeanwhile = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** When the armed timer fires (0 when none is armed). */
   let dueAt = 0;
@@ -74,6 +76,7 @@ export function createMediaPoller(deps: MediaPollerDeps) {
     clear();
     if (!running || inFlight) return;
     inFlight = true;
+    askedMeanwhile = false;
     let result: PollResult;
     try {
       result = await deps.read();
@@ -85,17 +88,27 @@ export function createMediaPoller(deps: MediaPollerDeps) {
       const seconds = result.retryAfterSeconds;
       blockedUntil = deps.now() + (seconds !== undefined && seconds > 0 ? seconds * 1000 : DEFAULT_RETRY_AFTER_MS);
     }
-    schedule();
+    if (askedMeanwhile && running && deps.now() >= blockedUntil) void tick();
+    else schedule();
   }
 
-  /** A read now unless one runs or a 429 asked to wait; then the schedule decides. */
+  /** A read now, or right after the one that runs; a 429 asked to wait: then the schedule decides. */
   function readNow(): void {
-    if (!running || inFlight) return;
+    if (!running) return;
+    if (inFlight) {
+      askedMeanwhile = true;
+      return;
+    }
     if (deps.now() < blockedUntil) {
       schedule();
       return;
     }
     void tick();
+  }
+
+  /** The page is seen again: a read that runs already is as good as a new one. */
+  function onShown(): void {
+    if (!inFlight) readNow();
   }
 
   return {
@@ -114,12 +127,12 @@ export function createMediaPoller(deps: MediaPollerDeps) {
     },
     readNow,
     onVisibilityChange(): void {
-      if (deps.isVisible()) readNow();
+      if (deps.isVisible()) onShown();
       else schedule();
     },
     /** `pageshow`: a page restored from the bfcache reads at once. */
     onPageShow(persisted: boolean): void {
-      if (persisted) readNow();
+      if (persisted) onShown();
     },
   };
 }

@@ -75,6 +75,20 @@ export function spaceIdOfKey(key: string): string | null {
   return "spaceId" in parsed ? parsed.spaceId : null;
 }
 
+/**
+ * The space a unit stands under, or null for asset level. A hazard or other item is keyed by its own id, so its space is
+ * the entry's `spaceId` (SV-005); a G1 space is listed in G1 itself; every other unit carries its space in the key.
+ */
+export function spaceOfUnit(key: string, unit: unknown): string | null {
+  const kind = parseUnitKey(key)?.kind;
+  if (kind === "space") return null;
+  if (kind === "hazard" || kind === "otherItem") {
+    const spaceId = (unit as { spaceId?: unknown } | null | undefined)?.spaceId;
+    return typeof spaceId === "string" && spaceId !== "" ? spaceId : null;
+  }
+  return spaceIdOfKey(key);
+}
+
 /** The field name a unit key ends with (`area`, `kitchen`, `electricity`), the entry kind for list entries. */
 export function fieldOfKey(key: string): string | null {
   const parsed = parseUnitKey(key);

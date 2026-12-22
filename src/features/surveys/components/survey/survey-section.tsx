@@ -6,6 +6,7 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { isClosedLeadStatus } from "@/features/lead-shared";
+import { readFormDraft, useDraft, writeFormDraft } from "@/features/lead-shared/client";
 
 import {
   bookingBlockKey,
@@ -16,7 +17,7 @@ import {
   resumesToQualified,
   scheduledAppointment,
 } from "../../lib/survey/appointment-view";
-import { requalifyTarget } from "../../lib/survey/requalify-form";
+import { REQUALIFY_DEFAULTS, type RequalifyTarget, requalifyTarget } from "../../lib/survey/requalify-form";
 import type { SurveyCommandResult, SurveyOverlap } from "../../types";
 
 import { type AppointmentAction, AppointmentCard } from "./appointment-card";
@@ -39,6 +40,13 @@ type OpenDialog = { dialog: "book" | "resume" | "requalify" } | { dialog: Appoin
 
 const NO_ITEMS: readonly never[] = [];
 
+/** Whether the text of a requalification still has a revision to go to: only the one it was written about takes it. */
+function draftHasTarget(draft: string, target: RequalifyTarget | null): boolean {
+  if (target === null) return false;
+  const form = readFormDraft(draft, REQUALIFY_DEFAULTS, target.checklistId);
+  return writeFormDraft(form, REQUALIFY_DEFAULTS) !== "";
+}
+
 /**
  * The Survey section of the lead detail (spec 6.1, A-20), between the 2x2 grid and History, anchor `#survey`: the top
  * action (book, re-survey or the reason booking is blocked; resume; the checklist action of the current visit; requalify), the scheduled appointment with its buttons, the
@@ -47,7 +55,7 @@ const NO_ITEMS: readonly never[] = [];
  */
 export function SurveySection() {
   const t = useTranslations("OwnerLeads");
-  const { lead, survey, reloadSurvey, busy } = useSurveyPanel();
+  const { userId, leadId, lead, survey, reloadSurvey, busy } = useSurveyPanel();
   const [open, setOpen] = useState<OpenDialog>(null);
   /** The last save: "Saved." and the overlaps of its answer (A-10), until the next action. */
   const [saved, setSaved] = useState<{ overlaps: NonNullable<SurveyOverlap>[] } | null>(null);
@@ -86,6 +94,15 @@ export function SurveySection() {
     setOpen(next);
   };
   const requalify = survey.state === "ready" ? requalifyTarget(survey.block) : null;
+
+  // A lost answer leaves the text of the dialog behind, as nobody knows whether the mark stands. The next read says so:
+  // text for a revision that takes no mark any more goes (SV-158), except from an open dialog, which keeps it to copy.
+  const [requalifyDraft, , clearRequalifyDraft] = useDraft({ userId, leadId, form: "surveyRequalify" });
+  const left =
+    survey.state === "ready" && open?.dialog !== "requalify" && requalifyDraft !== "" && !draftHasTarget(requalifyDraft, requalify);
+  useEffect(() => {
+    if (left) clearRequalifyDraft();
+  }, [left, clearRequalifyDraft]);
 
   let body;
   if (survey.state === "loading") {

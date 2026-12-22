@@ -47,6 +47,7 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
     leadId: PHOTO_VIEW.leadId ?? "",
     checklistId: PHOTO_VIEW.id ?? "",
     view: PHOTO_VIEW,
+    spaceCodes: new Map(),
     ctx: {} as ChecklistController["ctx"],
     rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: A },
     locks: {} as ChecklistController["locks"],

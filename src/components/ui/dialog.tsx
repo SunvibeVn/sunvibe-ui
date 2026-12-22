@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
 type DialogProps = {
   open: boolean;
@@ -15,11 +15,14 @@ type DialogProps = {
 /**
  * Modal built on the native dialog element: showModal() gives the focus trap, inert page and top layer.
  * Controlled by `open`; Esc and a click on the backdrop call `onClose`. Focus returns to the opener on close.
+ * The parent decides: a dialog the browser closed by itself shows again when `onClose` leaves `open` true (SV-158).
  */
 export function Dialog({ open, onClose, title, children, footer, closeLabel }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  /** Counts the times the browser closed the dialog by itself. */
+  const [browserCloses, setBrowserCloses] = useState(0);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -29,12 +32,14 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
     const dialog = ref.current;
     if (!dialog || !open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    // The browser may close the dialog without a cancel event (Esc without fresh user activation, a second Esc).
+    // The browser may close the dialog by itself (Esc without fresh user activation, the third Esc in a row).
     // The listener is removed before our own close() below, so it only fires when the parent still thinks it is open.
     // The close event is queued as a task: the one our own close() below queues in a development double effect (Strict
     // Mode) fires after the next effect has opened the dialog again. A dialog that is open was not closed: ignore it.
     const handleNativeClose = () => {
-      if (!dialog.open) onCloseRef.current();
+      if (dialog.open) return;
+      onCloseRef.current();
+      setBrowserCloses((count) => count + 1);
     };
     dialog.addEventListener("close", handleNativeClose);
     if (!dialog.open) dialog.showModal();
@@ -44,6 +49,12 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
       if (opener?.isConnected) opener.focus();
     };
   }, [open]);
+
+  // Rendered together with what `onClose` changed: still open here means that the parent keeps it open (a save runs).
+  useEffect(() => {
+    const dialog = ref.current;
+    if (browserCloses > 0 && open && dialog && !dialog.open) dialog.showModal();
+  }, [browserCloses, open]);
 
   function handleCancel(event: SyntheticEvent<HTMLDialogElement>) {
     // Keep the state in the parent: let it decide to close instead of the browser closing behind its back.

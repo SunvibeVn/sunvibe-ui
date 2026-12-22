@@ -97,10 +97,12 @@ function rejectedIds(form: ReviewForm, view: ChecklistView): string[] {
 
 /**
  * The rules that keep PASSED disabled: what the read names (`decisionBlockedBy`), then the photos marked here (R3), which
- * the read cannot know before a decision is sent.
+ * the read cannot know before a decision is sent. A name this page does not know blocks as well: the server refuses.
  */
 export function passedBlockers(view: ChecklistView, form: ReviewForm): ChecklistDecisionRule[] {
-  const rules = decisionRules(view.review?.decisionBlockedBy ?? []);
+  const names = view.review?.decisionBlockedBy ?? [];
+  const known = decisionRules(names);
+  const rules: ChecklistDecisionRule[] = known.length < names.length ? [...known, "OTHER"] : known;
   return rejectedIds(form, view).length > 0 && !rules.includes("EVIDENCE_REJECTED") ? [...rules, "EVIDENCE_REJECTED"] : rules;
 }
 
