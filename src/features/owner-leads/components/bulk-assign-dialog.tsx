@@ -219,7 +219,14 @@ export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd }: 
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Controlled fields: the reset React makes after a form action would show another person than the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {shown.message === "forbidden" ? (
           <div>
             <ForbiddenNotice />

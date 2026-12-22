@@ -233,6 +233,22 @@ describe("AssignDialog for a lead with a scheduled survey (SV-197)", () => {
     ).toBeTruthy();
   });
 
+  it("still shows the person who was picked, and the next Assign sends that person, after a refused save", async () => {
+    vi.mocked(assignLead).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION" });
+    const { onMessage } = renderDialog(LEAD, scheduled("UNCONFIRMED"));
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    pick("u-minh");
+    const assign = within(footer()).getByRole("button", { name: "Assign" });
+    fireEvent.click(assign);
+    await vi.waitFor(() => expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "stale" })));
+    await vi.waitFor(() => expect((assign as HTMLButtonElement).disabled).toBe(false));
+
+    expect(assigneeSelect().value).toBe("u-minh");
+    fireEvent.click(assign);
+    await vi.waitFor(() => expect(assignLead).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(assignLead).mock.lastCall?.[1].assigneeUserId).toBe("u-minh");
+  });
+
   it("does not claim a survey while it is loading", async () => {
     renderDialog(LEAD, { state: "loading" });
     await screen.findByRole("option", { name: "Minh Tran · Sale leader" });

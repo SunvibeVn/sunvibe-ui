@@ -199,7 +199,14 @@ export function AssignDialog({ message, onMessage, onDone, onClose, onBusy }: As
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Controlled fields: the reset React makes after a form action would show another person than the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {message !== null && <CommandMessageView message={message} />}
         <fieldset disabled={pending} className="space-y-4">
           {currentId !== null && ready && !list.some((person) => person.userId === currentId) && (
