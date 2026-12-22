@@ -1,5 +1,5 @@
 import { act, render, renderHook } from "@testing-library/react";
-import { Activity } from "react";
+import { Activity, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MediaList } from "../../types";
@@ -226,6 +226,62 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.uploadMediaContent.mock.calls.length).toBe(sent);
   });
 
+  it("a 403 on the photo list goes to the page, stops the files, and is not asked again every few seconds", async () => {
+    const fail = vi.fn();
+    // The list on screen holds a photo that still waits for its bytes.
+    api.listMedia.mockResolvedValue(answer(photoList({ setVersion: 4, items: [photoItem("M1", "AWAITING_CONTENT")] })));
+    const { result } = renderHook(() => {
+      const [accessLost, setAccessLost] = useState(0);
+      return useMedia(
+        pageController({
+          accessLost,
+          fail: (error) => {
+            fail(error.kind);
+            setAccessLost((count) => count + 1);
+            return Promise.resolve(true);
+          },
+        }),
+      );
+    });
+    await advance(0);
+    expect(result.current.list?.items).toHaveLength(1);
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    api.listMedia.mockResolvedValue({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] });
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(fail).toHaveBeenCalledWith("forbidden");
+    expect(result.current.rows[0]).toMatchObject({ state: "stopped" });
+
+    const calls = api.listMedia.mock.calls.length;
+    await advance(600_000);
+    // The idle rate of a visible page, one a minute; not every 3 or 15 s.
+    expect(api.listMedia.mock.calls.length - calls).toBeLessThanOrEqual(10);
+    expect(api.uploadMediaContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("a photo cancelled without a connection is removed once the connection is back", async () => {
+    const { result } = await mounted();
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    api.listMedia.mockResolvedValue(NETWORK);
+    api.removeMedia.mockResolvedValue(NETWORK);
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(70_000);
+    expect(result.current.rows[0]).toMatchObject({ state: "offline", mediaId: "M1" });
+    act(() => result.current.cancelRow(result.current.rows[0].id));
+    await advance(120_000);
+    expect(result.current.rows).toEqual([]);
+    expect(api.removeMedia).toHaveBeenCalledTimes(1);
+
+    // Its bytes had arrived after all: the user had cancelled it all the same.
+    api.removeMedia.mockResolvedValue({ ok: true, status: 200, replayed: false, data: {} });
+    api.listMedia.mockResolvedValue(answer(photoList({ setVersion: 4, items: [photoItem("M1", "PROCESSING")] })));
+    await advance(60_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(2);
+    expect(api.removeMedia).toHaveBeenLastCalledWith("M1", { correction: null });
+    await advance(120_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(2);
+  });
+
   it("a list older than the screen does not say a photo is missing", async () => {
     const { result } = await mounted();
     api.uploadMediaContent.mockResolvedValue(NETWORK);
@@ -257,7 +313,7 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     await advance(0);
     expect(result.current.rows[0]).toMatchObject({ state: "retrying" });
 
-    // The page counts every 403 and 404, the list read's own included (`use-checklist`).
+    // The page counts every 403 and 404 (`use-checklist`).
     rerender({ ...page, accessLost: 1 });
     expect(result.current.rows[0]).toMatchObject({ state: "stopped" });
     const calls = api.createMedia.mock.calls.length;

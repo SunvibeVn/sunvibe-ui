@@ -83,6 +83,10 @@ export function useMedia(page: ChecklistController): MediaController {
   const [imagesVersion, setImagesVersion] = useState(0);
   const [imageEpoch, setImageEpoch] = useState(0);
   const live = useRef(false);
+  /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
+  const refusedRef = useRef(false);
+  /** Removals of cancelled photos that did not reach the server: sent again once a list read is answered. */
+  const removalsRef = useRef(new Set<string>());
 
   useEffect(() => {
     viewRef.current = view;
@@ -105,12 +109,27 @@ export function useMedia(page: ChecklistController): MediaController {
     setList(listRef.current);
   }, []);
 
+  /**
+   * Gives back the record of a photo the user cancelled. Without a connection it is remembered: the bytes may have
+   * arrived, and the photo must not turn up on the checklist after all.
+   */
+  const giveBack = useCallback((mediaId: string) => {
+    removalsRef.current.delete(mediaId);
+    void removeMedia(mediaId, { correction: null }).then((result) => {
+      if (!live.current) return;
+      if (!result.ok && (result.kind === "network" || result.kind === "unavailable")) removalsRef.current.add(mediaId);
+      else pollerRef.current?.readNow();
+    });
+  }, []);
+
   /** `current`: the list on screen, when this answer says it is current; never when an older answer was refused. */
   const readList = useCallback(async (): Promise<PollResult & { current?: MediaList }> => {
     const known = listRef.current === null ? null : knownVersionOf(listRef.current);
     const result = await listMedia(checklistId, known);
     if (!live.current) return { kind: "failed" };
     if (result.ok) {
+      refusedRef.current = false;
+      for (const mediaId of [...removalsRef.current]) giveBack(mediaId);
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();
@@ -137,11 +156,14 @@ export function useMedia(page: ChecklistController): MediaController {
     const error = toMediaUiError(result, "list") ?? { kind: "retry" as const };
     // A 429 keeps the list on screen and waits for its Retry-After (spec 6.2).
     if (result.kind === "http" && result.status === 429) return { kind: "rate-limited", retryAfterSeconds: error.retryAfterSeconds };
-    if (error.kind === "not-found" || error.kind === "forbidden") imagesRef.current?.revokeAll({ block: true });
+    if (error.kind === "not-found" || error.kind === "forbidden") {
+      refusedRef.current = true;
+      imagesRef.current?.revokeAll({ block: true });
+    }
     if (failPage(error)) return { kind: "failed" };
     if (listRef.current === null) setLoadError(error);
     return { kind: "failed" };
-  }, [checklistId, failPage, dropHeldDetails]);
+  }, [checklistId, failPage, dropHeldDetails, giveBack]);
 
   const [rows, setRows] = useState<readonly UploadRow[]>([]);
   const [hold, setHold] = useState<QueueHold | null>(null);
@@ -151,6 +173,7 @@ export function useMedia(page: ChecklistController): MediaController {
   // of spec 6.2. Leaving the page (or another user) stops every running upload; nothing is kept.
   useEffect(() => {
     live.current = true;
+    const removals = removalsRef.current;
     const queue = createUploadQueue({
       checklistId,
       hash: (file) => sha256OfBlob(file),
@@ -166,7 +189,7 @@ export function useMedia(page: ChecklistController): MediaController {
         const all = [...(listRef.current?.items ?? []), ...(listRef.current?.notAcceptedItems ?? [])];
         const status = all.find((item) => item.id === mediaId)?.status;
         if (status !== undefined && status !== "AWAITING_CONTENT" && status !== "RECEIVING") return;
-        void removeMedia(mediaId, { correction: null }).then(() => pollerRef.current?.readNow());
+        giveBack(mediaId);
       },
       maxFileBytes: () => listRef.current?.limits?.maxFileBytes ?? null,
       newUploadKey: () => newClientId(),
@@ -195,7 +218,7 @@ export function useMedia(page: ChecklistController): MediaController {
     const detachImages = attachPageEvents(window, document, images);
     const poller = createMediaPoller({
       read: readList,
-      isPending: () => queue.running() || hasPending(listRef.current),
+      isPending: () => queue.running() || (!refusedRef.current && hasPending(listRef.current)),
       isVisible: () => document.visibilityState === "visible",
       now: () => Date.now(),
     });
@@ -226,10 +249,11 @@ export function useMedia(page: ChecklistController): MediaController {
       setRows([]);
       setHold(null);
       setKept([]);
+      removals.clear();
       // Route leave, sign-out or user change (the scope remounts): every object URL is revoked.
       images.dispose();
     };
-  }, [checklistId, readList, failPage]);
+  }, [checklistId, readList, failPage, giveBack]);
 
   // A newer checklist read (a save, a takeover, a cascade) changes what the list counts: read it again.
   useEffect(() => {
