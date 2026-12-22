@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type Request } from "@playwright/test";
 
-import { API_URL, isApiAvailable } from "./api";
+import { API_URL, missingApi } from "./api";
+import { requireEnvironment } from "./environment";
 
 // Accounts and helpers of the browser-session E2E specs (auth-browser-session spec §10.3). The passwords come from
 // the shell only (never a file in the repo); nothing here logs a password or a token.
@@ -42,15 +43,19 @@ export const ADMIN: E2eAccount = {
 /** `CUSTOMER`, phone only: no email (same seed, with the customer's password; used by the phone suites only). */
 export const PHONE_ONLY = { phone: "0900000105", password: process.env.E2E_CUSTOMER_PASSWORD };
 
-/**
- * True when the API answers and the passwords are set; never reveals the values. The auth specs need the customer and
- * sale passwords; `{ workspace: true }` (the staff workspace specs) also needs the leader and admin passwords.
- */
-export async function authE2eReady(options: { workspace?: boolean } = {}): Promise<boolean> {
-  const passwords = [CUSTOMER.password, SALE.password];
-  if (options.workspace) passwords.push(LEADER.password, ADMIN.password);
-  return passwords.every(Boolean) && (await isApiAvailable());
+/** The names of what is missing for the signed-in specs, never a value; the staff workspace needs all four accounts. */
+export async function missingAuthEnvironment(options: { workspace?: boolean } = {}): Promise<string[]> {
+  const passwords: Record<string, string | undefined> = {
+    E2E_CUSTOMER_PASSWORD: CUSTOMER.password,
+    E2E_SALE_PASSWORD: SALE.password,
+    ...(options.workspace ? { E2E_LEADER_PASSWORD: LEADER.password, E2E_ADMIN_PASSWORD: ADMIN.password } : {}),
+  };
+  return [...Object.keys(passwords).filter((name) => !passwords[name]), ...(await missingApi())];
 }
+
+/** True when the API answers and the customer and sale passwords are set; otherwise it throws, naming what is missing. */
+export const authE2eReady = async (): Promise<boolean> =>
+  requireEnvironment(await missingAuthEnvironment(), AUTH_E2E_SKIP_REASON);
 
 export const LOGIN_PATH = "/api/v1/auth/login";
 export const REFRESH_PATH = "/api/v1/auth/session/refresh";

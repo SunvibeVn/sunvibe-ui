@@ -12,15 +12,16 @@ import {
 import { API_URL } from "../../support/api";
 import {
   ADMIN,
-  authE2eReady,
   CUSTOMER,
   type E2eAccount,
   LEADER,
   type LoginFormOptions,
+  missingAuthEnvironment,
   SALE,
   signIn,
   submitLoginForm,
 } from "../../support/auth";
+import { requireEnvironment } from "../../support/environment";
 
 // Shared pieces of the staff workspace E2E specs (acquisition-owner-lead-queue-ui spec 5.7, 5.8). Passwords come from
 // the shell only; nothing here logs a password or a token.
@@ -36,8 +37,9 @@ export const WORKSPACE_E2E_SKIP_REASON =
   "the shell that runs npm run e2e:workspace (docs/features/acquisition/acquisition-owner-lead-queue-ui/impl/" +
   "2026-10-18-acquisition-owner-lead-queue-ui-fe-handoff.md section 6); at least one of them is missing.";
 
-/** True when the API answers and all four passwords are set; never reveals the values. */
-export const workspaceE2eReady = (): Promise<boolean> => authE2eReady({ workspace: true });
+/** True when the API answers and all four passwords are set; otherwise it throws, naming what is missing. */
+export const workspaceE2eReady = async (): Promise<boolean> =>
+  requireEnvironment(await missingAuthEnvironment({ workspace: true }), WORKSPACE_E2E_SKIP_REASON);
 
 export type StaffRole = "SALE" | "SALE_LEADER" | "ADMIN" | "CUSTOMER";
 
