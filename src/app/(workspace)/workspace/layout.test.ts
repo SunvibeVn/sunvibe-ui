@@ -4,7 +4,7 @@ import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { englishSessionTexts, RequireSession } from "@/features/auth/client";
 import { WorkspaceDocument, WorkspaceShell } from "@/features/workspace";
-import en from "@/i18n/messages/en.json";
+import { messagesFor } from "@/i18n/area-messages.server";
 import * as agreementPage from "./brokerage-agreements/[agreementId]/page";
 import * as agreementsPage from "./brokerage-agreements/page";
 import * as casePage from "./inventory-cases/[caseId]/page";
@@ -42,7 +42,7 @@ describe("workspace layout: English subtree (W14-23, spec 5.1)", () => {
     const provider = element(root.props.children);
     expect(provider.type).toBe(NextIntlClientProvider);
     expect(provider.props.locale).toBe("en");
-    expect(provider.props.messages).toBe(en);
+    expect(provider.props.messages).toBe(messagesFor("workspace"));
     expect(provider.props.timeZone).toBe("Asia/Ho_Chi_Minh");
     const shell = element(provider.props.children);
     expect(shell.type).toBe(WorkspaceShell);
