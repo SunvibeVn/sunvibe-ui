@@ -311,7 +311,11 @@
         "other": "Another lead (paste a lead link or request code)",
         "invalid": "Paste a lead link from the Workspace or a request code like SV-XXXX-XXXX."
       },
-      "close": "Close"
+      "close": "Close",
+      "holdConfirm": "Put the lead on hold?",
+      "note": "Note",
+      "surveyCancelled": "This cancels the survey scheduled for {time}.",
+      "surveyMayBeCancelled": "If a survey is still scheduled for this lead, this cancels it."
     },
     "assignDialog": {
       "title": "Assign lead",
@@ -327,6 +331,8 @@
       "cancel": "Cancel",
       "submitting": "Assigning…",
       "loading": "Loading staff…",
+      "surveyMoves": "The survey scheduled for {time} moves to {name}{confirmed, select, yes {, and the owner''s confirmation is removed} other {}}.",
+      "surveyMayMove": "If a survey is still scheduled for this lead, it moves to {name} and any owner confirmation is removed.",
       "saved": "Lead assigned."
     },
     "bulkAssign": {

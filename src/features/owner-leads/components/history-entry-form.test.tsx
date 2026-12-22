@@ -92,7 +92,7 @@ beforeEach(() => {
   tabDrafts.resetFor(null);
   vi.mocked(changeStatus)
     .mockReset()
-    .mockResolvedValue({ ok: true, status: 200, replayed: false, data: { id: "L-1", version: 5 } });
+    .mockResolvedValue({ ok: true, status: 200, replayed: false, data: { id: "L-1", version: 5, lastActivityAt: "2026-12-22T02:00:00Z" } });
 });
 
 // Pins of the entry row as it was before SV-197: these uses stay as they are.
@@ -138,5 +138,85 @@ describe("HistoryEntryForm without a scheduled survey", () => {
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("sold it");
     expect(changeStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe("HistoryEntryForm with a scheduled survey (SV-197)", () => {
+  const SCHEDULED: SurveyState = {
+    state: "ready",
+    block: { appointments: [{ id: "A-1", status: "SCHEDULED", startAt: "2026-12-24T02:00:00Z", surveyorUserId: "u-sale" }] },
+  };
+  const CANCELS = "This cancels the survey scheduled for 24/12/2026 09:00.";
+  const UNKNOWN = "If a survey is still scheduled for this lead, this cancels it.";
+
+  it.each<LeadStatus>(["ON_HOLD", "DUPLICATE", "REJECTED", "WITHDRAWN"])(
+    "says under the STATUS select that %s cancels the survey, before anything is saved",
+    (target) => {
+      renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+      expect(screen.queryByText(CANCELS)).toBeNull();
+      choose(target);
+      expect(screen.getByText(CANCELS)).toBeTruthy();
+      expect(document.getElementById(statusSelect().getAttribute("aria-describedby") ?? "")?.textContent).toBe(CANCELS);
+      choose("KEEP" as LeadStatus);
+      expect(screen.queryByText(CANCELS)).toBeNull();
+      expect(statusSelect().hasAttribute("aria-describedby")).toBe(false);
+    },
+  );
+
+  it("asks once more before On Hold, naming the survey, then sends the note", async () => {
+    const props = renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+    choose("ON_HOLD");
+    type("owner travels");
+    save();
+
+    const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
+    expect(within(dialog).getByText(CANCELS)).toBeTruthy();
+    expect(dialog.textContent).toContain("owner travels");
+    // A held lead is not closed.
+    expect(dialog.textContent).not.toMatch(/cannot be reopened|Close the lead/);
+    expect(changeStatus).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await vi.waitFor(() => expect(props.onSaved).toHaveBeenCalledTimes(1));
+    expect(changeStatus).toHaveBeenCalledTimes(1);
+    expect(changeStatus).toHaveBeenCalledWith("L-1", { toStatus: "ON_HOLD", note: "owner travels", expectedVersion: 4 });
+  });
+
+  it("leaves the lead as it is when the person goes back from On Hold", async () => {
+    renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+    choose("ON_HOLD");
+    save();
+    const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
+    // No text was typed: no empty note is shown.
+    expect(within(dialog).queryByText("Note")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(statusSelect().value).toBe("ON_HOLD");
+    expect(changeStatus).not.toHaveBeenCalled();
+  });
+
+  it("names the survey in the confirmation of a close", async () => {
+    renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+    choose("REJECTED");
+    type("price too high");
+    save();
+    const dialog = await screen.findByRole("dialog", { name: "A closed lead cannot be reopened" });
+    expect(within(dialog).getByText(CANCELS)).toBeTruthy();
+  });
+
+  it("does not claim a survey while it could not be read, and still asks before On Hold", async () => {
+    renderEntry("SURVEY_SCHEDULED", { state: "error", error: { kind: "retry" } });
+    choose("ON_HOLD");
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    save();
+    const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
+    expect(within(dialog).getByText(UNKNOWN)).toBeTruthy();
+  });
+
+  it("says nothing when the lead has no scheduled survey", () => {
+    renderEntry("SURVEY_SCHEDULED");
+    choose("ON_HOLD");
+    expect(document.body.textContent).not.toMatch(/cancels/);
   });
 });
