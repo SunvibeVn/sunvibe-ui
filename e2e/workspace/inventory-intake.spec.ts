@@ -1266,6 +1266,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   }
 
   test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, S11-AC-17, E06S11-D17)", async () => {
+    // The intake may open only after a minute of reloads and the photo's check may take another: more than the file's limit.
+    test.setTimeout(240_000);
     const panel = await openRevisionPanel(sale);
     const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
     await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -1297,11 +1299,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(button(photos, "Upload photo")).toHaveCount(0);
     await expect(photo).toHaveCount(1);
 
-    // Removed: no photo is left, the cover no longer stops the submission and the description still does.
+    // Removed: no photo is left, so nothing about photos stops the submission, only the description.
     await button(photos, "Remove photo 1").click();
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toHaveCount(0, { timeout: 20_000 });
-    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
   });
 
   test("revisionPhotos_surveyPhotoFile_refused (listing-publish E06-S12, spec 9.5)", async () => {
