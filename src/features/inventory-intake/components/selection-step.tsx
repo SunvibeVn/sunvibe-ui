@@ -89,7 +89,7 @@ function SelectionForm({ mode }: { mode: StepMode }) {
             </label>
           ))}
         </fieldset>
-        {state.problem !== null && <FieldProblem id={errorId}>{t(`selection.problems.${state.problem}`)}</FieldProblem>}
+        {state.problem !== null && <FieldProblem id={errorId} refusal={state}>{t(`selection.problems.${state.problem}`)}</FieldProblem>}
         {(source?.unconfirmedTerms ?? []).length > 0 && (
           <div>
             <h3 className="text-sm font-medium text-slate-700">{t("selection.terms")}</h3>
