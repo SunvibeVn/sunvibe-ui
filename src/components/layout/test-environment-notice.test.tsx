@@ -8,8 +8,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 import { TestEnvironmentNotice } from "./test-environment-notice";
 
 // W35a plan D-10 (copy by Claude, 2026-11-10), and its plain English equivalent for the screens that are English.
-const VIETNAMESE = "Môi trường thử nghiệm của Sunvibe. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào.";
-const ENGLISH = "Sunvibe test environment. Use fake data only; data may be deleted at any time.";
+const VIETNAMESE = "Môi trường thử nghiệm của 43space. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào.";
+const ENGLISH = "43space test environment. Use fake data only; data may be deleted at any time.";
 const TEST_SITE = "https://test.sunvibe.vn";
 
 function renderAt(pathname: string, siteUrl: string) {

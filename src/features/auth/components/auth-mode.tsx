@@ -11,7 +11,7 @@ const MODES = {
   },
   [AUTH_ROUTES.signUp]: {
     title: "GET STARTED!",
-    text: "Create your account in a few simple steps and start renting with AI.",
+    text: "Create your account in a few simple steps.",
   },
 } as const;
 
@@ -26,7 +26,7 @@ function useMode(): Mode | undefined {
 /** Title and copy in the brand panel. Falls back to a generic welcome on other auth pages. */
 export function AuthPanelCopy() {
   const mode = useMode();
-  const copy = mode ? MODES[mode] : { title: "WELCOME!", text: "Your AI-powered rental assistant." };
+  const copy = mode ? MODES[mode] : { title: "WELCOME!", text: "Property rentals, for owners and tenants." };
 
   return (
     <div>

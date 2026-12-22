@@ -295,6 +295,18 @@ describe("BulkAssignDialog (acquisition-owner-lead-bulk-assign D-9, D-11, D-12)"
     expect(props.onEnd).not.toHaveBeenCalled();
   });
 
+  it("still shows the person who was picked after a refused save", async () => {
+    vi.mocked(assignLeads).mockResolvedValue(failed(400, ["note"]));
+    await ready();
+    pick("u-minh");
+    type("Chuyển lead");
+    fireEvent.click(assignButton());
+    await vi.waitFor(() => expect(assignLeads).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(assignButton().disabled).toBe(false));
+
+    expect(assigneeSelect().value).toBe("u-minh");
+  });
+
   it("shows the forbidden notice on a 403", async () => {
     const props = await assignWith(failed(403));
 

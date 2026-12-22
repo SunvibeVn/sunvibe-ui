@@ -121,10 +121,10 @@ test("home_answers200", async ({ page }) => {
 test("header_logoLinkNamed43Space", async ({ page }) => {
   await page.goto("/");
 
-  const logoLink = header(page).getByRole("link", { name: "43Space home" });
+  const logoLink = header(page).getByRole("link", { name: "43space home", exact: true });
   await expect(logoLink).toBeVisible();
   await expect(logoLink).toHaveAttribute("href", "/");
-  await expect(logoLink.getByRole("img", { name: "43Space" })).toBeVisible();
+  await expect(logoLink.getByRole("img", { name: "43space", exact: true })).toBeVisible();
 });
 
 // V9-19 spec 2.1, revision 4 (SV-382): the actions sit at the prototype's inline padding from the right edge. Measured
@@ -209,6 +209,9 @@ test.describe("header scroll and focus", () => {
 
   test("header_shiftTabUpNeverUnderHeader", async ({ page }) => {
     await page.goto("/");
+    // The hero renders this button only once hydrated. Inserted earlier, the fixture is a hydration mismatch inside <main>:
+    // React renders the page again, and the header may never hide.
+    await expect(page.getByRole("button", { name: "Ảnh sau" })).toBeVisible();
     await page.locator("main").evaluate((main) => {
       const create = (text: string, gap: number) => {
         const button = document.createElement("button");

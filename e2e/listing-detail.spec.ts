@@ -18,7 +18,7 @@ const NOT_FOUND = {
   heading: "Không tìm thấy tin đăng",
   message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
   home: "Về trang chủ",
-  tabTitle: "Không tìm thấy tin đăng | Sunvibe",
+  tabTitle: "Không tìm thấy tin đăng | 43space",
 } as const;
 
 /** Opens a listing path, checks the listing not-found answer (BR-6) and returns the text of the page's one `main`. */

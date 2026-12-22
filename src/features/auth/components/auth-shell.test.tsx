@@ -21,6 +21,16 @@ describe("AuthShell", () => {
     }
   });
 
+  // SV-011, D11-13: the panel promises no feature, and its picture shows none.
+  it("authShell_panelNamesTheFieldOnly_noHighlights", () => {
+    const { container } = render(<AuthShell><p>Form</p></AuthShell>);
+
+    const panel = container.querySelector("aside")!;
+    expect(panel.querySelector("h2")?.textContent).toBe("Property rentals, for owners and tenants.");
+    expect(panel.querySelector("ul")).toBeNull();
+    expect(screen.getByRole("img", { name: "Apartment buildings" })).toBeTruthy();
+  });
+
   it("authShell_panelEdgeVisibleOnPage", () => {
     const { container } = render(<AuthShell><p>Form</p></AuthShell>);
 

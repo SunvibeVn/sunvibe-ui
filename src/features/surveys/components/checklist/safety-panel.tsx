@@ -17,6 +17,7 @@ import { checklistProblemText } from "./checklist-copy";
 import { FieldControl } from "./field-control";
 import { GroupPanel } from "./group-panel";
 import { HazardEditor } from "./hazard-editor";
+import { ProblemText } from "./problem-text";
 import { Provenance } from "./provenance";
 import { UnsourcedReminder } from "./unsourced-reminder";
 import { usePanel } from "./use-panel";
@@ -87,7 +88,7 @@ export function SafetyPanel() {
               meta={panel.metas.get(unitKey.hazardList)}
             />
             {problemsUnder(problems, "content.hazards.value")[""] !== undefined && (
-              <p className="text-sm text-rose-600">{checklistProblemText(t, problemsUnder(problems, "content.hazards.value")[""])}</p>
+              <ProblemText>{checklistProblemText(t, problemsUnder(problems, "content.hazards.value")[""])}</ProblemText>
             )}
             {hazards.map((hazard) => (
               <HazardEditor key={hazard.hazardId} panel={panel} hazard={hazard} earlier={earlierOf(hazard)} problems={problems} />

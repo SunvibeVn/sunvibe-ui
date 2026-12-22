@@ -65,10 +65,13 @@ export function createAnswerGate() {
   };
 }
 
-/** What a failed snapshot read does: a 404 leaves like any 404 (W16-32); the session screens answer 401. */
+/**
+ * What a failed snapshot read does: a 404 leaves like any 404 (W16-32); the session screens answer 401. During an outage
+ * the page stays (SV-191), so the snapshot says it did not load.
+ */
 export function checkpointFailure(error: ChecklistUiError): "leave" | "session" | "inline" {
   if (error.kind === "not-found") return "leave";
-  if (error.kind === "signed-out" || error.kind === "unavailable") return "session";
+  if (error.kind === "signed-out") return "session";
   return "inline";
 }
 
@@ -78,7 +81,7 @@ export type PageMessage = "forbidden" | "readOnlyNow" | "takeoverRequired";
 export type PageFailureStep =
   /** 404: drafts and data dropped, back to the lead list with "Lead not found, or you can no longer see it.". */
   | { kind: "leave" }
-  /** 401 or unavailable: the session screens answer; drafts stay. */
+  /** 401 or unavailable: the session screens or the outage notice answer; drafts stay. */
   | { kind: "session" }
   /** 403, read-only, takeover required: read again (read-only or the takeover prompt) with a message. */
   | { kind: "reload"; message: PageMessage }

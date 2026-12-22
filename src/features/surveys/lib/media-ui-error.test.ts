@@ -23,11 +23,11 @@ describe("toMediaUiError (survey-media spec 6.3, by code and field)", () => {
     expect(toMediaUiError({ ok: true, data: {}, status: 200, replayed: false }, "list")).toBeNull();
   });
 
-  it("maps the session and network outcomes; a network error on the content PUT is state unknown", () => {
+  it("maps the session and network outcomes; a network error on the create or the content PUT is state unknown", () => {
     expect(toMediaUiError({ ok: false, kind: "signed-out" }, "list")).toEqual({ kind: "signed-out" });
     expect(toMediaUiError({ ok: false, kind: "unavailable" }, "create")).toEqual({ kind: "unavailable" });
     expect(toMediaUiError({ ok: false, kind: "network" }, "upload")).toEqual({ kind: "state-unknown" });
-    expect(toMediaUiError({ ok: false, kind: "network" }, "create")).toEqual({ kind: "retry" });
+    expect(toMediaUiError({ ok: false, kind: "network" }, "create")).toEqual({ kind: "state-unknown" });
     expect(toMediaUiError({ ok: false, kind: "aborted" }, "upload")).toEqual({ kind: "aborted" });
     expect(toMediaUiError({ ok: false, kind: "not-jpeg" }, "image")).toEqual({ kind: "not-available" });
   });

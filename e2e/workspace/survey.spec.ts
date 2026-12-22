@@ -390,6 +390,10 @@ test.describe("Survey appointments (survey-schedule W15b)", () => {
     await leader.getByRole("button", { name: T.reassign }).click();
     const assign = dialog(leader, "Reassign lead");
     await assign.getByRole("combobox").selectOption({ label: LEADER_OPTION });
+    // SV-197: the dialog says so before it is sent (#3 is not confirmed by the owner).
+    await expect(
+      assign.getByText(new RegExp(`^The survey scheduled for \\d{2}/\\d{2}/\\d{4} \\d{2}:\\d{2} moves to ${escape(fixture.leader.name)}\\.$`)),
+    ).toBeVisible();
     await assign.getByRole("button", { name: "Assign", exact: true }).click();
     await expect(byText(leader, T.assignSaved)).toBeVisible();
     await expect(section).toContainText(fixture.leader.name, { timeout: 20_000 });
@@ -402,7 +406,13 @@ test.describe("Survey appointments (survey-schedule W15b)", () => {
     await openEntry(leader);
     await entryStatus(leader).selectOption({ label: T.status.ON_HOLD });
     await entryActivity(leader).fill(uniqueText("owner travels"));
+    // SV-197: said under the STATUS select, then asked once more.
+    const cancels = /^This cancels the survey scheduled for \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\.$/;
+    await expect(historySection(leader).getByText(cancels).first()).toBeVisible();
     await saveEntry(leader);
+    const hold = dialog(leader, "Put the lead on hold?");
+    await expect(hold.getByText(cancels)).toBeVisible();
+    await hold.getByRole("button", { name: T.confirm, exact: true }).click();
     await expect(detailHeader(leader)).toContainText(T.status.ON_HOLD, { timeout: 20_000 });
     await expect(section.getByRole("button", { name: S.resume, exact: true })).toBeVisible({ timeout: 20_000 });
     // No scheduled appointment any more: #3 is cancelled (it stays under the earlier appointments).

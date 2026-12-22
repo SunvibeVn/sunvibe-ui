@@ -18,6 +18,13 @@ describe("listHref (security: a link never leaves the viewer's tabs, W11-23)", (
     expect(href).toBe(`${LIST_PATH}?scope=mine`);
   });
 
+  it("a SALE looking for a request code in the all tab stays on mine with the code (SV-198)", () => {
+    const code = "SV-AB2C-DE3F";
+    expect(listHref(stateOf(`scope=mine&code=${code}`, sale), { scope: "all", code }, sale)).toBe(
+      `${LIST_PATH}?scope=mine&code=${code}`,
+    );
+  });
+
   it("an ADMIN asking for mine gets the default tab", () => {
     expect(listHref(stateOf("scope=all", admin), { scope: "mine" }, admin)).toBe(`${LIST_PATH}?scope=all`);
   });

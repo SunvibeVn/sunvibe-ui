@@ -26,7 +26,7 @@ export function resolveListingPublicRead(value: string | undefined, production: 
 export type ListingCompanyContact = {
   channel: string;
   hours: string;
-  /** The number a "Gọi 43Space" link dials: the channel's digits, or null when the deployer gives none. */
+  /** The number a "Gọi 43space" link dials: the channel's digits, or null when the deployer gives none. */
   telOrNull: string | null;
 };
 

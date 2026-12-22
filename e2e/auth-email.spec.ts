@@ -34,7 +34,7 @@ test.beforeEach(async () => {
 
 const SEND_CODE_PATH = "/api/v1/auth/registration/email/send-code";
 const VERIFY_CODE_PATH = "/api/v1/auth/registration/email/verify-code";
-const EMAIL_NOT_AVAILABLE = "This email can't be used right now. Try another email or contact Sunvibe.";
+const EMAIL_NOT_AVAILABLE = "This email can't be used right now. Try another email or contact 43space.";
 
 /** An address nobody used: the daily caps count per address, so a run never meets the last one's. */
 const newAddress = (label: string): string =>
@@ -210,7 +210,7 @@ test("an address already in use shows the way out and leaves nothing in the tab"
   await startSignUp(page, newAddress("exists"));
 
   await submitCode(page, "123456");
-  await expect(page.getByText("This email already has a Sunvibe account.")).toBeVisible();
+  await expect(page.getByText("This email already has a 43space account.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Log in" }).last()).toBeVisible();
   await expect(page.getByRole("link", { name: "Reset your password" })).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("sv_signup")), "the progress").toBeNull();
@@ -444,7 +444,7 @@ test.describe("blocked storage (U-10)", () => {
     });
 
     await page.goto("/sign-up");
-    await expect(page.getByText(/Sunvibe needs cookies to keep you signed in/)).toBeVisible();
+    await expect(page.getByText(/43space needs cookies to keep you signed in/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Send verification code" })).toBeDisabled();
     expect(sends, "send-code calls").toEqual([]);
   });

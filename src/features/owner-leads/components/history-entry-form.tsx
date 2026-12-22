@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/select";
 import { useSession } from "@/features/auth/client";
 import { statusLabelKey } from "@/features/lead-shared";
 import { useDraft } from "@/features/lead-shared/client";
+import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type CommandMessage, failureMessage } from "../lib/command-flow";
 import {
@@ -33,6 +34,7 @@ import {
   type StatusContext,
   type StatusRequest,
 } from "../lib/status-flow";
+import { stopEffect } from "../lib/survey-effect-model";
 import { isClosing } from "../lib/transitions";
 import type { DuplicateCandidate } from "../types";
 
@@ -57,8 +59,8 @@ type EntryState = {
   original: OriginalProblem | "rejected" | null;
   /** Support code of a 400 shown at a field. */
   correlationId: string | null;
-  /** What the confirmation sends, once confirmed. */
-  prepared: { request: StatusRequest; original?: OriginalPreview } | null;
+  /** What the confirmation sends, once confirmed, and the survey line it was asked with. */
+  prepared: { request: StatusRequest; original?: OriginalPreview; stopText: string | null } | null;
   lookup: OriginalLookup | null;
 };
 
@@ -97,9 +99,10 @@ type HistoryEntryFormProps = {
  * The new row of the history table (owner 2026-10-23, D-4): ACTIVITY text, the signed-in user as PIC, a STATUS select
  * (keep, or an allowed target) and Save. Keeping the status adds a note (US-5); another status changes it (US-6) with
  * ACTIVITY as the optional note, or as the required reason of a closing status, which asks once more "A closed lead
- * cannot be reopened" before sending; DUPLICATE also needs the original (C-21). No next action is sent (D-5). Typed
- * text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status change carries the
- * version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
+ * cannot be reopened" before sending; DUPLICATE also needs the original (C-21). A choice that cancels a scheduled
+ * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). No next action is
+ * sent (D-5). Typed text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status
+ * change carries the version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
  * form in the ACTION cell through their `form` attribute, since a form cannot span table cells.
  */
 export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClosedRefused }: HistoryEntryFormProps) {
@@ -122,6 +125,14 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   // A target the lead no longer allows (it was reloaded with another status) falls back to keeping the status.
   const chosen: EntryTarget = targets.find((option) => option === target) ?? KEEP_STATUS;
   const closing = chosen !== KEEP_STATUS && isClosing(chosen);
+  // What Save would do to a scheduled survey, said before it is sent (SV-197).
+  const stop = chosen === KEEP_STATUS ? null : stopEffect(lead.status, chosen, survey);
+  const stopText =
+    stop === null
+      ? null
+      : stop.kind === "cancels"
+        ? t("statusDialog.surveyCancelled", { time: formatDateTime(stop.startAt) })
+        : t("statusDialog.surveyMayBeCancelled");
   const choice: OriginalChoice =
     candidates.length === 0 || pick?.kind === "text"
       ? { kind: "text", text: duplicateText }
@@ -251,10 +262,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
           step: "confirm",
           prepared:
             step.original === undefined
-              ? { request: step.request }
-              : { request: step.request, original: step.original },
+              ? { request: step.request, stopText }
+              : { request: step.request, original: step.original, stopText },
         };
       case "send":
+        if (stop !== null) return { ...cleared, step: "confirm", prepared: { request: step.request, stopText } };
         return sendChange(cleared, step.request, sent, sentDuplicate);
     }
   }
@@ -287,6 +299,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const formId = useId();
   const activityId = useId();
   const activityErrorId = useId();
+  const stopId = useId();
   // A refused ACTIVITY takes the focus, so the error is read out (m-6).
   useEffect(() => {
     if (state.activity !== null) document.getElementById(activityId)?.focus();
@@ -314,6 +327,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   // Locked while this row or another part of the page has a command on its way (CR-2).
   const locked = pending || busy;
   const confirmStep = state.step === "confirm" && state.prepared !== null ? state.prepared : null;
+  const confirmsClose = confirmStep !== null && isClosing(confirmStep.request.toStatus);
+  // The survey may load, or the saved lead reload, while the question is open: with nothing newer to say it keeps the
+  // line it was asked with.
+  const confirmStop = stopText ?? confirmStep?.stopText ?? null;
+  const confirmText = confirmStep?.request.reason ?? confirmStep?.request.note;
   const actorName = user?.fullName?.trim() || t("history.actorUnknown");
 
   return (
@@ -369,6 +387,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
             value={chosen}
             disabled={locked}
             aria-label={t("history.statusLabel")}
+            aria-describedby={stopText === null ? undefined : stopId}
             onChange={(event) => {
               setTarget(entryStatusDraft(event.target.value));
               edited();
@@ -384,7 +403,14 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
           </Select>
         </td>
         <td role="cell" data-label={t("history.columns.action")} className={HISTORY_CELL}>
-          <form id={formId} action={dispatch} noValidate>
+          <form
+            id={formId}
+            action={dispatch}
+            // Every field is controlled: the reset React makes after a form action would show STATUS as "no change",
+            // while the next Save still sends the chosen status.
+            onReset={(event) => event.preventDefault()}
+            noValidate
+          >
             {/* The primary style of the former "Save note", sized for a table row. */}
             <Button type="submit" className="px-5! py-2!" pending={pending && !lookupAsked} disabled={locked}>
               {/* Same label while saving (the spinner shows it), so the button keeps its width in the column. */}
@@ -394,9 +420,14 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         </td>
       </tr>
 
-      {(chosen === "DUPLICATE" || shown.correlationId !== null) && (
+      {(chosen === "DUPLICATE" || stopText !== null || shown.correlationId !== null) && (
         <tr role="row" className="bg-violet-50/60 max-xl:block max-xl:rounded-b-lg">
           <td role="cell" colSpan={6} className="space-y-3 px-3 pb-3 max-xl:block">
+            {stopText !== null && (
+              <Alert tone="warning">
+                <p id={stopId}>{stopText}</p>
+              </Alert>
+            )}
             {chosen === "DUPLICATE" && (
               <DuplicatePicker
                 leadId={leadId}
@@ -436,7 +467,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               onClose={() => {
                 if (!pending) startTransition(() => dispatch("back"));
               }}
-              title={t("statusDialog.closeConfirm")}
+              title={t(confirmsClose ? "statusDialog.closeConfirm" : "statusDialog.holdConfirm")}
               closeLabel={pending ? undefined : t("statusDialog.close")}
               footer={
                 <>
@@ -451,18 +482,23 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
             >
               <div className="space-y-3 text-sm">
                 {message !== null && <CommandMessageView message={message} />}
-                <Alert tone="error">
-                  <p>
-                    {t("statusDialog.closeConfirmWith", {
-                      status: t(statusLabelKey(confirmStep.request.toStatus)),
-                    })}
-                  </p>
-                </Alert>
+                {confirmsClose && (
+                  <Alert tone="error">
+                    <p>
+                      {t("statusDialog.closeConfirmWith", {
+                        status: t(statusLabelKey(confirmStep.request.toStatus)),
+                      })}
+                    </p>
+                  </Alert>
+                )}
+                {confirmStop !== null && <Alert tone="warning">{confirmStop}</Alert>}
                 <dl className="space-y-2">
-                  <div>
-                    <dt className="text-slate-500">{t("statusDialog.reason")}</dt>
-                    <dd className="whitespace-pre-wrap break-words text-slate-900">{confirmStep.request.reason}</dd>
-                  </div>
+                  {confirmText !== undefined && (
+                    <div>
+                      <dt className="text-slate-500">{t(confirmsClose ? "statusDialog.reason" : "statusDialog.note")}</dt>
+                      <dd className="whitespace-pre-wrap break-words text-slate-900">{confirmText}</dd>
+                    </div>
+                  )}
                   {confirmStep.original !== undefined && (
                     <div>
                       <dt className="text-slate-500">{t("statusDialog.duplicate.title")}</dt>

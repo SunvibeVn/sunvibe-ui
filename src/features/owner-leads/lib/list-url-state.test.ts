@@ -7,6 +7,7 @@ import {
   closedToggle,
   defaultStatuses,
   hasActiveFilter,
+  onlyCode,
   parseListState,
   serializeListState,
   statusBoxes,
@@ -411,5 +412,106 @@ describe("clearFilters and hasActiveFilter", () => {
     expect(hasActiveFilter(parseListState(q("scope=all&ward=20242"), leader))).toBe(true);
     expect(hasActiveFilter(parseListState(q("scope=all&assignee=U1"), leader))).toBe(true);
     expect(hasActiveFilter(parseListState(q("scope=all&status=ASSIGNED"), leader))).toBe(true);
+  });
+});
+
+describe("the request code (SV-198)", () => {
+  const CODE = "SV-AB2C-DE3F";
+  const withCode = (query: string, viewer = leader) => withFilter(parseListState(q(query), viewer), { code: CODE });
+
+  it("looks for the code in every status of the tab, without the filters that were set", () => {
+    const state = withCode("scope=all&ward=20242&assignee=U1&status=REJECTED&page=3");
+    expect(state).toEqual({ scope: "all", statuses: LEAD_STATUSES, code: CODE, page: 1 });
+    expect(withCode("scope=mine", sale)).toEqual({ scope: "mine", statuses: WITH_CLOSED, code: CODE, page: 1 });
+  });
+
+  it("sends the code with the whole status set of the tab, and no code without one", () => {
+    expect(toApiQuery(withCode("scope=all"))).toEqual({
+      scope: "all",
+      status: LEAD_STATUSES,
+      requestCode: CODE,
+      page: 0,
+      size: 20,
+    });
+    expect(toApiQuery(parseListState(q("scope=all"), leader))).not.toHaveProperty("requestCode");
+  });
+
+  it("has a short URL that reads back to the same state, for every viewer", () => {
+    expect(serializeListState(withCode("scope=all"))).toBe(`scope=all&code=${CODE}`);
+    for (const viewer of [sale, leader, admin]) {
+      const state = withCode("", viewer);
+      expect(parseListState(q(serializeListState(state)), viewer)).toEqual(state);
+    }
+  });
+
+  it("never takes a SALE out of My Leads, whatever the URL says beside the code (W11-23)", () => {
+    expect(toApiQuery(parseListState(q(`scope=all&assignee=U1&ward=20242&code=${CODE}`), sale))).toEqual({
+      scope: "mine",
+      status: WITH_CLOSED,
+      requestCode: CODE,
+      page: 0,
+      size: 20,
+    });
+  });
+
+  it("writes the code of a typed URL in its one form", () => {
+    expect(serializeListState(parseListState(q("scope=all&code=%20sv-ab2c-de3f"), leader))).toBe(`scope=all&code=${CODE}`);
+  });
+
+  it("never keeps anything but a request code: a phone or a name leaves the URL and the call", () => {
+    for (const typed of ["0912345678", "+84912345678", "Nguyen Van A", "SV-AB2C", ""]) {
+      const read = parseListState(q(new URLSearchParams({ scope: "all", code: typed }).toString()), leader);
+      expect(serializeListState(read)).toBe("scope=all");
+      const set = withFilter(parseListState(q("scope=all"), leader), { code: typed });
+      expect(serializeListState(set)).toBe("scope=all");
+      expect(toApiQuery(set)).toEqual({ scope: "all", status: ["NEW"], page: 0, size: 20 });
+    }
+  });
+
+  it("keeps the code when a filter is added to it", () => {
+    const state = withCode("scope=all");
+    expect(withFilter(state, { statuses: ["REJECTED"] })).toEqual({ scope: "all", statuses: ["REJECTED"], code: CODE, page: 1 });
+    expect(withFilter(state, { ward: "20242" })).toEqual({ ...state, ward: "20242" });
+    const held = withFilter(state, { assignee: "U1" });
+    expect(held).toEqual({ scope: "all", statuses: WITH_CLOSED, assignee: "U1", code: CODE, page: 1 });
+    expect(withFilter(held, { assignee: null })).toEqual(state);
+    for (const next of [held, withFilter(state, { statuses: ["REJECTED"] })]) {
+      expect(parseListState(q(serializeListState(next)), leader)).toEqual(next);
+    }
+  });
+
+  it("goes back to the default of the tab when it is cleared, by itself, by Clear filters or by a tab switch", () => {
+    const state = withCode("scope=all");
+    const start = parseListState(q("scope=all"), leader);
+    expect(withFilter(state, { code: null })).toEqual(start);
+    expect(clearFilters(state)).toEqual(start);
+    expect(withFilter(state, { scope: "mine" })).toEqual({ scope: "mine", statuses: OPEN_ON_MINE, page: 1 });
+  });
+
+  it("changes nothing when there was no code to clear", () => {
+    const state = parseListState(q("scope=all&ward=20242&status=REJECTED"), leader);
+    expect(withFilter(state, { code: null })).toEqual(state);
+  });
+
+  it("looks for the code in another tab when both change together", () => {
+    expect(withFilter(withCode("scope=mine"), { scope: "all", code: CODE })).toEqual({
+      scope: "all",
+      statuses: LEAD_STATUSES,
+      code: CODE,
+      page: 1,
+    });
+  });
+
+  it("counts as a filter", () => {
+    expect(hasActiveFilter(withCode("scope=all"))).toBe(true);
+  });
+
+  it("is the only filter until the statuses, the ward or the assignee narrow it", () => {
+    const state = withCode("scope=all");
+    expect(onlyCode(state)).toBe(true);
+    expect(onlyCode(parseListState(q("scope=all"), leader))).toBe(false);
+    expect(onlyCode(withFilter(state, { statuses: ["REJECTED"] }))).toBe(false);
+    expect(onlyCode(withFilter(state, { ward: "20242" }))).toBe(false);
+    expect(onlyCode(withFilter(state, { assignee: "U1" }))).toBe(false);
   });
 });

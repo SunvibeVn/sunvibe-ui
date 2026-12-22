@@ -57,7 +57,7 @@ export function createInFlightGuard() {
 }
 
 export type SubmitFailureStep =
-  /** 404, session, 403, read-only, takeover, ineligible assignee: the page answers (`fail`). */
+  /** 404, 403, an ended session, read-only, takeover, ineligible assignee: the page answers (`fail`). */
   | { kind: "page" }
   /** The panel says why; `reload`: the read says what is true now. */
   | { kind: "message"; texts: OwnerLeadsKey[]; reload: boolean; correlationId?: string };
@@ -79,9 +79,10 @@ export function submitFailureStep(error: ChecklistUiError): SubmitFailureStep {
       return message([gateTextKey("SUBMISSION_NOT_AVAILABLE")], true);
     case "stale":
       return message(["checklist.submit.errors.stale"], true);
+    case "unavailable":
+      return message(["checklist.errors.session"], false);
     case "not-found":
     case "signed-out":
-    case "unavailable":
     case "forbidden":
     case "read-only":
     case "takeover-required":

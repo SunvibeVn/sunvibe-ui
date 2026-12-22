@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/vietnam-time";
@@ -13,6 +13,7 @@ import type { ChecklistCorrectionInput } from "../../types";
 import { SurveyTextField } from "../survey/survey-text-field";
 
 import { checklistProblemText } from "./checklist-copy";
+import { useProblemFocus } from "./use-problem-focus";
 
 type CorrectionBoxProps = {
   reasons: readonly CorrectionReason[];
@@ -34,6 +35,8 @@ export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCan
   const ids = { reason: useId(), date: useId(), text: useId() };
   const [form, setForm] = useState({ reason: "", basisDate: "", basisText: "" });
   const [problems, setProblems] = useState<Record<string, ChecklistProblem>>({});
+  const box = useRef<HTMLDivElement>(null);
+  const focusProblem = useProblemFocus(box);
   const person = (name: string | null) => name?.trim() || t("survey.unknownPerson");
   const sameDay = reasons.find((reason) => reason.kind === "heard-by" && reason.sameStatementOn !== undefined);
   const error = (path: string, kind: "text" | "date") =>
@@ -44,11 +47,18 @@ export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCan
     const found = checkCorrection(correction, rules);
     setProblems(found);
     if (Object.keys(found).length === 0) onSubmit(correction);
+    else focusProblem();
   };
 
   return (
-    <div role="group" aria-labelledby={`${ids.reason}-title`} className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
-      <h3 id={`${ids.reason}-title`} className="text-sm font-semibold text-slate-900">
+    <div ref={box} role="group" aria-labelledby={`${ids.reason}-title`} className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+      {/* What the save waits for is the box itself, until one of its fields is marked. */}
+      <h3
+        id={`${ids.reason}-title`}
+        tabIndex={-1}
+        data-problem={Object.keys(problems).length === 0 || undefined}
+        className="text-sm font-semibold text-slate-900"
+      >
         {t("checklist.correction.title")}
       </h3>
       <div aria-live="polite" className="space-y-1 text-sm text-slate-800">

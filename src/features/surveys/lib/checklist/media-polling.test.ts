@@ -5,12 +5,16 @@ import { createMediaPoller, type PollResult } from "./media-polling";
 function setup(initial: { pending: boolean; visible?: boolean }) {
   const state = { pending: initial.pending, visible: initial.visible ?? true };
   const reads: number[] = [];
+  const running = { now: 0, most: 0 };
   let next: PollResult = { kind: "applied" };
   const poller = createMediaPoller({
     read: async () => {
       reads.push(Date.now());
+      running.most = Math.max(running.most, ++running.now);
       const result = next;
       next = { kind: "applied" };
+      await Promise.resolve();
+      running.now -= 1;
       return result;
     },
     isPending: () => state.pending,
@@ -20,6 +24,7 @@ function setup(initial: { pending: boolean; visible?: boolean }) {
   return {
     state,
     reads,
+    running,
     poller,
     answerNext: (result: PollResult) => {
       next = result;
@@ -138,16 +143,52 @@ describe("media polling (survey-media spec 6.2 Polling)", () => {
     poller.stop();
   });
 
+  // Changed on purpose by SV-267: the second ask used to be dropped; now it is one more read after the first.
   it("stop ends polling and never reads twice at once", async () => {
-    const { poller, reads } = setup({ pending: true });
+    const { poller, reads, running } = setup({ pending: true });
     poller.start();
     poller.readNow();
     poller.readNow();
+    poller.readNow();
+    expect(running.now).toBe(1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toEqual([0, 0]);
+    expect(running.most).toBe(1);
+    poller.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toEqual([0, 0]);
+  });
+
+  it("askDuringARead_stoppedOrRateLimited_readsNothingMore", async () => {
+    const stopped = setup({ pending: false });
+    stopped.poller.start();
+    stopped.poller.readNow();
+    stopped.poller.readNow();
+    stopped.poller.stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped.reads).toEqual([0]);
+
+    const limited = setup({ pending: true });
+    limited.answerNext({ kind: "rate-limited", retryAfterSeconds: 30 });
+    limited.poller.start();
+    limited.poller.readNow();
+    limited.poller.readNow();
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(limited.reads).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(limited.reads).toEqual([0, 30_000]);
+    limited.poller.stop();
+  });
+
+  it("shownDuringARead_readsNothingMore", async () => {
+    const { poller, reads } = setup({ pending: false });
+    poller.start();
+    poller.readNow();
+    poller.onVisibilityChange();
+    poller.onPageShow(true);
     await vi.advanceTimersByTimeAsync(0);
     expect(reads).toEqual([0]);
     poller.stop();
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(reads).toEqual([0]);
   });
 });
 

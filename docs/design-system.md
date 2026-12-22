@@ -5,7 +5,8 @@
 The owner's 2026-12-19 decision sets the V9-19 prototype as the visual reference for 43space.
 The reference is in the hub at `docs/design/43space-editorial-v9-19-refactored.html`.
 The feature's ready brief defines business rules and actual data. Demo listings, destinations and copy in the
-prototype are examples. The tab-title suffix and share card site name remain Sunvibe.
+prototype are examples. The tab-title suffix, the share card and every text people read
+say "43space" (owner 2026-12-13); `src/config/display-name.test.ts` lists what keeps the old name.
 
 ## Tokens
 
@@ -57,7 +58,7 @@ public frame, `text-ink` is the default text colour, and `border-line-strong` id
 | `--text-body--line-height` | `1.5rem` | line height of `text-body` | existing scale |
 | `--text-title` | `1.125rem` | card and section titles; the name below `sm` | existing scale |
 | `--text-title--line-height` | `1.75rem` | line height of `text-title` | existing scale |
-| `--text-heading` | `1.5rem` | page headings; the 43Space name | existing scale |
+| `--text-heading` | `1.5rem` | page headings; the 43space name | existing scale |
 | `--text-heading--line-height` | `2rem` | line height of `text-heading` | existing scale |
 | `--text-display` | `2.25rem` | the largest headings of public pages | existing scale |
 | `--text-display--line-height` | `2.5rem` | line height of `text-display` | existing scale |

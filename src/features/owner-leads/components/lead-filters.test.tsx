@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -60,6 +61,56 @@ describe("LeadFilters", () => {
   beforeEach(() => {
     vi.mocked(listWards).mockReset();
     vi.mocked(listAssignees).mockReset();
+  });
+
+  it("reads the wards and assignees again once the session is back after an outage (SV-200)", async () => {
+    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "network" });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "unavailable" });
+    const filters = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <LeadFilters state={stateOf("scope=all", LEADER)} viewer={LEADER} rows={[]} onFilter={() => undefined} />
+      </NextIntlClientProvider>
+    );
+    session.status = "unavailable";
+    const { rerender } = render(filters());
+    await act(async () => undefined);
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [{ code: "20194", name: "Hòa Xuân", type: "WARD" }] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    session.status = "signed-in";
+    rerender(filters());
+    expect(await screen.findByRole("option", { name: /Hòa Xuân/ })).toBeTruthy();
+    expect(listAssignees).toHaveBeenCalledTimes(2);
+  });
+
+  it("a read after an outage without an answer keeps both lists; a refusal takes the staff names away (SV-200)", async () => {
+    const staff = [{ userId: "u-sale", fullName: "Lan Nguyen" }] as never;
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [{ code: "20194", name: "Hòa Xuân", type: "WARD" }] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: staff });
+    const filters = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <LeadFilters state={stateOf("scope=all", LEADER)} viewer={LEADER} rows={[]} onFilter={() => undefined} />
+      </NextIntlClientProvider>
+    );
+    session.status = "signed-in";
+    const { rerender } = render(filters());
+    await screen.findByRole("option", { name: /Hòa Xuân/ });
+    const outage = async () => {
+      session.status = "unavailable";
+      rerender(filters());
+      session.status = "signed-in";
+      await act(async () => rerender(filters()));
+    };
+
+    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "network" });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "network" });
+    await outage();
+    expect(listAssignees).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("option", { name: /Hòa Xuân/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Lan Nguyen/ })).toBeTruthy();
+
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] });
+    await outage();
+    expect(screen.queryByRole("option", { name: /Lan Nguyen/ })).toBeNull();
   });
 
   it("shows a SALE on My Leads the open statuses ticked, no Unassigned, and nothing to clear", () => {
@@ -150,5 +201,116 @@ describe("LeadFilters", () => {
       );
       expect(tokens).not.toContain("focus:outline-none");
     }
+  });
+});
+
+describe("the request code field (SV-198)", () => {
+  const CODE = "SV-AB2C-DE3F";
+  const INVALID = "Enter a whole request code, like SV-XXXX-XXXX.";
+  const field = (): HTMLInputElement => screen.getByRole("textbox", { name: "Request code" }) as HTMLInputElement;
+  const find = () => fireEvent.click(screen.getByRole("button", { name: "Find" }));
+
+  it("asks for the code in its one form, also when it was typed in small letters", async () => {
+    const onFilter = renderFilters(stateOf("scope=mine", SALE), SALE);
+    fireEvent.change(field(), { target: { value: " sv-ab2c-de3f " } });
+    expect(onFilter).not.toHaveBeenCalled();
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: CODE }));
+    expect(onFilter).toHaveBeenCalledTimes(1);
+  });
+
+  // A phone number never reaches a URL, and there is no search by phone or name yet.
+  it.each(["0912345678", "Nguyen Van A", "SV-AB2C", ""])("refuses %j on the page: nothing is asked for", async (typed) => {
+    const onFilter = renderFilters(stateOf("scope=mine", SALE), SALE);
+    fireEvent.change(field(), { target: { value: typed } });
+    find();
+
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(field().getAttribute("aria-describedby") ?? "")?.textContent).toBe(INVALID);
+    expect(field().value).toBe(typed);
+    expect(document.activeElement).toBe(field());
+    expect(onFilter).not.toHaveBeenCalled();
+
+    fireEvent.change(field(), { target: { value: `${typed}S` } });
+    expect(screen.queryByText(INVALID)).toBeNull();
+  });
+
+  it("shows the code of the URL with every status ticked and a Clear filters link", () => {
+    renderFilters(stateOf(`scope=mine&code=${CODE}`, SALE), SALE);
+    expect(field().value).toBe(CODE);
+    for (const name of ["Assigned", "On Hold", "Duplicate", "Show closed leads"]) expect(box(name).checked).toBe(true);
+    expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/workspace/owner-leads?scope=mine");
+  });
+
+  it("drops the code when the field is emptied and Find is pressed", async () => {
+    const onFilter = renderFilters(stateOf(`scope=mine&code=${CODE}`, SALE), SALE);
+    fireEvent.change(field(), { target: { value: " " } });
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: null }));
+    expect(screen.queryByText(INVALID)).toBeNull();
+  });
+
+  const ui = (query: string, viewer = SALE) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <LeadFilters state={stateOf(query, viewer)} viewer={viewer} rows={[]} onFilter={vi.fn()} />
+    </NextIntlClientProvider>
+  );
+
+  it("starts over in every status when Find is pressed again on the code of a narrowed list", async () => {
+    const onFilter = renderFilters(stateOf(`scope=mine&code=${CODE}&status=REJECTED`, SALE), SALE);
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: CODE }));
+  });
+
+  it.each([
+    ["Clear filters or Back", `scope=mine&code=${CODE}`, "scope=mine"],
+    ["a tab switch", "scope=all", "scope=mine"],
+  ])("drops a refused text and its message on %s", async (_, from, to) => {
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    const { rerender } = render(ui(from, LEADER));
+    fireEvent.change(field(), { target: { value: "0912345678" } });
+    find();
+    await screen.findByText(INVALID);
+
+    rerender(ui(to, LEADER));
+    expect(field().value).toBe("");
+    expect(screen.queryByText(INVALID)).toBeNull();
+    expect(field().hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("takes the focus once for a refused text, not again when the list is shown again after a lead", async () => {
+    const view = (mode: "visible" | "hidden") => (
+      <>
+        <button type="button">Elsewhere</button>
+        <Activity mode={mode}>{ui("scope=mine")}</Activity>
+      </>
+    );
+    const { rerender } = render(view("visible"));
+    fireEvent.change(field(), { target: { value: "0912345678" } });
+    find();
+    await screen.findByText(INVALID);
+    expect(document.activeElement).toBe(field());
+
+    // Next keeps a route left by a client-side navigation mounted but hidden, and runs its effects again when shown.
+    rerender(view("hidden"));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    rerender(view("visible"));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("follows the URL: Clear filters or Back changes the field too", () => {
+    const { rerender } = render(ui(`scope=mine&code=${CODE}`));
+    rerender(ui("scope=mine"));
+    expect(field().value).toBe("");
+    rerender(ui(`scope=mine&code=${CODE}`));
+    expect(field().value).toBe(CODE);
+  });
+
+  it("has no field name, so no native submit could put the text into a URL", () => {
+    renderFilters(stateOf("scope=mine", SALE), SALE);
+    expect(field().hasAttribute("name")).toBe(false);
   });
 });

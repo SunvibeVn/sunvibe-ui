@@ -144,7 +144,11 @@
       "assigneeFormer": "{name} (no longer takes leads)",
       "assigneeOther": "Other staff member",
       "assigneeLoadFailed": "Could not load the staff list.",
-      "clear": "Clear filters"
+      "clear": "Clear filters",
+      "code": "Request code",
+      "codePlaceholder": "SV-XXXX-XXXX",
+      "codeFind": "Find",
+      "codeInvalid": "Enter a whole request code, like SV-XXXX-XXXX."
     },
     "list": {
       "caption": "Leads",
@@ -177,6 +181,9 @@
       "mine": "You have no leads yet. New leads assigned to you will show here.",
       "unassigned": "There are no unassigned leads.",
       "filtered": "No leads match the filters.",
+      "codeInMine": "No lead in My Leads has the code {code}.",
+      "codeInAll": "No lead has the code {code}.",
+      "lookInAll": "Look in All Leads",
       "pastEnd": "There are no leads on this page.",
       "firstPage": "Go to page 1"
     },
@@ -305,7 +312,11 @@
         "other": "Another lead (paste a lead link or request code)",
         "invalid": "Paste a lead link from the Workspace or a request code like SV-XXXX-XXXX."
       },
-      "close": "Close"
+      "close": "Close",
+      "holdConfirm": "Put the lead on hold?",
+      "note": "Note",
+      "surveyCancelled": "This cancels the survey scheduled for {time}.",
+      "surveyMayBeCancelled": "If a survey is still scheduled for this lead, this cancels it."
     },
     "assignDialog": {
       "title": "Assign lead",
@@ -321,6 +332,8 @@
       "cancel": "Cancel",
       "submitting": "Assigning…",
       "loading": "Loading staff…",
+      "surveyMoves": "The survey scheduled for {time} moves to {name}{confirmed, select, yes {, and the owner''s confirmation is removed} other {}}.",
+      "surveyMayMove": "If a survey is still scheduled for this lead, it moves to {name} and any owner confirmation is removed.",
       "saved": "Lead assigned."
     },
     "bulkAssign": {
@@ -350,7 +363,7 @@
     },
     "errors": {
       "generic": "Something went wrong. Please try again.",
-      "network": "Could not reach Sunvibe. Check your connection and try again.",
+      "network": "Could not reach 43space. Check your connection and try again.",
       "loadFailed": "Could not load the data.",
       "retry": "Try again",
       "supportCode": "Support code: {correlationId}",
@@ -533,8 +546,8 @@
           "clear": "Remove pin",
           "locate": "Use current location",
           "locating": "Getting the location…",
-          "pinOutOfArea": "The pin is outside the area Sunvibe serves.",
-          "outOfArea": "Your current location is outside the area Sunvibe serves.",
+          "pinOutOfArea": "The pin is outside the area 43space serves.",
+          "outOfArea": "Your current location is outside the area 43space serves.",
           "denied": "Location access was not allowed. You can still save without a pin.",
           "locationFailed": "The current location could not be read. You can still save without a pin.",
           "unsupported": "This browser cannot share its location."
@@ -784,7 +797,8 @@
           "EVIDENCE_REJECTED": "A photo is marked Not accepted.",
           "EVIDENCE_UNAVAILABLE": "A frozen photo is held or has lost its content.",
           "APPOINTMENT": "A survey is still scheduled on this lead.",
-          "EVIDENCE_COVERAGE": "A required photo pair is not covered by an accepted photo."
+          "EVIDENCE_COVERAGE": "A required photo pair is not covered by an accepted photo.",
+          "OTHER": "The server names a rule this page does not know. Copy what you typed before you reload the page."
         },
         "errors": {
           "notAllowed": "This decision is not allowed now.",
@@ -941,7 +955,8 @@
         "takeoverNotAllowed": "You cannot take over this draft now. The checklist has been reloaded.",
         "alreadyDecided": "This revision has a decision now. It is shown above.",
         "badRequest": "Some details are not valid. Please check them.",
-        "failed": "Something went wrong. Please try again."
+        "failed": "Something went wrong. Please try again.",
+        "session": "Nothing was sent: we couldn''t reach the server to restore your session. Choose “Try again” at the top of the page, then do this again."
       },
       "takeover": {
         "prompt": "You are the new assignee. Take over this draft before editing.",
@@ -1009,6 +1024,7 @@
         "unsaved": "Unsaved changes",
         "notSaved": "Not saved: {reason}",
         "notSavedNetwork": "Not saved. Check your connection and save again.",
+        "notSavedSession": "Not saved. We couldn''t reach the server to restore your session. Choose “Try again” above, then save.",
         "reasonInvalid": "check the marked fields.",
         "reasonServer": "some details are not valid.",
         "reasonFailed": "please try again.",
@@ -1376,7 +1392,13 @@
           "choose": "Choose photos",
           "take": "Take photo",
           "hint": "JPEG, PNG, WebP or HEIC, up to {maxMb} MB each. {remaining, plural, =0 {This checklist has no place for more photos.} one {# more photo fits in this checklist.} other {# more photos fit in this checklist.}}",
-          "pickCategory": "Choose a category first."
+          "pickCategory": "Choose a category first.",
+          "kept": "{count, plural, one {# photo is} other {# photos are}} kept here and not uploaded yet.",
+          "keptNoCategory": "Choose a category, then upload.",
+          "keptTarget": "They go to: {target}.",
+          "uploadKept": "Upload {count, plural, one {# photo} other {# photos}}",
+          "discardKept": "Discard",
+          "discardConfirm": "Discard {count, plural, one {# photo? It was} other {# photos? They were}} not uploaded and may not be in the phone''s gallery."
         },
         "rows": {
           "title": "Uploads",
@@ -1387,6 +1409,7 @@
           "uploading": "Uploading {percent}%",
           "checking": "Checking whether the photo arrived…",
           "retrying": "Connection lost. Trying again soon.",
+          "offline": "Waiting for the server. The upload goes on when it answers.",
           "queued": "Waiting for the server…",
           "processing": "Processing",
           "ready": "Ready",
@@ -1400,6 +1423,7 @@
           "dismiss": "Dismiss",
           "showMatch": "Show the matching photo",
           "tryAgain": "Try again",
+          "tryAll": "Try all again ({count})",
           "uploadingState": "Uploading",
           "matchThumb": "The matching photo of the other visit"
         },
@@ -1476,7 +1500,7 @@
           "close": "Close"
         },
         "g1Hint": "Saving removes {count, plural, one {# photo} other {# photos}} on the spaces or shared rooms this change ends.",
-        "leaveUploading": "Photos are still uploading. Files not sent yet are lost if you leave. Leave this page?",
+        "leaveUploading": "Some photos are not uploaded yet. They are lost if you leave. Leave this page?",
         "viewer": {
           "title": "Photo #{no} · {pair}",
           "download": "Download",
@@ -1555,7 +1579,7 @@
     },
     "errors": {
       "generic": "Something went wrong. Please try again.",
-      "network": "Could not reach Sunvibe. Check your connection and try again.",
+      "network": "Could not reach 43space. Check your connection and try again.",
       "supportCode": "Support code: {correlationId}",
       "ineligibleAssignee": "This person no longer takes leads. The staff list has been reloaded.",
       "badRequest": "Some details are not valid. Please check them.",
@@ -1838,7 +1862,7 @@
     },
     "owner": {
       "title": "Owner confirmation",
-      "intro": "Ask the owner for the email of their Sunvibe account. They confirm on their own account page.",
+      "intro": "Ask the owner for the email of their 43space account. They confirm on their own account page.",
       "email": "Owner's email",
       "emailHint": "The answer here is the same for any address.",
       "submit": "Create the request",
@@ -2011,7 +2035,7 @@
       "refuseHint": "A stranger answered: a refusal ends this confirmation.",
       "phraseTitle": "Read this phrase to the person who answers",
       "phraseEnds": "It ends {date}.",
-      "script": "Please enter this code yourself on your Sunvibe account page. Don't give it to anyone, including the Sale. If you have no account or can't find where to enter it, tell me.",
+      "script": "Please enter this code yourself on your 43space account page. Don't give it to anyone, including the Sale. If you have no account or can't find where to enter it, tell me.",
       "scriptNote": "Say this in Vietnamese, from the script managers hold. Never ask for anything back.",
       "phraseDone": "I've read it out",
       "refresh": "Read the check again",
@@ -2089,7 +2113,7 @@
     },
     "account": {
       "title": "Property confirmations",
-      "intro": "Sunvibe staff can ask you to confirm that a property is yours. Only you can confirm it, here on your own account.",
+      "intro": "43space staff can ask you to confirm that a property is yours. Only you can confirm it, here on your own account.",
       "back": "Back to your account",
       "loading": "Loading your requests",
       "loadFailed": "Your requests could not be read.",
@@ -2112,7 +2136,7 @@
       "confirm": "Confirm",
       "decline": "This is not mine",
       "phraseTitle": "Enter the phrase from your call",
-      "phraseIntro": "A Sunvibe manager is calling you with a phrase. Enter it here yourself, and don't give it to anyone.",
+      "phraseIntro": "A 43space manager is calling you with a phrase. Enter it here yourself, and don't give it to anyone.",
       "phrase": "Phrase",
       "submitPhrase": "Enter the phrase",
       "entering": "Saving…",
@@ -2142,7 +2166,7 @@
       },
       "backToCode": "Back",
       "checkAgain": "Check again",
-      "phraseWaiting": "If a Sunvibe manager calls you with a phrase, press Check again and enter it here.",
+      "phraseWaiting": "If a 43space manager calls you with a phrase, press Check again and enter it here.",
       "saving": "Saving…"
     }
   },
@@ -3800,7 +3824,7 @@
     }
   },
   "TestEnvironment": {
-    "notice": "Sunvibe test environment. Use fake data only; data may be deleted at any time."
+    "notice": "43space test environment. Use fake data only; data may be deleted at any time."
   },
   "SiteFooter": {
     "tagline": "A place to live, your way.",
@@ -3813,7 +3837,7 @@
   },
   "NotFound": {
     "title": "Page not found",
-    "message": "The link may be wrong, or the page is no longer on Sunvibe.",
+    "message": "The link may be wrong, or the page is no longer on 43space.",
     "home": "Back to home"
   },
   "SiteError": {

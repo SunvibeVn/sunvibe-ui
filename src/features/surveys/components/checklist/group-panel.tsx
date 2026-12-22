@@ -5,14 +5,14 @@ import { type ReactNode, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { otherGroupVersions } from "../../lib/checklist/answer-merge";
-import { rebaseDraft } from "../../lib/checklist/checklist-draft";
-import { compareRows, unitLabel } from "../../lib/checklist/compare-view";
+import { type DroppedEdit, droppedEdits, rebaseDraft } from "../../lib/checklist/checklist-draft";
+import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
-import { spaceCodes } from "../../lib/checklist/readiness-view";
 import { sameUnit } from "../../lib/checklist/unit-equality";
 import { unitPath } from "../../lib/checklist/unit-path";
 import { type ChecklistProblems, checkGroupInput } from "../../schemas/checklist";
@@ -21,6 +21,7 @@ import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistInpu
 import { useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import type { Panel } from "./use-panel";
+import { useProblemFocus } from "./use-problem-focus";
 
 type ReasonKey = "reasonInvalid" | "reasonServer" | "reasonFailed" | "reasonForbidden" | "reasonIneligible" | "reasonStale";
 
@@ -29,10 +30,19 @@ const REASON_KEY: Record<NotSavedReason, ReasonKey> = {
   server: "reasonServer",
   failed: "reasonFailed",
   network: "reasonFailed",
+  session: "reasonFailed",
   forbidden: "reasonForbidden",
   ineligible: "reasonIneligible",
   stale: "reasonStale",
 };
+
+/**
+ * The bar of Save and its status. On a phone it stays at the bottom of the screen while its group is on it, so the
+ * result of a save is seen where the button was tapped (SV-193); above the test-environment banner, which is there too.
+ */
+const SAVE_BAR =
+  "sticky bottom-0 z-20 -mx-4 space-y-1 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 " +
+  "[html:has([data-test-environment-notice])_&]:bottom-14 md:static md:mx-0 md:border-0 md:p-0";
 
 type GroupPanelProps = {
   panel: Panel;
@@ -45,7 +55,8 @@ type GroupPanelProps = {
  * One group of the Edit tab (survey-checklist spec 6.2): its own Save and status ("Saved <time> by <name>", "Unsaved
  * changes", "Saving…", "Not saved: <reason>"), the page's checks, the correction box when the rule of 4.5 asks for one
  * or the server's 400 names `correction`, and the compare view after a 409 ("Save mine on top", "Discard mine"). Only
- * this panel waits for its save, except a G1 save that removes a space or switches the scope (A-12).
+ * this panel waits for its save, except a G1 save that removes a space or switches the scope (A-12). A save that was
+ * not accepted takes the focus to the first thing to correct (SV-193).
  */
 export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const t = useTranslations("OwnerLeads");
@@ -53,11 +64,15 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const { view, userId } = page;
   const [state, setState] = useState<PanelState>(idle);
   const [reasons, setReasons] = useState<CorrectionReason[]>([]);
-  const [kept, setKept] = useState<string[]>([]);
+  const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
+  const section = useRef<HTMLElement>(null);
+  const focusProblem = useProblemFocus(section, panel.locked);
+  // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
+  useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
   const name = CHECKLIST_GROUP_NAME[panel.group];
-  const codes = spaceCodes(view);
+  const codes = page.spaceCodes;
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const cascade = panel.group === "identification" && g1Cascades(view, panel.input as ChecklistInput["identification"]);
@@ -74,6 +89,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     const problems = checkGroupInput(panel.group, panel.input as never, { ...page.rules, unchangedPaths });
     if (Object.keys(problems).length > 0) {
       setState((prev) => panelEvent(prev, { type: "invalid", problems }));
+      focusProblem();
       return;
     }
     if (correction === null) {
@@ -84,6 +100,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       if (found.length > 0) {
         setReasons(found);
         setState((prev) => panelEvent(prev, { type: "correction", server: false }));
+        focusProblem();
         return;
       }
     }
@@ -109,6 +126,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       return;
     }
     const event = saveFailureEvent(outcome.error);
+    focusProblem();
     if (event.type === "correction") {
       // The server's rule found what the page cannot see (a tombstone): the box opens and the edits stay (A-29).
       const others: ChecklistProblems = {};
@@ -122,6 +140,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
   else if (state.status === "failed" && state.reason === "network") status = t("checklist.panel.notSavedNetwork");
+  else if (state.status === "failed" && state.reason === "session") status = t("checklist.panel.notSavedSession");
   else if (state.status === "failed" && state.reason === "stale")
     status = t("checklist.panel.notSaved", {
       reason: t("checklist.panel.reasonStale", {
@@ -140,30 +159,36 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   else status = t("checklist.panel.neverSaved");
 
   const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
-  const failed = state.status === "failed";
+  const correcting = state.status === "correction";
+  const statusColor = correcting || state.status === "failed" ? "text-rose-700" : "text-slate-600";
+  const title = t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) });
 
   return (
     <section
+      ref={section}
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
-      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      // On a phone a control that takes the focus stops above the bar of Save.
+      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(button,input,select,textarea):not([data-save-bar]_*)]:scroll-mb-32"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
-          {t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) })}
+          {title}
         </h2>
-        <p role="status" aria-live="polite" className={`text-sm ${failed || state.status === "correction" ? "text-rose-700" : "text-slate-600"}`}>
+        <p aria-hidden="true" className={`hidden text-sm md:block ${statusColor}`}>
           {status}
         </p>
       </div>
 
       {notKept.length > 0 && (
-        <Alert tone="info">{t("checklist.panel.notKept", { items: notKept.map((key) => unitLabel(key, codes, t)).join(", ") })}</Alert>
+        <Alert tone="info">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</Alert>
       )}
 
       {panel.conflict && (
         <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4">
-          <p className="text-sm font-medium text-rose-900">{t("checklist.panel.conflict")}</p>
+          <p tabIndex={-1} data-problem className="text-sm font-medium text-rose-900">
+            {t("checklist.panel.conflict")}
+          </p>
           <ul className="space-y-2 text-sm">
             {compareRows(panel.edits, panel.storedUnits, codes, t).map((row) => (
               <li key={row.key} className="rounded-lg bg-white px-3 py-2">
@@ -187,7 +212,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.content as never,
                   page.ctx,
                 );
-                setKept(rebased.dropped);
+                setKept(droppedEdits(rebased.dropped, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);
               }}
             >
@@ -202,7 +227,26 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
 
       {children(state.problems)}
 
-      {state.status === "correction" ? (
+      <div data-save-bar className={correcting ? "" : SAVE_BAR}>
+        {!correcting && (
+          <p aria-hidden="true" className="truncate text-xs font-medium text-slate-600 md:hidden">
+            {title}
+          </p>
+        )}
+        <div className="flex items-center gap-3">
+          {!correcting && (
+            <Button pending={state.status === "saving"} disabled={panel.locked || !dirty || panel.conflict} onClick={() => void save(null)}>
+              {state.status === "saving" ? t("checklist.panel.saving") : t("checklist.panel.save")}
+            </Button>
+          )}
+          <p role="status" aria-live="polite" className={`min-w-0 break-words text-sm ${statusColor}`}>
+            {status}
+          </p>
+        </div>
+        {!correcting && panel.locked && state.status !== "saving" && <p className="text-sm text-slate-600">{t("checklist.panel.locked")}</p>}
+      </div>
+
+      {correcting && (
         <CorrectionBox
           reasons={reasons}
           server={state.serverCorrection}
@@ -211,13 +255,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
           onSubmit={(correction) => void save(correction)}
           onCancel={() => setState(idle())}
         />
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <Button pending={state.status === "saving"} disabled={panel.locked || !dirty || panel.conflict} onClick={() => void save(null)}>
-            {state.status === "saving" ? t("checklist.panel.saving") : t("checklist.panel.save")}
-          </Button>
-          {panel.locked && state.status !== "saving" && <p className="text-sm text-slate-600">{t("checklist.panel.locked")}</p>}
-        </div>
       )}
     </section>
   );

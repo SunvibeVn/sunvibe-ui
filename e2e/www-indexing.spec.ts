@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 //
 // Runs against a build: E2E_SERVER=production npm run e2e -- --grep @production
 
-const BANNER = "Môi trường thử nghiệm của Sunvibe";
+const BANNER = "Môi trường thử nghiệm của 43space";
 
 test.use({ trace: "off" });
 
@@ -14,7 +14,6 @@ test("wwwSite_robotsAndHeaders_unchanged @production", async ({ page, request })
   const home = await page.goto("/");
   expect(home?.status(), "status of /").toBe(200);
   expect(home?.headers()["x-robots-tag"], "X-Robots-Tag of /").toBeUndefined();
-  // The visible page only: the message itself travels with the others in the page data.
   await expect(page.getByText(BANNER)).toHaveCount(0);
 
   const robots = await request.get("/robots.txt");

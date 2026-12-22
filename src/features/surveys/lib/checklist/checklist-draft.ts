@@ -4,7 +4,7 @@ import { CHECKLIST_GROUP_PATHS, type ChecklistContent, type ChecklistGroupPath, 
 import { contextOf } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, unitsOfInput } from "./group-input";
 import { sameUnit } from "./unit-equality";
-import { parseUnitKey, spaceIdOfKey } from "./units";
+import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
 
 // Checklist drafts (survey-checklist spec 6.2 Drafts): per group, only the units the user changed, with the group
 // version they were typed on, in the tab-memory store beside the other workspace drafts (never browser storage), so
@@ -51,6 +51,14 @@ export function readChecklistDraft(text: string): ChecklistDraft | null {
   if (typeof version !== "number" || typeof edits !== "object" || edits === null || Array.isArray(edits)) return null;
   const keys = Array.isArray(created) ? created.filter((key): key is string => typeof key === "string") : [];
   return { version, edits, created: keys };
+}
+
+/** An edit that was not kept, with the space it was typed for: the edit itself is gone when its name is shown. */
+export type DroppedEdit = { key: string; spaceId: string | null };
+
+/** The `dropped` keys of a rebase with their spaces, from the edits as they were typed. */
+export function droppedEdits(dropped: readonly string[], edits: GroupEdits): DroppedEdit[] {
+  return dropped.map((key) => ({ key, spaceId: spaceOfUnit(key, edits[key]) }));
 }
 
 /** True when the scope of `ctx` no longer allows this edit (spec 4.6, A-12, A-18). */
@@ -154,9 +162,9 @@ export function rebaseOtherDrafts(
   keyOf: (group: ChecklistGroupPath) => DraftKey,
   screens: readonly (ChecklistView | null)[],
   answer: ChecklistView,
-): Partial<Record<ChecklistGroupPath, string[]>> {
+): Partial<Record<ChecklistGroupPath, DroppedEdit[]>> {
   const ctx = contextOf(answer);
-  const dropped: Partial<Record<ChecklistGroupPath, string[]>> = {};
+  const dropped: Partial<Record<ChecklistGroupPath, DroppedEdit[]>> = {};
   for (const group of CHECKLIST_GROUP_PATHS) {
     if (group === "identification") continue;
     const key = keyOf(group);
@@ -171,7 +179,7 @@ export function rebaseOtherDrafts(
       answer.groups?.[group]?.version ?? draft.version,
     );
     store.set(key, writeChecklistDraft(rebased.draft.version, rebased.draft.edits, rebased.draft.created));
-    if (rebased.dropped.length > 0) dropped[group] = rebased.dropped;
+    if (rebased.dropped.length > 0) dropped[group] = droppedEdits(rebased.dropped, draft.edits);
   }
   return dropped;
 }

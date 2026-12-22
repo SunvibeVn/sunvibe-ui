@@ -232,7 +232,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const shown = panel.getByText(PHRASE);
     await expect(shown).toBeVisible();
     phrase = (await shown.textContent()) ?? "";
-    await expect(panel).toContainText("Please enter this code yourself on your Sunvibe account page.");
+    await expect(panel).toContainText("Please enter this code yourself on your 43space account page.");
     expect(await storedText(admin)).not.toContain(phrase);
 
     await button(panel, I.read).click();
@@ -1883,7 +1883,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       const canonicalLink = /<link\b[^>]*\brel="canonical"[^>]*>/.exec(html)?.[0] ?? "";
       expect(/\bhref="([^"]*)"/.exec(canonicalLink)?.[1] ?? "").toMatch(new RegExp(`${canonical}$`));
       expect(html).not.toMatch(/<meta\b[^>]*name="robots"[^>]*noindex/);
-      expect(html).toContain(`<title>${LIVE_TITLE} | Sunvibe</title>`);
+      expect(html).toContain(`<title>${LIVE_TITLE} | 43space</title>`);
       expect(html).not.toContain(listingId);
 
       // A well-formed code no listing has: the listing not-found answer.

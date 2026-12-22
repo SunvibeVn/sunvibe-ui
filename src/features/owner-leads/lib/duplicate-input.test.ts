@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDuplicateInput } from "./duplicate-input";
+import { parseDuplicateInput, requestCodeOf } from "./duplicate-input";
 
 const ID = "01JE2EACCT0000000000000001";
 
@@ -55,5 +55,22 @@ describe("parseDuplicateInput", () => {
     expect(parseDuplicateInput("   ")).toEqual({ kind: "invalid" });
     expect(parseDuplicateInput("hello")).toEqual({ kind: "invalid" });
     expect(parseDuplicateInput(ID)).toEqual({ kind: "invalid" });
+  });
+});
+
+describe("requestCodeOf (the code search of the list, SV-198)", () => {
+  it("reads a request code of any case with outer spaces", () => {
+    expect(requestCodeOf("  sv-ab2c-de3f ")).toBe("SV-AB2C-DE3F");
+  });
+
+  it.each(["", "   ", "0912345678", "+84 912 345 678", "Nguyen Van A", "SV-AB2C", "SV-AB2C-DE3F SV-AB2C-DE3G", "SV-OI01-AAAA"])(
+    "refuses anything else: %j",
+    (text) => {
+      expect(requestCodeOf(text)).toBeNull();
+    },
+  );
+
+  it("refuses a lead link, which names no code", () => {
+    expect(requestCodeOf("/workspace/owner-leads/01JE2EHEAD0000000000000007")).toBeNull();
   });
 });

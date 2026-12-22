@@ -14,7 +14,7 @@ const FEATURE_PUBLIC_API = {
     "!@/features/lead-shared/session-sync",
   ],
   message:
-    "Import from the feature's public API (e.g. '@/features/property'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout and (marketing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
+    "Import from the feature's public API (e.g. '@/features/owner-leads'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout and (marketing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
 };
 
 // The root layout and the public pages load no auth form, zod or staff screen through a barrel (W33, S-11).
