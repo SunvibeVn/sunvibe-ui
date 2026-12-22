@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity, type ReactNode, useEffect, useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 
@@ -17,7 +17,9 @@ vi.mock("../session/session-api", async (importOriginal) => ({
 import { clearLogoutPending, documentJar, writeHint } from "../session/browser-cookies";
 import { sessionStore } from "../session/session-store";
 
+import { RequireRole } from "./require-role";
 import { RequireSession } from "./require-session";
+import { SessionOutageNotice } from "./session-outage-notice";
 
 const signedInAs = (userId: string) => ({
   ok: true,
@@ -60,6 +62,14 @@ async function openPage(children: ReactNode = <Page />) {
   await act(async () => undefined);
   return view;
 }
+
+/** Logouts left without an answer; ended after the test, since the next one would join a call still on its way. */
+const unanswered: (() => void)[] = [];
+const logoutNeverAnswers = () =>
+  api.logout.mockReturnValue(new Promise((resolve) => unanswered.push(() => resolve(refused(503)))));
+afterEach(async () => {
+  await act(async () => unanswered.splice(0).forEach((end) => end()));
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -112,7 +122,7 @@ describe("RequireSession (auth-browser-session §6)", () => {
   it("signing out here takes the page away at once, before the server has answered", async () => {
     await openPage();
     act(() => sessionStore.markUnavailable());
-    api.logout.mockReturnValue(new Promise(() => undefined));
+    logoutNeverAnswers();
     act(() => void fireEvent.click(screen.getByRole("button", { name: "Sign out on this device" })));
 
     expect(api.logout).toHaveBeenCalledTimes(1);
@@ -130,5 +140,123 @@ describe("RequireSession (auth-browser-session §6)", () => {
     view.rerender(routed("hidden"));
     await act(async () => undefined);
     expect(page()).toBeNull();
+  });
+});
+
+describe("a page that holds work only it has stays through an outage (SV-191)", () => {
+  /** As the staff workspace renders it: the role gate inside the session gate. */
+  const keptPage = (
+    <RequireRole anyOf={["SALE"]}>
+      <SessionOutageNotice className="sticky" />
+      <Page />
+    </RequireRole>
+  );
+  const type = (value: string) => fireEvent.change(screen.getByLabelText("Private page"), { target: { value } });
+  const typed = () => (page() as HTMLInputElement | null)?.value;
+  const button = (name: string) => screen.queryByRole<HTMLButtonElement>("button", { name });
+
+  it("shows nothing extra while signed in", async () => {
+    await openPage(keptPage);
+    expect(page()).not.toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Try again")).toBeNull();
+  });
+
+  it("keeps the page and what was typed, says what happened, and Try again brings the session back under it", async () => {
+    await openPage(keptPage);
+    type("Two rooms in a row");
+    act(() => sessionStore.markUnavailable());
+    expect(typed()).toBe("Two rooms in a row");
+    expect(screen.getByRole("alert").textContent).toBe(outageText);
+    expect(button("Sign out on this device")).not.toBeNull();
+
+    let answer: (value: unknown) => void = () => undefined;
+    api.refreshUnlocked.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await act(async () => void fireEvent.click(button("Try again") as HTMLElement));
+    expect(sessionStore.getSnapshot().status).toBe("restoring");
+    expect(typed()).toBe("Two rooms in a row");
+    expect(screen.getByRole("alert").textContent).toBe(outageText);
+    expect(button("Loading…")?.disabled).toBe(true);
+
+    await act(async () => answer(signedInAs("u1")));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(typed()).toBe("Two rooms in a row");
+    expect(life).toEqual({ mounted: 1, unmounted: 0 });
+  });
+
+  it("says how long to wait after a 429", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable(30));
+    expect(screen.getByRole("alert").textContent).toContain("Please wait 30 seconds and try again.");
+    expect(page()).not.toBeNull();
+  });
+
+  // Private data leaves the screen as soon as the session is really over, however it ended.
+  it("a session the server ended takes the page away", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    api.refreshUnlocked.mockResolvedValue(refused(401));
+    await act(async () => void fireEvent.click(button("Try again") as HTMLElement));
+    expect(page()).toBeNull();
+    expect(screen.getByText("Session expired")).toBeTruthy();
+  });
+
+  it("another account behind the refresh cookie takes the page away", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    api.refreshUnlocked.mockResolvedValue(signedInAs("u2"));
+    api.logoutUnlocked.mockResolvedValue({ ok: true, status: 204, replayed: false, data: undefined });
+    await act(async () => void fireEvent.click(button("Try again") as HTMLElement));
+    expect(page()).toBeNull();
+    expect(api.logoutUnlocked).toHaveBeenCalledTimes(1);
+  });
+
+  it("a sign-out or another sign-in in another tab takes the page away", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    // What the cross-tab sync does with either (`session-sync.ts`).
+    act(() => sessionStore.resetLocal());
+    expect(page()).toBeNull();
+  });
+
+  it("Sign out on this device takes the page away before the server has answered", async () => {
+    await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    logoutNeverAnswers();
+    act(() => void fireEvent.click(button("Sign out on this device") as HTMLElement));
+    expect(page()).toBeNull();
+    expect(api.logout).toHaveBeenCalledTimes(1);
+  });
+
+  it("an outage before the page was ever shown shows the block, not the page", async () => {
+    api.refreshUnlocked.mockResolvedValue(refused(503));
+    await openPage(keptPage);
+    expect(page()).toBeNull();
+    expect(life.mounted).toBe(0);
+    expect(screen.getByRole("alert").textContent).toBe(outageText);
+  });
+
+  it("only while the part that asks for it is on screen: the next page gets the block", async () => {
+    const view = await openPage(keptPage);
+    act(() => sessionStore.markUnavailable());
+    expect(page()).not.toBeNull();
+    view.rerender(shell(<Page />));
+    expect(page()).toBeNull();
+    expect(button("Try again")).not.toBeNull();
+  });
+
+  it("a hidden route holds no private content during an outage, and shows the block when it comes back", async () => {
+    const routed = (mode: "visible" | "hidden") => <Activity mode={mode}>{shell(keptPage)}</Activity>;
+    const view = render(routed("visible"));
+    await act(async () => undefined);
+    act(() => sessionStore.markUnavailable());
+    expect(page()).not.toBeNull();
+    view.rerender(routed("hidden"));
+    await act(async () => undefined);
+    expect(page()).toBeNull();
+    view.rerender(routed("visible"));
+    await act(async () => undefined);
+    expect(page()).toBeNull();
+    expect(button("Try again")).not.toBeNull();
   });
 });
