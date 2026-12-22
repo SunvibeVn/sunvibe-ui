@@ -5,8 +5,9 @@ import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 
 import { contextOf } from "../../lib/checklist/correction-rule";
-import { A, emptyContent, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { A, emptyContent, P2, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
+import type { ChecklistContent } from "../../types";
 
 vi.mock("@/features/auth/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/client")>()),
@@ -20,10 +21,18 @@ import { TermsPanel } from "./terms-panel";
 const REQUIRED = "Fill in this field.";
 const INVALID = "Enter a valid value.";
 
+function termsOf(content: ChecklistContent, save: ChecklistController["save"] = vi.fn()) {
+  const view = viewOf(content);
+  return inChecklist(<TermsPanel />, null, pageController({ view, save, ctx: contextOf(view), locks: NO_LOCKS }));
+}
+
 /** The common "Other fees" of G8 on the real panel: the edits go through the tab's draft and back, as on the page. */
 function openFees(names: readonly string[], save: ChecklistController["save"] = vi.fn()) {
-  const view = viewOf(emptyContent("WHOLE"));
-  render(inChecklist(<TermsPanel />, null, pageController({ view, save, ctx: contextOf(view), locks: NO_LOCKS })));
+  render(termsOf(emptyContent("WHOLE"), save));
+  return addFees(names);
+}
+
+function addFees(names: readonly string[]) {
   const field = screen.getByRole("group", { name: "Other fees" });
   fireEvent.click(within(field).getByRole("radio", { name: "Recorded" }));
   for (const [index, name] of names.entries()) {
@@ -109,5 +118,24 @@ describe("TermsPanel fee rows (survey-checklist SV-324)", () => {
     expect(document.activeElement).toBe(button(field, "Remove", 0));
     remove(0);
     expect(document.activeElement).toBe(button(field, "Add a fee"));
+  });
+
+  it("feeRows_spaceLeavesTheChecklist_itsMessagesGoAndTheFeesKeepTheirs (SV-411)", async () => {
+    const { rerender } = render(termsOf(emptyContent("PARTS")));
+    const field = addFees(["Cleaning", "Lift"]);
+    typeAmount(field, 1, "2.000.000");
+    // The minimum term of the second space is left empty too.
+    const terms = () => screen.getAllByRole("group", { name: "Minimum term (months)" });
+    fireEvent.click(within(terms()[1]).getByRole("radio", { name: "Recorded" }));
+    await trySave();
+    fireEvent.click(button(field, "Remove"));
+
+    const content = emptyContent("PARTS");
+    for (const group of [content.identification, content.terms]) group.spaces = group.spaces?.filter((space) => space.spaceId === P2) as never;
+    rerender(termsOf(content));
+    expect(terms()).toHaveLength(1);
+    // Its value and its source.
+    expect(terms()[0].querySelectorAll("[aria-invalid=true]")).toHaveLength(2);
+    expect(amounts(field).map((box) => [box.value, box.getAttribute("aria-invalid")])).toEqual([["2.000.000", null]]);
   });
 });
