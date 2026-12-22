@@ -20,11 +20,11 @@ const sources = readdirSync(path.join(REPO, "src"), { recursive: true, encoding:
   .map((file) => `src/${file.replaceAll("\\", "/")}`)
   .filter((file) => /\.tsx?$/.test(file) && !/\.test(?:-support)?\.tsx?$/.test(file));
 const rendered = sources.filter(isRenderedFile).sort();
-const ENGLISH: readonly string[] = ["workspace", "property-confirmations"] satisfies MessageArea[];
-const textsOf = (area: string): AreaTexts => ({
-  sent: messagesFor(area as MessageArea),
-  all: ENGLISH.includes(area) ? en : vi,
-});
+const textsOf = (area: string): AreaTexts => {
+  // Not an area of messagesFor: WorkspaceMessagesProvider has every English text (its own test).
+  if (area === "workspace") return { sent: en, all: en };
+  return { sent: messagesFor(area as MessageArea), all: area === "property-confirmations" ? en : vi };
+};
 
 describe("every page is sent the texts its client components read (SV-026)", () => {
   const reader = createNamespaceReader(readFile);
@@ -43,9 +43,10 @@ describe("every page is sent the texts its client components read (SV-026)", () 
     );
   });
 
-  // Red here: the namespace is named in src/i18n/area-messages.server.ts as one this area does not read. Add it to the
-  // area there, or take it off the list so that every page gets it. In a layout or page with a provider, an element that
-  // is written outside the provider gets only the texts from above: move it inside, or into a file of its own.
+  // Red here: on a workspace page, the namespace is not in en.json. On any other page, it is named in
+  // src/i18n/area-messages.server.ts as one this area does not read. Add it to the area there, or take it off the list so
+  // that every page gets it. In a layout or page with a provider, an element that is written outside the provider gets
+  // only the texts from above: move it inside, or into a file of its own.
   it.each(rendered)("%s", (file) => {
     expect(reader.missingIn(file, textsOf)).toEqual([]);
   });
@@ -61,10 +62,28 @@ describe("every page is sent the texts its client components read (SV-026)", () 
   });
 
   it("knows every provider: only a layout or a page holds one, with the messages of an area", () => {
-    const holders = sources.filter((file) => /<(?:NextIntlClientProvider|AreaMessagesProvider)\b/.test(readFile(file) ?? ""));
+    const holders = sources.filter((file) => /<(?:NextIntlClientProvider|AreaMessagesProvider|WorkspaceMessagesProvider)\b/.test(readFile(file) ?? ""));
     const others = holders.filter((file) => !/^src\/app\/(?:.+\/)?(?:layout|page)\.tsx$/.test(file));
-    expect(others).toEqual(["src/components/layout/area-messages-provider.tsx"]);
+    expect(others).toEqual([
+      "src/components/layout/area-messages-provider.tsx",
+      "src/components/layout/workspace-messages-provider.tsx",
+    ]);
     for (const file of holders.filter(isRenderedFile)) expect(reader.providerOf(file), file).toBeDefined();
+  });
+
+  // Browser code that imports a catalogue puts all of it in a script of every page that loads the module. A module of a
+  // feature may be browser code without saying so: a client component imports it.
+  it("loads the staff texts in the workspace alone (SV-412)", () => {
+    const holders = sources.filter((file) => /<WorkspaceMessagesProvider\b/.test(readFile(file) ?? ""));
+    expect(holders).toEqual(["src/app/(workspace)/workspace/layout.tsx"]);
+
+    const importsCatalogue = /^import (?!type\b)[^;]*messages\/(?:en|vi)\.json["']|\bimport\(\s*["'][^"']*messages\/(?:en|vi)\.json/m;
+    const inBrowser = sources.filter(
+      (file) => file.startsWith("src/features/") || /^\s*["']use client["']/m.test(readFile(file) ?? ""),
+    );
+    expect(inBrowser.filter((file) => importsCatalogue.test(readFile(file) ?? ""))).toEqual([
+      "src/components/layout/workspace-messages-provider.tsx",
+    ]);
   });
 
   it("has no page in JavaScript, which the check would not read", () => {
@@ -80,12 +99,6 @@ describe("messagesFor (SV-026)", () => {
     for (const name of ["OwnerIntake", "ListingDetail", "ListingSearch", "Home", "NotFound", "SiteFooter", "TestEnvironment"]) {
       expect(names, name).not.toContain(name);
     }
-  });
-
-  it("messagesFor_workspace_leavesOutThePublicSiteTexts", () => {
-    const names = Object.keys(messagesFor("workspace"));
-    expect(names).toEqual(expect.arrayContaining(["Session", "Workspace", "OwnerLeads", "ListingPublish"]));
-    for (const name of ["SiteFooter", "NotFound", "SiteError", "TestEnvironment"]) expect(names, name).not.toContain(name);
   });
 
   it("messagesFor_propertyConfirmations_noStaffTexts", () => {
@@ -104,6 +117,7 @@ export default function L({ children }) { return <NextIntlClientProvider message
     shop: { Shop: all.Shop },
     "shop-form": { Shop: { form: all.Shop.form } },
     staff: { Staff: all.Staff },
+    workspace: { Staff: all.Staff },
   };
   const reads = (namespace: string) => `"use client";
 import { useTranslations } from "next-intl";
@@ -146,6 +160,16 @@ export function C() { return useTranslations("${namespace}")("a"); }`;
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("AreaMessagesProvider", "shop") }, entry)).toEqual([]);
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("NextIntlClientProvider", "shop") }, entry)).toHaveLength(1);
     expect(missing({ ...files, "src/app/(a)/layout.tsx": layout("NextIntlClientProvider", "staff") }, entry)).toHaveLength(2);
+  });
+
+  it("the workspace provider has its own texts, and replaces the ones above", () => {
+    const files = {
+      "src/app/w/layout.tsx": `export default ({ children }) => <WorkspaceMessagesProvider>{children}</WorkspaceMessagesProvider>;`,
+      "src/app/w/page.tsx": `import { C } from "@/c"; import { S } from "@/s"; export default 1;`,
+      "src/c.tsx": reads("Staff"),
+      "src/s.tsx": reads("Shared"),
+    };
+    expect(missing(files, "src/app/w/page.tsx")).toEqual(['src/app/w/page.tsx is not sent "Shared", which src/s.tsx reads']);
   });
 
   it("a header beside the provider gets only the texts from above it", () => {

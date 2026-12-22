@@ -1,10 +1,9 @@
 import { readdirSync } from "node:fs";
-import { NextIntlClientProvider } from "next-intl";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
+import { WorkspaceMessagesProvider } from "@/components/layout/workspace-messages-provider";
 import { englishSessionTexts, RequireSession } from "@/features/auth/client";
 import { WorkspaceDocument, WorkspaceShell } from "@/features/workspace";
-import { messagesFor } from "@/i18n/area-messages.server";
 import * as agreementPage from "./brokerage-agreements/[agreementId]/page";
 import * as agreementsPage from "./brokerage-agreements/page";
 import * as casePage from "./inventory-cases/[caseId]/page";
@@ -39,12 +38,11 @@ describe("workspace layout: English subtree (W14-23, spec 5.1)", () => {
     expect(root.props.lang).toBe("en");
   });
 
-  it("serves the en.json messages in Vietnam time around the shell", () => {
+  it("puts the English texts around the shell, and passes none of them as a prop", () => {
     const provider = element(root.props.children);
-    expect(provider.type).toBe(NextIntlClientProvider);
-    expect(provider.props.locale).toBe("en");
-    expect(provider.props.messages).toBe(messagesFor("workspace"));
-    expect(provider.props.timeZone).toBe("Asia/Ho_Chi_Minh");
+    expect(provider.type).toBe(WorkspaceMessagesProvider);
+    // A prop from a Server Component is written into every page, twice when the page is rendered per request (SV-412).
+    expect(Object.keys(provider.props)).toEqual(["children"]);
     const shell = element(provider.props.children);
     expect(shell.type).toBe(WorkspaceShell);
     expect(shell.props.children).toBe(page);

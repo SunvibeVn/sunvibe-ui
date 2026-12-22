@@ -1,14 +1,16 @@
-import type { ChecklistGroupPath } from "../../types";
+import type { ChecklistGroupPath, ChecklistInput } from "../../types";
 
 // Unit keys of the checklist (survey-checklist spec 4.5, plan Task A6, A-29): one stable key per provenance unit,
 // built from ids, never from a label or a description. The server returns the same keys in `corrections[].units`.
 
+type CommonField = keyof ChecklistInput["terms"]["common"];
+
 /** The five charges that may differ per space (`chargeOverrides`) and their common values. */
-export const CHARGES = ["electricity", "water", "internet", "parking", "serviceFee"] as const;
+export const CHARGES = ["electricity", "water", "internet", "parking", "serviceFee"] as const satisfies readonly CommonField[];
 export type Charge = (typeof CHARGES)[number];
 
 /** The nine common rental terms of G8, in form order. */
-export const COMMON_TERMS = [...CHARGES, "otherFees", "houseRules", "pets", "handoverMaintenance"] as const;
+export const COMMON_TERMS = [...CHARGES, "otherFees", "houseRules", "pets", "handoverMaintenance"] as const satisfies readonly CommonField[];
 export type CommonTerm = (typeof COMMON_TERMS)[number];
 
 export const unitKey = {

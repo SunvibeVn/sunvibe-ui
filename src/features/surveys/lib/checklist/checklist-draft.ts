@@ -206,7 +206,7 @@ export function rebaseOtherDrafts(
     const rebased = rebaseAfterCascade(
       draft,
       group,
-      answer.groups?.[group]?.content as never,
+      answer.groups?.[group]?.content,
       ctx,
       Math.max(0, ...screens.map((screen) => screen?.groups?.[group]?.version ?? 0)),
       answer.groups?.[group]?.version ?? draft.version,
