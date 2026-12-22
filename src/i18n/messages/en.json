@@ -1008,6 +1008,7 @@
         "unsaved": "Unsaved changes",
         "notSaved": "Not saved: {reason}",
         "notSavedNetwork": "Not saved. Check your connection and save again.",
+        "notSavedSession": "Not saved. We couldn''t reach the server to restore your session. Choose “Try again” above, then save.",
         "reasonInvalid": "check the marked fields.",
         "reasonServer": "some details are not valid.",
         "reasonFailed": "please try again.",

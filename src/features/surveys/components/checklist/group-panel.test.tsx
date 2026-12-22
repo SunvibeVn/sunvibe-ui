@@ -152,6 +152,16 @@ describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("a save while the session cannot be restored says so; the edits stay (SV-191)", async () => {
+    openPanel({ kind: "failed", error: { kind: "unavailable" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+
+    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save.");
+    expect(note(0).value).toBe("Two rooms in a row");
+    expect(saveButton().disabled).toBe(false);
+  });
+
   it("a correction the server asks for opens its box in place of Save; Cancel goes back", async () => {
     openPanel({ kind: "failed", error: { kind: "correction-required", fieldErrors: { correction: "x" } } });
     type(0, "Two rooms in a row");

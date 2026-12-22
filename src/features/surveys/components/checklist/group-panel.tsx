@@ -29,6 +29,7 @@ const REASON_KEY: Record<NotSavedReason, ReasonKey> = {
   server: "reasonServer",
   failed: "reasonFailed",
   network: "reasonFailed",
+  session: "reasonFailed",
   forbidden: "reasonForbidden",
   ineligible: "reasonIneligible",
   stale: "reasonStale",
@@ -122,6 +123,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
   else if (state.status === "failed" && state.reason === "network") status = t("checklist.panel.notSavedNetwork");
+  else if (state.status === "failed" && state.reason === "session") status = t("checklist.panel.notSavedSession");
   else if (state.status === "failed" && state.reason === "stale")
     status = t("checklist.panel.notSaved", {
       reason: t("checklist.panel.reasonStale", {

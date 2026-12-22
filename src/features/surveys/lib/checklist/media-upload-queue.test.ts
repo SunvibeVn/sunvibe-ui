@@ -415,6 +415,46 @@ describe("upload queue (survey-media spec 6.2 Uploader; SM-27)", () => {
     expect([creates.length, uploads.length]).toEqual(sent);
   });
 
+  it("a session that cannot be restored for now drops no file: they wait and go on with their records and keys (SV-191)", async () => {
+    const { queue, creates, uploads, createReplies, uploadReplies, pageFailures, states, finishUploads } = setup();
+    createReplies.push(created("A1"), { ok: false, kind: "unavailable" });
+    uploadReplies.push({ ok: false, kind: "unavailable" });
+    queue.add([file(), file(), file(), file()], placement);
+    await settle();
+    expect(states()).toEqual(["waiting", "waiting", "uploading", "waiting"]);
+    expect(queue.rows().map((row) => row.error)).toEqual([null, null, null, null]);
+    expect(queue.stopped()).toBe(false);
+    expect(queue.running()).toBe(true);
+    expect(pageFailures).toEqual([]);
+
+    // Nothing is tried until the session is back; a file already on its way is left to finish.
+    const sent = [creates.length, uploads.length];
+    finishUploads();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect([creates.length, uploads.length]).toEqual(sent);
+    expect(states()).toEqual(["waiting", "waiting", "processing", "waiting"]);
+
+    queue.sessionReturned();
+    await settle();
+    finishUploads();
+    await settle();
+    expect(states()).toEqual(["processing", "processing", "processing", "processing"]);
+    // The first photo keeps its record, the second its key.
+    expect(uploads.filter((input) => input.mediaId === "A1")).toHaveLength(2);
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K2", "K3", "K2", "K4"]);
+  });
+
+  it("the session's return starts nothing in a queue that stopped for another reason", async () => {
+    const { queue, creates, createReplies, states } = setup();
+    createReplies.push(http(403, "ACCESS_DENIED"));
+    queue.add([file()], placement);
+    await settle();
+    queue.sessionReturned();
+    await settle();
+    expect(states()).toEqual(["stopped"]);
+    expect(creates).toHaveLength(1);
+  });
+
   it("cancel aborts a running upload; dispose aborts everything", async () => {
     const { queue, uploads } = setup();
     queue.add([file(), file()], placement);

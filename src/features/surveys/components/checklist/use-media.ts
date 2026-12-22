@@ -33,6 +33,7 @@ import { uploadMediaContent } from "../../services/media-upload-transport";
 import type { MediaHoldReason, MediaItem, MediaList, MediaRemovalInput, MediaVariant } from "../../types";
 import type { ChecklistController } from "./checklist-context";
 import type { MediaCommandOutcome, MediaController } from "./media-context";
+import { useSessionReturn } from "./use-session-return";
 
 /** The photo refusals the checklist page answers itself (404 leaves, 403 and read-only reload), as its own kinds. */
 const PAGE_KINDS: ReadonlySet<MediaUiError["kind"]> = new Set([
@@ -243,6 +244,12 @@ export function useMedia(page: ChecklistController): MediaController {
       null,
     [list],
   );
+
+  // Back after an outage of the session (SV-191): the list is read again and the waiting files go on.
+  useSessionReturn(() => {
+    pollerRef.current?.readNow();
+    queueRef.current?.sessionReturned();
+  });
 
   const remove = useCallback(
     async (mediaId: string, correction: MediaRemovalInput["correction"]): Promise<MediaCommandOutcome> => {
