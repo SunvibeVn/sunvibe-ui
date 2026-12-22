@@ -85,15 +85,21 @@ export function useLeadHistory(userId: string | null, leadId: string) {
     put(null);
   }, [put]);
 
+  /** The state of the lead these calls are for; null for the late command of a lead that is no longer on screen. */
+  const mineNow = useCallback((): LeadHistoryState | null => {
+    const now = current.current;
+    return now !== null && now.userId === userId && now.leadId === leadId ? now : null;
+  }, [userId, leadId]);
+
   /** The newest page again, after a command or a failure; its own request, so it holds what the command did. */
   const refresh = useCallback((): Read => {
-    const now = current.current;
+    const now = mineNow();
     if (now === null || now.whole) return Promise.resolve(null);
     return readNewest(readHistoryPage(leadId));
-  }, [leadId, readNewest]);
+  }, [leadId, mineNow, readNewest]);
 
   const loadOlder = useCallback(async (): Read => {
-    const before = current.current;
+    const before = mineNow();
     const cursor = before?.held?.older ?? null;
     if (before === null || cursor === null || before.older === "loading") return null;
     const mine = opening.current;
@@ -110,17 +116,17 @@ export function useLeadHistory(userId: string | null, leadId: string) {
     const error = toLeadUiError(result) ?? { kind: "retry" };
     put({ ...now, older: isSession(error) ? "idle" : error });
     return error;
-  }, [leadId, put, refresh]);
+  }, [leadId, mineNow, put, refresh]);
 
   /** The entry a command answer brought. With no page to add it to, the page is read instead. */
   const add = useCallback(
     (entry: LeadActivity): Read => {
-      const now = current.current;
+      const now = mineNow();
       if (now === null || now.whole) return Promise.resolve(null);
       if (now.held !== null) put({ ...now, held: addEntry(now.held, entry) });
       return now.held === null || now.failed !== null ? refresh() : Promise.resolve(null);
     },
-    [put, refresh],
+    [mineNow, put, refresh],
   );
 
   const history = shown !== null && shown.userId === userId && shown.leadId === leadId ? shown : null;

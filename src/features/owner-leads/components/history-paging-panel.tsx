@@ -14,6 +14,8 @@ type HistoryPagingPanelProps = {
   shown: number;
   total: number;
   hasOlder: boolean;
+  /** The first entry of the lead is on the page. */
+  complete: boolean;
   older: "idle" | "loading" | LeadUiError;
   onOlder(): void;
 };
@@ -22,7 +24,7 @@ type HistoryPagingPanelProps = {
  * How much of the History the table shows and the button for more (SV-055). It stands above the table, where the older
  * entries appear. After the last page the button is gone and its focus goes to the count.
  */
-export function HistoryPagingPanel({ shown, total, hasOlder, older, onOlder }: HistoryPagingPanelProps) {
+export function HistoryPagingPanel({ shown, total, hasOlder, complete, older, onOlder }: HistoryPagingPanelProps) {
   const t = useTranslations("OwnerLeads");
   const count = useRef<HTMLParagraphElement>(null);
   const focus = useFocusHandover(hasOlder, count);
@@ -38,13 +40,13 @@ export function HistoryPagingPanel({ shown, total, hasOlder, older, onOlder }: H
           tabIndex={-1}
           className="rounded-sm text-sm text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
         >
-          {hasOlder ? t("history.newestShown", { shown, total }) : t("history.allShown", { total })}
+          {complete ? t("history.allShown", { total }) : t("history.newestShown", { shown, total })}
         </p>
         {hasOlder && (
           // Not `disabled` while it loads: a disabled button loses the focus. The page asks once for a double click.
           <Button
             variant="secondary"
-            className="px-4 py-2 aria-disabled:cursor-progress"
+            className="px-4! py-2! aria-disabled:cursor-progress"
             aria-disabled={loading || undefined}
             aria-busy={loading || undefined}
             {...focus}

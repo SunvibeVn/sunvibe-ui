@@ -119,6 +119,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const [duplicateText, setDuplicateText, clearDuplicate] = useDraft({ userId, leadId, form: "duplicate" });
   // The chosen status is a draft too, so it comes back with the text (W11-43).
   const [target, setTarget, clearTarget] = useDraft({ userId, leadId, form: "entryStatus" });
+  const noteKeys = createNoteKeys(tabDrafts, { userId, leadId });
   /** "Find" was pressed: the pending action is the lookup ("Finding…" on its button). */
   const [lookupAsked, setLookupAsked] = useState(false);
   const [pick, setPick] = useState<OriginalPick>(() => (duplicateText.trim() !== "" ? { kind: "text" } : null));
@@ -142,11 +143,10 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         : { kind: "none" };
 
   async function saveNote(prev: EntryState, sent: string): Promise<EntryState> {
-    const keys = createNoteKeys(tabDrafts, { userId, leadId });
-    const outcome = await submitNote({ leadId, note: activity, nextAction: "" }, { keys });
+    const outcome = await submitNote({ leadId, note: activity, nextAction: "" }, { keys: noteKeys });
     switch (outcome.kind) {
       case "saved":
-        controller.applyNoteResult(outcome.result);
+        controller.applyNoteResult(outcome.result, outcome.replayed);
         // The note was saved by an earlier sending: what happened to the lead since is not on the page.
         if (outcome.replayed) await controller.reload();
         clearActivity(sent);
@@ -195,6 +195,8 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         controller.applyCommandResult(outcome.summary);
         await controller.reload();
         clearActivity(sent);
+        // The text went out with the status: a key left from an earlier try to add it as a note is not for the next note.
+        noteKeys.drop();
         clearDuplicate(sentDuplicate);
         clearTarget();
         onSaved();
@@ -365,6 +367,8 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               invalid={activityError !== undefined}
               aria-describedby={activityErrorId}
               onChange={(event) => {
+                // Another text is another note (SV-245); blanks around it are not sent.
+                if (event.target.value.trim() !== activity.trim()) noteKeys.drop();
                 setActivity(event.target.value);
                 edited();
               }}

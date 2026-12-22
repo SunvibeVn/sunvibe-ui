@@ -42,7 +42,7 @@ export function HistoryFailureNotice({ text, error, onRetry, onFocus, onBlur }: 
       {/* Not `disabled` while it runs: a disabled button loses the focus. */}
       <Button
         variant="secondary"
-        className="px-4 py-2 aria-disabled:cursor-progress"
+        className="px-4! py-2! aria-disabled:cursor-progress"
         aria-disabled={running || undefined}
         aria-busy={running || undefined}
         onFocus={onFocus}

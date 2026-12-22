@@ -76,13 +76,12 @@ function LoadProblem({ error, onRetry }: { error: LeadUiError; onRetry: () => vo
 }
 
 /**
- * The staff lead detail (spec 5.4). Read in the browser only, one `GET` of the lead, of its survey block and of the newest
- * page of its History (SV-055) per open of the page (C-36): the effect runs
- * again when the route is shown after being hidden (Activity) and an answer for another user, another lead, a hidden
- * page or an older call is dropped. A 404 goes back to the list with a one-shot notice (C-37); a 403 shows the
- * forbidden notice in place, without lead data (spec 5.2). "Back to leads" returns to the list URL this user last
- * saw in this tab (CR-10). The parts below get the lead and the commands through `useLeadDetail()`, the Survey section
- * through `useSurveyPanel()`.
+ * The staff lead detail (spec 5.4). Read in the browser only: one `GET` of the lead, of its survey block and of the
+ * newest page of its History (SV-055) per open of the page (C-36). The effect runs again when the route is shown after
+ * being hidden (Activity), and an answer for another user, another lead, a hidden page or an older call is dropped. A
+ * 404 goes back to the list with a one-shot notice (C-37); a 403 shows the forbidden notice in place, without lead data
+ * (spec 5.2). "Back to leads" returns to the list URL this user last saw in this tab (CR-10). The parts below get the
+ * lead and the commands through `useLeadDetail()`, the Survey section through `useSurveyPanel()`.
  */
 export function LeadDetailView({ leadId }: { leadId: string }) {
   const t = useTranslations("OwnerLeads");
@@ -204,9 +203,17 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         if (error === null || userId === null) return;
         const action = detailFailureAction(error);
         if (action === "leave-to-list") leaveToList();
-        else if (action === "forbidden") setProblem({ userId, leadId, error });
+        else if (action === "forbidden") {
+          // Reads still on their way were allowed a moment earlier: none of them puts the lead back on screen.
+          newest.current += 1;
+          newestSurvey.current += 1;
+          setLoaded(null);
+          setSurveyLoaded(null);
+          forgetHistory();
+          setProblem({ userId, leadId, error });
+        }
       }),
-    [userId, leadId, leaveToList],
+    [userId, leadId, leaveToList, forgetHistory],
   );
 
   /**
@@ -274,13 +281,13 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   );
 
   const applyNoteResult = useCallback(
-    (result: LeadNoteResult) => {
+    (result: LeadNoteResult, replayed = false) => {
       setLoaded((prev) =>
         prev !== null && prev.userId === userId && prev.leadId === leadId
           ? { ...prev, lead: mergeNoteResult(prev.lead, result) }
           : prev,
       );
-      if (result.activity) void endHistoryRead(addToHistory(result.activity));
+      if (result.activity && !replayed) void endHistoryRead(addToHistory(result.activity));
     },
     [userId, leadId, addToHistory, endHistoryRead],
   );

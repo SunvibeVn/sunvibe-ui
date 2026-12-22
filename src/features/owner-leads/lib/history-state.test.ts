@@ -137,6 +137,14 @@ describe("the entries of command answers", () => {
     expect(countOf(next)).toBe(62);
   });
 
+  it("does not show the entry twice when an older page brings it (a note replayed after many others)", () => {
+    const history = run(1, 111);
+    const held = addEntry(newestPage(null, pageOf(history)), entry(60));
+    const next = older(held, history);
+    expect(entriesOf(next)).toEqual(run(12, 111));
+    expect(countOf(next)).toBe(111);
+  });
+
   it("keeps the entry while a page read before it arrives late", () => {
     const held = addEntry(newestPage(null, pageOf(run(1, 60))), answered);
     const next = newestPage(held, pageOf(run(1, 60)));

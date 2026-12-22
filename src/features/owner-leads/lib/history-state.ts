@@ -65,6 +65,8 @@ export function olderPage(held: HeldHistory, cursor: string, page: LeadHistoryPa
   return {
     ...held,
     read: [...[...page.items].reverse(), ...held.read],
+    // The answer of a note sent again can bring an entry from far back: it now stands in its place.
+    added: held.added.filter((row) => !page.items.some((entry) => sameEntry(entry, row))),
     firstNo: held.firstNo - page.items.length,
     older: page.nextCursor,
   };

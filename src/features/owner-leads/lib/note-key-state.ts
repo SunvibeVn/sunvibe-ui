@@ -5,7 +5,10 @@ import { newIdempotencyKey } from "@/lib/api/idempotency-key";
 export type NoteKeys = {
   /** The key of this text: the same for every sending of it, a new one as soon as the text differs. */
   keyFor(text: string): string;
-  /** Forgets the key: the note was saved, or the server refused the key. */
+  /**
+   * Forgets the key: the note was saved, the server refused the key, or the person changed or gave up the text. The same
+   * words typed again later are another note ("called, no answer" twice), and an old key would get the first one back.
+   */
   drop(): void;
 };
 

@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime, isClosedLeadStatus, type LeadActivity } from "@/features/lead-shared";
-import { useDraft } from "@/features/lead-shared/client";
+import { tabDrafts, useDraft } from "@/features/lead-shared/client";
 import { historyActivityText } from "@/features/surveys";
 
 import type { CommandMessage } from "../lib/command-flow";
@@ -15,6 +15,7 @@ import { entryDraftOpen, entryTargets } from "../lib/history-entry";
 import { collapseChecklistSaves, collapsedSavesText, type HistoryRow as HistoryRowModel } from "../lib/history-collapse";
 import { countOf, entriesOf } from "../lib/history-state";
 import { historyStatus } from "../lib/history-status";
+import { createNoteKeys } from "../lib/note-key-state";
 
 import { CommandMessageView } from "./command-message";
 import { HISTORY_CELL, HISTORY_ROW } from "./history-cells";
@@ -131,9 +132,9 @@ const NO_ENTRIES: readonly LeadActivity[] = [];
 /**
  * The history of the lead as one table, oldest first (US-4 AC-5, owner 2026-10-23, D-4):
  * `# | UPDATED | ACTIVITY | PIC | STATUS | ACTION`. It opens with the newest 50 entries under their numbers in the whole
- * history; "Show older entries" puts the 50 before on top ([DEL-5], SV-055). The "+" opens one new row at the end (`HistoryEntryForm`); it is
- * there on an open lead only. Text typed for a lead that closed meanwhile stays readable and copyable (W11-36) until
- * the user drops it.
+ * history; "Show older entries" puts the 50 before on top ([DEL-5], SV-055). The "+" opens one new row at the end
+ * (`HistoryEntryForm`); it is there on an open lead only. Text typed for a lead that closed meanwhile stays readable and
+ * copyable (W11-36) until the user drops it.
  */
 export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
   const t = useTranslations("OwnerLeads");
@@ -217,6 +218,7 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
           shown={activities.length}
           total={total}
           hasOlder={hasOlder}
+          complete={!hasOlder && held?.firstNo === 1}
           older={history.older}
           onOlder={() => {
             setPaged(true);
@@ -265,7 +267,8 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
             )}
             {rows.map((row) =>
               row.kind === "saves" ? (
-                <SavesRow key={`saves-${row.firstNo}`} row={row} withAction={canAdd} />
+                // Named by its last number: older entries can make the run longer, and it stays open then.
+                <SavesRow key={`saves-${row.firstNo + row.count - 1}`} row={row} withAction={canAdd} />
               ) : (
                 <HistoryRow
                   key={`${row.entry.occurredAt ?? ""}-${row.entry.type ?? ""}-${row.rowNumber}`}
@@ -326,6 +329,7 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
             variant="secondary"
             onClick={() => {
               clearKept();
+              createNoteKeys(tabDrafts, { userId, leadId }).drop();
               setRefused(null);
             }}
           >

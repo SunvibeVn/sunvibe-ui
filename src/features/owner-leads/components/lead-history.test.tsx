@@ -1,6 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, StrictMode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
@@ -52,8 +52,12 @@ const server = {
   lead: 200,
   /** The status the next reads of the History get instead of a page. */
   refuse: null as number | null,
+  /** The next older page is empty, as for a cursor that names no entry, and the read after it fails. */
+  unknownCursor: false,
   /** Holds the reads of the History until it resolves. */
   gate: null as Promise<void> | null,
+  /** Holds the reads of the lead until it resolves. */
+  leadGate: null as Promise<void> | null,
   /** "lost": the next note is saved and its answer lost; a code: it is refused with this 409. */
   nextNote: null as "lost" | "CONCURRENT_MODIFICATION" | "IDEMPOTENCY_KEY_REUSED" | null,
   /** The keys the notes came with, and the entry each one saved. */
@@ -94,6 +98,10 @@ async function historyPage(cursor: string | null): Promise<Response> {
   const end = cursor === null ? server.history.length : Number(cursor) - 1;
   const start = Math.max(0, end - PAGE);
   server.reads.push(cursor === null ? "newest" : `older than ${cursor}`);
+  if (server.unknownCursor && cursor !== null) {
+    server.refuse = 503;
+    return json(200, { items: [], totalElements: server.history.length, hasMore: false, nextCursor: null });
+  }
   const answered =
     server.refuse !== null
       ? json(server.refuse, { code: "X", correlationId: "c-read" })
@@ -136,6 +144,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     server.reads.push("lead");
     if (server.lead !== 200) return json(server.lead, { code: "X" });
+    await server.leadGate;
     return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", activities: server.history, duplicateCandidates: [] });
   }
   return json(200, { items: [] });
@@ -196,7 +205,9 @@ beforeEach(() => {
     reads: [],
     lead: 200,
     refuse: null,
+    unknownCursor: false,
     gate: null,
+    leadGate: null,
     nextNote: null,
     keys: [],
     saved: new Map(),
@@ -555,6 +566,80 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(document.body.textContent).not.toContain("note 60");
   });
 
+  it("keeps the forbidden notice when the answer of the lead arrives after a 403 of its History", async () => {
+    let answerLead = (): void => undefined;
+    server.leadGate = new Promise<void>((resolve) => (answerLead = resolve));
+    server.refuse = 403;
+    render(page());
+    await screen.findByText(en.Session.forbiddenNotice);
+    await act(async () => answerLead());
+    // The answer of the lead has been handled once nothing more is on its way.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(line(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
+  });
+
+  it("reads the newest page once when React runs the effects twice (every read writes an access-log row)", async () => {
+    render(<StrictMode>{page()}</StrictMode>);
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+    expect(historyReads()).toEqual(["newest"]);
+  });
+
+  it("shows a note saved while the first page still loads", async () => {
+    const release = hold();
+    await openLead();
+    await typeEntry("saved early");
+    await save();
+    expect(line(H.saved)).toBeTruthy();
+    // The first read was asked before the note: its answer does not hold it and is dropped.
+    expect(historyReads()).toEqual(["newest", "newest"]);
+    await release();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(rows().at(-1)).toEqual(["4", "saved early"]);
+  });
+
+  it("drops an older page that arrives after the History started again from the newest entries", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    const release = hold();
+    await showOlder();
+    // Only that read is held: the status change below reads the newest page, which more than a page of entries moved.
+    server.gate = null;
+    for (let no = 1; no <= 60; no += 1) arrives(`busy ${no}`);
+    await typeEntry("");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await screen.findByText(H.saved);
+    expect(numbers()).toEqual(upTo(132, 181));
+    await release();
+    expect(numbers()).toEqual(upTo(132, 181));
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(82, 181)));
+  });
+
+  it("does not say that all entries are shown when the server no longer knows where the older ones start", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.unknownCursor = true;
+    await showOlder();
+    await waitFor(() => expect(line(H.refreshFailed)).toBeTruthy());
+    expect(line(allOf(120))).toBeNull();
+    expect(line(newestOf(50, 120))).toBeTruthy();
+  });
+
+  it("keeps a run of checklist saves open when older entries make it longer", async () => {
+    const saved = (no: number): LeadActivity => ({ ...entry(no), type: "CHECKLIST_SAVED", note: undefined, referenceId: "C1", referenceNo: 1, referenceDetail: "TERMS" });
+    server.history = [...entries(5), ...Array.from({ length: 50 }, (_, index) => saved(index + 6)), entry(56), entry(57)];
+    await openLead();
+    await waitFor(() => expect(rows().at(-1)?.[0]).toBe("57"));
+    await press(screen.getByText(/^Show /, { selector: "tbody button" }));
+    expect(rows()).toHaveLength(1 + 48 + 2);
+    await showOlder();
+    await waitFor(() => expect(rows()).toHaveLength(5 + 1 + 50 + 2));
+  });
+
   it("forgets the entries when the page is hidden and reads them once more when it shows again (BR-1)", async () => {
     server.history = entries(60);
     const { rerender } = await openLead();
@@ -619,6 +704,81 @@ describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
     }
     expect(new Set(server.keys).size).toBe(2);
     expect(server.history).toHaveLength(5);
+  });
+
+  /** The first sending is saved and its answer lost. */
+  const loseAnswer = async (text: string) => {
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry(text);
+    server.nextNote = "lost";
+    await save();
+    await screen.findByText(en.OwnerLeads.errors.generic);
+  };
+  const keyHeld = () => tabDrafts.get({ userId: USER, leadId: LEAD, form: "noteKey" });
+
+  it.each([
+    ["erased", ""],
+    ["typed over", "something else"],
+  ])("saves a second note when the text was %s after the lost answer and typed again", async (_name, between) => {
+    await openLead();
+    await loseAnswer("called, no answer");
+    await typeEntry(between);
+    // Nothing of the note stays behind with its key.
+    expect(keyHeld()).toBeUndefined();
+    await typeEntry("called, no answer");
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.keys[1]).not.toBe(server.keys[0]);
+    expect(server.history.filter(({ note }) => note === "called, no answer")).toHaveLength(2);
+  });
+
+  it("keeps the key when only blanks around the text change: the server gets the same note", async () => {
+    await openLead();
+    await loseAnswer("called, no answer");
+    await typeEntry("called, no answer ");
+    await save();
+    await screen.findByText(H.saved);
+    expect(server.keys[1]).toBe(server.keys[0]);
+    expect(server.history).toHaveLength(4);
+  });
+
+  it("saves a second note when the text went out with a status change after the lost answer", async () => {
+    await openLead();
+    await loseAnswer("called, no answer");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await screen.findByText(H.saved);
+    expect(keyHeld()).toBeUndefined();
+    await typeEntry("called, no answer");
+    await save();
+    await waitFor(() => expect(server.keys).toHaveLength(2));
+    expect(server.keys[1]).not.toBe(server.keys[0]);
+  });
+
+  it("forgets the key with a text that is discarded on a closed lead", async () => {
+    const { unmount } = await openLead();
+    await loseAnswer("called, no answer");
+    unmount();
+    server.status = "REJECTED";
+    await openLead();
+    expect(keyHeld()).toBeDefined();
+    await press(await screen.findByText(H.discardDraft, { selector: "button" }));
+    expect(keyHeld()).toBeUndefined();
+  });
+
+  it("reads the History once when the retry finds the note saved", async () => {
+    server.refuse = 503;
+    await openLead();
+    await screen.findByText(H.loadFailed);
+    await typeEntry("called, no answer");
+    server.nextNote = "lost";
+    await save();
+    await screen.findByText(en.OwnerLeads.errors.generic);
+    Object.assign(server, { refuse: null, reads: [] });
+    await save();
+    await screen.findByText(H.saved);
+    expect(rows().at(-1)).toEqual(["4", "called, no answer"]);
+    expect(historyReads()).toEqual(["newest"]);
   });
 
   it("shows what happened to the lead since when the retry finds the note saved", async () => {
