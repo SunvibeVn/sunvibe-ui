@@ -22,6 +22,7 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
 import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
 import { AmenitiesPanel } from "./amenities-panel";
 import { DimensionsPanel } from "./dimensions-panel";
+import { IdentificationPanel } from "./identification-panel";
 import { SafetyPanel } from "./safety-panel";
 
 const VIEW = viewOf(emptyContent("PARTS"));
@@ -520,5 +521,104 @@ describe("GroupPanel: the correction typed for a save (SV-403)", () => {
     // After Cancel the lost connection is still to come; the save after it is asked for a correction.
     if (within(panel()).queryByRole("group", { name: "Correction" }) === null) await press(saveButton());
     expect(reason().value).toBe("");
+  });
+});
+
+/** The lists whose rows a person can remove: what adds a row, its text box, and its place in the server's paths. */
+const LISTS = [
+  { rows: "risks", group: <SafetyPanel />, add: "Add a risk", box: /^Description/, path: (at: number) => `content.hazards.value.${at}.description` },
+  { rows: "other items", group: <AmenitiesPanel />, add: "Add another item", box: /^Item/, path: (at: number) => `content.otherItems.${at}.label` },
+  { rows: "spaces", group: <IdentificationPanel />, add: "Add a space", box: /^Code/, path: (at: number) => `content.spaces.${at}.code` },
+];
+
+describe.each(LISTS)("the error marks of $rows after a refused save (SV-411)", ({ group, add, box, path }) => {
+  const boxes = () => screen.getAllByRole<HTMLInputElement>("textbox", { name: box });
+  const rows = () => boxes().map((each) => [each.value, each.getAttribute("aria-invalid")]);
+  const remove = (at: number) => fireEvent.click(screen.getAllByRole("button", { name: /^Remove / })[at]);
+  const save = () => press(screen.getByRole("button", { name: "Save" }));
+
+  /** Three rows, R0 to R2; each save is answered with the next outcome. */
+  function openRows(...outcomes: CommandOutcome[]) {
+    const answer = vi.fn(() => Promise.resolve(outcomes.shift()));
+    render(inPage(controller({ save: answer as unknown as ChecklistController["save"] }), group));
+    // G1 has the two spaces of the checklist already.
+    while (screen.queryAllByRole("textbox", { name: box }).length < 3) fireEvent.click(screen.getByRole("button", { name: add }));
+    for (const at of [0, 1, 2]) fireEvent.change(boxes()[at], { target: { value: `R${at}` } });
+    for (const place of screen.queryAllByRole("textbox", { name: /^Where it is/ })) fireEvent.change(place, { target: { value: "Floor 1" } });
+    return answer;
+  }
+
+  it("errorMark_ofARemovedRow_goesWithIt", async () => {
+    openRows(refused(path(0)));
+    await save();
+    expect(rows()).toEqual([["R0", "true"], ["R1", null], ["R2", null]]);
+
+    remove(0);
+    expect(rows()).toEqual([["R1", null], ["R2", null]]);
+  });
+
+  it("errorMark_ofAnUntouchedRow_staysWithIt", async () => {
+    openRows(refused(path(1)));
+    await save();
+    remove(0);
+    expect(rows()).toEqual([["R1", "true"], ["R2", null]]);
+  });
+
+  it("errorMark_ofThePagesOwnCheck_goesWithItsRow", async () => {
+    const answer = openRows();
+    fireEvent.change(boxes()[0], { target: { value: "" } });
+    await save();
+    expect(answer).not.toHaveBeenCalled();
+    expect(rows()[0]).toEqual(["", "true"]);
+
+    remove(0);
+    expect(rows()).toEqual([["R1", null], ["R2", null]]);
+  });
+
+  it("errorMark_ofARowAddedAfterTheSave_isNotThere", async () => {
+    openRows(refused(path(2)));
+    await save();
+    remove(2);
+    fireEvent.click(screen.getByRole("button", { name: add }));
+    expect(rows()).toEqual([["R0", null], ["R1", null], ["", null]]);
+  });
+
+  it("errorMark_ofASecondRefusedSave_isReadFromTheRowsItSent", async () => {
+    const answer = openRows(refused(path(2)), refused(path(0)));
+    await save();
+    remove(0);
+    await save();
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(rows()).toEqual([["R1", "true"], ["R2", null]]);
+  });
+});
+
+describe("the error marks of the rows a person ticks or takes back (SV-411)", () => {
+  it("errorMark_ofAnItemTickedOff_doesNotMoveToTheNextItem", async () => {
+    const save = () => Promise.resolve(refused("content.sharedItems.0.source"));
+    render(inPage(controller({ save: save as unknown as ChecklistController["save"] }), <AmenitiesPanel />));
+    const shared = screen.getAllByRole("group", { name: en.OwnerLeads.checklist.fields.sharedItems })[0];
+    const tick = (name: string) => fireEvent.click(within(shared).getByRole("checkbox", { name }));
+    tick("Air conditioner");
+    tick("Water heater");
+    await press(screen.getByRole("button", { name: "Save" }));
+    expect(shared.querySelectorAll("[aria-invalid=true]")).toHaveLength(1);
+
+    tick("Air conditioner");
+    expect(shared.querySelectorAll("[aria-invalid=true]")).toHaveLength(0);
+  });
+
+  it("errorMark_ofASpaceKeptAfterAll_isBackAtThatSpace", async () => {
+    const save = () => Promise.resolve(refused("content.spaces.0.location"));
+    render(inPage(controller({ save: save as unknown as ChecklistController["save"] }), <IdentificationPanel />));
+    const places = () => screen.getAllByRole<HTMLInputElement>("textbox", { name: /^Where it is/ });
+    const marks = () => places().map((each) => each.getAttribute("aria-invalid"));
+    fireEvent.change(places()[1], { target: { value: "Attic" } });
+    await press(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove P1" }));
+    expect(marks()).toEqual([null]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Keep P1" }));
+    expect(marks()).toEqual(["true", null]);
   });
 });
