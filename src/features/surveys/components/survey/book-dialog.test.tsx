@@ -5,7 +5,7 @@ import { instantToLocalInput } from "@/lib/format/vietnam-time";
 vi.mock("../../services/surveys-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../services/surveys-api")>()),
   bookSurvey: vi.fn(),
-  checkOverlaps: vi.fn(async () => ({ ok: true, status: 200, replayed: false, data: [] })),
+  checkOverlaps: vi.fn(async () => ({ ok: true, status: 200, replayed: false, data: { overlaps: [] } })),
 }));
 
 import { bookSurvey } from "../../services/surveys-api";

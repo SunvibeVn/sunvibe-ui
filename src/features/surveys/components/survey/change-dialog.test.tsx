@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("../../services/surveys-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../services/surveys-api")>()),
   changeAppointment: vi.fn(),
-  checkOverlaps: vi.fn(async () => ({ ok: true, status: 200, replayed: false, data: [] })),
+  checkOverlaps: vi.fn(async () => ({ ok: true, status: 200, replayed: false, data: { overlaps: [] } })),
 }));
 
 import { changeAppointment } from "../../services/surveys-api";
