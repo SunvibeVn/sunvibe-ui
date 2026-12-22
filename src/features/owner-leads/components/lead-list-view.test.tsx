@@ -541,3 +541,82 @@ describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 
     expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
   });
 });
+
+describe("LeadListView, the assign dialog of a user who may no longer assign (SV-297)", () => {
+  const ASSIGNED = "scope=all&status=ASSIGNED";
+  const forbidden = { ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [], correlationId: "c0ffee12" } as const;
+
+  beforeEach(() => {
+    vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+    vi.mocked(assignLeads).mockReset();
+    tabDrafts.resetFor(null);
+  });
+
+  /** A token refresh says the signed-in leader is a Sale now, who lands on My Leads (W11-23), or a leader again. */
+  async function roleBecomes(view: ReturnType<typeof renderList>, role: "SALE" | "SALE_LEADER") {
+    showAs([role], ASSIGNED);
+    await act(async () => view.rerender(list()));
+  }
+
+  it("dialogOpen_leaderBecomesSale_closesAndKeepsTheNote", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    const view = renderList();
+    await selectAndOpen();
+
+    await roleBecomes(view, "SALE");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A leader again: the dialog does not come back by itself, and the note typed before is there.
+    await roleBecomes(view, "SALE_LEADER");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await screen.findAllByRole("checkbox", { name: "Select SV-E2EA-L007" });
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
+    const again = await screen.findByRole("dialog", { name: "Assign 1 lead" });
+    expect((within(again).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement).value).toBe("Chuyển lead");
+  });
+
+  it("requestOnItsWay_leaderBecomesSale_theRefusalIsSaidAboveTheList", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    let land: (result: ApiResult<AssignLeadsResult>) => void = () => undefined;
+    vi.mocked(assignLeads).mockReturnValue(new Promise((resolve) => (land = resolve)));
+    const view = renderList();
+    fireEvent.click(within(await selectAndOpen()).getByRole("button", { name: "Assign" }));
+    await vi.waitFor(() => expect(assignLeads).toHaveBeenCalledTimes(1));
+
+    await roleBecomes(view, "SALE");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => land(forbidden));
+    expect(within(screen.getByRole("alert")).getByText("No lead was assigned. Your note is kept.")).toBeTruthy();
+  });
+
+  it("dialogOpen_theListIsRefused_closes", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    renderList();
+    await screen.findAllByRole("checkbox", { name: "Select SV-E2EA-L007" });
+    // The tab is shown again: a read starts, and the user opens the dialog before its answer.
+    let land: (answer: ApiResult<LeadPage>) => void = () => undefined;
+    vi.mocked(listLeads).mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await selectAndOpen();
+
+    await act(async () => land(forbidden));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("You don't have permission to do this.")).toBeTruthy();
+  });
+
+  it("dialogOpen_theListCannotBeRead_stays", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    renderList();
+    await screen.findAllByRole("checkbox", { name: "Select SV-E2EA-L007" });
+    let land: (answer: ApiResult<LeadPage>) => void = () => undefined;
+    vi.mocked(listLeads).mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    const dialog = await selectAndOpen();
+
+    await act(async () => land({ ok: false, kind: "http", status: 503, fieldErrors: [] }));
+    expect(screen.getByRole("dialog")).toBe(dialog);
+  });
+});
