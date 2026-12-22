@@ -122,7 +122,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     const shown = listRef.current;
     // Without `canHold` the server sent none of it.
     if (shown?.canHold !== true) return;
-    for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
+    for (const mediaId of heldMediaIds(shown)) void mediaId;
     listRef.current = withoutHeldDetails(shown);
     setList(listRef.current);
   }, []);

@@ -155,7 +155,6 @@ function LeadListContent() {
   const [shownKey, setShownKey] = useState(canonical);
   if (shownKey !== canonical) {
     setShownKey(canonical);
-    setOwned(NOTHING_OWNED);
     setEnded(null);
   }
   const rows = page?.items ?? NO_LEADS;
