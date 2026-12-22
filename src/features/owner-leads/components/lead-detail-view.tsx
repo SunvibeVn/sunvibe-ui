@@ -136,6 +136,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           leaveToList();
           break;
         case "forbidden":
+          // The user may not work on this lead any more: the reason typed for a requalification cannot be sent (SV-158).
+          tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+          setProblem({ userId, leadId, error: failure });
+          break;
         case "problem":
           setProblem({ userId, leadId, error: failure });
           break;
