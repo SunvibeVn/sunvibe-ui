@@ -1,0 +1,87 @@
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { MediaList } from "../../types";
+
+import { pageController, photoItem, photoList } from "./media-fixtures.test-support";
+import { useMedia } from "./use-media";
+
+const api = vi.hoisted(() => ({ listMedia: vi.fn(), createMedia: vi.fn(), uploadMediaContent: vi.fn(), removeMedia: vi.fn() }));
+vi.mock("../../services/media-api", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
+vi.mock("../../services/media-upload-transport", () => ({ uploadMediaContent: api.uploadMediaContent }));
+vi.mock("../../lib/content-hash", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  sha256OfBlob: () => Promise.resolve({ hex: "a".repeat(64), base64: "qq==" }),
+}));
+
+const NETWORK = { ok: false, kind: "network" } as const;
+const answer = (list: MediaList) => ({ ok: true, status: 200, replayed: false, data: list }) as const;
+const created = (id: string) => ({ ok: true, status: 201, replayed: false, data: { media: photoItem(id, "AWAITING_CONTENT"), setVersion: 3 } }) as const;
+const accepted = (id: string) => ({ ok: true, status: 202, replayed: false, data: { media: photoItem(id, "PROCESSING"), setVersion: 3 } }) as const;
+const placement = { spaceId: null, category: "DETAIL" as const, caption: null };
+const photo = () => new Blob(["x"]);
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function mounted() {
+  const page = pageController();
+  const hook = renderHook(() => useMedia(page));
+  await advance(0);
+  return hook;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  api.listMedia.mockReset().mockResolvedValue(answer(photoList()));
+  api.createMedia.mockReset().mockResolvedValue(created("M1"));
+  api.uploadMediaContent.mockReset().mockResolvedValue(accepted("M1"));
+  api.removeMedia.mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: {} });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("useMedia uploads (survey-media spec 6.2)", () => {
+  it("reads the list, then creates and sends a picked file", async () => {
+    const { result } = await mounted();
+    expect(result.current.list?.setVersion).toBe(3);
+    act(() => result.current.addFiles([photo()], placement));
+    expect(result.current.uploading).toBe(true);
+    await advance(0);
+    expect(api.createMedia).toHaveBeenCalledTimes(1);
+    expect(api.uploadMediaContent).toHaveBeenCalledTimes(1);
+    expect(result.current.rows[0]).toMatchObject({ state: "processing", mediaId: "M1" });
+    expect(result.current.uploading).toBe(false);
+  });
+
+  it("polls fast while a file is on its way", async () => {
+    api.uploadMediaContent.mockReturnValue(new Promise(() => undefined));
+    const { result } = await mounted();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    const before = api.listMedia.mock.calls.length;
+    await advance(3_000);
+    expect(api.listMedia.mock.calls.length).toBe(before + 1);
+  });
+
+  it("stops every file when the page goes", async () => {
+    let signal: AbortSignal | undefined;
+    api.uploadMediaContent.mockImplementation((input: { signal?: AbortSignal }) => {
+      signal = input.signal;
+      return new Promise(() => undefined);
+    });
+    const { result, unmount } = await mounted();
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("keeps the list on screen when a later read fails", async () => {
+    const { result } = await mounted();
+    api.listMedia.mockResolvedValue(NETWORK);
+    act(() => result.current.reloadList());
+    await advance(0);
+    expect(result.current.list?.setVersion).toBe(3);
+    expect(result.current.loadError).toBeNull();
+  });
+});

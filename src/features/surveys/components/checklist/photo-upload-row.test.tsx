@@ -1,0 +1,64 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import type { UploadRow } from "../../lib/checklist/media-upload-queue";
+import type { MediaItem } from "../../types";
+
+import { inChecklist, mediaController, photoItem, uploadRow } from "./media-fixtures.test-support";
+import { PhotoUploadRows } from "./photo-upload-row";
+
+function setup(rows: UploadRow[], items: MediaItem[] = []) {
+  const tryAgain = vi.fn();
+  const uploadAgain = vi.fn();
+  const cancelRow = vi.fn();
+  const itemOf = (id: string) => items.find((item) => item.id === id) ?? null;
+  render(inChecklist(<PhotoUploadRows />, mediaController({ rows, itemOf, tryAgain, uploadAgain, cancelRow })));
+  return { tryAgain, uploadAgain, cancelRow };
+}
+
+const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
+
+describe("PhotoUploadRows (survey-media spec 6.2 Uploader; SM-27)", () => {
+  it("shows nothing without a row", () => {
+    setup([]);
+    expect(screen.queryByText("Uploads")).toBeNull();
+  });
+
+  it("a file on its way can only be cancelled", () => {
+    const { cancelRow } = setup([uploadRow({ state: "uploading", mediaId: "M1", progress: { sent: 1, total: 4 } })]);
+    expect(buttons()).toEqual(["Cancel"]);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("25");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(cancelRow).toHaveBeenCalledWith("upload-1");
+  });
+
+  it("a failed file whose record still awaits its bytes is tried again as the same photo", () => {
+    const { tryAgain, uploadAgain } = setup(
+      [uploadRow({ state: "failed", mediaId: "M1", error: { kind: "state-unknown" }, giveUp: true })],
+      [photoItem("M1", "AWAITING_CONTENT")],
+    );
+    expect(screen.getByText("Try again later.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(tryAgain).toHaveBeenCalledWith("upload-1");
+    expect(uploadAgain).not.toHaveBeenCalled();
+  });
+
+  it("a photo that can no longer be finished, or was not accepted, is uploaded as a new photo", () => {
+    const { uploadAgain } = setup(
+      [
+        uploadRow({ id: "a", state: "failed", mediaId: "M1", error: { kind: "upload-again" } }),
+        uploadRow({ id: "b", state: "processing", mediaId: "M2" }),
+      ],
+      [photoItem("M1", "UPLOAD_EXPIRED"), photoItem("M2", "REJECTED")],
+    );
+    for (const button of screen.getAllByRole("button", { name: "Upload again" })) fireEvent.click(button);
+    expect(uploadAgain.mock.calls).toEqual([["a"], ["b"]]);
+  });
+
+  it("a duplicate links to the matching photo", () => {
+    setup([uploadRow({ state: "failed", error: { kind: "duplicate", matchingMediaId: "M9" } })]);
+    expect(screen.getByText("This photo is already in the checklist.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Show the matching photo" }).getAttribute("href")).toBe("#photo-M9");
+    expect(buttons()).toEqual(["Upload again", "Dismiss"]);
+  });
+});

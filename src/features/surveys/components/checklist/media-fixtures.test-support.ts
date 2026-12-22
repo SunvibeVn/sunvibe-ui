@@ -1,0 +1,120 @@
+import { NextIntlClientProvider } from "next-intl";
+import { createElement, type ReactNode } from "react";
+import en from "@/i18n/messages/en.json";
+
+import { A, emptyContent, P1, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { mediaPanelModel } from "../../lib/checklist/media-panel-model";
+import type { UploadRow } from "../../lib/checklist/media-upload-queue";
+import type { MediaItem, MediaList } from "../../types";
+
+import { type ChecklistController, ChecklistProvider } from "./checklist-context";
+import { type MediaController, MediaProvider } from "./media-context";
+
+// The checklist page and its photos around one part under test: spaces P1 and P2, held by A and editable for A, uploads
+// open. Imported by tests only.
+
+const noop = () => undefined;
+const unused = () => Promise.reject(new Error("not part of this test"));
+
+export const PHOTO_VIEW = viewOf(emptyContent("PARTS"), 1, { media: { available: true, uploadEnabled: true, setVersion: 3 } });
+
+export function photoList(overrides: Partial<MediaList> = {}): MediaList {
+  return {
+    checklistId: "01JE2ECHECKLIST00000000001",
+    setVersion: 3,
+    basis: { identificationVersion: 1, conditionVersion: 1, checklistVersion: 1, stateEpoch: 1, viewDigest: "d" },
+    uploadEnabled: true,
+    servingEnabled: true,
+    intakePaused: false,
+    canHold: false,
+    limits: { maxFileBytes: 20_971_520, maxSelected: 100, selectedCount: 0, maxPending: 20, pendingCount: 0 },
+    coverage: [
+      { spaceId: null, category: "EXTERIOR_ACCESS", state: "MISSING", readyCount: 0, notRequiredReason: null },
+      { spaceId: null, category: "DETAIL", state: "OPTIONAL", readyCount: 0, notRequiredReason: null },
+      { spaceId: P1, category: "DETAIL", state: "OPTIONAL", readyCount: 0, notRequiredReason: null },
+    ],
+    items: [],
+    notAcceptedItems: [],
+    removedItems: [],
+    ...overrides,
+  };
+}
+
+export function pageController(overrides: Partial<ChecklistController> = {}): ChecklistController {
+  return {
+    userId: A,
+    leadId: PHOTO_VIEW.leadId ?? "",
+    checklistId: PHOTO_VIEW.id ?? "",
+    view: PHOTO_VIEW,
+    ctx: {} as ChecklistController["ctx"],
+    rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: A },
+    locks: {} as ChecklistController["locks"],
+    earlier: null,
+    notKept: {},
+    clearNotKept: noop,
+    message: null,
+    save: unused,
+    takeOver: unused,
+    submit: unused,
+    decide: unused,
+    fail: () => Promise.resolve(false),
+    reload: () => Promise.resolve(undefined),
+    accessLost: 0,
+    ...overrides,
+  };
+}
+
+export function mediaController(overrides: Partial<MediaController> = {}): MediaController {
+  const list = photoList();
+  return {
+    list,
+    model: mediaPanelModel(PHOTO_VIEW, list, A),
+    loadError: null,
+    rows: [],
+    hold: null,
+    uploading: false,
+    addFiles: noop,
+    uploadAgain: noop,
+    tryAgain: noop,
+    cancelRow: noop,
+    itemOf: () => null,
+    remove: unused,
+    deselect: unused,
+    holdPhoto: unused,
+    releasePhoto: unused,
+    reloadList: noop,
+    image: () => undefined,
+    imageEpoch: 0,
+    requestImage: noop,
+    releaseImage: noop,
+    download: unused,
+    releaseDownload: noop,
+    ...overrides,
+  };
+}
+
+export function uploadRow(overrides: Partial<UploadRow> = {}): UploadRow {
+  return {
+    id: "upload-1",
+    placement: { spaceId: null, category: "DETAIL", caption: null },
+    sizeBytes: 1_048_576,
+    uploadKey: "K1",
+    mediaId: null,
+    state: "waiting",
+    progress: null,
+    error: null,
+    giveUp: false,
+    ...overrides,
+  };
+}
+
+export const photoItem = (id: string, status: MediaItem["status"]): MediaItem => ({ id, mediaNo: 1, status, spaceId: null, category: "DETAIL" });
+
+/** The part inside the workspace's English messages, the checklist page and its photos. */
+export function inChecklist(part: ReactNode, media: MediaController | null, page: ChecklistController = pageController()) {
+  return createElement(
+    NextIntlClientProvider,
+    { locale: "en", messages: en, timeZone: "Asia/Ho_Chi_Minh" },
+    createElement(ChecklistProvider, { value: page }, createElement(MediaProvider, { value: media }, part)),
+  );
+}
