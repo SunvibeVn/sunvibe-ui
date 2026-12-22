@@ -15,7 +15,7 @@ import { lastListUrl, listFlash, type ListFlashKind, useSessionReturn } from "@/
 import { useTabReturn } from "@/lib/use-tab-return";
 import { type ListOutcome, useUrlList } from "@/lib/use-url-list";
 
-import type { BulkAssignEnd } from "../lib/bulk-assign-flow";
+import type { BulkAssignEnd, BulkAssignRefusal } from "../lib/bulk-assign-flow";
 import { toBulkAssignModel } from "../lib/bulk-assign-model";
 import {
   clear,
@@ -45,6 +45,7 @@ import { listLeads } from "../services/owner-leads-api";
 import type { LeadPage } from "../types";
 
 import { BulkAssignDialog } from "./bulk-assign-dialog";
+import { BulkAssignNotice } from "./bulk-assign-notice";
 import { BulkAssignPanel } from "./bulk-assign-panel";
 import { BulkAssignResultPanel } from "./bulk-assign-result-panel";
 import { LeadCards } from "./lead-cards";
@@ -56,7 +57,7 @@ const NO_LEADS: readonly LeadSummary[] = [];
 const NOTHING_OWNED: OwnedSelection = { of: null, leads: NO_SELECTION };
 
 /** How a bulk assignment ended, for the user and the list URL current when its answer was handled (P-4). */
-type BulkEnded = { userId: string | null; key: string; end: BulkAssignEnd };
+type BulkEnded = { userId: string | null; key: string; end: BulkAssignEnd | BulkAssignRefusal };
 
 async function loadLeads(state: ListState): Promise<ListOutcome<LeadPage, LeadUiError>> {
   const result = await listLeads(toApiQuery(state));
@@ -160,12 +161,13 @@ function LeadListContent() {
   const rows = page?.items ?? NO_LEADS;
   const bulkOn = state.scope === "all";
   const selection = bulkOn ? selectionOf(owned, page) : NO_SELECTION;
+  const dialogOpen = dialogLeads !== null;
   // New rows drop the selection: none are read, and none land, while the user works on one.
-  const idle = selection.length === 0 && dialogLeads === null && !busy;
+  const idle = selection.length === 0 && !dialogOpen && !busy;
   // The answer of a bulk assignment is handled after it returns: it is shown for the user and the URL current then.
-  const current = useRef({ userId, canonical, idle });
+  const current = useRef({ userId, canonical, idle, dialogOpen });
   useLayoutEffect(() => {
-    current.current = { userId, canonical, idle };
+    current.current = { userId, canonical, idle, dialogOpen };
   });
 
   // The tab is shown again, or the session is back after an outage: new leads show without a reload (SV-200). While the
@@ -193,11 +195,18 @@ function LeadListContent() {
     setEnded(null);
     setDialogLeads(selection);
   };
+  const show = (shown: BulkEnded["end"]) =>
+    setEnded({ userId: current.current.userId, key: current.current.canonical, end: shown });
   const onEnd = (bulkEnd: BulkAssignEnd) => {
-    setEnded({ userId: current.current.userId, key: current.current.canonical, end: bulkEnd });
+    show(bulkEnd);
     setDialogLeads(null);
     // One list read (D-10): the new answer also empties the selection.
     retry();
+  };
+  // Nothing changed on the server: the rows, the selection and the note stay for another try. Esc may have closed the
+  // dialog, which says it otherwise (SV-297).
+  const onRefused = (refusal: BulkAssignRefusal) => {
+    if (!current.current.dialogOpen) show(refusal);
   };
   // The short status line read out by screen readers when a page of results arrives (CR-13).
   const totalLine = status.kind === "ready" && rows.length > 0 ? t("list.total", { count: status.page.totalElements ?? 0 }) : "";
@@ -231,19 +240,7 @@ function LeadListContent() {
         <BulkAssignResultPanel model={toBulkAssignModel(end.sent, end.result)} onDismiss={() => setEnded(null)} />
       )}
       {end !== null && end.kind !== "result" && (
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <Alert tone="info">
-              <p>{t(end.kind === "conflict" ? "bulkAssign.conflict" : "bulkAssign.unknownResult")}</p>
-              {end.correlationId !== null && (
-                <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: end.correlationId })}</p>
-              )}
-            </Alert>
-          </div>
-          <Button variant="ghost" onClick={() => setEnded(null)}>
-            {t("notice.dismiss")}
-          </Button>
-        </div>
+        <BulkAssignNotice end={end} onDismiss={() => setEnded(null)} />
       )}
       {showPanel && (
         <BulkAssignPanel
@@ -279,6 +276,7 @@ function LeadListContent() {
           onClose={() => setDialogLeads(null)}
           onBusy={setBusy}
           onEnd={onEnd}
+          onRefused={onRefused}
         />
       )}
     </div>

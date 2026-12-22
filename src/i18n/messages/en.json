@@ -358,7 +358,9 @@
       },
       "retryHint": "To try again, select the leads that were not assigned in the reloaded list.",
       "unknownResult": "We could not tell whether the leads were assigned. The list has been reloaded: check it before you try again. Your note is kept.",
-      "conflict": "The leads changed while they were being assigned, so none was assigned. The list has been reloaded. Your note is kept."
+      "conflict": "The leads changed while they were being assigned, so none was assigned. The list has been reloaded. Your note is kept.",
+      "refused": "No lead was assigned. Your note is kept.",
+      "ineligible": "This person no longer takes leads."
     },
     "errors": {
       "generic": "Something went wrong. Please try again.",

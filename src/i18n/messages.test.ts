@@ -429,6 +429,9 @@ describe("en.json OwnerLeads.bulkAssign texts (acquisition-owner-lead-bulk-assig
         "We could not tell whether the leads were assigned. The list has been reloaded: check it before you try again. Your note is kept.",
       conflict:
         "The leads changed while they were being assigned, so none was assigned. The list has been reloaded. Your note is kept.",
+      // A refusal whose dialog was closed before the answer came (R-4, SV-297), 2026-12-22.
+      refused: "No lead was assigned. Your note is kept.",
+      ineligible: "This person no longer takes leads.",
     });
   });
 
