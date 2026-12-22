@@ -13,7 +13,7 @@ import { createPublicClient, toPublicResult, type PublicApiResult } from "@/lib/
 
 import { dedupeInflight } from "../lib/inflight";
 import type { ListApiQuery, Scope } from "../lib/list-url-state";
-import type { AssignLeadsResult, LeadNoteResult, LeadPage } from "../types";
+import type { AssignLeadsResult, LeadHistoryPage, LeadNoteResult, LeadPage } from "../types";
 
 type Schemas = components["schemas"];
 
@@ -102,6 +102,48 @@ function surveyLoader(deps: OwnerLeadsDeps): (key: DetailKey) => Promise<ApiResu
     const byKey = dedupeInflight((joined: string) => getSurvey(joined.slice(joined.indexOf(":") + 1), deps));
     loader = ({ leadId, userId }) => byKey(`${userId}:${leadId}`);
     surveyLoaders.set(deps.callApi, loader);
+  }
+  return loader;
+}
+
+/**
+ * GET /api/v1/staff/owner-leads/{leadId}/activities: one page of the History, newest entry first; without `cursor` the
+ * newest page. The cursor goes back as the string it came as: a number would lose its last digits. Every call writes an
+ * access-log row, so a page is read only when it is shown.
+ */
+export function readHistoryPage(
+  leadId: string,
+  cursor?: string,
+  deps: OwnerLeadsDeps = DEFAULT_DEPS,
+): Promise<ApiResult<LeadHistoryPage>> {
+  return deps.callApi((client) =>
+    client.GET("/api/v1/staff/owner-leads/{leadId}/activities", {
+      params: { path: { leadId }, query: cursor === undefined ? {} : { cursor } },
+    }),
+  );
+}
+
+/**
+ * The newest page of the History for an opening of the lead: overlapping calls of the same user for the same lead share
+ * one request, as `getLead`. A read after a command goes through `readHistoryPage`: an answer asked for before the
+ * command would not hold its entry.
+ */
+export function getLeadHistory(
+  leadId: string,
+  userId: string,
+  deps: OwnerLeadsDeps = DEFAULT_DEPS,
+): Promise<ApiResult<LeadHistoryPage>> {
+  return historyLoader(deps)({ leadId, userId });
+}
+
+const historyLoaders = new WeakMap<CallApi, (key: DetailKey) => Promise<ApiResult<LeadHistoryPage>>>();
+
+function historyLoader(deps: OwnerLeadsDeps): (key: DetailKey) => Promise<ApiResult<LeadHistoryPage>> {
+  let loader = historyLoaders.get(deps.callApi);
+  if (loader === undefined) {
+    const byKey = dedupeInflight((joined: string) => readHistoryPage(joined.slice(joined.indexOf(":") + 1), undefined, deps));
+    loader = ({ leadId, userId }) => byKey(`${userId}:${leadId}`);
+    historyLoaders.set(deps.callApi, loader);
   }
   return loader;
 }

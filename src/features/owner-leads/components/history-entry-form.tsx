@@ -82,8 +82,8 @@ const support = (outcome: { correlationId?: string }) =>
   outcome.correlationId === undefined ? {} : { correlationId: outcome.correlationId };
 
 type HistoryEntryFormProps = {
-  /** Number of the row in the table. */
-  rowNumber: number;
+  /** Number of the row in the table; null while the page does not know how many entries there are. */
+  rowNumber: number | null;
   /**
    * The last message of this row, held by the history so it stays when the row closes (a reload brought a closed
    * lead, M-3). Shown again inside the confirmation while it is open, since the page under it is inert.
@@ -346,7 +346,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         className="border-t border-slate-200 bg-violet-50/60 max-xl:mt-2 max-xl:block max-xl:rounded-lg max-xl:px-3 max-xl:py-3"
       >
         <td role="cell" data-label={t("history.columns.no")} className={`${HISTORY_CELL} font-semibold text-violet-700`}>
-          {rowNumber}
+          {rowNumber ?? t("history.numberUnknown")}
         </td>
         <td role="cell" data-label={t("history.columns.updated")} className={`${HISTORY_CELL} whitespace-nowrap text-slate-500`}>
           {t("history.now")}

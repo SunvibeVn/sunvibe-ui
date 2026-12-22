@@ -46,7 +46,7 @@ const statusOf = (value: string | null | undefined): LeadActivity["toStatus"] =>
 type HistoryRowAnswer = NonNullable<SurveyHistoryEntry> | NonNullable<ChecklistStarted["historyEntry"]>;
 
 /** The History row of a survey or checklist answer as a lead activity (no note, only the reference). */
-function surveyActivity(entry: HistoryRowAnswer): LeadActivity {
+export function surveyActivity(entry: HistoryRowAnswer): LeadActivity {
   return {
     type: entry.type ?? undefined,
     actorUserId: entry.actorUserId,

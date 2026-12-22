@@ -30,9 +30,9 @@ function sameRun(a: LeadActivity, b: LeadActivity): boolean {
 /**
  * Collapses consecutive CHECKLIST_SAVED entries of one actor on one checklist into one row (survey-checklist A-21).
  * A single save and every other entry stay rows of their own; every entry keeps its row number, so the expanded line
- * lists each save as the table would.
+ * lists each save as the table would. `firstNo` is the number of the first entry given, when older ones are not read yet.
  */
-export function collapseChecklistSaves(entries: readonly LeadActivity[]): HistoryRow[] {
+export function collapseChecklistSaves(entries: readonly LeadActivity[], firstNo = 1): HistoryRow[] {
   const rows: HistoryRow[] = [];
   let index = 0;
   while (index < entries.length) {
@@ -51,11 +51,11 @@ export function collapseChecklistSaves(entries: readonly LeadActivity[]): Histor
         actorName: named?.actorName ?? null,
         firstAt: first.occurredAt ?? "",
         lastAt: run[run.length - 1].occurredAt ?? "",
-        firstNo: index + 1,
+        firstNo: firstNo + index,
         entries: run,
       });
     } else {
-      rows.push({ kind: "entry", entry: first, rowNumber: index + 1 });
+      rows.push({ kind: "entry", entry: first, rowNumber: firstNo + index });
     }
     index = end;
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,13 +13,18 @@ import type { CommandMessage } from "../lib/command-flow";
 import { HISTORY_ACTOR_KEY, historyActor } from "../lib/history-actor";
 import { entryDraftOpen, entryTargets } from "../lib/history-entry";
 import { collapseChecklistSaves, collapsedSavesText, type HistoryRow as HistoryRowModel } from "../lib/history-collapse";
+import { countOf, entriesOf } from "../lib/history-state";
 import { historyStatus } from "../lib/history-status";
 
 import { CommandMessageView } from "./command-message";
 import { HISTORY_CELL, HISTORY_ROW } from "./history-cells";
 import { HistoryEntryForm } from "./history-entry-form";
+import { HistoryFailureNotice } from "./history-failure-notice";
+import { HistoryPagingPanel } from "./history-paging-panel";
 import { surveyRecordOf, useLeadDetail } from "./lead-detail-context";
 import { LeadStatusBadge } from "./lead-status-badge";
+import { useFocusHandover } from "./use-focus-handover";
+import type { LeadHistoryState } from "./use-lead-history";
 
 const HEAD = "px-3 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500";
 /** The small round "+" in the primary (brand gradient) style of Save (owner 2026-10-23). */
@@ -113,13 +118,24 @@ function SavesRow({ row, withAction }: { row: Extract<HistoryRowModel, { kind: "
   );
 }
 
+type LeadHistoryProps = {
+  /** What the page holds of the History; null before its first read starts. */
+  history: LeadHistoryState | null;
+  onOlder(): void;
+  /** Reads the newest entries again; settles when that ended. */
+  onRetry(): Promise<void>;
+};
+
+const NO_ENTRIES: readonly LeadActivity[] = [];
+
 /**
- * The history of the lead as one table, oldest first as the API sends it (US-4 AC-5, owner 2026-10-23, D-4):
- * `# | UPDATED | ACTIVITY | PIC | STATUS | ACTION`. The "+" opens one new row at the end (`HistoryEntryForm`); it is
+ * The history of the lead as one table, oldest first (US-4 AC-5, owner 2026-10-23, D-4):
+ * `# | UPDATED | ACTIVITY | PIC | STATUS | ACTION`. It opens with the newest 50 entries under their numbers in the whole
+ * history; "Show older entries" puts the 50 before on top ([DEL-5], SV-055). The "+" opens one new row at the end (`HistoryEntryForm`); it is
  * there on an open lead only. Text typed for a lead that closed meanwhile stays readable and copyable (W11-36) until
  * the user drops it.
  */
-export function LeadHistory({ activities }: { activities: readonly LeadActivity[] }) {
+export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
   const t = useTranslations("OwnerLeads");
   const { userId, leadId, lead, survey, busy } = useLeadDetail();
   const [kept, , clearKept] = useDraft({ userId, leadId, form: "activity" });
@@ -132,7 +148,22 @@ export function LeadHistory({ activities }: { activities: readonly LeadActivity[
   /** The last note was refused because the lead closed meanwhile (409), with its support code. */
   const [refused, setRefused] = useState<{ correlationId?: string } | null>(null);
 
-  const rows = useMemo(() => collapseChecklistSaves(activities), [activities]);
+  /** Older entries were asked for: the page then says when it shows them all. */
+  const [paged, setPaged] = useState(false);
+
+  const held = history?.held ?? null;
+  const whole = history?.whole === true;
+  const activities = useMemo(
+    () => (whole ? (lead.activities ?? NO_ENTRIES) : held === null ? NO_ENTRIES : entriesOf(held)),
+    [whole, lead.activities, held],
+  );
+  const known = whole || held !== null;
+  const failed = history?.failed ?? null;
+  const total = held === null ? activities.length : countOf(held);
+  const hasOlder = held !== null && held.older !== null;
+  const rows = useMemo(() => collapseChecklistSaves(activities, held?.firstNo), [activities, held?.firstNo]);
+  const title = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useFocusHandover(failed !== null, title);
   const closed = isClosedLeadStatus(lead.status);
   const canAdd = entryTargets(lead.status, surveyRecordOf(survey)).length > 0;
   const rowOpen = canAdd && open;
@@ -140,7 +171,13 @@ export function LeadHistory({ activities }: { activities: readonly LeadActivity[
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-base font-semibold text-slate-900">{t("history.title")}</h2>
+        <h2
+          ref={title}
+          tabIndex={-1}
+          className="rounded-sm text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+        >
+          {t("history.title")}
+        </h2>
         {canAdd && (
           <button
             type="button"
@@ -165,6 +202,27 @@ export function LeadHistory({ activities }: { activities: readonly LeadActivity[
         <div className="mt-3" aria-live="polite">
           <Alert tone="success">{t("history.saved")}</Alert>
         </div>
+      )}
+
+      {failed !== null && (
+        <HistoryFailureNotice
+          text={t(known ? "history.refreshFailed" : "history.loadFailed")}
+          error={failed}
+          onRetry={onRetry}
+          {...retryFocus}
+        />
+      )}
+      {(hasOlder || (paged && held !== null)) && history !== null && (
+        <HistoryPagingPanel
+          shown={activities.length}
+          total={total}
+          hasOlder={hasOlder}
+          older={history.older}
+          onOlder={() => {
+            setPaged(true);
+            onOlder();
+          }}
+        />
       )}
 
       <div className="mt-3">
@@ -192,10 +250,16 @@ export function LeadHistory({ activities }: { activities: readonly LeadActivity[
             </tr>
           </thead>
           <tbody role="rowgroup" className="max-xl:block">
-            {activities.length === 0 && !rowOpen && (
+            {(known ? activities.length === 0 && !rowOpen : failed === null) && (
               <tr role="row" className="max-xl:block">
                 <td role="cell" colSpan={canAdd ? 6 : 5} className="px-3 py-3 text-slate-600 max-xl:block max-xl:px-0">
-                  {t("history.empty")}
+                  {known ? (
+                    t("history.empty")
+                  ) : (
+                    <span role="status" aria-busy="true">
+                      {t("history.loading")}
+                    </span>
+                  )}
                 </td>
               </tr>
             )}
@@ -213,7 +277,7 @@ export function LeadHistory({ activities }: { activities: readonly LeadActivity[
             )}
             {rowOpen && (
               <HistoryEntryForm
-                rowNumber={activities.length + 1}
+                rowNumber={known ? total + 1 : null}
                 message={message}
                 onMessage={setMessage}
                 onSaved={() => {

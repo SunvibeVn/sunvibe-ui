@@ -299,6 +299,282 @@ describe("LeadHistory, a server without the paged read", { timeout: 40_000 }, ()
 });
 
 const line = (text: string) => screen.queryByText(text);
+const newestOf = (shown: number, total: number) => `Showing the newest ${shown} of ${total} entries.`;
+const allOf = (total: number) => `All ${total} entries are shown.`;
+const upTo = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => String(from + index));
+/** The reads of the History only. */
+const historyReads = () => server.reads.filter((read) => read !== "lead");
+const showOlder = () => press(button(H.older));
+/** Holds the reads of the History; the returned call lets them answer. */
+function hold(): () => Promise<void> {
+  let open = (): void => undefined;
+  server.gate = new Promise<void>((resolve) => (open = resolve));
+  return () =>
+    act(async () => {
+      server.gate = null;
+      open();
+    });
+}
+
+describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
+  it("opens with the newest 50 entries, oldest first, under their numbers in the whole History", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    expect(numbers()).toEqual(upTo(71, 120));
+    expect(rows()[49]).toEqual(["120", "note 120"]);
+    expect(line(newestOf(50, 120))).toBeTruthy();
+    expect(historyReads()).toEqual(["newest"]);
+  });
+
+  it("shows 120 entries in three steps, none twice and none missing", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(21, 120)));
+    expect(line(newestOf(100, 120))).toBeTruthy();
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(1, 120)));
+    expect(rows().slice(1).map(([, text]) => text)).toEqual(upTo(2, 120).map((no) => `note ${no}`));
+    expect(line(allOf(120))).toBeTruthy();
+    expect(line(H.older)).toBeNull();
+    expect(historyReads()).toEqual(["newest", "older than 71", "older than 21"]);
+  });
+
+  it("says nothing about older entries when the first page holds them all", async () => {
+    await openLead();
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+    expect(line(H.older)).toBeNull();
+    expect(line(allOf(3))).toBeNull();
+  });
+
+  it("keeps the focus on the button while older entries load, asks once for a double click, and leaves it on the count at the end", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    const older = button(H.older);
+    older.focus();
+    const release = hold();
+    await press(older);
+    await press(older);
+    expect(older.textContent).toBe(H.olderLoading);
+    // A disabled button would lose the focus.
+    expect(older.disabled).toBe(false);
+    expect(older.getAttribute("aria-disabled")).toBe("true");
+    await release();
+    await waitFor(() => expect(rows()).toHaveLength(100));
+    expect(historyReads()).toEqual(["newest", "older than 71"]);
+    expect(document.activeElement).toBe(button(H.older));
+
+    await showOlder();
+    await waitFor(() => expect(rows()).toHaveLength(120));
+    expect(document.activeElement?.textContent).toBe(allOf(120));
+  });
+
+  it("leaves the focus where the person put it while the last older entries loaded", async () => {
+    server.history = entries(60);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    button(H.older).focus();
+    const release = hold();
+    await showOlder();
+    await typeEntry("");
+    const activity = screen.getByLabelText(H.activityLabel);
+    activity.focus();
+    await release();
+    await waitFor(() => expect(numbers()).toEqual(upTo(1, 61)));
+    expect(document.activeElement).toBe(activity);
+  });
+
+  it("holds the person's own note once when it is saved between two pages", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    await typeEntry("called the owner");
+    expect(numbers().at(-1)).toBe("121");
+    await save();
+    await screen.findByText(H.saved);
+    expect(rows().at(-1)).toEqual(["121", "called the owner"]);
+    await showOlder();
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(1, 121)));
+    // Nothing is missing, so the newest page is not read again.
+    expect(historyReads()).toEqual(["newest", "older than 71", "older than 21"]);
+  });
+
+  it("brings in an entry someone else added between two pages", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    arrives("the leader called too");
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(21, 121)));
+    expect(rows().at(-1)).toEqual(["121", "the leader called too"]);
+    expect(historyReads()).toEqual(["newest", "older than 71", "newest"]);
+  });
+
+  it("shows the row of a status change after its reload and keeps the older entries on the page", async () => {
+    server.history = entries(120);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    await showOlder();
+    await waitFor(() => expect(rows()).toHaveLength(100));
+    await typeEntry("");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await screen.findByText(H.saved);
+    expect(numbers()).toEqual(upTo(21, 121));
+    expect(rows().at(-1)).toEqual(["121", en.OwnerLeads.activity.STATUS_CHANGED]);
+  });
+
+  it("says that it loads, and already takes a new entry, whose number is not known yet", async () => {
+    const release = hold();
+    await openLead();
+    expect(screen.getByText(H.loading).closest('[role="status"]')).toBeTruthy();
+    expect(line(H.empty)).toBeNull();
+    await typeEntry("typed early");
+    expect(numbers()).toEqual(["—"]);
+    await release();
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3", "4"]));
+    expect(line(H.loading)).toBeNull();
+    expect((screen.getByLabelText(H.activityLabel) as HTMLInputElement).value).toBe("typed early");
+  });
+
+  it("says that a lead has no history yet", async () => {
+    server.history = [];
+    await openLead();
+    expect(await screen.findByText(H.empty)).toBeTruthy();
+  });
+
+  it("offers a retry when the first page fails; the lead stays on the page", async () => {
+    server.refuse = 503;
+    await openLead();
+    const alert = (await screen.findByText(H.loadFailed)).closest('[role="alert"]');
+    expect(alert?.textContent).toContain("c-read");
+    expect(screen.getByRole("heading", { level: 1, name: "SV-E2EA-AA2D" })).toBeTruthy();
+    expect(line(H.empty)).toBeNull();
+    server.refuse = null;
+    await press(button(en.OwnerLeads.errors.retry));
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+    expect(line(H.loadFailed)).toBeNull();
+  });
+
+  it("keeps the focus on the retry while it runs and after a second failure, then hands it to the title", async () => {
+    server.refuse = 503;
+    await openLead();
+    await screen.findByText(H.loadFailed);
+    const retry = button(en.OwnerLeads.errors.retry);
+    retry.focus();
+    const release = hold();
+    await press(retry);
+    await press(retry);
+    expect(retry.disabled).toBe(false);
+    expect(retry.getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe(retry);
+    await release();
+    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBeNull());
+    expect(historyReads()).toEqual(["newest", "newest"]);
+    expect(document.activeElement).toBe(retry);
+    server.refuse = null;
+    await press(retry);
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+    expect(document.activeElement?.textContent).toBe(H.title);
+  });
+
+  it("reads the History too when the page itself is tried again", async () => {
+    server.refuse = 503;
+    server.lead = 503;
+    render(page());
+    await screen.findByText(en.OwnerLeads.errors.loadFailed);
+    Object.assign(server, { refuse: null, lead: 200 });
+    await press(button(en.OwnerLeads.errors.retry));
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+  });
+
+  it("saves a note while the History could not be read, and then reads it again", async () => {
+    server.refuse = 503;
+    await openLead();
+    await screen.findByText(H.loadFailed);
+    server.refuse = null;
+    await typeEntry("called anyway");
+    await save();
+    await waitFor(() => expect(rows().at(-1)).toEqual(["4", "called anyway"]));
+    expect(line(H.saved)).toBeTruthy();
+    expect(line(H.loadFailed)).toBeNull();
+  });
+
+  it("keeps the entries and the button when older ones fail to load; the next press tries again", async () => {
+    server.history = entries(60);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 503;
+    button(H.older).focus();
+    await showOlder();
+    expect((await screen.findByText(H.olderFailed)).closest('[role="alert"]')?.textContent).toContain("c-read");
+    expect(rows()).toHaveLength(50);
+    expect(document.activeElement).toBe(button(H.older));
+    server.refuse = null;
+    await showOlder();
+    await waitFor(() => expect(numbers()).toEqual(upTo(1, 60)));
+    expect(line(H.olderFailed)).toBeNull();
+  });
+
+  it("keeps the entries and says so when the read after a command fails", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    server.refuse = 503;
+    await save();
+    expect(await screen.findByText(H.refreshFailed)).toBeTruthy();
+    expect(numbers().slice(0, 3)).toEqual(["1", "2", "3"]);
+    server.refuse = null;
+    await press(button(en.OwnerLeads.errors.retry));
+    await waitFor(() => expect(rows().at(-1)).toEqual(["4", en.OwnerLeads.activity.STATUS_CHANGED]));
+    expect(line(H.refreshFailed)).toBeNull();
+  });
+
+  it("leaves for the list when the lead is gone for this person while older entries load", async () => {
+    server.history = entries(60);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 404;
+    await showOlder();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
+    expect(document.body.textContent).not.toContain("note 60");
+  });
+
+  it("shows the forbidden notice instead of the lead when a page answers 403", async () => {
+    server.history = entries(60);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 403;
+    await showOlder();
+    await waitFor(() => expect(screen.queryByText(H.title, { selector: "h2" })).toBeNull());
+    expect(document.body.textContent).not.toContain("note 60");
+  });
+
+  it("forgets the entries when the page is hidden and reads them once more when it shows again (BR-1)", async () => {
+    server.history = entries(60);
+    const { rerender } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    const release = hold();
+    await showOlder();
+    await act(async () => rerender(page("hidden")));
+    expect(document.body.textContent).not.toContain("note 60");
+    await release();
+    expect(document.body.textContent).not.toContain("note 5");
+    // Shown again, the lead is there before its History: nothing of the last visit fills the gap.
+    const releaseAgain = hold();
+    await act(async () => rerender(page("visible")));
+    await screen.findByText(H.loading);
+    expect(rows()).toEqual([]);
+    await releaseAgain();
+    await waitFor(() => expect(numbers()).toEqual(upTo(11, 60)));
+    expect(historyReads()).toEqual(["newest", "older than 11", "newest"]);
+  });
+});
 
 describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
   it("makes one note of a lost answer and the next Save", async () => {

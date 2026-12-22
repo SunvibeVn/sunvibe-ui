@@ -15,11 +15,13 @@ import {
   changeStatus,
   findLeadByRequestCode,
   getLead,
+  getLeadHistory,
   getLeadSurvey,
   listAssignees,
   listLeads,
   listWards,
   type OwnerLeadsDeps,
+  readHistoryPage,
 } from "./owner-leads-api";
 
 type Sent = { method: string; url: URL; body: unknown; headers: Headers };
@@ -327,6 +329,42 @@ describe("getLeadSurvey (spec 6.1: loaded with the detail, one GET per open)", (
     ]);
 
     await getLeadSurvey("L1", "U1", deps);
+    expect(sent).toHaveLength(3);
+  });
+});
+
+describe("the History in pages (SV-055)", () => {
+  const PAGE = { items: [], totalElements: 0, hasMore: false, nextCursor: null };
+
+  it("reads the newest page without a cursor, and an older one with the cursor as the server gave it", async () => {
+    const { sent, deps } = fakeServer(() => json(PAGE));
+    await readHistoryPage("L1", undefined, deps);
+    // A cursor has more digits than a JavaScript number holds.
+    await readHistoryPage("L1", "7319304821104640017", deps);
+    expect(sent.map(({ method, url }) => `${method} ${url.pathname}${url.search}`)).toEqual([
+      "GET /api/v1/staff/owner-leads/L1/activities",
+      "GET /api/v1/staff/owner-leads/L1/activities?cursor=7319304821104640017",
+    ]);
+  });
+
+  it("getLeadHistory shares the read of one opening, apart for each user (every read writes an access-log row)", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { sent, deps } = fakeServer(async () => {
+      await gate;
+      return json(PAGE);
+    });
+    const first = getLeadHistory("L1", "U1", deps);
+    expect(getLeadHistory("L1", "U1", deps)).toBe(first);
+    const forOther = getLeadHistory("L1", "U2", deps);
+    expect(forOther).not.toBe(first);
+    await Promise.resolve();
+    release();
+    await Promise.all([first, forOther]);
+    expect(sent).toHaveLength(2);
+    await getLeadHistory("L1", "U1", deps);
     expect(sent).toHaveLength(3);
   });
 });
