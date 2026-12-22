@@ -299,19 +299,22 @@ export const historyPath = (lead: FixtureLead): string => `${LEADS_PATH}/${lead.
 
 /**
  * Adds notes to a lead over the API as the person signed in on `page`, in this order: a long History typed in the row
- * would take minutes. The token comes from the page's own read of that lead while `open` runs; it is never printed.
+ * would take minutes. The token comes from the page's own read of that lead while `open` runs. It goes out with Node's
+ * `fetch` because the request API of Playwright writes the headers, the token too, into the error of a lost connection.
  */
 export async function noteWriter(page: Page, lead: FixtureLead, open: () => Promise<void>): Promise<(notes: string[]) => Promise<void>> {
   const read = page.waitForRequest((request) => isApiRequest(request, "GET", historyPath(lead)));
   await open();
   const token = await bearerOf(await read);
+  expect(token.length, "length of the token of the page's own read").toBeGreaterThan(0);
   return async (notes) => {
     for (const note of notes) {
-      const answer = await page.request.post(`${API_URL}${historyPath(lead)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        data: { note },
+      const answer = await fetch(`${API_URL}${historyPath(lead)}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
       });
-      expect(answer.status(), "the API saves a note").toBe(201);
+      expect(answer.status, "the API saves a note").toBe(201);
     }
   };
 }

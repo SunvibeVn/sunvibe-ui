@@ -50,14 +50,14 @@ import {
 
 // The SALE in the staff workspace: W11-20, W11-23, W11-27, W11-28, W11-30, W11-31, W11-37, W11-39, W11-41, W11-42,
 // W11-43 (spec 2026-10-18 5.7) in English, and W14-22, W14-24, W14-25, W14-26, W14-30, W14-31, W14-32, W14-33 (spec
-// 2026-10-22 5.6); the History in pages (SV-055) and a note sent again (SV-245). Spec 5.8 budget: 1 sign-in; full loads of protected pages 4 of 8 (crafted list URL, unknown lead
-// id, lead L5, the Back after the sign-out; /account is reached by the login redirect, "/" is a public page and the L2
-// source is a plain HTTP fetch with no browser session); intake POSTs 0. One serial describe, one signed-in page; the
-// leads are opened by clicks.
+// 2026-10-22 5.6); the History in pages (SV-055) and a note sent again (SV-245). Spec 5.8 budget: 1 sign-in; full loads
+// of protected pages 4 of 8 (crafted list URL, unknown lead id, lead L5, the Back after the sign-out; /account is
+// reached by the login redirect, "/" is a public page and the L2 source is a plain HTTP fetch with no browser session);
+// intake POSTs 0. One serial describe, one signed-in page; the leads are opened by clicks.
 //
-// Fixtures: the file only adds notes to L4 (two typed, then over a hundred for the pages). The SALE spec runs BEFORE the leader
-// and admin specs (playwright.workspace.config.ts) because they close L3, L4 and L8 and assign L1 to this SALE, which
-// would change the leads this SALE sees. Run BOTH seeds again before every `npm run e2e:workspace`.
+// Fixtures: the file only adds notes to L4 (two typed, then over a hundred for the pages). The SALE spec runs BEFORE the
+// leader and admin specs (playwright.workspace.config.ts) because they close L3, L4 and L8 and assign L1 to this SALE,
+// which would change the leads this SALE sees. Run BOTH seeds again before every `npm run e2e:workspace`.
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -559,7 +559,10 @@ test.describe("SALE in the workspace", () => {
     let lost = 0;
     await page.route(path, async (route) => {
       if (route.request().method() !== "POST") return route.continue();
-      const answer = await route.fetch();
+      // The error of a failed fetch would print the request headers, the token among them.
+      const answer = await route.fetch().catch(() => {
+        throw new Error("The API did not answer the note");
+      });
       expect(answer.status(), "the note whose answer is lost").toBe(201);
       lost += 1;
       await route.abort();
