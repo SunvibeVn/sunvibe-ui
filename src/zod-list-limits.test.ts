@@ -6,9 +6,10 @@ import { feePolicySchema, MAX_TIERS } from "./features/brokerage-agreement/schem
 import { DECISION_LIST_MAX, reviewDecisionSchema } from "./features/listing-publish/schemas/review-decision.schema";
 
 // SV-240, GHSA-mrhx-c7xc-m3w5: up to zod 4.6.5 a list above its `.max()` was read to its end, with one issue or more
-// for each bad element, before its size was refused. From 4.6.6 the size is checked first. Every list our schemas
-// read has a `.max()`; these tests hold what each one reports at, and above, its maximum. They sit outside the
-// features because they check the installed zod over the lists of several of them.
+// for each bad element, before its size was refused. From 4.6.6 the size is checked first, and the rules of the list
+// and of the form around it wait until the size is right. Every list our schemas read has a `.max()`; these tests hold
+// what each one reports at, and above, its maximum. They sit outside the features because they check the installed zod
+// over the lists of several of them; for that reason only, they import the schemas by path, which no entry exports.
 
 /** Where each issue is and its message, in order. */
 function issuesOf(schema: z.ZodType, value: unknown): { at: string; message: string }[] {
@@ -90,5 +91,31 @@ describe.each(LISTS)("$name, read by zod (SV-240)", ({ schema, max, form, good, 
 
   it("aboveItsMaximum_elementsAreNotRead: a thousand bad elements are one issue, the size", () => {
     expect(issuesOf(schema, form(times(1000, () => bad)))).toEqual([tooMany]);
+  });
+});
+
+describe("the rules beside a list, read by zod (SV-240)", () => {
+  const badDeposit = (fees: number) => ({
+    ...DRAFT,
+    depositBasis: "MONTHS",
+    depositMonths: "13",
+    fees: { kind: "list", rows: times(fees, () => ({ basis: "INCLUDED", name: "Water" })) },
+  });
+  /** Tiers that all start at 1 month, so each one after the first breaks the order. */
+  const sameStart = (tiers: number) => ({
+    ...POLICY,
+    formula: { kind: "PERCENT_OF_RENT", tiers: times(tiers, () => ({ fromMonths: "1", percent: "50" })) },
+  });
+
+  it("atTheMaximum_theRulesRun", () => {
+    expect(issuesOf(draftEditSchema, badDeposit(MAX_FEES))).toEqual([{ at: "depositMonths", message: "depositMonths" }]);
+    expect(issuesOf(feePolicySchema, sameStart(MAX_TIERS))).toEqual(
+      times(MAX_TIERS - 1, (index) => ({ at: `formula.tiers.${index + 1}.fromMonths`, message: "tierOrder" })),
+    );
+  });
+
+  it("aboveTheMaximum_theRulesWaitForTheSize", () => {
+    expect(issuesOf(draftEditSchema, badDeposit(MAX_FEES + 1))).toEqual([{ at: "fees.rows", message: "tooManyFees" }]);
+    expect(issuesOf(feePolicySchema, sameStart(MAX_TIERS + 1))).toEqual([{ at: "formula.tiers", message: "tooManyTiers" }]);
   });
 });
