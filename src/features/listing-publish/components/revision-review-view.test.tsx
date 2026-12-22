@@ -550,9 +550,9 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       mark.nextElementSibling === earlier,
       earlier.nextElementSibling === decision,
     ]).toEqual([true, true, true]);
-    expect(getListingTakedownMarks).toHaveBeenCalledTimes(1);
-    expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID);
-    expect(getListingEarlierListings).toHaveBeenCalledWith(LISTING_ID);
+    await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID));
+    await waitFor(() => expect(getListingEarlierListings).toHaveBeenCalledWith(LISTING_ID));
   });
 
   it("decisionForm_marksReadPendingOrFailed_noHandlingField: while the marks read is unanswered, and after it failed, there is no 'Handling reason' and Approve sends today's body", async () => {

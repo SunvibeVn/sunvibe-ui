@@ -44,6 +44,11 @@ export function listingPath(listingId: string): string {
   return `${LISTINGS_PATH}/${encodeURIComponent(listingId)}`;
 }
 
+/** The listing's page at its "History" section (listing-publish E06-S16a, E06S16a-D11). */
+export function listingHistoryPath(listingId: string): string {
+  return `${listingPath(listingId)}#history`;
+}
+
 /**
  * The page's model from the listing read: a 404 (unknown, malformed or out of the caller's scope, one answer for all
  * three) is "not found"; the session answers hide the page; any other failure is an error with "Try again".

@@ -517,6 +517,8 @@ test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
     await page.goto("/");
     await page.evaluate(({ className, width }) => {
       const button = document.createElement("button");
+      // Located by its test id: the home form's own "Tìm kiếm" button shares its name (listing-search E07-S8 U30).
+      button.dataset.testid = "action-contrast-fixture";
       button.className = className;
       Object.assign(button.style, { position: "fixed", top: "8px", left: "8px", zIndex: "100", width: `${width}px` });
       const icon = document.createElement("span");
@@ -528,7 +530,7 @@ test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
       document.body.append(button);
     }, { className: ACTION_BUTTON_CLASS, width });
 
-    const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+    const button = page.getByTestId("action-contrast-fixture");
     const label = button.getByText("Tìm kiếm", { exact: true });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     expect((await button.boundingBox())?.height).toBe(height);
@@ -544,7 +546,7 @@ test("actionGradient_labelContrastAtLeast45", async ({ page }) => {
     await page.mouse.move(0, 0);
   }
 
-  const button = page.getByRole("button", { name: "Tìm kiếm", exact: true });
+  const button = page.getByTestId("action-contrast-fixture");
   await expect.poll(() => button.evaluate((element) => getComputedStyle(element).filter)).toBe("none");
   await button.evaluate((element) => {
     Object.assign(element.style, { width: "184px", height: "44px", fontSize: "13px" });

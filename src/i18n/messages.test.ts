@@ -732,17 +732,65 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         next: "Trang sau",
         pages: "Các trang tin cho thuê",
         pageSummary: "Trang {page}/{total}",
+        // listing-search E07-S8 spec 6.2 (BR-18).
+        seeAll: "Xem tất cả và lọc tin",
       },
       card: {
         noPhoto: "Chưa có ảnh",
         confirmed: "Người cho thuê xác nhận còn trống ngày {date}",
+      },
+      // listing-search E07-S8 spec 6.2: the search page (BR-3, BR-4, BR-5, BR-6, BR-8, BR-9, BR-10; ASSUMPTION texts of
+      // E07S8-D13 from `filters` on).
+      search: {
+        title: "Tin cho thuê dài hạn",
+        titleProvince: "Tin cho thuê dài hạn tại {province}",
+        titleWard: "Tin cho thuê dài hạn tại {ward}, {province}",
+        pageTitle: "{title} | 43space",
+        trustLink: "43space kiểm tra những gì?",
+        sortLatest: "Ngày xác nhận gần nhất",
+        sortRentAsc: "Giá thấp đến cao",
+        sortRentDesc: "Giá cao đến thấp",
+        clearAll: "Xóa mọi bộ lọc",
+        count: "{count, number} tin",
+        countCapped: "Hơn 1.000 tin",
+        capNote: "Chỉ xem được 1.000 tin đầu. Hãy thêm bộ lọc để thu hẹp kết quả.",
+        empty: "Không có tin nào khớp bộ lọc của bạn.",
+        emptyAll: "Hiện chưa có tin cho thuê nào trên 43space.",
+        province: "Tỉnh/thành",
+        wards: "Xã/phường",
+        previous: "Trang trước",
+        next: "Trang sau",
+        filters: "Bộ lọc",
+        provinceAll: "Mọi tỉnh/thành",
+        wardsHint: "Chọn tối đa 10 xã/phường.",
+        wardsNeedProvince: "Chọn tỉnh/thành trước để chọn xã/phường.",
+        apply: "Áp dụng",
+        sort: "Xếp theo",
+        applied: "Bộ lọc đang áp",
+        remove: "Bỏ bộ lọc {label}",
+        pages: "Các trang kết quả tìm kiếm",
+        pageSummary: "Trang {page}/{total}",
+        pageLabel: "Trang {page}",
+      },
+      // listing-search E07-S8 spec 6.2: the home form (BR-12, V9-19 5.3; ASSUMPTION: label, provinceEmpty, wardEmpty).
+      homeForm: {
+        label: "Tìm tin cho thuê theo nơi",
+        province: "Tỉnh/thành",
+        provinceEmpty: "Chọn tỉnh/thành",
+        ward: "Xã/phường",
+        wardEmpty: "Chọn xã/phường",
+        submit: "Tìm kiếm",
+      },
+      // listing-search E07-S8 spec 6.2 (ASSUMPTION, BR-12's name for a link to the search page).
+      notFound: {
+        searchLink: "Tìm căn thuê",
       },
     });
   });
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18);
+    expect(texts).toHaveLength(18 + 37);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

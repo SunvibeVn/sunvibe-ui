@@ -4,7 +4,7 @@ import { serverEnv } from "@/config/env";
 import { createPublicClient, toPublicResult } from "@/lib/api";
 import { publicReadHeaders } from "@/lib/api/public-read-key";
 
-import type { PublicListingList, PublicListingsResult } from "../types";
+import type { PublicListingList, PublicListingQuery, PublicListingsResult } from "../types";
 
 /** An answer not received within this time is a failed read (listing-search BR-16, "không quá 10 giây"). */
 const READ_TIMEOUT_MS = 10_000;
@@ -41,22 +41,40 @@ function usable(list: unknown, page: number): list is PublicListingList {
 }
 
 /**
- * One page of the home list, read on the web server on every opening (listing-search E07-S13 spec section 5,
- * E07S13-D4, D15): anonymous (`credentials: "omit"`, no token, no cookie), with the host's key and the visitor's IP
- * where configured. The client and the base URL are made at each call, never when the module loads. It never throws:
- * an API error, a time-out, a network failure or an answer it cannot use is `{ kind: "failed" }`, with nothing kept.
+ * One read of the list, made on the web server on every opening: anonymous (`credentials: "omit"`, no token, no
+ * cookie), with the host's key and the visitor's IP where configured, and redirects refused (`redirect: "manual"`), so
+ * a 3xx is a failed read and the key never reaches the address it names (listing-search E07-S8 E07S8-D17, P8;
+ * SV-352 item 1). The client and the base URL are made at each call, never when the module loads. It never throws: an
+ * API error, a 3xx, a time-out, a network failure or an answer it cannot use is `{ kind: "failed" }`, with nothing kept.
  */
-export async function readPublicListings(page: number, requestHeaders: Headers): Promise<PublicListingsResult> {
+async function readList(query: PublicListingQuery, requestHeaders: Headers): Promise<PublicListingsResult> {
   try {
     const client = createPublicClient({ baseUrl: serverEnv.apiBaseUrl, timeoutMs: READ_TIMEOUT_MS });
     const result = await toPublicResult(
       client.GET("/api/v1/public/listings", {
-        params: { query: { page }, header: publicReadHeaders(requestHeaders) },
+        params: { query, header: publicReadHeaders(requestHeaders) },
+        redirect: "manual",
       }),
     );
-    if (result.ok && usable(result.data, page)) return { kind: "ok", list: result.data };
+    if (result.ok && usable(result.data, query.page ?? 1)) return { kind: "ok", list: result.data };
   } catch {
     // A missing base URL or a request that cannot be built: the same failure, and nothing of it is kept.
   }
   return { kind: "failed" };
+}
+
+/**
+ * One page of the home list (listing-search E07-S13 spec section 5, E07S13-D4, D15): `page` alone, so its answers are
+ * those of page n of the unfiltered search page (E07-S8 spec 3.7).
+ */
+export function readPublicListings(page: number, requestHeaders: Headers): Promise<PublicListingsResult> {
+  return readList({ page }, requestHeaders);
+}
+
+/**
+ * One page of the search page (listing-search E07-S8 spec 3.3, 4.1): the applied values only, as the page's decision
+ * built them; the same key, visitor IP, checks and failure as the home read.
+ */
+export function readPublicListingSearch(query: PublicListingQuery, requestHeaders: Headers): Promise<PublicListingsResult> {
+  return readList(query, requestHeaders);
 }

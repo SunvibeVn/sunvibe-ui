@@ -271,6 +271,48 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
     );
   });
 
+  it("problemsOf_photoEntries_photoParts: the photo entries of the 422 read as the parts PHOTO_COVER and PHOTO_CAPTION, in order, without a position (E06S11-D17, D7)", () => {
+    const fieldErrors = ["photoCover.REQUIRED", "photoCaption.LINK"].map((field) => ({ field, message: "Fixed server message." }));
+
+    expect(problemsOf(fieldErrors)).toEqual([
+      { part: "PHOTO_COVER", rule: "REQUIRED" },
+      { part: "PHOTO_CAPTION", rule: "LINK" },
+    ]);
+  });
+
+  it("problemSentence_photoCover_coverSentence: a revision that holds photos reads why it cannot be submitted and what to do, word for word", () => {
+    expect(phraseText(t, problemSentence({ part: "PHOTO_COVER", rule: "REQUIRED" }))).toBe(
+      "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it.",
+    );
+  });
+
+  it("problemSentence_photoCaption_eachMachineRule: each machine rule of a photo caption has its own sentence, which names no photo and quotes nothing", () => {
+    const sentences: [string, string][] = [
+      ["PHONE_NUMBER", "A photo caption holds what reads as a phone number."],
+      ["EMAIL", "A photo caption holds an e-mail address."],
+      ["LINK", "A photo caption holds a link or a web address."],
+      ["SOCIAL_HANDLE", "A photo caption holds a social network or chat account."],
+      ["FORBIDDEN_WORD", "A photo caption holds a claim a listing may not make."],
+    ];
+    for (const [rule, sentence] of sentences) {
+      expect(problemSentence({ part: "PHOTO_CAPTION", rule })).toEqual({ key: `revision.problems.PHOTO_CAPTION.${rule}` });
+      expect(phraseText(t, problemSentence({ part: "PHOTO_CAPTION", rule }))).toBe(sentence);
+    }
+  });
+
+  it("problemSentence_photoCoverMachineRule_unknownSentence: a cover problem with a machine rule, or a caption problem with a rule that is not one, reads the unknown sentence", () => {
+    const unknown = "This revision breaks a rule this page does not know yet.";
+    for (const problem of [
+      { part: "PHOTO_COVER", rule: "PHONE_NUMBER" },
+      { part: "PHOTO_COVER", rule: "TOO_LONG" },
+      { part: "PHOTO_COVER", rule: "toString" },
+      { part: "PHOTO_CAPTION", rule: "REQUIRED" },
+      { part: "PHOTO_CAPTION", rule: "toString" },
+    ]) {
+      expect(phraseText(t, problemSentence(problem))).toBe(unknown);
+    }
+  });
+
   it("wholeVnd_amount_groupedWithoutDecimals: a whole amount of VND reads with comma groups and no decimals", () => {
     expect(wholeVnd(0)).toBe("0");
     expect(wholeVnd(3500)).toBe("3,500");

@@ -3,14 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The route's exports only, nothing rendered (listing-detail E07-S3 spec E07S3-D15, D22, E07S3-PL8). The edges are
 // replaced: the web switch and the contact, Next's not-found answer, the feature's section and the server translator
 // (the vi messages).
-const { flag } = vi.hoisted(() => ({ flag: { enabled: true } }));
+const { flag } = vi.hoisted(() => ({ flag: { enabled: true, contact: null as ListingCompanyContact | null } }));
 
 vi.mock("@/config/public-env", () => ({
   publicEnv: {
     get listingPublicReadEnabled() {
       return flag.enabled;
     },
-    listingCompanyContact: null,
+    get listingCompanyContact() {
+      return flag.contact;
+    },
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -29,6 +31,7 @@ vi.mock("next-intl/server", async () => {
 
 import { notFound } from "next/navigation";
 
+import type { ListingCompanyContact } from "@/config/public-env";
 import { siteConfig } from "@/config/site";
 import { TrustPolicySection } from "@/features/listing-detail";
 import messages from "@/i18n/messages/vi.json";
@@ -38,6 +41,7 @@ import TrustPolicyPage, { ensureStatic, generateMetadata } from "./page";
 describe("the trust policy route (listing-detail E07-S3 spec E07S3-D15)", () => {
   beforeEach(() => {
     flag.enabled = true;
+    flag.contact = null;
     vi.mocked(notFound).mockClear();
   });
 
@@ -89,5 +93,17 @@ describe("the trust policy route (listing-detail E07-S3 spec E07S3-D15)", () => 
     expect(section.type).toBe(TrustPolicySection);
     expect(section.props.contact).toBeNull();
     expect(section.props.t("trustPolicy.title")).toBe("Chính sách niềm tin");
+  });
+
+  it("trustPolicyPage_contactSet_sectionGetsConfiguredContact: with the company contact set, TrustPolicySection gets that contact (listing-detail US-4 AC-2, SV-371 item 1)", async () => {
+    const contact: ListingCompanyContact = { channel: "0236 3 888 999", hours: "8:00 - 20:00", telOrNull: null };
+    flag.contact = contact;
+
+    const page = await TrustPolicyPage();
+
+    expect(notFound).not.toHaveBeenCalled();
+    const section = page.props.children;
+    expect(section.type).toBe(TrustPolicySection);
+    expect(section.props.contact).toBe(contact);
   });
 });
