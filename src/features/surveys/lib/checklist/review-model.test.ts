@@ -301,7 +301,7 @@ describe("the texts of a refused decision (spec 7.3, 6.3)", () => {
       EVIDENCE_UNAVAILABLE: "A frozen photo is held or has lost its content.",
       APPOINTMENT: "A survey is still scheduled on this lead.",
       EVIDENCE_COVERAGE: "A required photo pair is not covered by an accepted photo.",
-      OTHER: "The server names a rule this page does not know. Reload the page to see it.",
+      OTHER: "The server names a rule this page does not know. Copy what you typed before you reload the page.",
     } as const;
     for (const [rule, text] of Object.entries(rules)) expect(t(ruleTextKey(rule as keyof typeof rules))).toBe(text);
   });

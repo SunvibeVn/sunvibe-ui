@@ -317,3 +317,16 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(group(3).getByText("Not kept: P2 · Layout note")).toBeTruthy();
   });
 });
+
+describe("ChecklistPage of a lead that is gone (SV-158)", { timeout: 20_000 }, () => {
+  it("requalifyDraft_leadGoneOnTheChecklistPage_isDropped", async () => {
+    const draft = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
+    await openChecklist();
+    tabDrafts.set(draft, "typed on the lead page");
+    server.gone = true;
+    fireEvent.change(note(), { target: { value: "x" } });
+    await act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(tabDrafts.get(draft) ?? "").toBe("");
+  });
+});

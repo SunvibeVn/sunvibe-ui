@@ -30,7 +30,7 @@ describe("ReviewTab, rules against Passed (SV-089 b)", () => {
   it("reviewTab_ruleThisPageDoesNotKnow_disablesPassedAndSaysSo", () => {
     const passed = openReview(["lease.conflict"]);
     expect(passed.disabled).toBe(true);
-    expect(screen.getByText("The server names a rule this page does not know. Reload the page to see it.")).toBeTruthy();
+    expect(screen.getByText("The server names a rule this page does not know. Copy what you typed before you reload the page.")).toBeTruthy();
   });
 
   it("reviewTab_noRule_offersPassed", () => {

@@ -107,6 +107,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // The checklist is gone for this user (W16-32): its drafts and data go, nothing stays in the hidden route.
     for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
       forgetChecklist(tabDrafts, { userId, leadId, checklistId });
+      // The reason typed on the lead page for a requalification goes with the lead too (SV-158).
+      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     }
     viewRef.current = null;
     setLoaded(null);

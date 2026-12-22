@@ -382,4 +382,29 @@ describe("useMedia, a change while the list is being read (SV-267)", () => {
     await advance(10_000);
     expect(api.listMedia).toHaveBeenCalledTimes(3);
   });
+
+  it("mediaList_checklistTakenOverDuringTheFirstRead_isReadAgainAtOnce", async () => {
+    const page = pageController();
+    let arrive!: (list: MediaList) => void;
+    api.listMedia.mockReturnValueOnce(new Promise((resolve) => (arrive = (list) => resolve(answer(list)))));
+    const { result, rerender } = renderHook(({ page: shown }) => useMedia(shown), { initialProps: { page } });
+    await advance(0);
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    const taken = { ...photoList(), basis: { ...photoList().basis, checklistVersion: version } };
+    api.listMedia.mockResolvedValue(answer(taken));
+    rerender({ page: { ...page, view: { ...page.view, version } } });
+    await act(async () => arrive(photoList()));
+    await advance(1_000);
+    expect(result.current.list).toEqual(taken);
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("mediaList_serverKeepsAnsweringAnOlderList_isNotAskedInALoop", async () => {
+    const page = pageController();
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    renderHook(() => useMedia({ ...page, view: { ...page.view, version } }));
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(1);
+  });
 });

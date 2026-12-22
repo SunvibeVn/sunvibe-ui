@@ -99,7 +99,8 @@ describe("LeadListView, another account in the same tab (SV-297)", () => {
     await screen.findByText(/You're still signed in/);
     // The page stays meanwhile, the dialog too.
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    // The first "Try again" is the notice's; the dialog has one for its people.
+    // The first "Try again" is the notice's; the dialog has one for its people. A real browser blocks the page behind
+    // an open dialog, which jsdom does not: once more the worst case.
     const retry = screen.getAllByRole("button", { name: "Try again" })[0];
     Object.assign(api, { down: false, tokenValid: true, user: "u-second", code: "SV-E2EA-L900" });
     await act(async () => void fireEvent.click(retry));

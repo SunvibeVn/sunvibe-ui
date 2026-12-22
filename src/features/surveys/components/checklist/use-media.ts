@@ -231,7 +231,14 @@ export function useMedia(page: ChecklistController): MediaController {
     imagesRef.current = images;
     const detachImages = attachPageEvents(window, document, images);
     const poller = createMediaPoller({
-      read: readList,
+      read: async () => {
+        const sentWith = viewRef.current;
+        const result = await readList();
+        // Refused as older than a checklist that came meanwhile: read again (SV-267). Without a list on screen the
+        // effect below does not ask, and the photos would wait for the next poll.
+        if (result.kind === "unchanged" && result.current === undefined && viewRef.current !== sentWith) pollerRef.current?.readNow();
+        return result;
+      },
       isPending: () => queue.running() || (!refusedRef.current && hasPending(listRef.current)),
       isVisible: () => document.visibilityState === "visible",
       now: () => Date.now(),

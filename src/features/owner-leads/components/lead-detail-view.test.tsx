@@ -180,7 +180,9 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     await within(dialog()).findByRole("alert");
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(REASON);
     expect(JSON.stringify(said.map((spy) => spy.mock.calls))).not.toContain(REASON);
-    expect(window.location.href).not.toContain(encodeURIComponent(REASON));
+    // Also not the way a form without its action would write it.
+    expect(window.location.search).toBe("");
+    expect(decodeURIComponent(window.location.href)).not.toContain(REASON);
   });
 
   it("requalifyDialog_browserClosesItWhileSaving_comesBack", async () => {

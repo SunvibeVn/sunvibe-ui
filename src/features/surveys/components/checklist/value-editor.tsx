@@ -162,6 +162,11 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
     const problem = problems[path];
     return problem === undefined ? undefined : checklistProblemText(t, problem, fieldKind, max);
   };
+  /** The message of one input of a fee; none for a fee the last check did not see. */
+  const feeError = (place: number | null, ...of: Parameters<typeof error>) => {
+    const [path, ...rest] = of;
+    return place === null ? undefined : error(`${place}.${path}`, ...rest);
+  };
   const v = (value ?? {}) as Json;
   const set = (patch: Json) => onChange({ ...v, ...patch });
   const choose = t("checklist.panel.choose");
@@ -420,14 +425,14 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
                   label={t("checklist.fields.feeName")}
                   value={typeof fee.name === "string" ? fee.name : ""}
                   onChange={(name) => setFee(index, { name })}
-                  error={error(`${place}.name`, "text", 100)}
+                  error={feeError(place, "name", "text", 100)}
                 />
                 <MoneyInput
                   id={`${id}-${index}-amount`}
                   label={t("checklist.fields.feeAmount")}
                   value={(fee.amount as Json | null)?.amount}
                   onChange={(amount) => setFee(index, { amount: amount === null ? null : { amount, currency: "VND" } })}
-                  error={error(`${place}.amount.amount`) ?? error(`${place}.amount`)}
+                  error={feeError(place, "amount.amount") ?? feeError(place, "amount")}
                   disabled={disabled}
                 />
                 <Choice
@@ -436,7 +441,7 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
                   value={(fee.chargeUnit as string | undefined) ?? null}
                   options={CHARGE_UNITS.map((item) => ({ value: item, label: t(`checklist.values.chargeUnit.${item}`) }))}
                   onChange={(chargeUnit) => setFee(index, { chargeUnit })}
-                  error={error(`${place}.chargeUnit`)}
+                  error={feeError(place, "chargeUnit")}
                   disabled={disabled}
                   placeholder={choose}
                 />
