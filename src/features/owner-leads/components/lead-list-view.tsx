@@ -155,8 +155,6 @@ function LeadListContent() {
   const [shownKey, setShownKey] = useState(canonical);
   if (shownKey !== canonical) {
     setShownKey(canonical);
-    setOwned(NOTHING_OWNED);
-    setEnded(null);
   }
   const rows = page?.items ?? NO_LEADS;
   const bulkOn = state.scope === "all";
@@ -206,7 +204,7 @@ function LeadListContent() {
   // Nothing changed on the server: the rows, the selection and the note stay for another try. Esc may have closed the
   // dialog, which says it otherwise (SV-297).
   const onRefused = (refusal: BulkAssignRefusal) => {
-    if (!current.current.dialogOpen) show(refusal);
+    show(refusal);
   };
   // The short status line read out by screen readers when a page of results arrives (CR-13).
   const totalLine = status.kind === "ready" && rows.length > 0 ? t("list.total", { count: status.page.totalElements ?? 0 }) : "";

@@ -105,6 +105,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
 
   /** Stops the photo's downloads that have no file yet; they answer `aborted`. */
   function cancelDownload(mediaId: string) {
+    if (mediaId !== "") return;
     const mine = (job: Job) => job.download && job.mediaId === mediaId;
     const waiting = queue.filter(mine);
     queue = queue.filter((job) => !mine(job));

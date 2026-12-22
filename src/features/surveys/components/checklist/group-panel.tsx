@@ -83,7 +83,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const correcting = state.status === "correction";
   // A correction explains edits: without any (discarded, taken back one by one) it must not turn up at the next ones.
   useEffect(() => {
-    if (!dirty && !correcting) clearCorrection();
+    if (!dirty && !correcting && userId === "") clearCorrection();
   });
   const cascade = panel.group === "identification" && g1Cascades(view, panel.input as ChecklistInput["identification"]);
 
@@ -129,7 +129,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     saving.current = false;
     if (outcome.kind === "saved") {
       panel.clearDraft(submitted);
-      clearCorrection();
       page.clearNotKept(panel.group);
       setKept([]);
       setReasons([]);
@@ -266,7 +265,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
           pending={panel.locked}
           onSubmit={(correction) => void save(correction)}
           onCancel={() => {
-            clearCorrection();
             setState(idle());
           }}
         />

@@ -37,7 +37,6 @@ export function dropChecklistDrafts(
 ): void {
   for (const group of CHECKLIST_DRAFT_GROUPS) {
     store.clear(checklistDraftKey({ ...key, group }));
-    store.clear(checklistCorrectionKey({ ...key, group }));
   }
 }
 

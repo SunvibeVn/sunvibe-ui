@@ -86,6 +86,7 @@ export function createDraftStore(): DraftStore {
       }
       if (drafts.get(id)?.value === value) return;
       drafts.set(id, { userId: key.userId, value });
+      localStorage.setItem(id, value);
       notify();
     },
 
