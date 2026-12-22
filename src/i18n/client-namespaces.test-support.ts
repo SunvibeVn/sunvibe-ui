@@ -35,7 +35,9 @@ const SEGMENT_FILES = ["page", "layout", "template", "loading", "error", "not-fo
 
 /** These replace the root layout, so no provider is above them. */
 const GLOBAL_FILES = ["global-error", "global-not-found"];
-const PROVIDER_TAGS = ["NextIntlClientProvider", "AreaMessagesProvider"];
+/** Holds the texts of the area "workspace" itself, and takes no messages. */
+const WORKSPACE_TAG = "WorkspaceMessagesProvider";
+const PROVIDER_TAGS = ["NextIntlClientProvider", "AreaMessagesProvider", WORKSPACE_TAG];
 
 /** The files under src/app that Next renders. */
 export function isRenderedFile(file: string): boolean {
@@ -125,7 +127,7 @@ export function createNamespaceReader(read: ReadSource) {
       .reduce<AreaTexts>((above, layout) => under(above, moduleOf(layout).provider, textsOf), none);
   }
 
-  /** NextIntlClientProvider replaces what is above it, AreaMessagesProvider adds to it. */
+  /** AreaMessagesProvider adds to what is above it, the other providers replace it. */
   function under(above: AreaTexts, provider: Provider | undefined, textsOf: (area: string) => AreaTexts): AreaTexts {
     if (!provider) return above;
     const own = textsOf(provider.area);
@@ -255,9 +257,10 @@ function providerIn(file: string, tree: ts.SourceFile): Provider | undefined {
 
   const [provider] = providers;
   const element = ts.isJsxElement(provider) ? provider.openingElement : (provider as ts.JsxSelfClosingElement);
-  const area = /\bmessages=\{messagesFor\(\s*"([^"]+)"\s*\)\}/.exec(element.getText(tree))?.[1];
+  const tag = element.tagName.getText(tree);
+  const area = tag === WORKSPACE_TAG ? "workspace" : /\bmessages=\{messagesFor\(\s*"([^"]+)"\s*\)\}/.exec(element.getText(tree))?.[1];
   if (providers.length > 1 || !area) {
-    throw new Error(`${file}: one provider, with messages={messagesFor("<area>")} (src/i18n/area-messages.server.ts)`);
+    throw new Error(`${file}: one provider, WorkspaceMessagesProvider or one with messages={messagesFor("<area>")} (src/i18n/area-messages.server.ts)`);
   }
   const inside = new Set<string>();
   const outside = new Set<string>();
@@ -267,7 +270,7 @@ function providerIn(file: string, tree: ts.SourceFile): Provider | undefined {
     ts.forEachChild(node, (child) => collect(child, child === provider ? inside : names));
   }
   collect(tree, outside);
-  return { area, adds: element.tagName.getText(tree) === "AreaMessagesProvider", inside, outside };
+  return { area, adds: tag === "AreaMessagesProvider", inside, outside };
 }
 
 function namedImports(clause: ts.ImportClause | undefined): readonly ts.ImportSpecifier[] {
