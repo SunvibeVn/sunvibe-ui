@@ -152,6 +152,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("ChecklistPage when the session cannot be refreshed (SV-191)", () => {
