@@ -14,7 +14,6 @@ test("wwwSite_robotsAndHeaders_unchanged @production", async ({ page, request })
   const home = await page.goto("/");
   expect(home?.status(), "status of /").toBe(200);
   expect(home?.headers()["x-robots-tag"], "X-Robots-Tag of /").toBeUndefined();
-  // The visible page only: the message itself travels with the others in the page data.
   await expect(page.getByText(BANNER)).toHaveCount(0);
 
   const robots = await request.get("/robots.txt");
