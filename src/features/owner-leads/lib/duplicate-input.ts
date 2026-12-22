@@ -22,6 +22,12 @@ function idFromLink(text: string): string | null {
   return LEAD_PATH.exec(url.pathname)?.[1]?.toUpperCase() ?? null;
 }
 
+/** The request code in `raw` (outer spaces trimmed, any case) in the API's form; null for any other text. */
+export function requestCodeOf(raw: string): string | null {
+  const code = raw.trim().toUpperCase();
+  return REQUEST_CODE.test(code) ? code : null;
+}
+
 /**
  * Reads the text pasted for the original of a DUPLICATE: a request code (outer spaces trimmed, any case) or a
  * workspace lead link, absolute of any host or relative, whose path is `/workspace/owner-leads/<id>`.
@@ -30,8 +36,8 @@ export function parseDuplicateInput(raw: string): DuplicateInput {
   const text = raw.trim();
   if (text === "") return INVALID;
 
-  const code = text.toUpperCase();
-  if (REQUEST_CODE.test(code)) return { kind: "code", code };
+  const code = requestCodeOf(text);
+  if (code !== null) return { kind: "code", code };
 
   // Only something that looks like a link is tried as one; a code with a typo or an inner space is invalid.
   if (!text.includes("/") || /\s/.test(text)) return INVALID;

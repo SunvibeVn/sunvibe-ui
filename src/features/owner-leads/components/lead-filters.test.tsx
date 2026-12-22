@@ -152,3 +152,68 @@ describe("LeadFilters", () => {
     }
   });
 });
+
+describe("the request code field (SV-198)", () => {
+  const CODE = "SV-AB2C-DE3F";
+  const INVALID = "Enter a whole request code, like SV-XXXX-XXXX.";
+  const field = (): HTMLInputElement => screen.getByRole("textbox", { name: "Request code" }) as HTMLInputElement;
+  const find = () => fireEvent.click(screen.getByRole("button", { name: "Find" }));
+
+  it("asks for the code in its one form, also when it was typed in small letters", async () => {
+    const onFilter = renderFilters(stateOf("scope=mine", SALE), SALE);
+    fireEvent.change(field(), { target: { value: " sv-ab2c-de3f " } });
+    expect(onFilter).not.toHaveBeenCalled();
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: CODE }));
+    expect(onFilter).toHaveBeenCalledTimes(1);
+  });
+
+  // A phone number never reaches a URL, and there is no search by phone or name yet.
+  it.each(["0912345678", "Nguyen Van A", "SV-AB2C", ""])("refuses %j on the page: nothing is asked for", async (typed) => {
+    const onFilter = renderFilters(stateOf("scope=mine", SALE), SALE);
+    fireEvent.change(field(), { target: { value: typed } });
+    find();
+
+    expect(await screen.findByText(INVALID)).toBeTruthy();
+    expect(field().getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(field().getAttribute("aria-describedby") ?? "")?.textContent).toBe(INVALID);
+    expect(field().value).toBe(typed);
+    expect(onFilter).not.toHaveBeenCalled();
+
+    fireEvent.change(field(), { target: { value: `${typed}S` } });
+    expect(screen.queryByText(INVALID)).toBeNull();
+  });
+
+  it("shows the code of the URL with every status ticked and a Clear filters link", () => {
+    renderFilters(stateOf(`scope=mine&code=${CODE}`, SALE), SALE);
+    expect(field().value).toBe(CODE);
+    for (const name of ["Assigned", "On Hold", "Duplicate", "Show closed leads"]) expect(box(name).checked).toBe(true);
+    expect(screen.getByRole("link", { name: "Clear filters" }).getAttribute("href")).toBe("/workspace/owner-leads?scope=mine");
+  });
+
+  it("drops the code when the field is emptied and Find is pressed", async () => {
+    const onFilter = renderFilters(stateOf(`scope=mine&code=${CODE}`, SALE), SALE);
+    fireEvent.change(field(), { target: { value: " " } });
+    find();
+    await vi.waitFor(() => expect(onFilter).toHaveBeenCalledWith({ code: null }));
+    expect(screen.queryByText(INVALID)).toBeNull();
+  });
+
+  it("follows the URL: Clear filters or Back changes the field too", () => {
+    const ui = (query: string) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <LeadFilters state={stateOf(query, SALE)} viewer={SALE} rows={[]} onFilter={vi.fn()} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(ui(`scope=mine&code=${CODE}`));
+    rerender(ui("scope=mine"));
+    expect(field().value).toBe("");
+    rerender(ui(`scope=mine&code=${CODE}`));
+    expect(field().value).toBe(CODE);
+  });
+
+  it("has no field name, so no native submit could put the text into a URL", () => {
+    renderFilters(stateOf("scope=mine", SALE), SALE);
+    expect(field().hasAttribute("name")).toBe(false);
+  });
+});

@@ -143,7 +143,11 @@
       "assigneeFormer": "{name} (no longer takes leads)",
       "assigneeOther": "Other staff member",
       "assigneeLoadFailed": "Could not load the staff list.",
-      "clear": "Clear filters"
+      "clear": "Clear filters",
+      "code": "Request code",
+      "codePlaceholder": "SV-XXXX-XXXX",
+      "codeFind": "Find",
+      "codeInvalid": "Enter a whole request code, like SV-XXXX-XXXX."
     },
     "list": {
       "caption": "Leads",
@@ -176,6 +180,9 @@
       "mine": "You have no leads yet. New leads assigned to you will show here.",
       "unassigned": "There are no unassigned leads.",
       "filtered": "No leads match the filters.",
+      "codeInMine": "No lead in My Leads has the code {code}.",
+      "codeInAll": "No lead has the code {code}.",
+      "lookInAll": "Look in All Leads",
       "pastEnd": "There are no leads on this page.",
       "firstPage": "Go to page 1"
     },
