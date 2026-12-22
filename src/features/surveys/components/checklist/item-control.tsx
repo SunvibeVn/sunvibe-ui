@@ -35,7 +35,7 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
   const item = panel.units.get(unitKey) as Item | undefined;
   if (item === undefined) return null;
   const stored = panel.storedUnits.get(unitKey) as Item | undefined;
-  const rel = problemsUnder(problems, unitPath(panel.group, panel.input as never, unitKey));
+  const rel = problemsUnder(problems, unitPath(panel.group, panel.input, unitKey));
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
   const receiverError = error("receivedByUserId") ?? (needsRelayBasis(stored, item, userId) ? undefined : error("relayBasis", "text", 500));

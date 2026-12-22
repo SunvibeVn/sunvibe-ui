@@ -2,12 +2,16 @@ import type {
   ChecklistAmenityItem,
   ChecklistAmenityItemInput,
   ChecklistContent,
+  ChecklistCorrectionInput,
+  ChecklistFieldState,
   ChecklistGroupPath,
   ChecklistHazard,
   ChecklistHazardInput,
   ChecklistInput,
+  ChecklistOtherGroupVersions,
   ChecklistOtherItem,
   ChecklistOtherItemInput,
+  ChecklistSaveBody,
 } from "../../types";
 import { CHARGES, COMMON_TERMS, parseUnitKey, unitKey } from "./units";
 
@@ -25,24 +29,24 @@ export type UnitValue = unknown;
 /** The user's edits of one group, by unit key. For a list entry (space, hazard, item) `null` means removed. */
 export type GroupEdits = Record<string, UnitValue>;
 
-type State = "UNKNOWN" | "VALUE" | "NOT_APPLICABLE";
-type Wrapper = {
-  state?: State;
-  value?: unknown;
-  naReason?: string | null;
-  source?: string | null;
+/** A field as a read returns it: what the contract leaves optional may be absent. `V` and `S` are its values and sources. */
+type StoredField<V> = { state?: ChecklistFieldState; value?: V | null; naReason?: string | null };
+type StoredSourcedField<V, S> = StoredField<V> & {
+  source?: S | null;
   confirmedOn?: string | null;
   receivedByUserId?: string | null;
   relayBasis?: string | null;
 };
+type FieldInput<V> = Required<StoredField<V>>;
+type SourcedFieldInput<V, S> = Required<StoredSourcedField<V, S>>;
 
-const plainIn = (wrapper: Wrapper | null | undefined) => ({
+const plainIn = <V>(wrapper: StoredField<V> | null | undefined): FieldInput<V> => ({
   state: wrapper?.state ?? "UNKNOWN",
   value: wrapper?.value ?? null,
   naReason: wrapper?.naReason ?? null,
 });
 
-const sourcedIn = (wrapper: Wrapper | null | undefined) => ({
+const sourcedIn = <V, S>(wrapper: StoredSourcedField<V, S> | null | undefined): SourcedFieldInput<V, S> => ({
   ...plainIn(wrapper),
   source: wrapper?.source ?? null,
   confirmedOn: wrapper?.confirmedOn ?? null,
@@ -50,9 +54,16 @@ const sourcedIn = (wrapper: Wrapper | null | undefined) => ({
   relayBasis: wrapper?.relayBasis ?? null,
 });
 
+/** A unit that may be missing as a whole (a charge override, the space fees): null stays null. */
+const sourcedOrNull = <V, S>(wrapper: StoredSourcedField<V, S> | null | undefined): SourcedFieldInput<V, S> | null =>
+  wrapper ? sourcedIn(wrapper) : null;
+
 /** A per-space OWNER_FORM value exists only in WHOLE scope (A-18): elsewhere it reads as unknown (A-12, PD-4). */
-const formGuard = (wrapper: Wrapper | null | undefined, ctx: GroupContext) =>
-  ctx.scope !== "WHOLE" && wrapper?.source === "OWNER_FORM" ? sourcedIn(null) : sourcedIn(wrapper);
+const formGuard = <V, S>(
+  wrapper: StoredSourcedField<V, S | "OWNER_FORM"> | null | undefined,
+  ctx: GroupContext,
+): SourcedFieldInput<V, S | "OWNER_FORM"> =>
+  sourcedIn(ctx.scope !== "WHOLE" && wrapper?.source === "OWNER_FORM" ? null : wrapper);
 
 /** One entry per G1 space in G1 order: the stored one, or an empty one for a space it has none for (PD-5). */
 function perSpace<S extends { spaceId?: string }, T>(
@@ -101,10 +112,10 @@ type Builders = { [G in ChecklistGroupPath]: (content: ChecklistContent[G], ctx:
 
 const BUILD: Builders = {
   identification: (c) => ({
-    observedAddress: sourcedIn(c.observedAddress) as never,
+    observedAddress: sourcedIn(c.observedAddress),
     differenceNote: c.differenceNote ?? null,
-    propertyType: plainIn(c.propertyType) as never,
-    fit: plainIn(c.fit) as never,
+    propertyType: plainIn(c.propertyType),
+    fit: plainIn(c.fit),
     rentalScope: c.rentalScope ?? null,
     spaces: (c.spaces ?? []).map((space) => ({
       spaceId: space.spaceId ?? "",
@@ -116,23 +127,23 @@ const BUILD: Builders = {
     generalNote: c.generalNote ?? null,
   }),
   parts: (c, ctx) => ({
-    accessRoute: plainIn(c.accessRoute) as never,
-    sharedAreas: plainIn(c.sharedAreas) as never,
-    totalFloors: sourcedIn(c.totalFloors) as never,
+    accessRoute: plainIn(c.accessRoute),
+    sharedAreas: plainIn(c.sharedAreas),
+    totalFloors: sourcedIn(c.totalFloors),
     spaces: perSpace(ctx, c.spaces, (space, spaceId) => ({
       spaceId,
-      floor: plainIn(space?.floor) as never,
-      privateAreas: plainIn(space?.privateAreas) as never,
-      actualAccess: plainIn(space?.actualAccess) as never,
+      floor: plainIn(space?.floor),
+      privateAreas: plainIn(space?.privateAreas),
+      actualAccess: plainIn(space?.actualAccess),
     })),
   }),
   dimensions: (c, ctx) => ({
     spaces: perSpace(ctx, c.spaces, (space, spaceId) => ({
       spaceId,
-      area: sourcedIn(space?.area) as never,
-      bedrooms: sourcedIn(space?.bedrooms) as never,
-      privateBathrooms: sourcedIn(space?.privateBathrooms) as never,
-      sharedBathroomUse: sourcedIn(space?.sharedBathroomUse) as never,
+      area: sourcedIn(space?.area),
+      bedrooms: sourcedIn(space?.bedrooms),
+      privateBathrooms: sourcedIn(space?.privateBathrooms),
+      sharedBathroomUse: sourcedIn(space?.sharedBathroomUse),
       layoutNote: space?.layoutNote ?? null,
     })),
   }),
@@ -140,24 +151,24 @@ const BUILD: Builders = {
     const parts = ctx.scope === "PARTS";
     return {
       // Shared wet areas are asked only in PARTS, where null is refused (spec 4.6).
-      sharedKitchen: parts ? (plainIn(c.sharedKitchen) as never) : null,
-      sharedBathroom: parts ? (plainIn(c.sharedBathroom) as never) : null,
+      sharedKitchen: parts ? plainIn(c.sharedKitchen) : null,
+      sharedBathroom: parts ? plainIn(c.sharedBathroom) : null,
       spaces: perSpace(ctx, c.spaces, (space, spaceId) => ({
         spaceId,
-        occupancy: plainIn(space?.occupancy) as never,
-        expectedVacantFrom: sourcedIn(space?.expectedVacantFrom) as never,
-        availableFrom: formGuard(space?.availableFrom, ctx) as never,
-        mainSpace: plainIn(space?.mainSpace) as never,
-        kitchen: plainIn(space?.kitchen) as never,
-        bathroom: plainIn(space?.bathroom) as never,
+        occupancy: plainIn(space?.occupancy),
+        expectedVacantFrom: sourcedIn(space?.expectedVacantFrom),
+        availableFrom: formGuard(space?.availableFrom, ctx),
+        mainSpace: plainIn(space?.mainSpace),
+        kitchen: plainIn(space?.kitchen),
+        bathroom: plainIn(space?.bathroom),
       })),
     };
   },
   safety: (c, ctx) => {
     const state = c.hazards?.state ?? "UNKNOWN";
     return {
-      egress: plainIn(c.egress) as never,
-      accessRestrictions: plainIn(c.accessRestrictions) as never,
+      egress: plainIn(c.egress),
+      accessRestrictions: plainIn(c.accessRestrictions),
       hazards: {
         state,
         value: state === "VALUE" ? (c.hazards?.value ?? []).map((hazard) => hazardIn(hazard, ctx)) : null,
@@ -169,7 +180,7 @@ const BUILD: Builders = {
     sharedItems: (c.sharedItems ?? []).map(itemIn),
     spaces: perSpace(ctx, c.spaces, (space, spaceId) => ({
       spaceId,
-      furnishing: sourcedIn(space?.furnishing) as never,
+      furnishing: sourcedIn(space?.furnishing),
       items: (space?.items ?? []).map(itemIn),
     })),
     // Other items of a space G1 no longer has go with it (A-12).
@@ -181,23 +192,34 @@ const BUILD: Builders = {
     const parts = ctx.scope === "PARTS";
     const common = c.common ?? {};
     return {
-      common: Object.fromEntries(COMMON_TERMS.map((field) => [field, sourcedIn(common[field])])) as never,
+      common: {
+        electricity: sourcedIn(common.electricity),
+        water: sourcedIn(common.water),
+        internet: sourcedIn(common.internet),
+        parking: sourcedIn(common.parking),
+        serviceFee: sourcedIn(common.serviceFee),
+        otherFees: sourcedIn(common.otherFees),
+        houseRules: sourcedIn(common.houseRules),
+        pets: sourcedIn(common.pets),
+        handoverMaintenance: sourcedIn(common.handoverMaintenance),
+      },
       spaces: perSpace(ctx, c.spaces, (space, spaceId) => ({
         spaceId,
-        monthlyRent: formGuard(space?.monthlyRent, ctx) as never,
-        deposit: sourcedIn(space?.deposit) as never,
-        paymentPeriodMonths: sourcedIn(space?.paymentPeriodMonths) as never,
-        minimumTermMonths: sourcedIn(space?.minimumTermMonths) as never,
+        monthlyRent: formGuard(space?.monthlyRent, ctx),
+        deposit: sourcedIn(space?.deposit),
+        paymentPeriodMonths: sourcedIn(space?.paymentPeriodMonths),
+        minimumTermMonths: sourcedIn(space?.minimumTermMonths),
         // PARTS only: five members, each null (= the common value) or a term (spec 4.6); null outside PARTS.
         chargeOverrides: parts
-          ? (Object.fromEntries(
-              CHARGES.map((charge) => {
-                const member = space?.chargeOverrides?.[charge];
-                return [charge, member ? sourcedIn(member) : null];
-              }),
-            ) as never)
+          ? {
+              electricity: sourcedOrNull(space?.chargeOverrides?.electricity),
+              water: sourcedOrNull(space?.chargeOverrides?.water),
+              internet: sourcedOrNull(space?.chargeOverrides?.internet),
+              parking: sourcedOrNull(space?.chargeOverrides?.parking),
+              serviceFee: sourcedOrNull(space?.chargeOverrides?.serviceFee),
+            }
           : null,
-        spaceFees: parts && space?.spaceFees ? (sourcedIn(space.spaceFees) as never) : null,
+        spaceFees: parts ? sourcedOrNull(space?.spaceFees) : null,
       })),
     };
   },
@@ -209,8 +231,7 @@ export function inputOfContent<G extends ChecklistGroupPath>(
   content: ChecklistContent[G] | undefined,
   ctx: GroupContext,
 ): ChecklistInput[G] {
-  const build = BUILD[group] as (c: ChecklistContent[G], context: GroupContext) => ChecklistInput[G];
-  return structuredClone(build((content ?? {}) as ChecklistContent[G], ctx));
+  return structuredClone(BUILD[group]((content ?? {}) as ChecklistContent[G], ctx));
 }
 
 type Json = Record<string, unknown>;
@@ -255,7 +276,7 @@ function setUnit(input: Json, key: string, value: UnitValue): void {
       return;
     case "hazardList": {
       const list = input.hazards as Json;
-      const next = (value ?? {}) as { state?: State; naReason?: string | null };
+      const next = (value ?? {}) as { state?: ChecklistFieldState; naReason?: string | null };
       list.state = next.state ?? "UNKNOWN";
       list.naReason = next.naReason ?? null;
       list.value = list.state === "VALUE" ? (list.value ?? []) : null;
@@ -301,7 +322,44 @@ export function toGroupInput<G extends ChecklistGroupPath>(
   return input as unknown as ChecklistInput[G];
 }
 
-const SPACE_FIELDS: Partial<Record<ChecklistGroupPath, readonly string[]>> = {
+/** What a save says besides the group itself. */
+type SaveHead = { expectedVersion: number; correction: ChecklistCorrectionInput | null };
+
+const groupBody = <C>(content: C, head: SaveHead) => ({ ...head, content });
+
+const SAVE_BODY: {
+  [G in ChecklistGroupPath]: (
+    content: ChecklistInput[G],
+    head: SaveHead,
+    otherGroupVersions: ChecklistOtherGroupVersions,
+  ) => ChecklistSaveBody[G];
+} = {
+  // Only a G1 save can change the other groups, so only it says which versions of them it was made on (A-12).
+  identification: (content, head, otherGroupVersions) => ({ ...head, content, otherGroupVersions }),
+  parts: groupBody,
+  dimensions: groupBody,
+  condition: groupBody,
+  safety: groupBody,
+  amenities: groupBody,
+  terms: groupBody,
+};
+
+/** The request body of a group save (spec 7.1). */
+export function saveBody<G extends ChecklistGroupPath>(
+  group: G,
+  content: ChecklistInput[G],
+  head: SaveHead,
+  otherGroupVersions: ChecklistOtherGroupVersions,
+): ChecklistSaveBody[G] {
+  return SAVE_BODY[group](content, head, otherGroupVersions);
+}
+
+/** The names of the fields that are units of their own, each one a field of the contract's input. */
+type FieldNames<T> = readonly Extract<keyof T, string>[];
+type AssetFields = { [G in ChecklistGroupPath]?: FieldNames<ChecklistInput[G]> };
+type SpaceFields = { [G in ChecklistGroupPath]?: ChecklistInput[G] extends { spaces: (infer S)[] } ? FieldNames<S> : never };
+
+const SPACE_FIELDS: SpaceFields = {
   parts: ["floor", "privateAreas", "actualAccess"],
   dimensions: ["area", "bedrooms", "privateBathrooms", "sharedBathroomUse", "layoutNote"],
   condition: ["occupancy", "expectedVacantFrom", "availableFrom", "mainSpace", "kitchen", "bathroom"],
@@ -309,7 +367,7 @@ const SPACE_FIELDS: Partial<Record<ChecklistGroupPath, readonly string[]>> = {
   terms: ["monthlyRent", "deposit", "paymentPeriodMonths", "minimumTermMonths", "spaceFees"],
 };
 
-const ASSET_FIELDS: Partial<Record<ChecklistGroupPath, readonly string[]>> = {
+const ASSET_FIELDS: AssetFields = {
   identification: ["observedAddress", "propertyType", "fit", "rentalScope", "differenceNote", "otherPartsNote", "generalNote"],
   parts: ["accessRoute", "sharedAreas", "totalFloors"],
   condition: ["sharedKitchen", "sharedBathroom"],
@@ -329,7 +387,7 @@ export function unitsOfInput<G extends ChecklistGroupPath>(group: G, input: Chec
     return units;
   }
   if (group === "safety") {
-    const list = json.hazards as { state: State; naReason: string | null; value: Json[] | null };
+    const list = json.hazards as { state: ChecklistFieldState; naReason: string | null; value: Json[] | null };
     units.set(unitKey.hazardList, {
       state: list.state,
       naReason: list.naReason,

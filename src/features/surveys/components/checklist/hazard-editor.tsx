@@ -24,7 +24,7 @@ const SEVERITIES = ["IMPORTANT", "MINOR", "UNCLASSIFIED"] as const;
 const STATUSES = ["OPEN", "OWNER_REPORTED_FIXED", "OBSERVED_RESOLVED"] as const;
 
 type HazardEditorProps = {
-  panel: Panel;
+  panel: Panel<"safety">;
   hazard: ChecklistHazardInput;
   /** For a linked entry: the earlier checklist number and description, shown beside it read-only (A-22). */
   earlier: { checklistNo: number | null; description: string } | null;
@@ -42,7 +42,7 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
   const id = useId();
   const key = unitKey.hazard(hazard.hazardId);
   const stored = panel.storedUnits.get(key) as ChecklistHazardInput | undefined;
-  const rel = problemsUnder(problems, unitPath("safety", panel.input as never, key));
+  const rel = problemsUnder(problems, unitPath(panel.group, panel.input, key));
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
   const codes = spaceCodes(view);
