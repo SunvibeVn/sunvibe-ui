@@ -81,6 +81,29 @@ test("pageMessages_workspacePages_holdNoStaffTexts @production", async ({ reques
   }
 });
 
+test("pageMessages_staffTexts_areOneScript_onWorkspacePagesOnly @production @build-only", async ({ request }) => {
+  /** OwnerLeads.empty.mine in messages/en.json. */
+  const STAFF_TEXT = "You have no leads yet. New leads assigned to you will show here.";
+  const holdsText = new Map<string, boolean>();
+  const staffScripts = async (path: string) => {
+    const response = await request.get(path, { headers: { cookie: HINT_COOKIE } });
+    expect(new URL(response.url()).pathname).toBe(path);
+    const scripts = new Set((await response.text()).match(/\/_next\/static\/[\w./~-]+\.js/g));
+    for (const script of scripts) {
+      if (!holdsText.has(script)) holdsText.set(script, (await (await request.get(script)).text()).includes(STAFF_TEXT));
+    }
+    return [...scripts].filter((script) => holdsText.get(script));
+  };
+
+  const onTheList = await staffScripts("/workspace/owner-leads");
+  expect(onTheList).toHaveLength(1);
+  const id = "0190aaaa-0000-7000-8000-000000000001";
+  for (const path of [`/workspace/owner-leads/${id}`, "/workspace/surveys", `/workspace/listings/${id}`]) {
+    expect(await staffScripts(path), path).toEqual(onTheList);
+  }
+  for (const path of ["/", "/account", "/account/property-confirmations"]) expect(await staffScripts(path), path).toEqual([]);
+});
+
 test("pageMessages_areSentWhereTheyAreRead_andNowhereElse @production", async ({ request }) => {
   const pageData = async (path: string) => joined(await (await request.get(path)).text());
   const isSent = async (path: string, namespace: string) =>

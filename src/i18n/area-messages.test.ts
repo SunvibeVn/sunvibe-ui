@@ -71,14 +71,17 @@ describe("every page is sent the texts its client components read (SV-026)", () 
     for (const file of holders.filter(isRenderedFile)) expect(reader.providerOf(file), file).toBeDefined();
   });
 
-  // A client module that imports a catalogue puts all of it in a script of every page that loads the module.
+  // Browser code that imports a catalogue puts all of it in a script of every page that loads the module. A module of a
+  // feature may be browser code without saying so: a client component imports it.
   it("loads the staff texts in the workspace alone (SV-412)", () => {
     const holders = sources.filter((file) => /<WorkspaceMessagesProvider\b/.test(readFile(file) ?? ""));
     expect(holders).toEqual(["src/app/(workspace)/workspace/layout.tsx"]);
 
     const importsCatalogue = /^import (?!type\b)[^;]*messages\/(?:en|vi)\.json["']|\bimport\(\s*["'][^"']*messages\/(?:en|vi)\.json/m;
-    const clients = sources.filter((file) => /^\s*["']use client["']/m.test(readFile(file) ?? ""));
-    expect(clients.filter((file) => importsCatalogue.test(readFile(file) ?? ""))).toEqual([
+    const inBrowser = sources.filter(
+      (file) => file.startsWith("src/features/") || /^\s*["']use client["']/m.test(readFile(file) ?? ""),
+    );
+    expect(inBrowser.filter((file) => importsCatalogue.test(readFile(file) ?? ""))).toEqual([
       "src/components/layout/workspace-messages-provider.tsx",
     ]);
   });
