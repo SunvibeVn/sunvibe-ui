@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
@@ -120,20 +121,27 @@ class SilentXhr {
 
 const calls = { getLeadSurvey: () => new Promise<never>(() => undefined), listWards: () => new Promise<never>(() => undefined) };
 
-/** The page as the staff workspace shows it: inside the session gate and the role gate. */
+/**
+ * The page as the staff workspace shows it: inside the session gate and the role gate of the layout, and in the
+ * `Activity` with which Next hides a route that was left and shows it again on Back (the answer does both).
+ */
 async function openChecklist() {
-  render(
+  const at = (mode: "visible" | "hidden") => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <RequireSession texts={englishSessionTexts}>
         <RequireRole anyOf={["SALE"]}>
           <SurveyCallsProvider value={calls}>
-            <ChecklistPage leadId={VIEW.leadId ?? ""} checklistId={VIEW.id ?? ""} />
+            <Activity mode={mode}>
+              <ChecklistPage leadId={VIEW.leadId ?? ""} checklistId={VIEW.id ?? ""} />
+            </Activity>
           </SurveyCallsProvider>
         </RequireRole>
       </RequireSession>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+  const { rerender } = render(at("visible"));
   await screen.findByLabelText("Take photo");
+  return (mode: "visible" | "hidden") => act(async () => rerender(at(mode)));
 }
 
 const g3 = () => within(screen.getByRole("region", { name: /^G3/ }));
@@ -302,6 +310,20 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(await group(3).findByText("Not kept: P2 · Area (m2)")).toBeTruthy();
     expect(group(5).getByText("Not kept: P2 · Risks")).toBeTruthy();
     expect(group(6).getByText("Not kept: P2 · Other items")).toBeTruthy();
+  });
+
+  it("notKept_pageLeftAndShownAgain_stillNamesTheRemovedSpace", async () => {
+    typed("dimensions", { [unitKey.spaceField("dimensions", P2, "area")]: sourced("VALUE", 9, "MEASURED") });
+    const show = await openChecklist();
+    server.afterSave = withoutP2();
+    fireEvent.click(group(1).getByRole("button", { name: "Remove P2" }));
+    await act(async () => void fireEvent.click(group(1).getByRole("button", { name: "Save" })));
+    await group(3).findByText("Not kept: P2 · Area (m2)");
+
+    await show("hidden");
+    await show("visible");
+    await screen.findByRole("region", { name: /^G3 / });
+    expect(group(3).getByText(/^Not kept:/).textContent).toBe("Not kept: P2 · Area (m2)");
   });
 
   it("compareView_spaceRemovedByAnotherSave_isStillNamed_andSoIsWhatSaveMineDrops", async () => {

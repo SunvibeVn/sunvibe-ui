@@ -67,7 +67,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [locks, setLocks] = useState<PanelLocks>(NO_LOCKS);
   const [message, setMessage] = useState<ChecklistPageMessage | null>(null);
   const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, DroppedEdit[]>>>({});
-  /** The codes of the spaces shown so far; forgotten with the checklist (W16-32). */
+  /**
+   * The codes of the spaces shown so far, for the edits of a space that was removed. They stay while the route is
+   * hidden, as `notKept` and the drafts they name do, and show only beside those; a checklist that is gone takes them.
+   */
   const [spaceCodes, setSpaceCodes] = useState(NO_CODES);
   /** The view on screen, for merging answers that arrive later. */
   const viewRef = useRef<ChecklistView | null>(null);
@@ -166,7 +169,6 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       newest.current += 1;
       viewRef.current = null;
       setLoaded(null);
-      setSpaceCodes(NO_CODES);
       setEarlier(null);
     };
   }, [gate]);
