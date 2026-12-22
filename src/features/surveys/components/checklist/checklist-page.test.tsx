@@ -424,7 +424,8 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
 
   beforeEach(() => {
     full = [];
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:photo");
+    let made = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:photo-${++made}`);
     vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
     HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
       this.open = true;
@@ -488,7 +489,9 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
     await waitFor(() => expect(screen.queryByText("Key under the mat")).toBeNull());
     expect(screen.queryByText(/Binh Leader since/)).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
-    // The images go too, not only the texts.
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
+    // The images go too, those of the photos that are not held as well.
+    const images = vi.mocked(URL.createObjectURL).mock.results.map((result) => result.value as string);
+    expect(images.length).toBeGreaterThan(0);
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining(images));
   });
 });

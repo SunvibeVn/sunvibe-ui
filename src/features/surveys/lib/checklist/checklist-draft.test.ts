@@ -118,13 +118,14 @@ describe("checklist drafts in the tab memory", () => {
 describe("the edits a typed correction explains (SV-403)", () => {
   const seen = (unitKey: string) => ({ kind: "entered-by" as const, unitKey, name: "Lan" });
 
-  it("correctedEdits_reasonsNameAnEdit_areThatEditAlone", () => {
-    expect(correctedEdits([seen("a"), seen("a"), seen("elsewhere")], { a: 1, b: 2 })).toBe(JSON.stringify(["a"]));
+  it("correctedEdits_everyReasonNamesAnEdit_areThoseEdits", () => {
+    expect(correctedEdits([seen("a"), seen("a")], { a: 1, b: 2 })).toBe(JSON.stringify(["a"]));
   });
 
   it.each([
     ["the server asked, with no reason", []],
     ["the reasons are about other groups", [seen("elsewhere")]],
+    ["one reason names no edit (a charge override names the common charge)", [seen("a"), seen("elsewhere")]],
   ])("correctedEdits_%s_areAllEdits", (_name, reasons) => {
     expect(correctedEdits(reasons, { a: 1, b: 2 })).toBe(JSON.stringify(["a", "b"]));
   });

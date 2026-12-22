@@ -491,6 +491,25 @@ describe("GroupPanel: the correction typed for a save (SV-403)", () => {
     expect(reason().value).toBe("Seen again");
   });
 
+  it("correction_askedByTheServerAfterACancelledOne_doesNotNameTheOldReason", async () => {
+    const content = emptyContent("PARTS");
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, {
+      area: { ...sourced("VALUE", 40, "MEASURED"), meta: siteMeta({ enteredByUserId: B, observedByUserId: B, lastSource: "MEASURED" }) },
+    });
+    openPanel(asked, { view: viewOf(content) });
+    const area = within(panel()).getByRole<HTMLInputElement>("textbox", { name: "Area (m2)" });
+    fireEvent.change(area, { target: { value: "45" } });
+    await press(saveButton());
+    const why = within(panel()).getByRole("group", { name: "Correction" }).querySelectorAll("p").length;
+    fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.change(area, { target: { value: "40" } });
+    type(1, "Attic room");
+    await press(saveButton());
+    // Only the line that a correction is needed is left: the server gave no person.
+    expect(within(panel()).getByRole("group", { name: "Correction" }).querySelectorAll("p").length).toBe(why - 1);
+  });
+
   it.each(["saved", "cancelled", "edits taken back"] as const)("correction_%s_isNotThereForTheNextOne", async (end) => {
     await typeCorrection(end === "saved" ? { kind: "saved" } : { kind: "failed", error: { kind: "retry" } });
     if (end === "cancelled") fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));
