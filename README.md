@@ -68,7 +68,7 @@ src/
 ├── config/                 # site.ts, navigation.ts, public-env.ts (NEXT_PUBLIC_*), env.ts (server env)
 ├── i18n/                   # next-intl setup; Vietnamese messages in messages/vi.json
 └── lib/                    # Framework-agnostic helpers
-    ├── api/                # createPublicClient/toPublicResult (openapi-fetch); server.ts: server-only createHttpClient, for server-only services
+    ├── api/                # createPublicClient/toPublicResult (openapi-fetch)
     └── utils/
 public/images/brand/        # Logo and share-banner source files
 ```

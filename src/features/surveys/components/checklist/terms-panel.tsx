@@ -49,12 +49,12 @@ export function TermsPanel() {
   const panel = usePanel("terms");
   const parts = page.ctx.scope === "PARTS";
   const formRent = ownerFormOffer("monthlyRent", page.ctx.scope, page.view.ownerForm);
-  const term = (key: string, field: string, kind: Parameters<typeof FieldControl>[0]["kind"], problems: ChecklistProblems) => (
-    <FieldControl panel={panel} unitKey={key} field={field} sourced="terms" unconfirmed kind={kind} problems={problems} />
+  const term = (key: string, field: string, kind: Parameters<typeof FieldControl>[0]["kind"], problems: ChecklistProblems, check?: unknown) => (
+    <FieldControl panel={panel} unitKey={key} field={field} sourced="terms" unconfirmed kind={kind} problems={problems} check={check} />
   );
   return (
     <GroupPanel panel={panel} groupNumber={8}>
-      {(problems: ChecklistProblems) => (
+      {(problems: ChecklistProblems, check: unknown) => (
         <div className="space-y-4">
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{t("checklist.terms.notAgreed")}</p>
           <section className="space-y-3">
@@ -62,7 +62,7 @@ export function TermsPanel() {
             {CHARGES.map((charge) => (
               <div key={charge}>{term(unitKey.commonTerm(charge), charge, { kind: "charge" }, problems)}</div>
             ))}
-            {term(unitKey.commonTerm("otherFees"), "otherFees", { kind: "fees" }, problems)}
+            {term(unitKey.commonTerm("otherFees"), "otherFees", { kind: "fees" }, problems, check)}
             {term(unitKey.commonTerm("houseRules"), "houseRules", { kind: "text", max: 2000, rows: 3 }, problems)}
             {term(unitKey.commonTerm("pets"), "pets", { kind: "pets" }, problems)}
             {term(unitKey.commonTerm("handoverMaintenance"), "handoverMaintenance", { kind: "text", max: 2000, rows: 3 }, problems)}
@@ -121,6 +121,7 @@ export function TermsPanel() {
                         valueOnly
                         kind={{ kind: "fees" }}
                         problems={problems}
+                        check={check}
                       />
                     </SpaceOnly>
                   </div>
