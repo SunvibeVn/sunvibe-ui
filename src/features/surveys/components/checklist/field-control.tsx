@@ -58,7 +58,7 @@ type FieldControlProps = {
   /** UNKNOWN reads "Not confirmed" (G8 and available-from, BR-16). */
   unconfirmed?: boolean;
   problems: ChecklistProblems;
-  /** The save check behind `problems`, for a list of fees; `problems` itself when they are not moved. */
+  /** The save check behind `problems`, by identity. A list of fees needs it: `problems` is a new object at every render. */
   check?: unknown;
   /** Input aids beside the field ("Use the owner's form", "Use the lead address"). */
   aids?: ReactNode;
@@ -85,7 +85,7 @@ export function FieldControl({
   ownerFormAllowed,
   unconfirmed,
   problems,
-  check = problems,
+  check,
   aids,
   renderValue,
   valueOnly = false,
