@@ -90,7 +90,15 @@ export function VisitDialog({ appointment, onClose, onSaved }: VisitDialogProps)
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Every field is controlled: the reset React makes after a form action would show another performer than
+        // the one the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <SurveyTextField

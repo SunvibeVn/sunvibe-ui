@@ -152,7 +152,15 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
         </>
       }
     >
-      <form id={formId} action={submit} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={submit}
+        // Every field is controlled: the reset React makes after a form action would show no reason and no confirmation, not
+        // what the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {state.message !== null && <SurveyMessage value={state.message} />}
         {sendable === null && !pending && (
           <Alert>{t(read ? "survey.requalifyDialog.noLonger" : "survey.requalifyDialog.unknown")}</Alert>

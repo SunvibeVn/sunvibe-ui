@@ -76,7 +76,15 @@ export function CancelDialog({ appointment, onClose, onSaved }: CancelDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Every field is controlled: the reset React makes after a form action would show no cancel reason, not
+        // what the next save sends.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <FormField id={reasonId} label={t("survey.cancelDialog.reason")} required error={reasonError}>
