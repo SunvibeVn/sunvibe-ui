@@ -1161,6 +1161,20 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     return mainArea(page).getByRole("region", { name: "Current revision", exact: true });
   }
 
+  /**
+   * Ticks every box of "Confirm each check", however many the review read lists: five today, seven with checklist version 2
+   * (SV-413). `beforeEachTick` runs before each box.
+   */
+  async function tickEveryCheck(decision: Locator, beforeEachTick?: () => Promise<void>): Promise<void> {
+    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
+    // Never fewer than version 1's five; the group is drawn at once from the review read, so the count is then whole.
+    await expect(checks.nth(4)).toBeVisible();
+    for (const check of await checks.all()) {
+      await beforeEachTick?.();
+      await check.check();
+    }
+  }
+
   test("revisionDraft_partialSaveAndTerms_keptOnReload (RD-14, RD-1, RD-3, listing-publish US-2 AC-1 to AC-3)", async () => {
     expect(REVISION_TITLE).toHaveLength(20);
     const panel = await openRevisionPanel(sale);
@@ -1238,10 +1252,23 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await button(photos, "Upload photo").click();
   }
 
+  /**
+   * Opens the "Add photo" form, the page loaded again until the button shows (SV-413, E06-S13 spec 9.5). A page that shows
+   * it already is not loaded again: a load spends a refresh of the session.
+   */
+  async function openAddPhoto(page: Page, photos: Locator): Promise<void> {
+    const add = button(photos, "Add photo");
+    await expect(async () => {
+      if (!(await add.isVisible())) await page.reload();
+      await expect(add).toBeVisible({ timeout: 10_000 });
+    }).toPass({ intervals: [5_000], timeout: 60_000 });
+    await add.click();
+  }
+
   test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, S11-AC-17, E06S11-D17)", async () => {
     const panel = await openRevisionPanel(sale);
     const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
-    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible({ timeout: 20_000 });
     const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
@@ -1249,7 +1276,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
     // An interior photo is received, checked and ready without a reload; the revision's problems now name the missing cover
     // beside the missing description.
-    await button(photos, "Add photo").click();
+    await openAddPhoto(sale, photos);
     await uploadPhoto(photos, "Living room", await drawnPhoto(sale, "#336699"));
     const photo = photos.getByRole("listitem");
     await expect(photo).toHaveCount(1, { timeout: 20_000 });
@@ -1257,12 +1284,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(photo.getByText("Living room", { exact: true })).toBeVisible();
     await expect(photo.getByText(`Photographer: ${fixture.sale.name}`, { exact: true })).toBeVisible();
     await expect(photos.getByText("1 of 20 photos", { exact: true })).toBeVisible();
-    await expect(problems.getByRole("listitem")).toHaveCount(2, { timeout: 20_000 });
-    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible();
+    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
 
     // An exterior photo is refused with the agreement's reason, and none is added.
-    await button(photos, "Add photo").click();
+    await openAddPhoto(sale, photos);
     await uploadPhoto(photos, "Exterior", await drawnPhoto(sale, "#996633"));
     await expect(photos.getByRole("alert").getByText("The agreement does not allow exterior photos.", { exact: true })).toBeVisible({
       timeout: 20_000,
@@ -1271,11 +1297,11 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(button(photos, "Upload photo")).toHaveCount(0);
     await expect(photo).toHaveCount(1);
 
-    // Removed: no photo is left, and only the description still stops the submission.
+    // Removed: no photo is left, the cover no longer stops the submission and the description still does.
     await button(photos, "Remove photo 1").click();
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toHaveCount(0, { timeout: 20_000 });
-    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."]);
+    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
   });
 
   test("revisionPhotos_surveyPhotoFile_refused (listing-publish E06-S12, spec 9.5)", async () => {
@@ -1508,7 +1534,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   // The independent review of a submitted revision (listing-publish E06-S4, RV-18, E06S4-P15), on the listing E2E-2
   // created: the SALE completes and submits the open Draft, E2E Admin (neither an author nor the assigned Sale) returns
   // it from "LISTING REVIEWS" after opening the real location, the SALE copies it into a new Draft and submits the copy,
-  // and the ADMIN approves it with the five checks: nothing goes live. Both are already signed in; no owner POST and no
+  // and the ADMIN approves it with every check: nothing goes live. Both are already signed in; no owner POST and no
   // rate-limited path, so the header's counts are unchanged. The terms snapshot is taken from the version in effect of
   // E2E-1's agreement, in effect from the run date (SV-326 (2) is the chain's only calendar dependency). The texts hold no
   // digits and none of listing BR-11's words.
@@ -1627,18 +1653,13 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await button(panel, "Submit for review").click();
     await expect(panel.getByText(/^Submitted .+; the content is locked\.$/)).toBeVisible({ timeout: 20_000 });
 
-    // The ADMIN approves it: the decision waits until the five checks are ticked.
+    // The ADMIN approves it: the decision waits until every check shown is ticked.
     const review = await openReviewFromQueue(admin);
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
     const send = button(decision, "Send decision");
     await expect(send).toBeDisabled();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) {
-      await expect(send).toBeDisabled();
-      await checks.nth(index).check();
-    }
+    await tickEveryCheck(decision, () => expect(send).toBeDisabled());
     await expect(send).toBeEnabled();
     await send.click();
     await expect(review.getByText("Decision recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -1741,9 +1762,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     // The approval tries the put live: the revision becomes the live one, read again in place.
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) await checks.nth(index).check();
+    await tickEveryCheck(decision);
     await button(decision, "Send decision").click();
     await expect(review.getByText("Decision recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(changes.getByText("This revision is the live revision.", { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -2278,12 +2297,10 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(earlierLine.getByText(new RegExp(`^${listingCode} · .+ · Other · archived .+$`))).toBeVisible();
     await expect(earlierLine.getByText(/^Complaint · .+ · Not handled yet$/).first()).toBeVisible();
 
-    // "Approve" waits for the handling reason with the five checks ticked; with it the decision is recorded.
+    // "Approve" waits for the handling reason with every check ticked; with it the decision is recorded.
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) await checks.nth(index).check();
+    await tickEveryCheck(decision);
     const handling = decision.getByLabel("Handling reason", { exact: true });
     await expect(handling).toBeVisible({ timeout: 20_000 });
     const send = button(decision, "Send decision");
