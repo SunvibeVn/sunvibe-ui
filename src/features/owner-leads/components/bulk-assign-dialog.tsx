@@ -14,6 +14,7 @@ import { selectedAssignee } from "../lib/assignee-pick";
 import {
   type BulkAssignEnd,
   type BulkAssignProblems,
+  type BulkAssignRefusal,
   prepareBulkAssign,
   sendBulkAssign,
 } from "../lib/bulk-assign-flow";
@@ -48,6 +49,8 @@ type BulkAssignDialogProps = {
   onBusy(busy: boolean): void;
   /** A 200, a whole-request 409 or an unknown outcome: the list view closes the dialog, shows it and reloads (D-10). */
   onEnd(end: BulkAssignEnd): void;
+  /** A 400, 403 or 422: the dialog says why; the list view does when the dialog was closed meanwhile (spec R-4). */
+  onRefused(refusal: BulkAssignRefusal): void;
 };
 
 /**
@@ -56,7 +59,7 @@ type BulkAssignDialogProps = {
  * how many are held by someone else now, and how many scheduled surveys move. "Assign" sends one request; while it
  * runs the dialog is locked, and a second click sends nothing.
  */
-export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd }: BulkAssignDialogProps) {
+export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd, onRefused }: BulkAssignDialogProps) {
   const t = useTranslations("OwnerLeads");
 
   const [note, setNote, clearNote] = useDraft({ userId, leadId: "", form: "bulkAssignNote" });
@@ -132,13 +135,17 @@ export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd }: 
         onEnd({ kind: outcome.kind, correlationId: outcome.correlationId });
         return INITIAL;
       case "fields":
+        onRefused(outcome);
         return { ...INITIAL, rejected: outcome.fields, correlationId: outcome.correlationId };
       case "rejected":
+        onRefused(outcome);
         return { ...INITIAL, message: "badRequest", correlationId: outcome.correlationId };
       case "ineligible":
+        onRefused(outcome);
         reloadAssignees();
         return { ...INITIAL, message: "ineligible", correlationId: outcome.correlationId };
       case "forbidden":
+        onRefused(outcome);
         return { ...INITIAL, message: "forbidden", correlationId: outcome.correlationId };
       case "signed-out":
         // The session flow takes the user to sign-in; the note stays in the drafts until the sign-out drops it.

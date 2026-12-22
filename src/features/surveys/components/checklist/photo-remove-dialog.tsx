@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 
 import { deselectErrorText, mediaErrorText } from "../../lib/checklist/media-messages";
+import { type CorrectionText, NO_CORRECTION } from "../../lib/checklist/checklist-draft";
 import { type PhotoCard, removalAction, removalNeedsCorrection } from "../../lib/checklist/media-panel-model";
 
 import type { MediaUiError } from "../../lib/media-ui-error";
@@ -32,6 +33,7 @@ export function PhotoRemoveDialog({ photo, onClose }: { photo: PhotoCard; onClos
   const [correction, setCorrection] = useState<"none" | "asked" | "server">(
     item !== null && removalNeedsCorrection(item, userId) ? "asked" : "none",
   );
+  const [typed, setTyped] = useState<CorrectionText>(NO_CORRECTION);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<MediaUiError | null>(null);
   const carried = removalAction(photo) === "deselect";
@@ -85,6 +87,8 @@ export function PhotoRemoveDialog({ photo, onClose }: { photo: PhotoCard; onClos
           <>
             <p className="text-sm text-slate-700">{t(carried ? "checklist.media.carried.correction" : "checklist.media.remove.correction")}</p>
             <CorrectionBox
+              form={typed}
+              onChange={setTyped}
               reasons={[{ kind: "entered-by", unitKey: `media/${photo.id}`, name: photo.uploadedByName }]}
               server={correction === "server"}
               rules={rules}

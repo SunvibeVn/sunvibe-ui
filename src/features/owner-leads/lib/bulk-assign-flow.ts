@@ -38,13 +38,19 @@ export function prepareBulkAssign(input: { selected: string; leads: LeadSelectio
   return { kind: "send", request };
 }
 
+/** The whole request was refused and no lead was assigned; the dialog stays open and says why (D-11). */
+export type BulkAssignRefusal =
+  /** A 400 on the person or the note: messages at those inputs. */
+  | { kind: "fields"; fields: string[]; correlationId: string | null }
+  /** Any other 400 (the general message), 422 or 403. */
+  | { kind: "rejected" | "ineligible" | "forbidden"; correlationId: string | null };
+
 /** What one bulk request ended with, for the dialog (acquisition-owner-lead-bulk-assign D-11). */
 export type BulkAssignOutcome =
   | { kind: "done"; result: AssignLeadsResult }
-  /** A 400 on the person or the note: messages at those inputs. */
-  | { kind: "fields"; fields: string[]; correlationId: string | null }
-  /** Any other 400 (the general message), 422, 403, a whole-request 409, or an outcome nobody can tell. */
-  | { kind: "rejected" | "ineligible" | "forbidden" | "conflict" | "unknown"; correlationId: string | null }
+  | BulkAssignRefusal
+  /** A whole-request 409, or an outcome nobody can tell. */
+  | { kind: "conflict" | "unknown"; correlationId: string | null }
   /** The session ended: its own flow takes the user to sign-in. */
   | { kind: "signed-out" };
 

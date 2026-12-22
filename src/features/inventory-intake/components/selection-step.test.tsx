@@ -196,3 +196,26 @@ describe("SelectionStep with the stored parts chosen again (property-create SV-2
     expect(putSelection).not.toHaveBeenCalled();
   });
 });
+
+describe("SelectionStep refused twice for the same reason (SV-161)", () => {
+  it("emptyChoice_savedAgain_takesTheFocusToTheProblemAgain", async () => {
+    render(view(controllerFor(partsNew)));
+    fireEvent.click(saveButton());
+    const problem = await screen.findByRole("alert");
+    expect(document.activeElement).toBe(problem);
+
+    saveButton().focus();
+    await act(async () => void fireEvent.click(saveButton()));
+    expect(screen.getByRole("alert").textContent).toBe("Choose at least one part.");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
+  });
+
+  it("emptyChoice_partChosenAfterwards_leavesTheFocusOnThePart", async () => {
+    render(view(controllerFor(partsNew)));
+    fireEvent.click(saveButton());
+    await screen.findByRole("alert");
+    box("P103").focus();
+    fireEvent.click(box("P103"));
+    expect(document.activeElement).toBe(box("P103"));
+  });
+});

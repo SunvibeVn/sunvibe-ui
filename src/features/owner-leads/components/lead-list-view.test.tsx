@@ -405,3 +405,139 @@ describe("LeadListView with a request code (SV-198)", () => {
     expect(screen.queryByRole("link", { name: "Look in All Leads" })).toBeNull();
   });
 });
+
+describe("LeadListView, a bulk assignment whose dialog was closed while it ran (SV-297 a)", () => {
+  beforeEach(() => {
+    vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+    vi.mocked(assignLeads).mockReset();
+    tabDrafts.resetFor(null);
+  });
+
+  const refusal = (status: number, field?: string): ApiResult<AssignLeadsResult> => ({
+    ok: false,
+    kind: "http",
+    status,
+    fieldErrors: field === undefined ? [] : [{ field, message: "server text" }],
+    correlationId: "c0ffee12",
+  });
+
+  /** Assigns two leads, closes the dialog with Esc when `closed`, and then the server answers. */
+  async function assignAndAnswer(answer: ApiResult<AssignLeadsResult>, closed: boolean) {
+    showAs(["SALE_LEADER"], "scope=all&status=ASSIGNED");
+    let land: (result: ApiResult<AssignLeadsResult>) => void = () => undefined;
+    vi.mocked(assignLeads).mockReturnValue(new Promise((resolve) => (land = resolve)));
+    renderList();
+    const dialog = await selectAndOpen();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Assign" }));
+    await vi.waitFor(() => expect(assignLeads).toHaveBeenCalledTimes(1));
+    if (closed) {
+      fireEvent(dialog, new Event("cancel", { cancelable: true }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    }
+    await act(async () => land(answer));
+  }
+
+  it.each([
+    ["400 on the note", refusal(400, "note"), "The note is not valid."],
+    ["400 on the person", refusal(400, "assigneeUserId"), "The selected staff member is not valid."],
+    ["400 on the leads", refusal(400, "leads[0].leadId"), "Some details are not valid. Please check them."],
+    ["403", refusal(403), "You don't have permission to do this."],
+    ["422", refusal(422, "assigneeUserId"), "This person no longer takes leads."],
+  ])("refusedAfterClose_%s_saysThatNothingWasAssignedAndWhy", async (_name, answer, reason) => {
+    await assignAndAnswer(answer, true);
+
+    const notice = screen.getByRole("alert");
+    expect(within(notice).getByText("No lead was assigned. Your note is kept.")).toBeTruthy();
+    expect(within(notice).getByText(reason)).toBeTruthy();
+    expect(within(notice).getByText("Support code: c0ffee12")).toBeTruthy();
+    // Nothing changed on the server: the rows are not read again, and the leads and the note wait for another try.
+    expect(listLeads).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("2 leads selected")).toBeTruthy();
+    expect(boxOf("SV-E2EA-L007").disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Assign selected" }));
+    const again = await screen.findByRole("dialog", { name: "Assign 2 leads" });
+    expect((within(again).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement).value).toBe("Chuyển lead");
+    expect(screen.queryByText("No lead was assigned. Your note is kept.")).toBeNull();
+  });
+
+  it("refusedWhileOpen_saysItInTheDialogOnly", async () => {
+    await assignAndAnswer(refusal(400, "note"), false);
+    expect(within(screen.getByRole("dialog")).getByText("The note is not valid.")).toBeTruthy();
+    expect(screen.queryByText("No lead was assigned. Your note is kept.")).toBeNull();
+  });
+
+  it("refusedAfterClose_noticeCanBeDismissed", async () => {
+    await assignAndAnswer(refusal(403), true);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("No lead was assigned. Your note is kept.")).toBeNull();
+  });
+});
+
+describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 6.2, AC-16)", () => {
+  const ASSIGNED = "scope=all&status=ASSIGNED";
+
+  beforeEach(() => {
+    vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+    vi.mocked(assignLeads).mockReset();
+    tabDrafts.resetFor(null);
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("selection_urlChangedAndBack_isEmpty", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    const view = renderList();
+    await screen.findAllByRole("checkbox", { name: "Select SV-E2EA-L007" });
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    expect(screen.getByText("1 lead selected")).toBeTruthy();
+
+    // No answer arrives any more, so the rows of the first URL are still the ones selected on when it comes back.
+    vi.mocked(listLeads).mockReturnValue(new Promise(() => undefined));
+    showAs(["SALE_LEADER"], "scope=all&status=CONTACTED");
+    await act(async () => view.rerender(list()));
+    expect(screen.queryByText(/leads? selected$/)).toBeNull();
+    showAs(["SALE_LEADER"], ASSIGNED);
+    await act(async () => view.rerender(list()));
+    expect(screen.getAllByRole("checkbox", { name: "Select SV-E2EA-L007" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/leads? selected$/)).toBeNull();
+    expect(boxOf("SV-E2EA-L007").checked).toBe(false);
+  });
+
+  it("result_urlChangedAndBack_isGone", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    const result: AssignLeadsResult = { results: [{ leadId: "L007", outcome: "ASSIGNED" }, { leadId: "L009", outcome: "ASSIGNED" }] };
+    vi.mocked(assignLeads).mockResolvedValue({ ok: true, status: 200, replayed: false, data: result });
+    const view = renderList();
+    fireEvent.click(within(await selectAndOpen()).getByRole("button", { name: "Assign" }));
+    await screen.findByRole("region", { name: "Assignment result" });
+
+    showAs(["SALE_LEADER"], "scope=all&status=CONTACTED");
+    await act(async () => view.rerender(list()));
+    expect(screen.queryByRole("region", { name: "Assignment result" })).toBeNull();
+    showAs(["SALE_LEADER"], ASSIGNED);
+    await act(async () => view.rerender(list()));
+    expect(screen.queryByRole("region", { name: "Assignment result" })).toBeNull();
+  });
+
+  it("selectionAndNote_leaveNothingInTheUrlOrTheBrowserStorage", async () => {
+    showAs(["SALE_LEADER"], ASSIGNED);
+    const url = window.location.href;
+    const replace = vi.spyOn(navigation.router, "replace");
+    const history = [vi.spyOn(window.history, "pushState"), vi.spyOn(window.history, "replaceState")];
+    vi.mocked(assignLeads).mockResolvedValue({ ok: false, kind: "network" });
+    renderList();
+    fireEvent.click(within(await selectAndOpen()).getByRole("button", { name: "Assign" }));
+    await screen.findByText(/We could not tell whether the leads were assigned\./);
+
+    expect(replace).not.toHaveBeenCalled();
+    for (const call of history) expect(call).not.toHaveBeenCalled();
+    expect(window.location.href).toBe(url);
+    expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+  });
+});

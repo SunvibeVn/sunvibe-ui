@@ -6,6 +6,7 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/vietnam-time";
 
+import type { CorrectionText } from "../../lib/checklist/checklist-draft";
 import { type CorrectionReason, distinctReasons } from "../../lib/checklist/correction-rule";
 import { type ChecklistProblem, type ChecklistRules, checkCorrection } from "../../schemas/checklist";
 import { REASON_MAX } from "../../schemas/survey/survey-text";
@@ -16,6 +17,9 @@ import { checklistProblemText } from "./checklist-copy";
 import { useProblemFocus } from "./use-problem-focus";
 
 type CorrectionBoxProps = {
+  /** What is typed: the caller keeps it, since the box goes away while its save runs (SV-403). */
+  form: CorrectionText;
+  onChange(form: CorrectionText): void;
   reasons: readonly CorrectionReason[];
   /** Opened by the server's 400 on `correction` (an entry put back after its removal, A-29). */
   server: boolean;
@@ -30,10 +34,9 @@ type CorrectionBoxProps = {
  * spec 6.2): why it is needed, then reason, basis date (from the visit's arrival to today) and basis text. One
  * correction covers every unit the save changes.
  */
-export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCancel }: CorrectionBoxProps) {
+export function CorrectionBox({ form, onChange, reasons, server, rules, pending, onSubmit, onCancel }: CorrectionBoxProps) {
   const t = useTranslations("OwnerLeads");
   const ids = { reason: useId(), date: useId(), text: useId() };
-  const [form, setForm] = useState({ reason: "", basisDate: "", basisText: "" });
   const [problems, setProblems] = useState<Record<string, ChecklistProblem>>({});
   const box = useRef<HTMLDivElement>(null);
   const focusProblem = useProblemFocus(box);
@@ -85,7 +88,7 @@ export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCan
           required
           rows={2}
           value={form.reason}
-          onChange={(reason) => setForm({ ...form, reason })}
+          onChange={(reason) => onChange({ ...form, reason })}
           error={error("reason", "text")}
         />
         <SurveyTextField
@@ -95,7 +98,7 @@ export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCan
           label={t("checklist.correction.basisDate")}
           required
           value={form.basisDate}
-          onChange={(basisDate) => setForm({ ...form, basisDate })}
+          onChange={(basisDate) => onChange({ ...form, basisDate })}
           error={error("basis.confirmedOn", "date")}
         />
         <SurveyTextField
@@ -104,7 +107,7 @@ export function CorrectionBox({ reasons, server, rules, pending, onSubmit, onCan
           required
           rows={2}
           value={form.basisText}
-          onChange={(basisText) => setForm({ ...form, basisText })}
+          onChange={(basisText) => onChange({ ...form, basisText })}
           error={error("basis.text", "text")}
         />
         <div className="flex flex-wrap gap-2">

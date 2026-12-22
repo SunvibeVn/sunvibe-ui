@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
@@ -139,6 +139,9 @@ describe("AssignDialog", () => {
     expect(screen.getByRole("dialog", { name: "Reassign lead" })).toBeTruthy();
     await screen.findByRole("option", { name: "Lan Nguyen · Sale" });
     expect(assigneeSelect().value).toBe("u-lan");
+    // React gives the form its newest action in an effect after the paint. A click before that runs the one that knew no
+    // list yet and asks for a person: one run in a few hundred was red for it (SV-404).
+    await act(async () => undefined);
 
     fireEvent.click(screen.getByRole("button", { name: "Assign" }));
 

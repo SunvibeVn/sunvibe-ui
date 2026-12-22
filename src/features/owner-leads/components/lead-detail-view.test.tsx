@@ -131,6 +131,17 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(held()).toBeUndefined();
   });
 
+  it("checklistDrafts_leadGoneOnTheRead_areForgottenWithTheTypedCorrection", async () => {
+    const forms = ["checklist:C1:dimensions", "checklist:C1:dimensions:correction"] as const;
+    for (const form of forms) tabDrafts.set({ userId: USER, leadId: LEAD, form }, "typed");
+    await openLead();
+    await fillRequalify();
+    Object.assign(server, { mark: { status: 503 }, lead: 404, survey: 404 });
+    await send();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(forms.map((form) => tabDrafts.get({ userId: USER, leadId: LEAD, form }))).toEqual([undefined, undefined]);
+  });
+
   it("requalifyDraft_answerLostAndBlockNotRead_goesWithTheReadThatAllowsNoMark", async () => {
     await openLead();
     await fillRequalify();
