@@ -12,6 +12,8 @@ import { type MediaUiError, toMediaUiError } from "../media-ui-error";
 // MEDIA_INTAKE_PAUSED holds it, reads the list and retries. A read-only or takeover-required checklist stops the queue
 // and the page reads the checklist again. A network error on the content PUT is "state unknown": the list says whether
 // the bytes arrived; only a photo still awaiting content is sent again, after 5, 15 and 45 s, then "Try again later".
+// A network error on the create is "state unknown" too: the record may exist, so the same `uploadKey` goes again after
+// the same waits, and the server answers it with that record (SV-192).
 
 export const MAX_PARALLEL_UPLOADS = 3;
 /** The waits before sending again after a state-unknown answer (spec 6.2). */
@@ -210,6 +212,17 @@ export function createUploadQueue(deps: UploadQueueDeps) {
     }
   }
 
+  /** The next wait after a state-unknown answer, or "Try again later" once the waits are used up. */
+  function sendLater(row: Row) {
+    if (row.unknownAttempts >= UNKNOWN_BACKOFF_MS.length) {
+      fail(row, { kind: "state-unknown" }, true);
+      return;
+    }
+    const ms = UNKNOWN_BACKOFF_MS[row.unknownAttempts];
+    row.unknownAttempts += 1;
+    wait(row, "retrying", ms, { kind: "state-unknown" });
+  }
+
   /** After a lost connection or an "in progress" answer: the list tells whether the bytes arrived. */
   async function recheck(row: Row) {
     set(row, { state: "checking", progress: null, controller: null });
@@ -232,13 +245,7 @@ export function createUploadQueue(deps: UploadQueueDeps) {
       return;
     }
     // Still awaiting content (or receiving, or the list could not be read): send again after the next wait.
-    if (row.unknownAttempts >= UNKNOWN_BACKOFF_MS.length) {
-      fail(row, { kind: "state-unknown" }, true);
-      return;
-    }
-    const ms = UNKNOWN_BACKOFF_MS[row.unknownAttempts];
-    row.unknownAttempts += 1;
-    wait(row, "retrying", ms, { kind: "state-unknown" });
+    sendLater(row);
   }
 
   async function send(row: Row) {
@@ -323,14 +330,22 @@ export function createUploadQueue(deps: UploadQueueDeps) {
           return;
         }
         if (error.kind === "limit-pending") wait(row, "queued", PENDING_RETRY_MS, error);
+        // The answer was lost, not the create: the row keeps its key, which finds the record if there is one (SV-192).
+        else if (error.kind === "state-unknown") sendLater(row);
         else fail(row, error);
         return;
       }
       const media = result.data.media;
       row.mediaId = media?.id ?? null;
+      row.unknownAttempts = 0;
       deps.onAnswer(result.data.setVersion);
       if (row.mediaId === null) {
         fail(row, { kind: "retry" });
+        return;
+      }
+      // A replay of a record that ran out or was removed while the connection was gone: it takes no bytes any more.
+      if (media?.removed || media?.status === "UPLOAD_EXPIRED" || media?.status === "CANCELLED") {
+        fail(row, { kind: "upload-again" });
         return;
       }
       // A replay of a photo whose bytes the server already has: nothing to send.

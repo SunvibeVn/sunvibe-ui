@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 
 import { megabytes } from "../../lib/checklist/media-form";
 import { mediaErrorText } from "../../lib/checklist/media-messages";
-import { uploadRowStatus } from "../../lib/checklist/media-panel-model";
+import { uploadRowAgain, uploadRowStatus } from "../../lib/checklist/media-panel-model";
 import type { UploadRow } from "../../lib/checklist/media-upload-queue";
 
 import { useChecklistPage } from "./checklist-context";
@@ -28,8 +28,7 @@ function Row({ row }: { row: UploadRow }) {
       : ((view.groups?.identification?.content?.spaces ?? []).find((space) => space.spaceId === row.placement.spaceId)?.code ?? null);
   const item = row.mediaId === null ? null : media.itemOf(row.mediaId);
   const shown = uploadRowStatus(row, item);
-  // The record still waits for these bytes: send them again; a new photo would be refused as a duplicate (A-16).
-  const awaiting = item?.status === "AWAITING_CONTENT" || item?.status === "RECEIVING";
+  const again = uploadRowAgain(row, item);
   const percent = row.progress && row.progress.total > 0 ? Math.min(100, Math.round((row.progress.sent / row.progress.total) * 100)) : 0;
   const finished = ["ready", "notAccepted", "removed", "failed", "stopped"].includes(shown.state);
   const errorText = row.error === null ? null : mediaErrorText(row.error, t, { maxFileBytes: media.list?.limits?.maxFileBytes ?? null });
@@ -83,16 +82,10 @@ function Row({ row }: { row: UploadRow }) {
             {t("checklist.media.rows.showMatch")}
           </a>
         )}
-        {(shown.state === "failed" || shown.state === "stopped") && awaiting ? (
-          <Button variant="secondary" className={ACTION} onClick={() => media.tryAgain(row.id)}>
-            {t("checklist.media.rows.tryAgain")}
+        {again !== null && (
+          <Button variant="secondary" className={ACTION} onClick={() => (again === "same" ? media.tryAgain(row.id) : media.uploadAgain(row.id))}>
+            {t(again === "same" ? "checklist.media.rows.tryAgain" : "checklist.media.rows.uploadAgain")}
           </Button>
-        ) : (
-          (shown.state === "failed" || shown.state === "notAccepted" || shown.state === "stopped") && (
-            <Button variant="secondary" className={ACTION} onClick={() => media.uploadAgain(row.id)}>
-              {t("checklist.media.rows.uploadAgain")}
-            </Button>
-          )
         )}
         <Button variant="ghost" className={ACTION} onClick={() => media.cancelRow(row.id)}>
           {finished || shown.state === "processing" ? t("checklist.media.rows.dismiss") : t("checklist.media.rows.cancel")}

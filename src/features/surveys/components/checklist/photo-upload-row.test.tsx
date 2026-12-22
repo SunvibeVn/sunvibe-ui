@@ -43,6 +43,16 @@ describe("PhotoUploadRows (survey-media spec 6.2 Uploader; SM-27)", () => {
     expect(uploadAgain).not.toHaveBeenCalled();
   });
 
+  it("a file whose create lost its answer is tried again with its own key, never as a new photo (SV-192)", () => {
+    const { tryAgain, uploadAgain } = setup([
+      uploadRow({ state: "failed", mediaId: null, error: { kind: "state-unknown" }, giveUp: true }),
+    ]);
+    expect(buttons()).toEqual(["Try again", "Dismiss"]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(tryAgain).toHaveBeenCalledWith("upload-1");
+    expect(uploadAgain).not.toHaveBeenCalled();
+  });
+
   it("a photo that can no longer be finished, or was not accepted, is uploaded as a new photo", () => {
     const { uploadAgain } = setup(
       [

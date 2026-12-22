@@ -491,3 +491,96 @@ describe("upload queue recovery (review fixes: the server record of a row)", () 
     expect(creates).toHaveLength(1);
   });
 });
+
+describe("upload queue: a lost answer to the create (SV-192)", () => {
+  const NETWORK = { ok: false, kind: "network" } as const;
+
+  it("networkErrorOnCreate_sameKeyBackoff: creates again with the same key after 5, 15 and 45 s", async () => {
+    const { queue, createReplies, creates, uploads, states } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK);
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["retrying"]);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(creates).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(creates).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(creates).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K1", "K1", "K1"]);
+    expect(uploads).toHaveLength(1);
+    expect(states()).toEqual(["uploading"]);
+  });
+
+  it("networkErrorOnCreate_replayGetsTheBytes: the record the lost create made receives the photo", async () => {
+    const { queue, createReplies, uploads, finishUploads, states } = setup();
+    createReplies.push(NETWORK, { ...created("M7"), status: 200 } as ApiResult<MediaCreated>);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(uploads.map((input) => input.mediaId)).toEqual(["M7"]);
+    finishUploads();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+  });
+
+  it("networkErrorOnCreate_noFileOfTheBatchFails: twenty files over a 10 s outage all arrive with their own keys", async () => {
+    let down = true;
+    const keys: string[] = [];
+    const { queue, finishUploads, states } = setup({
+      create: (_checklistId, input) => {
+        if (down) return Promise.resolve(NETWORK);
+        keys.push(input.uploadKey);
+        return Promise.resolve(created(`M-${input.uploadKey}`));
+      },
+    });
+    queue.add(Array.from({ length: 20 }, () => file()), placement);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(states()).not.toContain("failed");
+    down = false;
+    for (let round = 0; round < 10; round += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      finishUploads();
+    }
+    await settle();
+    expect(states()).toEqual(Array.from({ length: 20 }, () => "processing"));
+    expect(new Set(keys).size).toBe(20);
+  });
+
+  it("networkErrorOnCreate_givesUpAfterTheWaits: then 'Try again' keeps the key", async () => {
+    const { queue, createReplies, creates, lists } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK, NETWORK);
+    lists.push(listWith({ id: "M9", status: "READY" }));
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", giveUp: true, mediaId: null, error: { kind: "state-unknown" } });
+
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K1", "K1", "K1", "K1"]);
+    expect(queue.rows()[0]).toMatchObject({ state: "uploading", giveUp: false });
+  });
+
+  it("the waits of the bytes start fresh once the create was answered", async () => {
+    const { queue, createReplies, uploadReplies, uploads, lists, states } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK);
+    const awaiting = listWith({ id: "M1", status: "AWAITING_CONTENT" });
+    uploadReplies.push(NETWORK);
+    lists.push(awaiting);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(states()).toEqual(["retrying"]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(uploads).toHaveLength(2);
+  });
+
+  it("replayOfAnExpiredRecord_needsANewPhoto: a record that ran out while the connection was gone takes no bytes", async () => {
+    const { queue, createReplies, uploads } = setup();
+    createReplies.push(NETWORK, created("M7", "UPLOAD_EXPIRED"));
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", mediaId: "M7", error: { kind: "upload-again" } });
+    expect(uploads).toHaveLength(0);
+  });
+});

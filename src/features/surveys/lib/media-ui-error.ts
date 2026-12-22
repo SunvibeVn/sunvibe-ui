@@ -44,7 +44,10 @@ export type MediaUiErrorKind =
   | "malformed"
   | "correction-required"
   | "validation"
-  /** A network error on the content PUT: the uploader reads the list before it sends again (SM-22). */
+  /**
+   * A network error on the content PUT (the uploader reads the list before it sends again, SM-22) or on the create (the
+   * record may exist: the uploader sends the same `uploadKey` again, SV-192).
+   */
   | "state-unknown"
   | "aborted"
   | "retry";
@@ -62,7 +65,7 @@ export type MediaUiError = {
   correlationId?: string;
 };
 
-/** Which call failed: a network error means "state unknown" only on the content upload. */
+/** Which call failed: a network error means "state unknown" only on the create and the content upload. */
 export type MediaCallContext = "list" | "create" | "upload" | "image" | "remove" | "hold";
 
 /** The two outcomes that are not an API answer: an aborted upload and an image that is not a JPEG. */
@@ -110,7 +113,7 @@ export function toMediaUiError(result: ApiResult<unknown> | LocalFailure, contex
     case "unavailable":
       return { kind: "unavailable" };
     case "network":
-      return { kind: context === "upload" ? "state-unknown" : "retry" };
+      return { kind: context === "upload" || context === "create" ? "state-unknown" : "retry" };
     case "aborted":
       return { kind: "aborted" };
     case "not-jpeg":

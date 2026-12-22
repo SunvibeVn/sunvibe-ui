@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChecklistView, MediaItem, MediaList } from "../../types";
+import type { MediaUiErrorKind } from "../media-ui-error";
 import { A, B, emptyContent, P1, P2, viewOf } from "./fixtures.test-support";
 import { withoutHeldDetails } from "./media-held-details";
-import { mediaPanelModel, PANEL_ACTIONS, removalAction, removalNeedsCorrection, uploadRowStatus, viewedCard } from "./media-panel-model";
+import { mediaPanelModel, PANEL_ACTIONS, removalAction, removalNeedsCorrection, uploadRowAgain, uploadRowStatus, viewedCard } from "./media-panel-model";
 
 /** A PARTS checklist with spaces P101 (P1) and P102 (P2), held by A and editable for A. */
 function viewFor(overrides: Partial<ChecklistView> = {}): ChecklistView {
@@ -288,6 +289,43 @@ describe("uploadRowStatus (SM-27: each row its own state, never ready before the
   it("keeps the queue's own state before that", () => {
     expect(uploadRowStatus(row("uploading"), item("M1", { status: "READY" }))).toEqual({ state: "uploading", reason: null });
     expect(uploadRowStatus({ state: "failed", mediaId: null }, null)).toEqual({ state: "failed", reason: null });
+  });
+});
+
+describe("uploadRowAgain (SV-192, SV-195: how a file that did not arrive is sent again)", () => {
+  type Row = Parameters<typeof uploadRowAgain>[0];
+  const row = (state: Row["state"], error: MediaUiErrorKind | null = null, mediaId: string | null = null): Row => ({
+    state,
+    mediaId,
+    error: error === null ? null : { kind: error },
+  });
+
+  it("keeps the key of a file whose create may have made a record", () => {
+    expect(uploadRowAgain(row("failed", "state-unknown"), null)).toBe("same");
+    expect(uploadRowAgain(row("failed", "retry"), null)).toBe("same");
+    expect(uploadRowAgain(row("stopped"), null)).toBe("same");
+  });
+
+  it("keeps the record that still awaits the bytes, or that no list could tell about", () => {
+    expect(uploadRowAgain(row("failed", "retry", "M1"), item("M1", { status: "AWAITING_CONTENT" }))).toBe("same");
+    expect(uploadRowAgain(row("stopped", null, "M1"), item("M1", { status: "RECEIVING" }))).toBe("same");
+    expect(uploadRowAgain(row("failed", "state-unknown", "M1"), null)).toBe("same");
+  });
+
+  it("makes a new photo where the record can take no bytes or the server refused the file", () => {
+    expect(uploadRowAgain(row("failed", "upload-again", "M1"), item("M1", { status: "UPLOAD_EXPIRED" }))).toBe("new");
+    expect(uploadRowAgain(row("failed", "state-unknown", "M1"), item("M1", { status: "UPLOAD_EXPIRED" }))).toBe("new");
+    expect(uploadRowAgain(row("failed", "state-unknown", "M1"), item("M1", { status: "AWAITING_CONTENT", removed: { at: "x", byUserId: A, kind: "HOLDER" } }))).toBe("new");
+    expect(uploadRowAgain(row("failed", "duplicate"), null)).toBe("new");
+    expect(uploadRowAgain(row("processing", null, "M1"), item("M1", { status: "REJECTED" }))).toBe("new");
+    expect(uploadRowAgain(row("stopped", null, "M1"), null)).toBe("new");
+  });
+
+  it("is null for a file on its way or done", () => {
+    for (const state of ["waiting", "hashing", "creating", "uploading", "checking", "retrying", "queued", "processing"] as const) {
+      expect(uploadRowAgain(row(state, null, "M1"), null)).toBeNull();
+    }
+    expect(uploadRowAgain(row("processing", null, "M1"), item("M1"))).toBeNull();
   });
 });
 

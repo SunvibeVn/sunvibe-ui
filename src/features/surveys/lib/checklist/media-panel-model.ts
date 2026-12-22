@@ -6,6 +6,7 @@ import type {
   MediaList,
   MediaStatusReason,
 } from "../../types";
+import type { MediaUiError } from "../media-ui-error";
 
 // The Photos panel of the checklist page (survey-media spec 6.2, 4.6; SM-29): required and optional pairs with their
 // coverage, the grid by placement and category, the not accepted and removed lists, and what this viewer may do. Only
@@ -179,6 +180,25 @@ export function uploadRowStatus(
     default:
       return { state: "processing", reason: null };
   }
+}
+
+/**
+ * How a file that did not arrive is sent again; null while it is on its way or done. `same`: its own key and record,
+ * because the create may have made a record whose answer was lost, or the record still awaits these bytes; a new photo
+ * of the same bytes would be refused as its duplicate (A-16, SV-192). `new`: a new photo, where the record can take no
+ * bytes any more or the server refused the file.
+ */
+export function uploadRowAgain(
+  row: Parameters<typeof uploadRowStatus>[0] & { error: MediaUiError | null },
+  item: MediaItem | null,
+): "same" | "new" | null {
+  const { state } = uploadRowStatus(row, item);
+  if (state === "notAccepted") return "new";
+  if (state !== "failed" && state !== "stopped") return null;
+  if (item?.removed || item?.status === "UPLOAD_EXPIRED" || item?.status === "CANCELLED") return "new";
+  if (item?.status === "AWAITING_CONTENT" || item?.status === "RECEIVING") return "same";
+  if (row.error?.kind === "state-unknown") return "same";
+  return row.mediaId === null && (state === "stopped" || row.error?.kind === "retry") ? "same" : "new";
 }
 
 export function mediaPanelModel(view: ChecklistView, list: MediaList, viewerUserId: string): MediaPanelModel {
