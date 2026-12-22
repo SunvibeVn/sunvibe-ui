@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
@@ -24,6 +25,7 @@ configure({ asyncUtilTimeout: 10_000 });
 
 const USER = "01JE2EUSERA0000000000000AA";
 const LEAD = "01JE2EHEAD0000000000000004";
+const APPOINTMENT = "01JE2EAPP00000000000000001";
 const H = en.OwnerLeads.history;
 
 /** Entry `no` of the lead: one a minute, the first is the owner's form. */
@@ -40,29 +42,89 @@ const server = {
   version: 3,
   /** The History, oldest first. */
   history: [] as LeadActivity[],
-  /** The reads of the lead itself and of its History, in order. */
+  /** False: the API before sunvibe-server #167, with only the POST on the History path. */
+  pages: true,
+  /** What the survey block holds besides its lead. */
+  survey: {} as object,
+  /** The reads in order: "lead", "newest" page of the History, or "older than <number>". */
   reads: [] as string[],
+  /** The status the reads of the lead get. */
+  lead: 200,
+  /** The status the next reads of the History get instead of a page. */
+  refuse: null as number | null,
+  /** Holds the reads of the History until it resolves. */
+  gate: null as Promise<void> | null,
+  /** "lost": the next note is saved and its answer lost; a code: it is refused with this 409. */
+  nextNote: null as "lost" | "CONCURRENT_MODIFICATION" | "IDEMPOTENCY_KEY_REUSED" | null,
+  /** The keys the notes came with, and the entry each one saved. */
+  keys: [] as (string | null)[],
+  saved: new Map<string, LeadActivity>(),
 };
+const PAGE = 50;
 
 const json = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const summary = () => ({ id: LEAD, status: server.status, version: server.version, lastActivityAt: server.history.at(-1)?.occurredAt });
 
-function saveNote(note: string): Response {
+/** Someone else's entry, or an earlier one of this person. */
+const arrives = (note: string): LeadActivity => {
   const activity: LeadActivity = { ...entry(server.history.length + 1), type: "NOTE_ADDED", note, actorUserId: USER, actorName: "Anh Sale" };
   server.history.push(activity);
-  return json(201, { activity, lead: summary() });
+  return activity;
+};
+
+/** The note as the API keeps it: the same key gives the first entry back, with the lead as it is now. */
+function saveNote(note: string, key: string | null): Response {
+  const { nextNote } = server;
+  server.nextNote = null;
+  server.keys.push(key);
+  if (nextNote !== null && nextNote !== "lost") return json(409, { code: nextNote, correlationId: "c-409" });
+  const first = key === null ? undefined : server.saved.get(key);
+  if (first === undefined && server.status === "REJECTED") return json(409, { code: "INVALID_STATE_TRANSITION" });
+  const activity = first ?? arrives(note);
+  if (key !== null) server.saved.set(key, activity);
+  if (nextNote === "lost") throw new TypeError("the connection was lost");
+  const answered = json(201, { activity, lead: summary() });
+  if (first !== undefined) answered.headers.set("Idempotent-Replayed", "true");
+  return answered;
+}
+
+/** One page: 50 entries older than the cursor, which is the number of the oldest entry given before. */
+async function historyPage(cursor: string | null): Promise<Response> {
+  const end = cursor === null ? server.history.length : Number(cursor) - 1;
+  const start = Math.max(0, end - PAGE);
+  server.reads.push(cursor === null ? "newest" : `older than ${cursor}`);
+  const answered =
+    server.refuse !== null
+      ? json(server.refuse, { code: "X", correlationId: "c-read" })
+      : json(200, {
+          items: server.history.slice(start, end).reverse(),
+          totalElements: server.history.length,
+          hasMore: start > 0,
+          nextCursor: start > 0 ? String(start + 1) : null,
+        });
+  await server.gate;
+  return answered;
 }
 
 async function answer(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   if (pathname.endsWith("/auth/session/refresh")) {
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALE"] } });
   }
-  if (pathname.endsWith("/survey")) return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [] });
+  if (pathname.endsWith("/survey")) return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], ...server.survey });
+  if (pathname.includes(`/${APPOINTMENT}/`)) {
+    // Both survey commands of these tests answer with their History row, as every survey command does.
+    const type = pathname.endsWith("/checklists") ? "CHECKLIST_STARTED" : "SURVEY_CANCELLED";
+    const historyEntry: LeadActivity = { ...entry(server.history.length + 1), type, note: undefined, referenceId: APPOINTMENT, referenceNo: 1 };
+    server.history.push(historyEntry);
+    return json(200, { lead: { status: server.status, version: server.version }, survey: null, historyEntry });
+  }
   if (pathname.endsWith("/activities")) {
-    if (request.method === "POST") return saveNote(((await request.json()) as { note: string }).note);
-    // The API before sunvibe-server #167 has only the POST on this path.
+    if (request.method === "POST") {
+      return saveNote(((await request.json()) as { note: string }).note, request.headers.get("Idempotency-Key"));
+    }
+    if (server.pages) return historyPage(searchParams.get("cursor"));
     return json(405, { code: "MALFORMED_REQUEST", message: "Request method 'GET' is not supported" });
   }
   if (pathname.endsWith("/status-changes")) {
@@ -73,21 +135,25 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     server.reads.push("lead");
+    if (server.lead !== 200) return json(server.lead, { code: "X" });
     return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", activities: server.history, duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
 
-async function openLead() {
-  const page = render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <RequireSession texts={englishSessionTexts}>
+const page = (mode: "visible" | "hidden" = "visible") => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <RequireSession texts={englishSessionTexts}>
+      <Activity mode={mode}>
         <LeadDetailView leadId={LEAD} />
-      </RequireSession>
-    </NextIntlClientProvider>,
-  );
-  await screen.findByRole("heading", { level: 2, name: H.title });
-  return page;
+      </Activity>
+    </RequireSession>
+  </NextIntlClientProvider>
+);
+async function openLead() {
+  const drawn = render(page());
+  await screen.findByText(H.title, { selector: "h2" });
+  return drawn;
 }
 
 const card = () => screen.getByText(H.title, { selector: "h2" }).closest("section") as HTMLElement;
@@ -111,10 +177,30 @@ const save = () => press(button(H.save));
 beforeAll(() => {
   // jsdom lays nothing out: it has no scrollIntoView.
   Element.prototype.scrollIntoView = () => undefined;
+  // It has the dialog element but not its methods.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+  };
 });
 
 beforeEach(() => {
-  Object.assign(server, { status: "ON_HOLD", version: 3, history: entries(3), reads: [] });
+  Object.assign(server, {
+    status: "ON_HOLD",
+    version: 3,
+    history: entries(3),
+    pages: true,
+    survey: {},
+    reads: [],
+    lead: 200,
+    refuse: null,
+    gate: null,
+    nextNote: null,
+    keys: [],
+    saved: new Map(),
+  });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -125,8 +211,46 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// Pins of the page before the paged read: true with it too, and against a server that has no such read.
+describe.each([
+  ["the paged read", true],
+  ["no paged read", false],
+])("LeadHistory, the row of a survey command, a server with %s", { timeout: 40_000 }, (_name, pages) => {
+  beforeEach(() => {
+    server.pages = pages;
+  });
+
+  it("shows the row of a started checklist at once, without another read", async () => {
+    server.survey = { checklistStart: { allowed: true, visitAppointmentId: APPOINTMENT, intakeDeclarationRequired: false } };
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const reads = server.reads.length;
+    await press(await screen.findByText(/^Start checklist/, { selector: "button" }));
+    await waitFor(() => expect(rows().at(-1)).toEqual(["4", "Checklist #1 started"]));
+    expect(server.reads).toHaveLength(reads);
+  });
+
+  it("shows the row of a cancelled survey at once, without another read", async () => {
+    server.survey = { appointments: [{ id: APPOINTMENT, appointmentNo: 1, status: "SCHEDULED", version: 1, startAt: "2099-01-01T03:00:00Z", endAt: "2099-01-01T04:00:00Z" }] };
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const reads = server.reads.length;
+    await press(await screen.findByText(en.OwnerLeads.survey.actions.cancel, { selector: "button" }));
+    const reason = screen.getByLabelText(new RegExp(`^${en.OwnerLeads.survey.cancelDialog.reason}`), { selector: "select" }) as HTMLSelectElement;
+    fireEvent.change(reason, { target: { value: reason.options[1].value } });
+    await press(button(en.OwnerLeads.survey.form.save));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(rows().at(-1)?.[0]).toBe("4");
+    expect(server.reads).toHaveLength(reads);
+  });
+});
+
 // Pins of the page as it was before the paged read: they stay true against a server that has no such read.
 describe("LeadHistory, a server without the paged read", { timeout: 40_000 }, () => {
+  beforeEach(() => {
+    server.pages = false;
+  });
+
   it("shows every entry the lead carries, oldest first and numbered from 1", async () => {
     server.history = entries(60);
     await openLead();
