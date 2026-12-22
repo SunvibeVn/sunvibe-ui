@@ -488,6 +488,7 @@ describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 
     localStorage.clear();
     sessionStorage.clear();
   });
+  afterEach(() => vi.restoreAllMocks());
 
   it("selection_urlChangedAndBack_isEmpty", async () => {
     showAs(["SALE_LEADER"], ASSIGNED);
@@ -496,15 +497,14 @@ describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 
     fireEvent.click(boxOf("SV-E2EA-L007"));
     expect(screen.getByText("1 lead selected")).toBeTruthy();
 
-    // No answer for the other URL arrives, so the rows of the first one are still those on hand when it comes back.
+    // No answer arrives any more, so the rows of the first URL are still the ones selected on when it comes back.
     vi.mocked(listLeads).mockReturnValue(new Promise(() => undefined));
     showAs(["SALE_LEADER"], "scope=all&status=CONTACTED");
     await act(async () => view.rerender(list()));
     expect(screen.queryByText(/leads? selected$/)).toBeNull();
-    vi.mocked(listLeads).mockImplementation(async () => listAnswer());
     showAs(["SALE_LEADER"], ASSIGNED);
     await act(async () => view.rerender(list()));
-    await screen.findAllByRole("checkbox", { name: "Select SV-E2EA-L007" });
+    expect(screen.getAllByRole("checkbox", { name: "Select SV-E2EA-L007" }).length).toBeGreaterThan(0);
     expect(screen.queryByText(/leads? selected$/)).toBeNull();
     expect(boxOf("SV-E2EA-L007").checked).toBe(false);
   });
@@ -539,6 +539,5 @@ describe("LeadListView, what a selection and a result belong to (SV-297 c; spec 
     for (const call of history) expect(call).not.toHaveBeenCalled();
     expect(window.location.href).toBe(url);
     expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
-    vi.restoreAllMocks();
   });
 });

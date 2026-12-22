@@ -470,6 +470,27 @@ describe("GroupPanel: the correction typed for a save (SV-403)", () => {
     expect(reason().value).toBe("Seen again");
   });
 
+  it("correction_itsEditTakenBackWhileAnotherStays_isNotOfferedForTheOther", async () => {
+    await typeCorrection({ kind: "failed", error: { kind: "retry" } });
+    await press(withCorrection());
+    type(1, "Attic room");
+    type(0, "");
+    await press(saveButton());
+    expect(reason().value).toBe("");
+  });
+
+  it("correction_sentForTwoEditsAndOneTakenBack_isKept", async () => {
+    const lost: CommandOutcome = { kind: "failed", error: { kind: "retry" } };
+    await typeCorrection(lost, asked, lost);
+    await press(withCorrection());
+    type(1, "Attic room");
+    await press(saveButton());
+    await press(withCorrection());
+    type(0, "");
+    await press(saveButton());
+    expect(reason().value).toBe("Seen again");
+  });
+
   it.each(["saved", "cancelled", "edits taken back"] as const)("correction_%s_isNotThereForTheNextOne", async (end) => {
     await typeCorrection(end === "saved" ? { kind: "saved" } : { kind: "failed", error: { kind: "retry" } });
     if (end === "cancelled") fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));

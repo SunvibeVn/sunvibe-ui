@@ -448,7 +448,7 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
     expect(full[0].aborted).toBe(false);
   }
 
-  it("download_photoRemovedFromItsViewer_stops", async () => {
+  it("download_viewerLeftForTheRemovalOfItsPhoto_stops", async () => {
     await downloadPhoto();
     await act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" })));
     expect(full[0].aborted).toBe(true);
@@ -488,5 +488,7 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
     await waitFor(() => expect(screen.queryByText("Key under the mat")).toBeNull());
     expect(screen.queryByText(/Binh Leader since/)).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
+    // The images go too, not only the texts.
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:photo");
   });
 });
