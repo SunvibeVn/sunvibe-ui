@@ -12,8 +12,10 @@ import {
 import { API_URL } from "../../support/api";
 import {
   ADMIN,
+  bearerOf,
   CUSTOMER,
   type E2eAccount,
+  isApiRequest,
   LEADER,
   type LoginFormOptions,
   missingAuthEnvironment,
@@ -220,6 +222,10 @@ export const T = {
   entrySaved: "Entry saved.",
   activityRequired: "Enter the activity.",
   activityTooLong: (max: number) => `The activity has at most ${max} characters.`,
+  /** The History read in pages of 50 (SV-055). */
+  historyNewest: (shown: number, total: number) => `Showing the newest ${shown} of ${total} entries.`,
+  historyAll: (total: number) => `All ${total} entries are shown.`,
+  historyOlder: "Show older entries",
   historyRuleNoEdit: "Earlier entries cannot be edited or deleted.",
   copyPhone: "Copy phone number",
   copyEmail: "Copy email",
@@ -287,6 +293,28 @@ export const isDetailCall = (call: ApiCall, leadId?: string): boolean =>
   (leadId === undefined
     ? /^\/api\/v1\/staff\/owner-leads\/[^/]+$/.test(call.url.pathname)
     : call.url.pathname === `${LEADS_PATH}/${leadId}`);
+
+/** The History of a lead: `GET` reads one page, `POST` adds a note. */
+export const historyPath = (lead: FixtureLead): string => `${LEADS_PATH}/${lead.id}/activities`;
+
+/**
+ * Adds notes to a lead over the API as the person signed in on `page`, in this order: a long History typed in the row
+ * would take minutes. The token comes from the page's own read of that lead while `open` runs; it is never printed.
+ */
+export async function noteWriter(page: Page, lead: FixtureLead, open: () => Promise<void>): Promise<(notes: string[]) => Promise<void>> {
+  const read = page.waitForRequest((request) => isApiRequest(request, "GET", historyPath(lead)));
+  await open();
+  const token = await bearerOf(await read);
+  return async (notes) => {
+    for (const note of notes) {
+      const answer = await page.request.post(`${API_URL}${historyPath(lead)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        data: { note },
+      });
+      expect(answer.status(), "the API saves a note").toBe(201);
+    }
+  };
+}
 
 /** List reads held by holdReads: `count()` of them so far; `release()` lets every one go to the API. */
 export type HeldReads = { count(): number; release(): Promise<void> };
