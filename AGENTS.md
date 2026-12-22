@@ -51,9 +51,10 @@ Next.js 16.4 (App Router, React 19.3) web app for sunvibe.vn. Package manager: n
   Forms: native <form action> + useActionState with client-function actions (no Server Actions for auth) + zod 4
   schemas. Data fetching: openapi-fetch clients (no query library). i18n: next-intl, Vietnamese messages in
   src/i18n/messages/vi.json; the staff workspace reads English messages from src/i18n/messages/en.json through its
-  own provider (workspace layout). Each area sends the browser only the namespaces its client components read
-  (src/i18n/area-messages.server.ts; area-messages.test.ts checks every page). A new namespace is sent everywhere in its
-  language until that file names it; a client component calls useTranslations with a literal namespace.
+  own provider (WorkspaceMessagesProvider in the workspace layout: every English text, as one script and never as a prop,
+  because a prop is in the HTML of every page). Each Vietnamese area sends the browser only the namespaces its client
+  components read (src/i18n/area-messages.server.ts; area-messages.test.ts checks every page). A new Vietnamese
+  namespace is sent everywhere until that file names it; a client component calls useTranslations with a literal namespace.
 
 ## API access (see .cursor/rules/data-fetching.mdc)
 - ADR-001: the browser calls Spring Boot directly at NEXT_PUBLIC_API_URL (publicEnv.apiUrl). No BFF.
