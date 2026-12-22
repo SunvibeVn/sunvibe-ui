@@ -120,6 +120,15 @@ describe("passedBlockers (spec 4.5, U-3)", () => {
     expect(passedBlockers(submitted(), cleared)).toEqual([]);
   });
 
+  // SV-089 (b): a server newer than this page may name a rule the page has no text for.
+  it("passedBlockers_ruleThisPageDoesNotKnow_stillBlocks", () => {
+    const names = ["hazards", "lease.conflict", "toString"] as unknown as [];
+    const view = submitted({ decisionBlockedBy: names });
+    expect(passedBlockers(view, EMPTY_REVIEW_FORM)).toEqual(["HAZARDS", "OTHER"]);
+    expect(reviewProblems(form({ outcome: "PASSED" }), submitted({ decisionBlockedBy: ["lease.conflict"] })).fields).toEqual({ outcome: "notAllowed" });
+    expect(reviewProblems(form({ outcome: "NEEDS_CHANGES", needsChangesKind: "RESURVEY_REQUIRED", reason: "See again" }), view).fields).toEqual({});
+  });
+
   it("does not count a mark on a photo outside the frozen set", () => {
     expect(passedBlockers(submitted(), withMark(EMPTY_REVIEW_FORM, "OTHER", { rejected: true, reason: "x" }))).toEqual([]);
   });
@@ -292,6 +301,7 @@ describe("the texts of a refused decision (spec 7.3, 6.3)", () => {
       EVIDENCE_UNAVAILABLE: "A frozen photo is held or has lost its content.",
       APPOINTMENT: "A survey is still scheduled on this lead.",
       EVIDENCE_COVERAGE: "A required photo pair is not covered by an accepted photo.",
+      OTHER: "The server names a rule this page does not know. Reload the page to see it.",
     } as const;
     for (const [rule, text] of Object.entries(rules)) expect(t(ruleTextKey(rule as keyof typeof rules))).toBe(text);
   });

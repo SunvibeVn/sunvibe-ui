@@ -796,7 +796,8 @@
           "EVIDENCE_REJECTED": "A photo is marked Not accepted.",
           "EVIDENCE_UNAVAILABLE": "A frozen photo is held or has lost its content.",
           "APPOINTMENT": "A survey is still scheduled on this lead.",
-          "EVIDENCE_COVERAGE": "A required photo pair is not covered by an accepted photo."
+          "EVIDENCE_COVERAGE": "A required photo pair is not covered by an accepted photo.",
+          "OTHER": "The server names a rule this page does not know. Reload the page to see it."
         },
         "errors": {
           "notAllowed": "This decision is not allowed now.",
