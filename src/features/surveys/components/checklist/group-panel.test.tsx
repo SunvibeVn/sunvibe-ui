@@ -10,6 +10,7 @@ import en from "@/i18n/messages/en.json";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
+import { spaceCodes } from "../../lib/checklist/readiness-view";
 import type { ChecklistView } from "../../types";
 
 const session = vi.hoisted(() => ({ status: "signed-in" }));
@@ -35,6 +36,7 @@ function controller(overrides: Partial<ChecklistController> = {}): ChecklistCont
     leadId: view.leadId ?? "",
     checklistId: view.id ?? "",
     view,
+    spaceCodes: spaceCodes(view),
     ctx: contextOf(view),
     rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: A },
     locks: NO_LOCKS,

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
 import type { EligibleAssignee, LeadSummary } from "@/features/lead-shared";
 import { tabDrafts } from "@/features/lead-shared/client";
@@ -90,13 +90,12 @@ function showAs(roles: string[], query: string) {
   navigation.query = serializeListState(parseListState(new URLSearchParams(query), viewerOf(roles)));
 }
 
-function renderList() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <LeadListView />
-    </NextIntlClientProvider>,
-  );
-}
+const list = () => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <LeadListView />
+  </NextIntlClientProvider>
+);
+const renderList = () => render(list());
 
 /** The table and the cards both render in jsdom: the first box of a code is the table's. */
 const boxOf = (code: string): HTMLInputElement =>
@@ -237,6 +236,129 @@ describe("LeadListView with no lead to show", () => {
     showAs(["SALE_LEADER"], query);
     renderList();
     expect(await screen.findByText(text)).toBeTruthy();
+  });
+});
+
+describe("LeadListView when its tab is shown again (SV-200)", () => {
+  /** The browser says the tab is on screen again. */
+  const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  const NEW = lead("L020", "ASSIGNED", 1, "u-sale");
+  const withNew = (): ApiResult<LeadPage> => ({
+    ok: true,
+    status: 200,
+    replayed: false,
+    data: { items: [NEW, ...ROWS], page: 0, size: 20, totalElements: 4 },
+  });
+
+  beforeEach(() => {
+    vi.mocked(listLeads).mockReset().mockImplementation(async () => listAnswer());
+    vi.mocked(listWards).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    vi.mocked(listAssignees).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: STAFF });
+    session.status = "signed-in";
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    session.status = "signed-in";
+  });
+
+  async function openList(query = "scope=all&status=ASSIGNED&status=REJECTED") {
+    showAs(["SALE_LEADER"], query);
+    const view = renderList();
+    await screen.findAllByRole("link", { name: "View SV-E2EA-L007" });
+    return view;
+  }
+
+  it("reads once behind the rows and shows the new lead; a half-typed code stays", async () => {
+    await openList();
+    const code = screen.getByRole<HTMLInputElement>("textbox", { name: "Request code" });
+    fireEvent.change(code, { target: { value: "SV-AB2" } });
+    let land: (answer: ApiResult<LeadPage>) => void = () => undefined;
+    vi.mocked(listLeads).mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("link", { name: "View SV-E2EA-L007" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Loading leads…")).toBeNull();
+
+    await act(async () => land(withNew()));
+    expect(screen.getAllByRole("link", { name: "View SV-E2EA-L020" }).length).toBeGreaterThan(0);
+    expect(code.value).toBe("SV-AB2");
+    expect(screen.getByRole("textbox", { name: "Request code" })).toBe(code);
+  });
+
+  it("reads nothing while leads are selected or their dialog is open: the work stays", async () => {
+    await openList();
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(1);
+    expect(boxOf("SV-E2EA-L007").checked).toBe(true);
+
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    const dialog = await selectAndOpen();
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(1);
+    expect((within(dialog).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement).value).toBe("Chuyển lead");
+  });
+
+  it("an answer that arrives after the user started to select does not take the selection", async () => {
+    await openList();
+    let land: (answer: ApiResult<LeadPage>) => void = () => undefined;
+    vi.mocked(listLeads).mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    await comeBack();
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    await act(async () => land(withNew()));
+    expect(boxOf("SV-E2EA-L007").checked).toBe(true);
+    expect(screen.getByText("1 lead selected")).toBeTruthy();
+  });
+
+  it("a 403 lands also after the user started to select", async () => {
+    await openList();
+    let land: (answer: ApiResult<LeadPage>) => void = () => undefined;
+    vi.mocked(listLeads).mockReturnValueOnce(new Promise((resolve) => (land = resolve)));
+    await comeBack();
+    fireEvent.click(boxOf("SV-E2EA-L007"));
+    await act(async () => land({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] }));
+    expect(screen.queryAllByRole("link", { name: "View SV-E2EA-L007" })).toEqual([]);
+  });
+
+  it.each([
+    ["no answer", { ok: false, kind: "network" }],
+    ["a session that cannot be restored for now", { ok: false, kind: "unavailable" }],
+    ["a server error", { ok: false, kind: "http", status: 503, fieldErrors: [] }],
+  ] as const)("%s keeps the rows", async (_name, failure) => {
+    await openList();
+    vi.mocked(listLeads).mockResolvedValue(failure as ApiResult<LeadPage>);
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole("link", { name: "View SV-E2EA-L007" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a 403 takes the rows away", async () => {
+    await openList();
+    vi.mocked(listLeads).mockResolvedValue({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] });
+    await comeBack();
+    expect(screen.queryAllByRole("link", { name: "View SV-E2EA-L007" })).toEqual([]);
+  });
+
+  it("reads nothing when the tab goes, or while the session cannot be restored (auth-browser-session S-17)", async () => {
+    const view = await openList();
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+    vi.mocked(listLeads).mockImplementation(async () => listAnswer());
+
+    session.status = "unavailable";
+    view.rerender(list());
+    const calls = vi.mocked(listLeads).mock.calls.length;
+    await comeBack();
+    expect(vi.mocked(listLeads).mock.calls.length).toBe(calls);
+
+    // The session is back: the list catches up by itself.
+    session.status = "signed-in";
+    await act(async () => view.rerender(list()));
+    expect(vi.mocked(listLeads).mock.calls.length).toBe(calls + 1);
   });
 });
 

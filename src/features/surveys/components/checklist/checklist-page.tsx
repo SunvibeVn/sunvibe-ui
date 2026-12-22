@@ -144,6 +144,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     leadId: loaded.leadId ?? leadId,
     checklistId,
     view: loaded,
+    spaceCodes: page.spaceCodes,
     ctx: contextOf(loaded),
     rules: {
       today: todayInVietnam(),

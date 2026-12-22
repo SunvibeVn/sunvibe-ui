@@ -1,6 +1,7 @@
 import type { OwnerLeadsKey, OwnerLeadsTranslate } from "@/features/lead-shared";
 
-import { fieldOfKey, parseUnitKey, spaceIdOfKey } from "./units";
+import type { DroppedEdit } from "./checklist-draft";
+import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
 import { unitText } from "./value-text";
 
 // The compare view of a 409 and the "Not kept" list (survey-checklist spec 6.2): each unit the user edited, named by
@@ -8,10 +9,17 @@ import { unitText } from "./value-text";
 
 type Json = Record<string, unknown>;
 
-/** "P1 · Area (m2)", "Shared kitchen", "Bed": the unit as the user knows it, never its ids. */
-export function unitLabel(key: string, codes: ReadonlyMap<string, string>, t: OwnerLeadsTranslate): string {
+/**
+ * "P1 · Area (m2)", "Shared kitchen", "Bed": the unit as the user knows it, never its ids. `spaceId`: the space it
+ * stands under, which the key of a hazard or other item does not say (SV-073).
+ */
+export function unitLabel(
+  key: string,
+  codes: ReadonlyMap<string, string>,
+  t: OwnerLeadsTranslate,
+  spaceId: string | null = spaceOfUnit(key, null),
+): string {
   const parsed = parseUnitKey(key);
-  const spaceId = parsed?.kind === "space" ? null : spaceIdOfKey(key);
   const space = spaceId === null ? null : (codes.get(spaceId) ?? null);
   let name: string;
   switch (parsed?.kind) {
@@ -65,19 +73,34 @@ export function anyUnitText(key: string, value: unknown, t: OwnerLeadsTranslate,
   }
 }
 
+/** The items of "Not kept: ...", each with the space it was typed for. */
+export function notKeptText(dropped: readonly DroppedEdit[], codes: ReadonlyMap<string, string>, t: OwnerLeadsTranslate): string {
+  return dropped.map(({ key, spaceId }) => unitLabel(key, codes, t, spaceId)).join(", ");
+}
+
 export type CompareRow = { key: string; label: string; savedNow: string; yours: string };
 
-/** One row per edited unit: the value saved now (the newer read) and the user's edit (W16-27). */
+/**
+ * One row per edited unit: the value saved now (the newer read) and the user's edit (W16-27). An entry that stands under
+ * another space on each side names the space beside each value.
+ */
 export function compareRows(
   edits: Readonly<Record<string, unknown>>,
   stored: ReadonlyMap<string, unknown>,
   codes: ReadonlyMap<string, string>,
   t: OwnerLeadsTranslate,
 ): CompareRow[] {
-  return Object.entries(edits).map(([key, value]) => ({
-    key,
-    label: unitLabel(key, codes, t),
-    savedNow: anyUnitText(key, stored.has(key) ? stored.get(key) : undefined, t, "nothing"),
-    yours: anyUnitText(key, value, t, "removed"),
-  }));
+  return Object.entries(edits).map(([key, value]) => {
+    const saved = stored.get(key) ?? undefined;
+    const savedNow = anyUnitText(key, stored.has(key) ? stored.get(key) : undefined, t, "nothing");
+    const yours = anyUnitText(key, value, t, "removed");
+    const savedIn = spaceOfUnit(key, saved);
+    const typedIn = spaceOfUnit(key, value);
+    if (saved !== undefined && value !== null && savedIn !== typedIn) {
+      const place = (spaceId: string | null) => (spaceId === null ? t("checklist.fields.wholeProperty") : (codes.get(spaceId) ?? null));
+      const beside = (spaceId: string | null, text: string) => [place(spaceId), text].filter((part) => part !== null).join(" · ");
+      return { key, label: unitLabel(key, codes, t, null), savedNow: beside(savedIn, savedNow), yours: beside(typedIn, yours) };
+    }
+    return { key, label: unitLabel(key, codes, t, value === null ? savedIn : typedIn), savedNow, yours };
+  });
 }

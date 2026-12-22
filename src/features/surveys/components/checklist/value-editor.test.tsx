@@ -127,10 +127,9 @@ describe("ValueEditor shown text (survey-checklist SV-247 pin)", () => {
     expect(shownIn(screen.getByRole("textbox"))).toBe("1.500.000");
   });
 
-  // survey-checklist SV-247 pin of today's behaviour: the fee rows are keyed by their index (spec risk R-4, kept by
-  // [DEL-8] SV247-D5), so a typed text that did not read stays on the mounted row after a fee above it is removed.
-  // A fix of the fee rows' identity changes this test on purpose.
-  it("feeRows_removedFee_mountedRowKeepsTextNotRead", () => {
+  // SV-247 pinned the old behaviour here (spec risk R-4: the text stayed on the row the next fee moved into); SV-324
+  // changed it on purpose. The rows with the text of each fee are in terms-panel.test.tsx, on the real panel.
+  it("feeRows_removedFee_takesTextNotReadWithIt", () => {
     const onChange = vi.fn();
     const fees = { kind: "fees" } as const;
     const first = render(
@@ -150,7 +149,7 @@ describe("ValueEditor shown text (survey-checklist SV-247 pin)", () => {
     first.rerender(<Outside kind={fees} value={[{ name: "B", amount: null, chargeUnit: null }]} onChange={onChange} />);
     expect(screen.getAllByLabelText("Amount (VND)")).toHaveLength(1);
     expect(shownIn(screen.getByRole("textbox", { name: "Fee" }))).toBe("B");
-    expect(shownIn(screen.getByLabelText("Amount (VND)"))).toBe("0,500");
+    expect(shownIn(screen.getByLabelText("Amount (VND)"))).toBe("");
     first.unmount();
 
     const priced = { name: "B", amount: { amount: 2000000, currency: "VND" }, chargeUnit: null };

@@ -10,7 +10,7 @@ import { rowsToRetry, uploadRowAgain, uploadRowStatus } from "../../lib/checklis
 import type { UploadRow } from "../../lib/checklist/media-upload-queue";
 
 import { useChecklistPage } from "./checklist-context";
-import { useChecklistMedia } from "./media-context";
+import { useChecklistMedia, useUploadRows } from "./media-context";
 import { PhotoThumb } from "./photo-thumb";
 import { usePairText } from "./use-pair-text";
 
@@ -99,8 +99,9 @@ function Row({ row }: { row: UploadRow }) {
 export function PhotoUploadRows() {
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
-  if (media === null || media.rows.length === 0) return null;
-  const retriable = rowsToRetry(media.rows, media.itemOf).length;
+  const rows = useUploadRows();
+  if (media === null || rows.length === 0) return null;
+  const retriable = rowsToRetry(rows, media.itemOf).length;
   return (
     <section aria-labelledby="photo-uploads-title" className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -115,7 +116,7 @@ export function PhotoUploadRows() {
         )}
       </div>
       <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-        {media.rows.map((row) => (
+        {rows.map((row) => (
           <Row key={row.id} row={row} />
         ))}
       </ul>

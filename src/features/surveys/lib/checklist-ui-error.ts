@@ -46,7 +46,9 @@ export type ChecklistDecisionRule =
   | "EVIDENCE_REJECTED"
   | "EVIDENCE_UNAVAILABLE"
   | "APPOINTMENT"
-  | "EVIDENCE_COVERAGE";
+  | "EVIDENCE_COVERAGE"
+  /** A rule of `review.decisionBlockedBy` that this page does not know (SV-089). */
+  | "OTHER";
 
 export type ChecklistUiError = {
   kind: ChecklistUiErrorKind;

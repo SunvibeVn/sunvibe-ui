@@ -35,6 +35,14 @@ export function spaceCodes(view: ChecklistView): Map<string, string> {
   );
 }
 
+/**
+ * The codes known so far with those of `view`, the newest winning: a space that was removed keeps its name for the edits
+ * the user typed in it (SV-073).
+ */
+export function knownSpaceCodes(known: ReadonlyMap<string, string>, view: ChecklistView): ReadonlyMap<string, string> {
+  return new Map([...known, ...spaceCodes(view)]);
+}
+
 export function readinessView(view: ChecklistView): ReadinessModel {
   const codes = spaceCodes(view);
   const code = (spaceId: string | null | undefined) => (spaceId ? (codes.get(spaceId) ?? null) : null);

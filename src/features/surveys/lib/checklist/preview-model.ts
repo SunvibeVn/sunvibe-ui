@@ -15,7 +15,7 @@ import { effectiveTermsBySpace } from "./effective-terms-view";
 import { type GroupContext, inputOfContent, type RentalScope, unitsOfInput } from "./group-input";
 import { formatProvenance, provenanceLine } from "./provenance-line";
 import { readinessView } from "./readiness-view";
-import { fieldOfKey, parseUnitKey, spaceIdOfKey } from "./units";
+import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
 import { unitText } from "./value-text";
 
 // The read-only rendering of a checklist (survey-checklist spec 6.2 Preview, W16-28, W16-31): every group and space
@@ -114,20 +114,6 @@ function rowOf(
     provenance.push(...formatProvenance(provenanceLine({ state: "VALUE", note: true, notACheck: true }, meta, context.visit, []), t));
   }
   return { key, field, label, text, provenance };
-}
-
-/**
- * The space a row goes under, or null for asset level. A hazard or other item is keyed by its own id, so its space is
- * the entry's `spaceId` (SV-005); a G1 space is listed in G1 itself; every other unit carries its space in the key.
- */
-function spaceOfUnit(key: string, unit: unknown): string | null {
-  const kind = parseUnitKey(key)?.kind;
-  if (kind === "space") return null;
-  if (kind === "hazard" || kind === "otherItem") {
-    const spaceId = (unit as Json | null)?.spaceId;
-    return typeof spaceId === "string" && spaceId !== "" ? spaceId : null;
-  }
-  return spaceIdOfKey(key);
 }
 
 function sectionOf<G extends ChecklistGroupPath>(

@@ -146,6 +146,7 @@ export function FieldControl({
           value={unit.value}
           onChange={(value) => set(afterEdit({ ...unit, value }))}
           problems={problemsUnder(rel, "value")}
+          check={problems}
           disabled={disabled}
         />
       )}

@@ -35,7 +35,8 @@ describe("the words of a carried photo (spec 6.1)", () => {
 describe("SV-072, SM-FE-11: the size message and the coverage words", () => {
   it("tooLarge_namesTheLimitOfTheLatestList (spec 6.2 as amended by C-15)", () => {
     expect(mediaErrorText({ kind: "too-large" }, t, { maxFileBytes: 10_485_760 })).toBe("This file is larger than 10 MB.");
-    expect(mediaErrorText({ kind: "too-large" }, t, { maxFileBytes: 2_411_724 })).toBe("This file is larger than 2.3 MB.");
+    // Rounded down (SV-074 b): just under 2.3 MB, and a file between the two is refused as well.
+    expect(mediaErrorText({ kind: "too-large" }, t, { maxFileBytes: 2_411_724 })).toBe("This file is larger than 2.2 MB.");
   });
 
   it("tooLarge_withoutALimitFromAList_keepsTheSpec63Text", () => {

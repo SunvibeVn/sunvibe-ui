@@ -5,10 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { useSession } from "@/features/auth/client";
 import { LIST_PATH } from "@/features/lead-shared";
-import { listFlash, tabDrafts, useDraftSessionSync } from "@/features/lead-shared/client";
+import { listFlash, tabDrafts, useDraftSessionSync, useSessionReturn } from "@/features/lead-shared/client";
 
 import { type ChecklistUiError, toChecklistUiError } from "../../lib/checklist-ui-error";
-import { checklistDraftKey, rebaseOtherDrafts } from "../../lib/checklist/checklist-draft";
+import { checklistDraftKey, type DroppedEdit, rebaseOtherDrafts } from "../../lib/checklist/checklist-draft";
 import { earlierChecklist, type EarlierChecklist } from "../../lib/checklist/page-notices";
 import {
   createAnswerGate,
@@ -24,6 +24,7 @@ import {
   viewEvent,
   type ViewEvent,
 } from "../../lib/checklist/page-state";
+import { knownSpaceCodes } from "../../lib/checklist/readiness-view";
 import { runDecision, runSubmit } from "../../lib/checklist/review-flow";
 import type { DecisionResult } from "../../lib/checklist/review-model";
 
@@ -43,7 +44,8 @@ import type {
 } from "../../types";
 import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
-import { useSessionReturn } from "./use-session-return";
+
+const NO_CODES: ReadonlyMap<string, string> = new Map();
 
 export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: ChecklistView } | { state: "error"; error: ChecklistUiError };
 
@@ -63,7 +65,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [earlier, setEarlier] = useState<EarlierChecklist | null>(null);
   const [locks, setLocks] = useState<PanelLocks>(NO_LOCKS);
   const [message, setMessage] = useState<ChecklistPageMessage | null>(null);
-  const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, string[]>>>({});
+  const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, DroppedEdit[]>>>({});
+  /**
+   * The codes of the spaces shown so far, for the edits of a space that was removed. They stay while the route is
+   * hidden, as `notKept` and the drafts they name do, and show only beside those; a checklist that is gone takes them.
+   */
+  const [spaceCodes, setSpaceCodes] = useState(NO_CODES);
   /** The view on screen, for merging answers that arrive later. */
   const viewRef = useRef<ChecklistView | null>(null);
   const newest = useRef(0);
@@ -89,6 +96,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       if (view !== null && view !== viewRef.current) {
         viewRef.current = view;
         setLoaded({ userId, value: { state: "ready", view } });
+        setSpaceCodes((known) => knownSpaceCodes(known, view));
       }
       return next.reload;
     },
@@ -101,9 +109,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // The checklist is gone for this user (W16-32): its drafts and data go, nothing stays in the hidden route.
     for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
       forgetChecklist(tabDrafts, { userId, leadId, checklistId });
+      // The reason typed on the lead page for a requalification goes with the lead too (SV-158).
+      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     }
     viewRef.current = null;
     setLoaded(null);
+    setSpaceCodes(NO_CODES);
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
   }, [userId, urlLeadId, checklistId, router]);
@@ -334,6 +345,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     earlier,
     locks,
     message,
+    spaceCodes,
     notKept,
     clearNotKept,
     save,

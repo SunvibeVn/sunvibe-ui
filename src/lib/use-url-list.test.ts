@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type ListOutcome, type ListUrl, listOnScreen, nextListState, readListUrl, startListRead } from "./use-url-list";
+import { afterRefresh, type ListOutcome, type ListUrl, listOnScreen, nextListState, readListUrl, startListRead } from "./use-url-list";
 
 type State = { scope: "mine" | "all"; ward?: string; page: number };
 
@@ -97,6 +97,32 @@ describe("startListRead", () => {
     read.answer({ kind: "page", page: { items: ["L1"] } });
     await read.promise;
     expect(landed).toEqual([]);
+  });
+});
+
+describe("afterRefresh (SV-200)", () => {
+  const loaded = (id: string, key = "scope=mine", userId = "U1") => ({ userId, key, outcome: { kind: "page", page: { items: [id] } } as Outcome });
+  const failed = (error: string) => ({ userId: "U1", key: "scope=mine", outcome: { kind: "error", error } as Outcome });
+  const keepsRows = (error: string) => error === "retry";
+
+  it("afterRefresh_anAnswer_replacesTheRows", () => {
+    expect(afterRefresh(loaded("L1"), loaded("L2"), keepsRows)).toEqual(loaded("L2"));
+  });
+
+  it("afterRefresh_noAnswer_keepsTheRowsOnScreen", () => {
+    const shown = loaded("L1");
+    expect(afterRefresh(shown, failed("retry"), keepsRows)).toBe(shown);
+  });
+
+  it("afterRefresh_aRefusal_takesTheRowsAway", () => {
+    expect(afterRefresh(loaded("L1"), failed("forbidden"), keepsRows)).toEqual(failed("forbidden"));
+  });
+
+  it("afterRefresh_withoutRowsOfThisUserAndUrl_saysWhy", () => {
+    expect(afterRefresh(null, failed("retry"), keepsRows)).toEqual(failed("retry"));
+    expect(afterRefresh(failed("forbidden"), failed("retry"), keepsRows)).toEqual(failed("retry"));
+    expect(afterRefresh(loaded("L1", "scope=all"), failed("retry"), keepsRows)).toEqual(failed("retry"));
+    expect(afterRefresh(loaded("L1", "scope=mine", "U2"), failed("retry"), keepsRows)).toEqual(failed("retry"));
   });
 });
 

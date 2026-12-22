@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,10 @@ export function PhotoViewer({ photo, spaceCode, holdControls = false, onRemove, 
   const pair = usePairText();
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<MediaUiError | null>(null);
+
+  // Closed, or the photo is no longer this viewer's to see: a download on its way stops (SV-074 a).
+  const cancelDownload = media?.cancelDownload;
+  useEffect(() => () => cancelDownload?.(photo.id), [cancelDownload, photo.id]);
 
   const download = async () => {
     if (media === null || downloading) return;

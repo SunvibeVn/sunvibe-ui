@@ -9,7 +9,7 @@ import type { UploadRow } from "../../lib/checklist/media-upload-queue";
 import type { MediaItem, MediaList } from "../../types";
 
 import { type ChecklistController, ChecklistProvider } from "./checklist-context";
-import { type MediaController, MediaProvider } from "./media-context";
+import { type MediaController, MediaProvider, UploadRowsProvider } from "./media-context";
 
 // The checklist page and its photos around one part under test: spaces P1 and P2, held by A and editable for A, uploads
 // open. Imported by tests only.
@@ -47,6 +47,7 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
     leadId: PHOTO_VIEW.leadId ?? "",
     checklistId: PHOTO_VIEW.id ?? "",
     view: PHOTO_VIEW,
+    spaceCodes: new Map(),
     ctx: {} as ChecklistController["ctx"],
     rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: A },
     locks: {} as ChecklistController["locks"],
@@ -65,13 +66,15 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
   };
 }
 
-export function mediaController(overrides: Partial<MediaController> = {}): MediaController {
+/** The photos controller, with the uploader's rows that `inChecklist` gives apart from it. */
+type MediaWithRows = MediaController & { rows?: readonly UploadRow[] };
+
+export function mediaController(overrides: Partial<MediaWithRows> = {}): MediaWithRows {
   const list = photoList();
   return {
     list,
     model: mediaPanelModel(PHOTO_VIEW, list, A),
     loadError: null,
-    rows: [],
     hold: null,
     kept: [],
     uploading: false,
@@ -93,6 +96,7 @@ export function mediaController(overrides: Partial<MediaController> = {}): Media
     requestImage: noop,
     releaseImage: noop,
     download: unused,
+    cancelDownload: noop,
     releaseDownload: noop,
     ...overrides,
   };
@@ -119,10 +123,10 @@ export const photoItem = (id: string, status: MediaItem["status"]): MediaItem =>
 const Messages = NextIntlClientProvider as FunctionComponent<Partial<ComponentProps<typeof NextIntlClientProvider>>>;
 
 /** The part inside the workspace's English messages, the checklist page and its photos. */
-export function inChecklist(part: ReactNode, media: MediaController | null, page: ChecklistController = pageController()) {
+export function inChecklist(part: ReactNode, media: MediaWithRows | null, page: ChecklistController = pageController()) {
   return createElement(
     Messages,
     { locale: "en", messages: en, timeZone: "Asia/Ho_Chi_Minh" },
-    createElement(ChecklistProvider, { value: page }, createElement(MediaProvider, { value: media }, part)),
+    createElement(ChecklistProvider, { value: page }, createElement(MediaProvider, { value: media }, createElement(UploadRowsProvider, { value: media?.rows ?? [] }, part))),
   );
 }

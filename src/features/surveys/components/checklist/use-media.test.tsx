@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaList } from "../../types";
 
 import { pageController, photoItem, photoList } from "./media-fixtures.test-support";
-import { useMedia } from "./use-media";
+import { useMedia as useMediaAndRows } from "./use-media";
 
 const api = vi.hoisted(() => ({ listMedia: vi.fn(), createMedia: vi.fn(), uploadMediaContent: vi.fn(), removeMedia: vi.fn() }));
 vi.mock("../../services/media-api", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
@@ -22,6 +22,12 @@ const accepted = (id: string) => ({ ok: true, status: 202, replayed: false, data
 const placement = { spaceId: null, category: "DETAIL" as const, caption: null };
 const photo = () => new Blob(["x"]);
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+/** The controller and the uploader's rows as one value. */
+function useMedia(page: Parameters<typeof useMediaAndRows>[0]) {
+  const { media, rows } = useMediaAndRows(page);
+  return { ...media, rows };
+}
 
 async function mounted() {
   const page = pageController();
@@ -96,6 +102,7 @@ describe("useMedia uploads (survey-media spec 6.2)", () => {
     const page = pageController();
     let media!: ReturnType<typeof useMedia>;
     function Page() {
+      // eslint-disable-next-line react-hooks/globals -- the test reads the hook from outside the page
       media = useMedia(page);
       return null;
     }
@@ -338,6 +345,55 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(api.createMedia.mock.calls.length).toBe(calls);
   });
 
+  it("a 403 of any checklist call drops what only a viewer with canHold sees, before the list is read again (SV-074 d)", async () => {
+    const held = {
+      ...photoItem("M1", "READY"),
+      caption: "Front gate",
+      contentAvailable: true,
+      held: { at: "2026-11-03T02:00:00Z", byName: "Ann Admin", byUserId: "U-ADMIN", reason: "SECURITY_INCIDENT" as const },
+    };
+    api.listMedia.mockResolvedValue(answer(photoList({ canHold: true, items: [held] })));
+    const page = pageController();
+    const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });
+    await advance(0);
+    expect(result.current.list?.items?.[0]).toMatchObject({ caption: "Front gate", held: { byName: "Ann Admin" } });
+    const reads = api.listMedia.mock.calls.length;
+
+    rerender({ ...page, accessLost: 1 });
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null, held: { byName: null, reason: null } }] });
+    expect(api.listMedia.mock.calls.length).toBe(reads);
+  });
+
+  it("a list read sent before the 403 does not bring the held details back: it is read again (SV-074 d)", async () => {
+    const held = {
+      ...photoItem("M1", "READY"),
+      caption: "Front gate",
+      contentAvailable: true,
+      held: { at: "2026-11-03T02:00:00Z", byName: "Ann Admin", byUserId: "U-ADMIN", reason: "SECURITY_INCIDENT" as const },
+    };
+    const before = answer(photoList({ canHold: true, items: [held] }));
+    const lands: ((value: typeof before) => void)[] = [];
+    api.listMedia.mockResolvedValueOnce(before);
+    const page = pageController();
+    const { result, rerender } = renderHook((props: typeof page) => useMedia(props), { initialProps: page });
+    await advance(0);
+    api.listMedia.mockImplementation(() => new Promise((resolve) => lands.push(resolve as never)));
+    await advance(60_000);
+    expect(lands).toHaveLength(1);
+
+    rerender({ ...page, accessLost: 1 });
+    lands[0](before);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null, held: { byName: null } }] });
+    expect(lands).toHaveLength(2);
+
+    // The read sent after the refusal is the one that says what the viewer may see.
+    lands[1](before);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: true, items: [{ caption: "Front gate" }] });
+    expect(lands).toHaveLength(2);
+  });
+
   it("the leave guard also asks for a file that failed and exists only here, not for one the server refused", async () => {
     const { result } = await mounted();
     api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });
@@ -353,5 +409,58 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     await advance(0);
     expect(result.current.rows[0]).toMatchObject({ state: "failed" });
     expect(result.current.uploading).toBe(false);
+  });
+});
+
+// SV-267: the photos wait up to a minute when a change of the checklist meets a list read that is already on its way.
+describe("useMedia, a change while the list is being read (SV-267)", () => {
+  /** The page, with the idle poll of the first minute on its way and not answered yet. */
+  async function pollOnItsWay() {
+    const before = pageController();
+    const hook = renderHook(({ page }) => useMedia(page), { initialProps: { page: before } });
+    await advance(0);
+    let arrive!: (list: MediaList) => void;
+    api.listMedia.mockReturnValueOnce(new Promise((resolve) => (arrive = (list) => resolve(answer(list)))));
+    await advance(60_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(2);
+    return { ...hook, before, answerPoll: (list: MediaList) => act(async () => arrive(list)) };
+  }
+
+  it("mediaList_checklistTakenOverMeanwhile_isReadAgainAtOnce", async () => {
+    const { rerender, before, answerPoll } = await pollOnItsWay();
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    api.listMedia.mockResolvedValue(answer({ ...photoList(), basis: { ...photoList().basis, checklistVersion: version } }));
+    rerender({ page: { ...before, view: { ...before.view, version } } });
+    // The answer was made before the takeover: it is older than the checklist on screen and is not applied.
+    await answerPoll(photoList());
+    await advance(1_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(3);
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(3);
+  });
+
+  it("mediaList_checklistTakenOverDuringTheFirstRead_isReadAgainAtOnce", async () => {
+    const page = pageController();
+    let arrive!: (list: MediaList) => void;
+    api.listMedia.mockReturnValueOnce(new Promise((resolve) => (arrive = (list) => resolve(answer(list)))));
+    const { result, rerender } = renderHook(({ page: shown }) => useMedia(shown), { initialProps: { page } });
+    await advance(0);
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    const taken = { ...photoList(), basis: { ...photoList().basis, checklistVersion: version } };
+    api.listMedia.mockResolvedValue(answer(taken));
+    rerender({ page: { ...page, view: { ...page.view, version } } });
+    await act(async () => arrive(photoList()));
+    await advance(1_000);
+    expect(result.current.list).toEqual(taken);
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("mediaList_serverKeepsAnsweringAnOlderList_isNotAskedInALoop", async () => {
+    const page = pageController();
+    const version = (photoList().basis?.checklistVersion ?? 0) + 1;
+    renderHook(() => useMedia({ ...page, view: { ...page.view, version } }));
+    await advance(10_000);
+    expect(api.listMedia).toHaveBeenCalledTimes(1);
   });
 });

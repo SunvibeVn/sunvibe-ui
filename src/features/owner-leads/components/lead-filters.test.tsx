@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -61,6 +61,56 @@ describe("LeadFilters", () => {
   beforeEach(() => {
     vi.mocked(listWards).mockReset();
     vi.mocked(listAssignees).mockReset();
+  });
+
+  it("reads the wards and assignees again once the session is back after an outage (SV-200)", async () => {
+    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "network" });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "unavailable" });
+    const filters = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <LeadFilters state={stateOf("scope=all", LEADER)} viewer={LEADER} rows={[]} onFilter={() => undefined} />
+      </NextIntlClientProvider>
+    );
+    session.status = "unavailable";
+    const { rerender } = render(filters());
+    await act(async () => undefined);
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [{ code: "20194", name: "Hòa Xuân", type: "WARD" }] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [] });
+    session.status = "signed-in";
+    rerender(filters());
+    expect(await screen.findByRole("option", { name: /Hòa Xuân/ })).toBeTruthy();
+    expect(listAssignees).toHaveBeenCalledTimes(2);
+  });
+
+  it("a read after an outage without an answer keeps both lists; a refusal takes the staff names away (SV-200)", async () => {
+    const staff = [{ userId: "u-sale", fullName: "Lan Nguyen" }] as never;
+    vi.mocked(listWards).mockResolvedValue({ ok: true, status: 200, replayed: false, data: [{ code: "20194", name: "Hòa Xuân", type: "WARD" }] });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: true, status: 200, replayed: false, data: staff });
+    const filters = () => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <LeadFilters state={stateOf("scope=all", LEADER)} viewer={LEADER} rows={[]} onFilter={() => undefined} />
+      </NextIntlClientProvider>
+    );
+    session.status = "signed-in";
+    const { rerender } = render(filters());
+    await screen.findByRole("option", { name: /Hòa Xuân/ });
+    const outage = async () => {
+      session.status = "unavailable";
+      rerender(filters());
+      session.status = "signed-in";
+      await act(async () => rerender(filters()));
+    };
+
+    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "network" });
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "network" });
+    await outage();
+    expect(listAssignees).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("option", { name: /Hòa Xuân/ })).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Lan Nguyen/ })).toBeTruthy();
+
+    vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] });
+    await outage();
+    expect(screen.queryByRole("option", { name: /Lan Nguyen/ })).toBeNull();
   });
 
   it("shows a SALE on My Leads the open statuses ticked, no Unassigned, and nothing to clear", () => {
