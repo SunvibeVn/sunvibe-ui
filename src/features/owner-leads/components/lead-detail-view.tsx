@@ -11,7 +11,7 @@ import { ForbiddenNotice, useSession } from "@/features/auth/client";
 import { EligibilitySection } from "@/features/brokerage-agreement";
 import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
 import { SurveyPanelProvider, SurveySection, type SurveyState } from "@/features/surveys/client";
 
@@ -108,10 +108,12 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     newestSurvey.current += 1;
     setLoaded(null);
     setSurveyLoaded(null);
+    // What someone told about the survey goes with it (SV-158): nothing of that text can be sent any more.
+    tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, router]);
+  }, [userId, leadId, router]);
 
   const load = useCallback((): Promise<boolean> => {
     if (userId === null) return Promise.resolve(false);

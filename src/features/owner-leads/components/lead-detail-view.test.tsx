@@ -1,0 +1,196 @@
+import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RequireSession, englishSessionTexts } from "@/features/auth/client";
+import { tabDrafts } from "@/features/lead-shared/client";
+import en from "@/i18n/messages/en.json";
+
+// Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
+// lead page, its survey section and the dialog are the real ones.
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => router,
+}));
+vi.mock("@/features/brokerage-agreement", () => ({ EligibilitySection: () => null }));
+vi.mock("@/features/inventory-intake", () => ({ IntakeSection: () => null }));
+
+import { LeadDetailView } from "./lead-detail-view";
+
+// The whole page takes seconds to draw on a busy machine.
+configure({ asyncUtilTimeout: 10_000 });
+
+const USER = "01JE2EUSERA0000000000000AA";
+const LEAD = "01JE2EHEAD0000000000000013";
+const REVISION = "01JE2ECHECKLIST00000000001";
+const REASON = "The owner found damp behind the wardrobe";
+const DRAFT = { userId: USER, leadId: LEAD, form: "surveyRequalify" } as const;
+
+type Answer = { status: number; body?: unknown } | "never";
+/** `mark` answers the requalification, `survey` whether the block can be read, `allowed` whether it allows a mark. */
+const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true };
+
+async function answer(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const json = (status: number, body: unknown = {}) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  if (pathname.endsWith("/auth/session/refresh")) {
+    return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALE"] } });
+  }
+  if (pathname.endsWith("/requalification")) {
+    return server.mark === "never" ? new Promise(() => undefined) : json(server.mark.status, server.mark.body);
+  }
+  if (pathname.endsWith("/survey")) {
+    const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
+    return json(server.survey, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
+  }
+  if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
+    return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", activities: [], duplicateCandidates: [] });
+  }
+  return json(200, { items: [] });
+}
+
+async function openLead() {
+  const page = render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <RequireSession texts={englishSessionTexts}>
+        <LeadDetailView leadId={LEAD} />
+      </RequireSession>
+    </NextIntlClientProvider>,
+  );
+  await screen.findByRole("region", { name: "Survey" });
+  return page;
+}
+
+const dialog = () => screen.getByRole<HTMLDialogElement>("dialog", { name: /Requalify|requalif/i });
+const press = (scope: HTMLElement, name: string) => act(async () => void fireEvent.click(within(scope).getAllByRole("button", { name })[0]));
+
+/** Opens the dialog and fills it, ready to send. */
+async function fillRequalify() {
+  fireEvent.click(await screen.findByRole("button", { name: "Requalify" }));
+  const box = within(dialog());
+  const labels = en.OwnerLeads.survey.requalifyDialog;
+  const fill = (label: string, value: string) => fireEvent.change(box.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+  const kind = box.getByRole<HTMLSelectElement>("combobox");
+  fireEvent.change(kind, { target: { value: kind.options[1].value } });
+  fill(labels.reason, REASON);
+  fill(labels.source, "Call with the owner");
+  fill(labels.scope, "Bedroom");
+  fill(labels.basisDate, "2026-11-01");
+  fireEvent.click(box.getByRole("checkbox"));
+}
+const send = async () => press(dialog(), en.OwnerLeads.survey.requalifyDialog.submit);
+const held = () => tabDrafts.get(DRAFT);
+
+// jsdom has the dialog element but not its methods (as dialog.test.tsx stubs them).
+beforeAll(() => {
+  // jsdom lays nothing out: it has no scrollIntoView.
+  Element.prototype.scrollIntoView = () => undefined;
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
+beforeEach(() => {
+  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true });
+  router.replace.mockClear();
+  tabDrafts.resetFor(null);
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(answer));
+  document.cookie = "sv_signed_in=gen-1; path=/";
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 40_000 }, () => {
+  it("requalifyDraft_leadGone_isForgotten", async () => {
+    await openLead();
+    await fillRequalify();
+    expect(held()).toContain(REASON);
+    server.mark = { status: 404 };
+    await send();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(held()).toBeUndefined();
+  });
+
+  it("requalifyDraft_answerLostAndLeadGoneOnTheRead_isForgotten", async () => {
+    await openLead();
+    await fillRequalify();
+    Object.assign(server, { mark: { status: 503 }, lead: 404, survey: 404 });
+    await send();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(held()).toBeUndefined();
+  });
+
+  it("requalifyDraft_answerLostAndBlockNotRead_goesWithTheReadThatAllowsNoMark", async () => {
+    await openLead();
+    await fillRequalify();
+    Object.assign(server, { mark: { status: 503 }, survey: 503 });
+    await send();
+    const labels = en.OwnerLeads.survey;
+    await within(dialog()).findByText(labels.requalifyDialog.unknown);
+    await press(dialog(), labels.form.close);
+    // Nobody knows yet whether it was marked: the text stays.
+    expect(held()).toContain(REASON);
+
+    Object.assign(server, { survey: 200, allowed: false });
+    await press(screen.getByRole("region", { name: "Survey" }), en.OwnerLeads.errors.retry);
+    await waitFor(() => expect(held()).toBeUndefined());
+  });
+
+  it("requalifyDraft_answerLostAndStillAllowed_isKeptForTheNextOpening", async () => {
+    await openLead();
+    await fillRequalify();
+    Object.assign(server, { mark: { status: 503 }, survey: 503 });
+    await send();
+    const labels = en.OwnerLeads.survey;
+    await within(dialog()).findByText(labels.requalifyDialog.unknown);
+    await press(dialog(), labels.form.close);
+    server.survey = 200;
+    await press(screen.getByRole("region", { name: "Survey" }), en.OwnerLeads.errors.retry);
+    fireEvent.click(await screen.findByRole("button", { name: "Requalify" }));
+    expect(within(dialog()).getByDisplayValue(REASON)).toBeTruthy();
+  });
+
+  it("requalifyDialog_noLongerAllowedWhileOpen_keepsTheTextToCopyFrom", async () => {
+    await openLead();
+    await fillRequalify();
+    Object.assign(server, { mark: { status: 409, body: { code: "CONCURRENT_MODIFICATION" } }, allowed: false });
+    await send();
+    await within(dialog()).findByText(en.OwnerLeads.survey.requalifyDialog.noLonger);
+    expect(within(dialog()).getByDisplayValue(REASON)).toBeTruthy();
+  });
+
+  it("requalifyDraft_isTaggedWithItsRevision_andReachesNoStorageOrConsole", async () => {
+    const said = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => undefined));
+    await openLead();
+    await fillRequalify();
+    expect(JSON.parse(held() ?? "{}")).toMatchObject({ version: REVISION, fields: { reason: REASON } });
+    server.mark = { status: 503 };
+    await send();
+    await within(dialog()).findByRole("alert");
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(REASON);
+    expect(JSON.stringify(said.map((spy) => spy.mock.calls))).not.toContain(REASON);
+    expect(window.location.href).not.toContain(encodeURIComponent(REASON));
+  });
+
+  it("requalifyDialog_browserClosesItWhileSaving_comesBack", async () => {
+    await openLead();
+    await fillRequalify();
+    server.mark = "never";
+    await send();
+    const open = dialog();
+    await act(async () => open.close());
+    expect(open.open).toBe(true);
+    expect(within(open).getByDisplayValue(REASON)).toBeTruthy();
+  });
+});
