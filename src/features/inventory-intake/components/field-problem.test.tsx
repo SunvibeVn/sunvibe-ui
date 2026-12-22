@@ -9,7 +9,7 @@ const REQUIRED = en.InventoryIntake.selection.problems.required;
 
 describe("FieldProblem", () => {
   it("shows the problem as an alert, so a screen reader reads it out", () => {
-    render(<FieldProblem id="selection-error">{REQUIRED}</FieldProblem>);
+    render(<FieldProblem id="selection-error" refusal={{}}>{REQUIRED}</FieldProblem>);
 
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toBe("Choose at least one part.");
@@ -27,7 +27,7 @@ describe("FieldProblem", () => {
     rerender(
       <>
         <button type="button">Save the selection</button>
-        <FieldProblem>{REQUIRED}</FieldProblem>
+        <FieldProblem refusal={{}}>{REQUIRED}</FieldProblem>
       </>,
     );
 

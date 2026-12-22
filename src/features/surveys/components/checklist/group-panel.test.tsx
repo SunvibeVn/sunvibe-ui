@@ -428,3 +428,97 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(document.activeElement).toBe(g6.getByRole("combobox", { name: /^Who heard it/ }));
   });
 });
+
+describe("GroupPanel: the correction typed for a save (SV-403)", () => {
+  const asked: CommandOutcome = { kind: "failed", error: { kind: "correction-required", fieldErrors: { correction: "x" } } };
+  const reason = () => within(panel()).getByRole<HTMLTextAreaElement>("textbox", { name: /^Reason for the correction/ });
+  const withCorrection = () => within(panel()).getByRole("button", { name: "Save with the correction" });
+  const inBox = (label: RegExp, value: string) => fireEvent.change(within(panel()).getByLabelText(label), { target: { value } });
+
+  /** A panel whose saves answer `outcomes` in turn, with a correction typed in the box that the first one opened. */
+  async function typeCorrection(...outcomes: CommandOutcome[]) {
+    const save = vi.fn(() => Promise.resolve(asked));
+    for (const outcome of [asked, ...outcomes]) save.mockResolvedValueOnce(outcome as typeof asked);
+    const view = openPanel(undefined, { save: save as unknown as ChecklistController["save"] });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    inBox(/^Reason for the correction/, "Seen again");
+    inBox(/^Date of the basis/, "2026-10-23");
+    inBox(/^Basis/, "Second visit");
+    return { ...view, save };
+  }
+
+  it.each([
+    ["a lost connection", { kind: "failed", error: { kind: "retry" } }],
+    ["a session that cannot be restored", { kind: "failed", error: { kind: "unavailable" } }],
+    ["a refused field", refused("content.spaces.0.layoutNote")],
+    ["the server asking for a correction again", asked],
+  ] as const)("correction_afterASaveStoppedBy_%s_isKept", async (_name, outcome) => {
+    await typeCorrection(outcome as CommandOutcome);
+    await press(withCorrection());
+    if (within(panel()).queryByRole("group", { name: "Correction" }) === null) await press(saveButton());
+    expect(reason().value).toBe("Seen again");
+  });
+
+  it("correction_pageFindsAProblemFirst_isKept", async () => {
+    await typeCorrection();
+    type(1, "x".repeat(1001));
+    await press(withCorrection());
+    expect(status()).toBe("Not saved: check the marked fields.");
+    type(1, "Attic room");
+    await press(saveButton());
+    expect(reason().value).toBe("Seen again");
+  });
+
+  it("correction_itsEditTakenBackWhileAnotherStays_isNotOfferedForTheOther", async () => {
+    await typeCorrection({ kind: "failed", error: { kind: "retry" } });
+    await press(withCorrection());
+    type(1, "Attic room");
+    type(0, "");
+    await press(saveButton());
+    expect(reason().value).toBe("");
+  });
+
+  it("correction_sentForTwoEditsAndOneTakenBack_isKept", async () => {
+    const lost: CommandOutcome = { kind: "failed", error: { kind: "retry" } };
+    await typeCorrection(lost, asked, lost);
+    await press(withCorrection());
+    type(1, "Attic room");
+    await press(saveButton());
+    await press(withCorrection());
+    type(0, "");
+    await press(saveButton());
+    expect(reason().value).toBe("Seen again");
+  });
+
+  it("correction_askedByTheServerAfterACancelledOne_doesNotNameTheOldReason", async () => {
+    const content = emptyContent("PARTS");
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, {
+      area: { ...sourced("VALUE", 40, "MEASURED"), meta: siteMeta({ enteredByUserId: B, observedByUserId: B, lastSource: "MEASURED" }) },
+    });
+    openPanel(asked, { view: viewOf(content) });
+    const area = within(panel()).getByRole<HTMLInputElement>("textbox", { name: "Area (m2)" });
+    fireEvent.change(area, { target: { value: "45" } });
+    await press(saveButton());
+    const why = within(panel()).getByRole("group", { name: "Correction" }).querySelectorAll("p").length;
+    fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.change(area, { target: { value: "40" } });
+    type(1, "Attic room");
+    await press(saveButton());
+    // Only the line that a correction is needed is left: the server gave no person.
+    expect(within(panel()).getByRole("group", { name: "Correction" }).querySelectorAll("p").length).toBe(why - 1);
+  });
+
+  it.each(["saved", "cancelled", "edits taken back"] as const)("correction_%s_isNotThereForTheNextOne", async (end) => {
+    await typeCorrection(end === "saved" ? { kind: "saved" } : { kind: "failed", error: { kind: "retry" } });
+    if (end === "cancelled") fireEvent.click(within(panel()).getByRole("button", { name: "Cancel" }));
+    else await press(withCorrection());
+    if (end === "edits taken back") type(0, "");
+    type(0, "Three rooms");
+    await press(saveButton());
+    // After Cancel the lost connection is still to come; the save after it is asked for a correction.
+    if (within(panel()).queryByRole("group", { name: "Correction" }) === null) await press(saveButton());
+    expect(reason().value).toBe("");
+  });
+});

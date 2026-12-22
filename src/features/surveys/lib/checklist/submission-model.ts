@@ -63,9 +63,9 @@ export type SubmitFailureStep =
   | { kind: "message"; texts: OwnerLeadsKey[]; reload: boolean; correlationId?: string };
 
 /**
- * What a refused submit does (spec 7.3). The text comes from the failing fields, not from the read: `readiness` may name
- * MISSING_ITEMS where a pending photo is the only cover of a pair (handoff 6). A failed answer may be sent again: a
- * repeat by the same caller answers 200 (A-4).
+ * What a refused submit does (spec 7.3). The text comes from the failing fields, not from the read, which may be older. A
+ * photo still in processing that is the only cover of a pair fails as PHOTOS_NOT_FINISHED alone, in both (submission
+ * spec, amendment 2026-12-22). A failed answer may be sent again: a repeat by the same caller answers 200 (A-4).
  */
 export function submitFailureStep(error: ChecklistUiError): SubmitFailureStep {
   const support = error.correlationId === undefined ? {} : { correlationId: error.correlationId };

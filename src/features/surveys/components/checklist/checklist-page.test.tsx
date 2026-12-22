@@ -8,7 +8,7 @@ import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
 import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
-import { A, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { A, B, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistGroupPath, ChecklistView, MediaItem, MediaList } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
@@ -44,9 +44,10 @@ const LIST: MediaList = {
 
 /**
  * The API: `session` says how it answers a refresh, `tokenValid` whether it still takes the token it gave last, `gone`
- * that the user no longer sees the lead, `view` the checklist it holds, `afterSave` what a save makes of it.
+ * that the user no longer sees the lead, `view` the checklist it holds, `afterSave` what a save makes of it, `override` one
+ * test's own answers.
  */
-const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, gone: false, downAfterList: false, items: [] as MediaItem[], reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[], view: VIEW, afterSave: null as ChecklistView | null };
+const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, gone: false, downAfterList: false, items: [] as MediaItem[], reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[], view: VIEW, afterSave: null as ChecklistView | null, canHold: false, override: null as ((request: Request) => Promise<Response> | null) | null };
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -63,6 +64,8 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.includes("/content/") && server.session === "down") server.tokenValid = false;
   if (!server.tokenValid) return json(401, {});
   if (server.gone) return json(404, {});
+  const own = server.override?.(request) ?? null;
+  if (own !== null) return own;
   if (pathname.endsWith("/media") && request.method === "POST") {
     const { uploadKey } = (await request.json()) as { uploadKey: string };
     server.uploadKeys.push(uploadKey);
@@ -70,7 +73,7 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith("/media")) {
     if (server.downAfterList) server.session = "down";
-    return json(200, { ...LIST, items: server.items });
+    return json(200, { ...LIST, canHold: server.canHold, items: server.items });
   }
   if (pathname.includes("/content/")) return new Response(new Blob(["x"], { type: "image/jpeg" }), { headers: { "Content-Type": "image/jpeg" } });
   if (request.method === "PUT") {
@@ -162,7 +165,7 @@ async function loseSession(refresh: "down" | "over") {
 }
 
 beforeEach(() => {
-  Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null });
+  Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null, canHold: false, override: null });
   tabDrafts.resetFor(null);
   router.replace.mockClear();
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -352,5 +355,143 @@ describe("ChecklistPage of a lead that is gone (SV-158)", { timeout: 20_000 }, (
     await act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     expect(tabDrafts.get(draft) ?? "").toBe("");
+  });
+});
+
+describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000 }, () => {
+  /** B measured P1 of G3, so a change of it by A needs a correction. */
+  function measuredByB(): ChecklistView {
+    const content = emptyContent("PARTS");
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, {
+      area: { ...sourced("VALUE", 40, "MEASURED"), meta: siteMeta({ enteredByUserId: B, enteredByName: "Binh Leader", observedByUserId: B, lastSource: "MEASURED" }) },
+    });
+    return { ...viewOf(content), media: VIEW.media };
+  }
+  const box = () => within(g3().getByRole("group", { name: "Correction" }));
+  const field = (label: RegExp) => box().getByLabelText<HTMLInputElement>(label);
+  const typedCorrection = () => [/^Reason for the correction/, /^Date of the basis/, /^Basis/].map((label) => field(label).value);
+  const press = (name: string) => act(async () => void fireEvent.click(g3().getByRole("button", { name })));
+  const TYPED = ["Measured again with the owner", "2026-10-23", "Laser meter on site"];
+
+  beforeEach(() => {
+    // jsdom lays nothing out: it has no scrollIntoView.
+    Element.prototype.scrollIntoView = () => undefined;
+  });
+
+  /** Changes what B measured, writes the correction and saves it into a connection that is gone. */
+  async function saveWithoutConnection() {
+    server.view = measuredByB();
+    const show = await openChecklist();
+    fireEvent.change(g3().getByRole("textbox", { name: "Area (m2)" }), { target: { value: "35" } });
+    await press("Save");
+    fireEvent.change(field(/^Reason for the correction/), { target: { value: TYPED[0] } });
+    fireEvent.change(field(/^Date of the basis/), { target: { value: TYPED[1] } });
+    fireEvent.change(field(/^Basis/), { target: { value: TYPED[2] } });
+    server.override = (request) => (request.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : null);
+    await press("Save with the correction");
+    await waitFor(() => expect(g3().getByRole("status").textContent).toBe("Not saved. Check your connection and save again."));
+    return show;
+  }
+
+  it("correction_connectionLostOnSave_isStillThereForTheNextSave", async () => {
+    await saveWithoutConnection();
+    await press("Save");
+    expect(typedCorrection()).toEqual(TYPED);
+
+    let sent: unknown = null;
+    server.override = (request) => {
+      if (request.method === "PUT") void request.clone().json().then((body: { correction: unknown }) => (sent = body.correction));
+      return null;
+    };
+    await press("Save with the correction");
+    await waitFor(() => expect(sent).toEqual({ reason: TYPED[0], basis: { confirmedOn: TYPED[1], text: TYPED[2] } }));
+  });
+
+  it("correction_pageLeftAfterTheFailedSave_isThereOnReturn_asTheEditsAre", async () => {
+    const show = await saveWithoutConnection();
+    await show("hidden");
+    await show("visible");
+    await screen.findByRole("region", { name: /^G3 / });
+    await press("Save");
+    expect(typedCorrection()).toEqual(TYPED);
+  });
+});
+
+describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", { timeout: 40_000 }, () => {
+  /** The reads of full files that are on their way, with the signal that stops each. */
+  let full: AbortSignal[] = [];
+  const never = () => new Promise<Response>(() => undefined);
+
+  beforeEach(() => {
+    full = [];
+    let made = 0;
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:photo-${++made}`);
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
+  async function downloadPhoto() {
+    server.items = [PHOTO];
+    server.override = (request) => {
+      if (!request.url.includes("/content/full")) return null;
+      full.push(request.signal);
+      return never();
+    };
+    await openChecklist();
+    fireEvent.click(await screen.findByRole("button", { name: "Open photo #1" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Download" })));
+    await waitFor(() => expect(full).toHaveLength(1));
+    expect(full[0].aborted).toBe(false);
+  }
+
+  it("download_viewerLeftForTheRemovalOfItsPhoto_stops", async () => {
+    await downloadPhoto();
+    await act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" })));
+    expect(full[0].aborted).toBe(true);
+  });
+
+  it("download_photoRemovedBySomeoneElse_stopsWithTheNextList", async () => {
+    await downloadPhoto();
+    server.items = [];
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(full[0].aborted).toBe(true);
+  });
+
+  it.each([
+    ["removal", null, "Remove"],
+    ["deselection", 1, "Remove from this revision"],
+  ] as const)("heldDetails_403OfA_%s_goBeforeAnythingIsReadAgain", async (path, carriedFromChecklistNo, button) => {
+    const held: MediaItem = {
+      ...PHOTO,
+      id: "M2",
+      mediaNo: 2,
+      caption: "Key under the mat",
+      held: { at: "2026-11-02T02:00:00Z", byUserId: B, byName: "Binh Leader", reason: "CREDENTIAL_EXPOSURE" },
+    };
+    Object.assign(server, { items: [{ ...PHOTO, carriedFromChecklistNo }, held], canHold: true });
+    await openChecklist();
+    await screen.findByText("Key under the mat");
+    let refused = 0;
+    server.override = (request) => {
+      if (!request.url.endsWith(`/${path}`)) return refused > 0 ? never() : null;
+      refused += 1;
+      return Promise.resolve(json(403, { code: "ACCESS_DENIED" }));
+    };
+    fireEvent.click(screen.getAllByRole("button", { name: button })[0]);
+    await act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: button })));
+    await waitFor(() => expect(refused).toBe(1));
+    await waitFor(() => expect(screen.queryByText("Key under the mat")).toBeNull());
+    expect(screen.queryByText(/Binh Leader since/)).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The images go too, those of the photos that are not held as well.
+    const images = vi.mocked(URL.createObjectURL).mock.results.map((result) => result.value as string);
+    expect(images.length).toBeGreaterThan(0);
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining(images));
   });
 });

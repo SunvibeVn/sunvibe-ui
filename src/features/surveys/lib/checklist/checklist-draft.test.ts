@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createTabMemory } from "@/features/lead-shared/client";
 
-import { checklistDraftKey, CHECKLIST_DRAFT_GROUPS, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
+import { checklistCorrectionKey, checklistDraftKey, CHECKLIST_DRAFT_GROUPS, correctedEdits, correctionOutlived, dropChecklistDrafts, rebaseDraft, readChecklistDraft, writeChecklistDraft } from "./checklist-draft";
 import { emptyContent, P1, P2, plain, siteMeta, sourced } from "./fixtures.test-support";
 import { toGroupInput } from "./group-input";
 import { unitKey } from "./units";
@@ -103,11 +103,37 @@ describe("checklist drafts in the tab memory", () => {
 
   it("drops every group draft of one checklist (404), and only those", () => {
     const memory = createTabMemory();
-    const keys = CHECKLIST_DRAFT_GROUPS.map((group) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group }));
+    const keys = CHECKLIST_DRAFT_GROUPS.flatMap((group) => {
+      const key = { userId: "u1", leadId: "L1", checklistId: "C1", group };
+      return [checklistDraftKey(key), checklistCorrectionKey(key)];
+    });
     const other = checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C2", group: "terms" });
     for (const key of [...keys, other]) memory.drafts.set(key, "x");
     dropChecklistDrafts(memory.drafts, { userId: "u1", leadId: "L1", checklistId: "C1" });
     expect(keys.map((key) => memory.drafts.get(key))).toEqual(keys.map(() => undefined));
     expect(memory.drafts.get(other)).toBe("x");
+  });
+});
+
+describe("the edits a typed correction explains (SV-403)", () => {
+  const seen = (unitKey: string) => ({ kind: "entered-by" as const, unitKey, name: "Lan" });
+
+  it("correctedEdits_everyReasonNamesAnEdit_areThoseEdits", () => {
+    expect(correctedEdits([seen("a"), seen("a")], { a: 1, b: 2 })).toBe(JSON.stringify(["a"]));
+  });
+
+  it.each([
+    ["the server asked, with no reason", []],
+    ["the reasons are about other groups", [seen("elsewhere")]],
+    ["one reason names no edit (a charge override names the common charge)", [seen("a"), seen("elsewhere")]],
+  ])("correctedEdits_%s_areAllEdits", (_name, reasons) => {
+    expect(correctedEdits(reasons, { a: 1, b: 2 })).toBe(JSON.stringify(["a", "b"]));
+  });
+
+  it("correctionOutlived_whenNoneOfItsEditsIsLeft", () => {
+    const keys = JSON.stringify(["a", "b"]);
+    expect(correctionOutlived(keys, { b: 2, c: 3 })).toBe(false);
+    expect(correctionOutlived(keys, { c: 3 })).toBe(true);
+    expect(correctionOutlived("", { c: 3 })).toBe(true);
   });
 });

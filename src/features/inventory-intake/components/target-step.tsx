@@ -77,7 +77,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
                 {t(value === "CREATE" ? "target.create" : "target.link")}
               </label>
             ))}
-            {state.problems.mode !== undefined && <FieldProblem>{t("target.problems.mode")}</FieldProblem>}
+            {state.problems.mode !== undefined && <FieldProblem refusal={state}>{t("target.problems.mode")}</FieldProblem>}
           </fieldset>
           {form.mode === "LINK" && (
             <InventorySearch startCode={bound} pickedId={form.propertyId} onPick={(item) => setForm((prev) => pickProperty(prev, item))} />
@@ -103,7 +103,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
                   </Select>
                 </FormField>
               )}
-              {form.mode === "LINK" && state.problems.property !== undefined && <FieldProblem>{t("target.problems.property")}</FieldProblem>}
+              {form.mode === "LINK" && state.problems.property !== undefined && <FieldProblem refusal={state}>{t("target.problems.property")}</FieldProblem>}
               {form.mode === "LINK" &&
                 form.propertyId !== "" &&
                 spaces.map((space) => {
@@ -129,7 +129,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
                     </FormField>
                   );
                 })}
-              {mappingError !== undefined && <FieldProblem>{mappingError}</FieldProblem>}
+              {mappingError !== undefined && <FieldProblem refusal={state}>{mappingError}</FieldProblem>}
             </fieldset>
             <Button type="submit" pending={pending} disabled={busy}>
               {pending ? t("target.saving") : t("target.save")}
