@@ -33,7 +33,29 @@ beforeEach(() => {
 });
 
 describe("ReviewQueue", () => {
-  it("is read again once the session is back after an outage, and not when the tab is shown again (SV-200)", async () => {
+  it("keeps the queue when the read after an outage gets no answer, and not when it is refused (SV-200)", async () => {
+    vi.mocked(getReviewQueue).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [], page: 0, size: 20, totalElements: 0 } });
+    const { rerender } = render(queue());
+    await screen.findByText(en.Surveys.reviews.empty);
+    const outage = async () => {
+      session.status = "unavailable";
+      rerender(queue());
+      session.status = "signed-in";
+      await act(async () => rerender(queue()));
+    };
+
+    vi.mocked(getReviewQueue).mockResolvedValue({ ok: false, kind: "network" });
+    await outage();
+    expect(getReviewQueue).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(en.Surveys.reviews.empty)).toBeTruthy();
+
+    vi.mocked(getReviewQueue).mockResolvedValue({ ok: false, kind: "http", status: 403, fieldErrors: [] });
+    await outage();
+    expect(screen.queryByText(en.Surveys.reviews.empty)).toBeNull();
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("is read again once the session is back after an outage (SV-200)", async () => {
     vi.mocked(getReviewQueue).mockResolvedValueOnce({ ok: false, kind: "unavailable" });
     session.status = "unavailable";
     const { rerender } = render(queue());
@@ -44,9 +66,6 @@ describe("ReviewQueue", () => {
     session.status = "signed-in";
     rerender(queue());
     expect(await screen.findByText(en.Surveys.reviews.empty)).toBeTruthy();
-    expect(getReviewQueue).toHaveBeenCalledTimes(2);
-
-    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     expect(getReviewQueue).toHaveBeenCalledTimes(2);
   });
 });

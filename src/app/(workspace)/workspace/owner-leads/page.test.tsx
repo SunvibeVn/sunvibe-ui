@@ -18,7 +18,7 @@ import OwnerLeadsPage from "./page";
 
 configure({ asyncUtilTimeout: 10_000 });
 
-const server = { session: "ok" as "ok" | "down", tokenValid: true, codes: ["SV-AAAA-0001"], listReads: 0 };
+const server = { session: "ok" as "ok" | "down" | "ended", tokenValid: true, codes: ["SV-AAAA-0001"], listReads: 0 };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -26,6 +26,7 @@ async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname.endsWith("/auth/session/refresh")) {
     if (server.session === "down") return json(503, {});
+    if (server.session === "ended") return json(401, {});
     server.tokenValid = true;
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: "U1", fullName: "Anh Sale", roles: ["SALE"] } });
   }
@@ -84,5 +85,19 @@ describe("The lead list when its tab is shown again after the token ran out (SV-
     await screen.findAllByRole("link", { name: "View SV-AAAA-0002" });
     expect(screen.queryByText(outage)).toBeNull();
     expect(code.value).toBe("SV-AB2");
+  });
+
+  it("when the session has ended, no lead stays on screen", async () => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <OwnerLeadsPage />
+        </RequireSession>
+      </NextIntlClientProvider>,
+    );
+    await screen.findAllByRole("link", { name: "View SV-AAAA-0001" });
+    Object.assign(server, { session: "ended", tokenValid: false });
+    await comeBack();
+    await vi.waitFor(() => expect(screen.queryAllByRole("link", { name: "View SV-AAAA-0001" })).toEqual([]));
   });
 });

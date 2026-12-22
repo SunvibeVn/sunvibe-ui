@@ -29,7 +29,7 @@ import {
   toggle,
   toggleAllOnPage,
 } from "../lib/lead-selection-state";
-import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
+import { isNoAnswer, type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
 import {
   LIST_PAGE_SIZE,
   type ListState,
@@ -63,9 +63,6 @@ async function loadLeads(state: ListState): Promise<ListOutcome<LeadPage, LeadUi
   const error = toLeadUiError(result);
   return error === null && result.ok ? { kind: "page", page: result.data } : { kind: "error", error: error ?? { kind: "retry" } };
 }
-
-/** A read that got no answer says nothing about the rows on screen; a 403 does. */
-const keepsRows = (error: LeadUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
 
 function ListSkeleton() {
   const t = useTranslations("OwnerLeads");
@@ -116,7 +113,7 @@ function LeadListContent() {
     serialize: serializeListState,
     withFilter,
     load: loadLeads,
-    keepsRows,
+    keepsRows: isNoAnswer,
   });
 
   const [notice, setNotice] = useState<ListFlashKind | null>(null);

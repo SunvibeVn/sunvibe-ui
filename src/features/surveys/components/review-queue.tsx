@@ -12,6 +12,7 @@ import { paginationRange } from "@/components/ui/pagination-range";
 import { useSession } from "@/features/auth/client";
 import { useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
+import { afterRefresh } from "@/lib/use-url-list";
 
 import { reviewHref, reviewReasonKey, reviewRows } from "../lib/review-queue";
 import {
@@ -21,7 +22,7 @@ import {
   type SurveyListState,
   toReviewQueueQuery,
 } from "../lib/survey-list-url-state";
-import { type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
+import { isNoAnswer, type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
 import { getReviewQueue } from "../services/checklists-api";
 import type { ChecklistReviewQueue } from "../types";
 
@@ -134,12 +135,13 @@ export function ReviewQueue({ state }: { state: SurveyListState }) {
     void getReviewQueue(toReviewQueueQuery(state)).then((result) => {
       if (cancelled || userIdRef.current !== startedFor) return;
       const error = toSurveyUiError(result);
-      setLoaded({
+      const answer: Loaded = {
         userId: startedFor,
         key,
         outcome:
           error === null && result.ok ? { kind: "page", page: result.data ?? {} } : { kind: "error", error: error ?? { kind: "retry" } },
-      });
+      };
+      setLoaded((shown) => afterRefresh(shown, answer, isNoAnswer));
     });
     return () => {
       cancelled = true;

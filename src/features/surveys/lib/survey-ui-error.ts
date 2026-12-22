@@ -27,6 +27,9 @@ export type SurveyUiError = {
   correlationId?: string;
 };
 
+/** A read that got no answer (network, 429, 5xx, session not restorable) says nothing about what is on screen; a 403 does. */
+export const isNoAnswer = (error: SurveyUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
+
 const CONFLICTS: Record<string, SurveyUiErrorKind> = {
   CONCURRENT_MODIFICATION: "stale",
   SURVEY_ALREADY_SCHEDULED: "already-scheduled",

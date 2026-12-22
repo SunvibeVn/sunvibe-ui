@@ -26,7 +26,7 @@ import {
   withReviewsTab,
   withSurveyFilter,
 } from "../lib/survey-list-url-state";
-import { type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
+import { isNoAnswer, type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
 import { listSurveys } from "../services/surveys-api";
 import type { SurveyListItem, SurveyPage } from "../types";
 
@@ -41,8 +41,6 @@ const hrefOf = (state: SurveyListState): string => `${SURVEYS_PATH}?${serializeS
 /** The Reviews tab reads the review queue instead (`ReviewQueue`). */
 const isReviewsTab = (state: SurveyListState): boolean => state.tab === "reviews";
 
-/** A read that got no answer says nothing about the rows on screen; a 403 does. */
-const keepsRows = (error: SurveyUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
 const always = (): boolean => true;
 
 async function loadSurveys(state: SurveyListState): Promise<ListOutcome<NonNullable<SurveyPage>, SurveyUiError>> {
@@ -68,7 +66,7 @@ function SurveyListContent() {
     withFilter: withSurveyFilter,
     load: loadSurveys,
     skips: isReviewsTab,
-    keepsRows,
+    keepsRows: isNoAnswer,
     // An appointment that moved to someone else meanwhile does not show again on Back while the new read runs.
     forgetWhenHidden: true,
   });
@@ -100,7 +98,7 @@ function SurveyListContent() {
       <Tabs items={tabs} label={t("tabs.label")} variant="workspace" />
       {!reviews && (
         <>
-          <SurveyFilters state={state} onSurveyor={(surveyor) => setFilter({ surveyor })} />
+          <SurveyFilters key={userId} state={state} onSurveyor={(surveyor) => setFilter({ surveyor })} />
           <p aria-live="polite" className={totalLine === "" ? "sr-only" : "text-sm text-slate-600"}>
             {totalLine}
           </p>

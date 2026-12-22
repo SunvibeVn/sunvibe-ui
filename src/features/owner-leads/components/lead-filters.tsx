@@ -15,6 +15,7 @@ import {
   wardTypeLabelKey,
 } from "@/features/lead-shared";
 
+import { isNoAnswer, toLeadUiError } from "../lib/lead-ui-error";
 import { listAssignees, listWards } from "../services/owner-leads-api";
 import {
   type ListFilterChange,
@@ -73,7 +74,8 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
     let cancelled = false;
     void listWards().then((result) => {
       if (cancelled) return;
-      setWards(result.ok ? { userId, status: "ok", items: result.data } : { userId, status: "failed" });
+      if (result.ok) setWards({ userId, status: "ok", items: result.data });
+      else setWards((shown) => (shown?.userId === userId && shown.status === "ok" ? shown : { userId, status: "failed" }));
     });
     return () => {
       cancelled = true;
@@ -86,7 +88,12 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
     let cancelled = false;
     void listAssignees().then((result) => {
       if (cancelled) return;
-      setAssignees(result.ok ? { userId, status: "ok", items: result.data } : { userId, status: "failed" });
+      const error = toLeadUiError(result);
+      if (result.ok) setAssignees({ userId, status: "ok", items: result.data });
+      else {
+        const keeps = error !== null && isNoAnswer(error);
+        setAssignees((shown) => (keeps && shown?.userId === userId && shown.status === "ok" ? shown : { userId, status: "failed" }));
+      }
     });
     return () => {
       cancelled = true;

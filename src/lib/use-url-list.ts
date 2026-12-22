@@ -172,6 +172,8 @@ export function useUrlList<TState extends { page: number }, TChange, TPage, TErr
   const refresh = useCallback((wanted: () => boolean) => {
     if (!wanted()) return;
     refreshing.current = wanted;
+    // Without rows on screen there is nothing to read behind: the skeleton shows.
+    setLoaded((shown) => (shown?.outcome.kind === "page" ? shown : null));
     setReloads((count) => count + 1);
   }, []);
 
