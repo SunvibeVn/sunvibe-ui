@@ -408,8 +408,8 @@ export function createUploadQueue(deps: UploadQueueDeps) {
           return;
         }
         // The duplicate is a photo the user cancelled: it is being removed, so the file waits for its place.
-        const leaving = error.kind === "duplicate" && error.matchingMediaId !== undefined && givenBack.has(error.matchingMediaId);
-        if (leaving && waitAgain(row, "queued")) return;
+        const match = error.kind === "duplicate" ? (error.matchingMediaId ?? null) : null;
+        if (match !== null && givenBack.has(match) && waitAgain(row, "queued")) return;
         if (error.kind === "limit-pending") wait(row, "queued", PENDING_RETRY_MS, error);
         // The answer was lost, not the create: the row keeps its key, which finds the record if there is one (SV-192).
         else if (error.kind !== "state-unknown") fail(row, error);
