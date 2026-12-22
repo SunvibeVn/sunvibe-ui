@@ -403,7 +403,14 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
           </Select>
         </td>
         <td role="cell" data-label={t("history.columns.action")} className={HISTORY_CELL}>
-          <form id={formId} action={dispatch} noValidate>
+          <form
+            id={formId}
+            action={dispatch}
+            // Every field is controlled: the reset React makes after a form action would show STATUS as "no change",
+            // while the next Save still sends the chosen status.
+            onReset={(event) => event.preventDefault()}
+            noValidate
+          >
             {/* The primary style of the former "Save note", sized for a table row. */}
             <Button type="submit" className="px-5! py-2!" pending={pending && !lookupAsked} disabled={locked}>
               {/* Same label while saving (the spinner shows it), so the button keeps its width in the column. */}

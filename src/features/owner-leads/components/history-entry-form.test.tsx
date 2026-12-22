@@ -251,6 +251,24 @@ describe("HistoryEntryForm with a scheduled survey (SV-197)", () => {
     await vi.waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 
+  it.each<LeadStatus>(["ON_HOLD", "REJECTED"])("still shows %s in STATUS under the question and after a refused save", async (to) => {
+    vi.mocked(changeStatus).mockResolvedValue({ ok: false, status: 409, code: "CONCURRENT_MODIFICATION" } as Awaited<
+      ReturnType<typeof changeStatus>
+    >);
+    const { onMessage } = renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+    const select = statusSelect();
+    choose(to);
+    type("owner travels");
+    save();
+    const dialog = await screen.findByRole("dialog");
+    expect(select.value).toBe(to);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await vi.waitFor(() => expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "stale" })));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(select.value).toBe(to);
+  });
+
   it("says nothing when the lead has no scheduled survey", () => {
     renderEntry("SURVEY_SCHEDULED");
     choose("ON_HOLD");
