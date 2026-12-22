@@ -234,7 +234,7 @@ describe("AssignDialog for a lead with a scheduled survey (SV-197)", () => {
   });
 
   it("still shows the person who was picked, and the next Assign sends that person, after a refused save", async () => {
-    vi.mocked(assignLead).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION" });
+    vi.mocked(assignLead).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
     const { onMessage } = renderDialog(LEAD, scheduled("UNCONFIRMED"));
     await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
     pick("u-minh");

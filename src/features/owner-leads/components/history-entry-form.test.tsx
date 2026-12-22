@@ -252,9 +252,13 @@ describe("HistoryEntryForm with a scheduled survey (SV-197)", () => {
   });
 
   it.each<LeadStatus>(["ON_HOLD", "REJECTED"])("still shows %s in STATUS under the question and after a refused save", async (to) => {
-    vi.mocked(changeStatus).mockResolvedValue({ ok: false, status: 409, code: "CONCURRENT_MODIFICATION" } as Awaited<
-      ReturnType<typeof changeStatus>
-    >);
+    vi.mocked(changeStatus).mockResolvedValue({
+      ok: false,
+      kind: "http",
+      status: 409,
+      code: "CONCURRENT_MODIFICATION",
+      fieldErrors: [],
+    });
     const { onMessage } = renderEntry("SURVEY_SCHEDULED", SCHEDULED);
     const select = statusSelect();
     choose(to);
