@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -39,8 +39,8 @@ export function RequestCodeForm({ code, onCode }: RequestCodeFormProps) {
   const [dismissed, setDismissed] = useState<CodeCheck | null>(null);
   const invalid = check.invalid && dismissed !== check;
 
-  // The field follows the URL ("Clear filters", Back), and a message about the old text goes with it. Adjusted while
-  // rendering, so no frame shows the old code.
+  // The field follows the code of the URL ("Clear filters", Back), and a message about the old text goes with it; a
+  // refused text stays while that code stays the same. Adjusted while rendering, so no frame shows the old code.
   const [shownCode, setShownCode] = useState(code);
   if (shownCode !== code) {
     setShownCode(code);
@@ -48,9 +48,13 @@ export function RequestCodeForm({ code, onCode }: RequestCodeFormProps) {
     setDismissed(check);
   }
 
-  // A refused text takes the focus, so its message is read out, also for the same text again.
+  // A refused text takes the focus, so its message is read out. Once per refusal: Next runs the effects of a kept
+  // route again when it is shown again, and Back must leave the focus where it is.
+  const focusedFor = useRef<CodeCheck | null>(null);
   useEffect(() => {
-    if (check.invalid) document.getElementById(inputId)?.focus();
+    if (!check.invalid || focusedFor.current === check) return;
+    focusedFor.current = check;
+    document.getElementById(inputId)?.focus();
   }, [check, inputId]);
 
   return (

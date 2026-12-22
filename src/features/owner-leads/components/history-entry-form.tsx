@@ -59,8 +59,8 @@ type EntryState = {
   original: OriginalProblem | "rejected" | null;
   /** Support code of a 400 shown at a field. */
   correlationId: string | null;
-  /** What the confirmation sends, once confirmed. */
-  prepared: { request: StatusRequest; original?: OriginalPreview } | null;
+  /** What the confirmation sends, once confirmed, and the survey line it was asked with. */
+  prepared: { request: StatusRequest; original?: OriginalPreview; stopText: string | null } | null;
   lookup: OriginalLookup | null;
 };
 
@@ -262,11 +262,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
           step: "confirm",
           prepared:
             step.original === undefined
-              ? { request: step.request }
-              : { request: step.request, original: step.original },
+              ? { request: step.request, stopText }
+              : { request: step.request, original: step.original, stopText },
         };
       case "send":
-        if (stop !== null) return { ...cleared, step: "confirm", prepared: { request: step.request } };
+        if (stop !== null) return { ...cleared, step: "confirm", prepared: { request: step.request, stopText } };
         return sendChange(cleared, step.request, sent, sentDuplicate);
     }
   }
@@ -328,9 +328,9 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const locked = pending || busy;
   const confirmStep = state.step === "confirm" && state.prepared !== null ? state.prepared : null;
   const confirmsClose = confirmStep !== null && isClosing(confirmStep.request.toStatus);
-  // On Hold is asked for only because of a survey: if the survey loads meanwhile with nothing scheduled, the question
-  // keeps the conditional line, which stays true.
-  const confirmStop = stopText ?? (confirmsClose ? null : t("statusDialog.surveyMayBeCancelled"));
+  // The survey may load, or the saved lead reload, while the question is open: with nothing newer to say it keeps the
+  // line it was asked with.
+  const confirmStop = stopText ?? confirmStep?.stopText ?? null;
   const confirmText = confirmStep?.request.reason ?? confirmStep?.request.note;
   const actorName = user?.fullName?.trim() || t("history.actorUnknown");
 

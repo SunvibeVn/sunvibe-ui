@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -227,6 +228,27 @@ describe("the request code field (SV-198)", () => {
     expect(field().value).toBe("");
     expect(screen.queryByText(INVALID)).toBeNull();
     expect(field().hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("takes the focus once for a refused text, not again when the list is shown again after a lead", async () => {
+    const view = (mode: "visible" | "hidden") => (
+      <>
+        <button type="button">Elsewhere</button>
+        <Activity mode={mode}>{ui("scope=mine")}</Activity>
+      </>
+    );
+    const { rerender } = render(view("visible"));
+    fireEvent.change(field(), { target: { value: "0912345678" } });
+    find();
+    await screen.findByText(INVALID);
+    expect(document.activeElement).toBe(field());
+
+    // Next keeps a route left by a client-side navigation mounted but hidden, and runs its effects again when shown.
+    rerender(view("hidden"));
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    rerender(view("visible"));
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("follows the URL: Clear filters or Back changes the field too", () => {

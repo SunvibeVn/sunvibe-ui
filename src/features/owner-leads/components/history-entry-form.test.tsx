@@ -54,23 +54,25 @@ beforeAll(() => {
 const NO_VISIT: SurveyState = { state: "ready", block: { appointments: [] } };
 
 function renderEntry(status: LeadStatus, survey: SurveyState = NO_VISIT) {
-  const controllerOf = (shown: SurveyState): Partial<LeadDetailController> => ({
+  const applyCommandResult = vi.fn();
+  const reload = vi.fn(async () => true);
+  const controllerOf = (shown: SurveyState, now: LeadStatus): Partial<LeadDetailController> => ({
     userId: "u-sale",
     leadId: "L-1",
-    lead: { id: "L-1", status },
+    lead: { id: "L-1", status: now },
     version: 4,
     viewer: viewerOf(["SALE"]),
     survey: shown,
     busy: false,
     setBusy: vi.fn(),
-    applyCommandResult: vi.fn(),
-    reload: vi.fn(async () => true),
+    applyCommandResult,
+    reload,
     leaveToList: vi.fn(),
   });
   const props = { rowNumber: 2, message: null, onMessage: vi.fn(), onSaved: vi.fn(), onClosedRefused: vi.fn() };
-  const ui = (shown: SurveyState) => (
+  const ui = (shown: SurveyState, now: LeadStatus = status) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <LeadDetailProvider value={controllerOf(shown) as LeadDetailController}>
+      <LeadDetailProvider value={controllerOf(shown, now) as LeadDetailController}>
         <table>
           <tbody>
             <HistoryEntryForm {...props} />
@@ -81,7 +83,10 @@ function renderEntry(status: LeadStatus, survey: SurveyState = NO_VISIT) {
   );
   const { rerender } = render(ui(survey));
   /** The survey block arrives, or changes, while the row is open. */
-  return { ...props, showSurvey: (shown: SurveyState) => rerender(ui(shown)) };
+  const showSurvey = (shown: SurveyState) => rerender(ui(shown));
+  /** The answer of the command brings the new status, before the reload brings the survey. */
+  const showStatus = (now: LeadStatus) => rerender(ui(survey, now));
+  return { ...props, applyCommandResult, reload, showSurvey, showStatus };
 }
 
 const statusSelect = (): HTMLSelectElement =>
@@ -227,6 +232,23 @@ describe("HistoryEntryForm with a scheduled survey (SV-197)", () => {
     showSurvey(SCHEDULED);
     expect(within(dialog).getByText(CANCELS)).toBeTruthy();
     expect(within(dialog).queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it("keeps the line as it was asked while the saved lead reloads", async () => {
+    const { applyCommandResult, reload, showStatus, onSaved } = renderEntry("SURVEY_SCHEDULED", SCHEDULED);
+    let finishReload = (loaded: boolean): void => void loaded;
+    reload.mockImplementation(() => new Promise<boolean>((resolve) => (finishReload = resolve)));
+    applyCommandResult.mockImplementation(() => showStatus("ON_HOLD"));
+    choose("ON_HOLD");
+    save();
+    const dialog = await screen.findByRole("dialog", { name: "Put the lead on hold?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(within(dialog).getByText(CANCELS)).toBeTruthy();
+    expect(within(dialog).queryByText(UNKNOWN)).toBeNull();
+    finishReload(true);
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
   });
 
   it("says nothing when the lead has no scheduled survey", () => {
