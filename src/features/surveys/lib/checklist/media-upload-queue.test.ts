@@ -127,6 +127,40 @@ describe("upload queue: SM-FE-01 and SM-FE-02 (SV-071)", () => {
     expect(queue.rows()[0]).toMatchObject({ mediaId: "M1", error: null });
   });
 
+  it("the same file picked again waits while the photo the user cancelled is still being removed", async () => {
+    const { queue, creates, uploads, createReplies, uploadReplies, discarded, states } = setup();
+    const duplicate = { ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M1"] }] };
+    uploadReplies.push({ ok: false, kind: "network" });
+    queue.add([file()], placement);
+    await settle();
+    queue.cancel(queue.rows()[0].id);
+    expect(discarded).toEqual(["M1"]);
+
+    // Picked again under another category: the server still has M1.
+    createReplies.push(duplicate);
+    queue.add([file()], { ...placement, category: "DETAIL" });
+    await settle();
+    expect(queue.rows()[0]).toMatchObject({ state: "queued", error: null });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(states()).toEqual(["uploading"]);
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K2", "K2"]);
+    expect(uploads.at(-1)).toMatchObject({ mediaId: "M2" });
+  });
+
+  it("a photo that could not be removed is named as the duplicate once the waits are used up", async () => {
+    const { queue, creates, createReplies, uploadReplies } = setup();
+    const duplicate = { ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M1"] }] };
+    uploadReplies.push({ ok: false, kind: "network" });
+    queue.add([file()], placement);
+    await settle();
+    queue.cancel(queue.rows()[0].id);
+    createReplies.push(duplicate, duplicate, duplicate, duplicate);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", error: { kind: "duplicate", matchingMediaId: "M1" } });
+    expect(creates).toHaveLength(5);
+  });
+
   it("SM-FE-01: a duplicate of another photo still fails as a duplicate", async () => {
     const { queue, createReplies, uploads } = setup();
     createReplies.push({ ...http(409, "MEDIA_DUPLICATE_CONTENT"), fieldErrors: [{ field: "contentSha256", message: "x", allowedValues: ["M9"] }] });
@@ -489,5 +523,372 @@ describe("upload queue recovery (review fixes: the server record of a row)", () 
     expect(queue.rows()[0].error).toEqual({ kind: "too-large" });
     expect(hashed).toEqual([20]);
     expect(creates).toHaveLength(1);
+  });
+});
+
+describe("upload queue: a lost answer to the create (SV-192)", () => {
+  const NETWORK = { ok: false, kind: "network" } as const;
+
+  it("networkErrorOnCreate_sameKeyBackoff: creates again with the same key after 5, 15 and 45 s", async () => {
+    const { queue, createReplies, creates, uploads, states } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK);
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["retrying"]);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(creates).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(creates).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(creates).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    expect(creates.map((input) => input.uploadKey)).toEqual(["K1", "K1", "K1", "K1"]);
+    expect(uploads).toHaveLength(1);
+    expect(states()).toEqual(["uploading"]);
+  });
+
+  it("networkErrorOnCreate_replayGetsTheBytes: the record the lost create made receives the photo", async () => {
+    const { queue, createReplies, uploads, finishUploads, states } = setup();
+    createReplies.push(NETWORK, { ...created("M7"), status: 200 } as ApiResult<MediaCreated>);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(uploads.map((input) => input.mediaId)).toEqual(["M7"]);
+    finishUploads();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+  });
+
+  it("networkErrorOnCreate_noFileOfTheBatchFails: twenty files over a 10 s outage all arrive with their own keys", async () => {
+    let down = true;
+    const keys: (string | null)[] = [];
+    const { queue, finishUploads, states } = setup({
+      create: (_checklistId, input) => {
+        if (down) return Promise.resolve(NETWORK);
+        keys.push(input.uploadKey);
+        return Promise.resolve(created(`M-${input.uploadKey}`));
+      },
+    });
+    queue.add(Array.from({ length: 20 }, () => file()), placement);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(states()).not.toContain("failed");
+    down = false;
+    for (let round = 0; round < 10; round += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      finishUploads();
+    }
+    await settle();
+    expect(states()).toEqual(Array.from({ length: 20 }, () => "processing"));
+    expect(new Set(keys).size).toBe(20);
+  });
+
+  it("networkErrorOnCreate_givesUpAfterTheWaits: a second round once the API answers a list, then 'Try again' keeps the key", async () => {
+    const { queue, createReplies, creates, lists } = setup();
+    createReplies.push(...Array.from({ length: 8 }, () => NETWORK));
+    lists.push(listWith({ id: "M9", status: "READY" }), listWith({ id: "M9", status: "READY" }));
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", giveUp: true, mediaId: null, error: { kind: "state-unknown" } });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(creates).toHaveLength(8);
+
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    expect(creates.map((input) => input.uploadKey)).toEqual(Array.from({ length: 9 }, () => "K1"));
+    expect(queue.rows()[0]).toMatchObject({ state: "uploading", giveUp: false });
+  });
+
+  it("the waits of the bytes start fresh once the create was answered", async () => {
+    const { queue, createReplies, uploadReplies, uploads, lists, states } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK);
+    const awaiting = listWith({ id: "M1", status: "AWAITING_CONTENT" });
+    uploadReplies.push(NETWORK);
+    lists.push(awaiting);
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(states()).toEqual(["retrying"]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(uploads).toHaveLength(2);
+  });
+
+  it("replayOfAnExpiredRecord_needsANewPhoto: a record that ran out while the connection was gone takes no bytes", async () => {
+    const { queue, createReplies, uploads } = setup();
+    createReplies.push(NETWORK, created("M7", "UPLOAD_EXPIRED"));
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(queue.rows()[0]).toMatchObject({ state: "failed", mediaId: "M7", error: { kind: "upload-again" } });
+    expect(uploads).toHaveLength(0);
+  });
+});
+
+describe("upload queue: the connection goes and returns (SV-195)", () => {
+  const NETWORK = { ok: false, kind: "network" } as const;
+
+  /** A server behind a connection the test cuts: every call fails, and no list can be read, while it is down. */
+  function behindConnection(options: { cutBeforeBytes?: boolean } = {}) {
+    let down = false;
+    let reads = 0;
+    const creates: (string | null)[] = [];
+    const sent: string[] = [];
+    const awaiting = new Map<string, MediaItem>();
+    const harness = setup({
+      create: async (_checklistId, input) => {
+        creates.push(input.uploadKey);
+        if (down) return NETWORK;
+        awaiting.set(`M-${input.uploadKey}`, { id: `M-${input.uploadKey}`, status: "AWAITING_CONTENT" });
+        return created(`M-${input.uploadKey}`);
+      },
+      upload: async (input) => {
+        sent.push(input.mediaId);
+        if (options.cutBeforeBytes && sent.length === 1) down = true;
+        return down ? NETWORK : accepted(input.mediaId);
+      },
+      readList: async () => {
+        reads += 1;
+        return down ? null : { checklistId: "C1", setVersion: 3, items: [...awaiting.values()], notAcceptedItems: [], removedItems: [] };
+      },
+    });
+    /** What the page tells the queue when a list read is answered. */
+    const answered = () => {
+      harness.queue.apiAnswered({ checklistId: "C1", setVersion: 3, items: [...awaiting.values()], notAcceptedItems: [], removedItems: [] });
+    };
+    return {
+      ...harness,
+      creates,
+      sent,
+      answered,
+      reads: () => reads,
+      cut: () => (down = true),
+      restore: () => (down = false),
+      serverHas: (id: string, status: MediaItem["status"]) => awaiting.set(id, { id, status }),
+    };
+  }
+
+  it("waitsForTheConnection: once the waits are used up and no list can be read, the file waits instead of failing", async () => {
+    const { queue, states, creates, cut } = behindConnection();
+    cut();
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(states()).toEqual(["offline"]);
+    expect(queue.rows()[0]).toMatchObject({ error: null, giveUp: false });
+    expect(queue.running()).toBe(true);
+    // It sends nothing on its own meanwhile.
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(creates).toHaveLength(4);
+  });
+
+  it("goesOnWhenTheApiAnswers: every waiting file is sent, with its own key, and none is lost", async () => {
+    const { queue, states, creates, cut, restore, answered } = behindConnection();
+    cut();
+    queue.add(Array.from({ length: 5 }, () => file()), placement);
+    await vi.advanceTimersByTimeAsync(140_000);
+    expect(states()).toEqual(["offline", "offline", "offline", "offline", "offline"]);
+
+    restore();
+    answered();
+    await settle();
+    expect(states()).toEqual(["processing", "processing", "processing", "processing", "processing"]);
+    expect(new Set(creates)).toEqual(new Set(["K1", "K2", "K3", "K4", "K5"]));
+  });
+
+  it("goesOnWhenTheApiAnswers: a photo whose bytes were lost is sent to its own record", async () => {
+    const { queue, states, creates, sent, restore, answered } = behindConnection({ cutBeforeBytes: true });
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(140_000);
+    expect(states()).toEqual(["offline"]);
+    restore();
+    answered();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+    expect(creates).toEqual(["K1"]);
+    expect(new Set(sent)).toEqual(new Set(["M-K1"]));
+  });
+
+  it("aListAnswerLeavesTheWaitsAlone: a file between two waits keeps its backoff", async () => {
+    const { queue, states, creates, cut, answered } = behindConnection();
+    cut();
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["retrying"]);
+    answered();
+    await settle();
+    expect(creates).toHaveLength(1);
+  });
+
+  it("online_goesOnAtOnce: the browser's online ends the waits, also of a file that gave up", async () => {
+    const { queue, states, creates, cut, restore } = behindConnection();
+    cut();
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["retrying"]);
+    restore();
+    queue.online();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+    expect(creates).toEqual(["K1", "K1"]);
+
+    const other = setup();
+    for (let index = 0; index < 4; index += 1) {
+      other.uploadReplies.push(NETWORK);
+      other.lists.push(listWith({ id: "M1", status: "AWAITING_CONTENT" }));
+    }
+    other.queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(other.queue.rows()[0]).toMatchObject({ state: "failed", giveUp: true });
+    other.queue.online();
+    await settle();
+    expect(other.queue.rows()[0]).toMatchObject({ state: "uploading", giveUp: false, error: null });
+    expect(other.creates).toHaveLength(1);
+  });
+
+  it("online_leavesRefusals: a refused file and a stopped queue stay as they are", async () => {
+    const { queue, createReplies, creates, states } = setup();
+    createReplies.push(http(409, "MEDIA_DUPLICATE_CONTENT", "contentSha256"));
+    queue.add([file()], placement);
+    await settle();
+    createReplies.push(http(409, "CHECKLIST_READ_ONLY"));
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["failed", "stopped"]);
+    queue.online();
+    queue.apiAnswered(listWith({ id: "M1", status: "READY" }));
+    await settle();
+    expect(states()).toEqual(["failed", "stopped"]);
+    expect(creates).toHaveLength(2);
+  });
+
+  it("retry: 'Try again' sends a waiting file now", async () => {
+    const { queue, states, cut, restore } = behindConnection();
+    cut();
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(70_000);
+    restore();
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    expect(states()).toEqual(["processing"]);
+  });
+
+  it.each([
+    ["PROCESSING", "processing", null],
+    ["READY", "processing", null],
+    ["UPLOAD_EXPIRED", "failed", { kind: "upload-again" }],
+  ] as const)("resendsOnlyIfAwaiting: after an outage a photo the list says is %s is not sent again", async (status, state, error) => {
+    const { queue, states, sent, restore, answered, serverHas, reads } = behindConnection({ cutBeforeBytes: true });
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(140_000);
+    expect(states()).toEqual(["offline"]);
+    const before = [sent.length, reads()];
+
+    // The bytes of the lost answer did arrive (or the record ran out meanwhile).
+    serverHas("M-K1", status);
+    restore();
+    answered();
+    await settle();
+    expect(queue.rows()[0]).toMatchObject({ state, error });
+    // Neither the bytes nor another list read: the list just answered says it.
+    expect([sent.length, reads()]).toEqual(before);
+  });
+
+  it("resendsOnlyIfAwaiting: on online the list is read first while it could not be read before", async () => {
+    const { queue, states, sent, restore, serverHas } = behindConnection({ cutBeforeBytes: true });
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["retrying"]);
+    expect(sent).toHaveLength(1);
+    serverHas("M-K1", "PROCESSING");
+    restore();
+    queue.online();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("an outage that ends during the last try: the list was never answered before, so the file gets another round", async () => {
+    // The last create still fails, but the list read right after it is answered; the browser said no `online`.
+    const { queue, createReplies, creates, lists, states, finishUploads } = setup();
+    createReplies.push(NETWORK, NETWORK, NETWORK, NETWORK);
+    lists.push(listWith({ id: "OTHER", status: "READY" }));
+    queue.add([file()], placement);
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(creates).toHaveLength(5);
+    finishUploads();
+    await settle();
+    expect(states()).toEqual(["processing"]);
+  });
+
+  it("a flapping connection does not send the same bytes for ever: 'Try again later' once they went out several times", async () => {
+    const awaiting = listWith({ id: "M1", status: "AWAITING_CONTENT" });
+    let sentTimes = 0;
+    const { queue, states } = setup({
+      upload: async (input) => {
+        sentTimes += 1;
+        input.onProgress?.(input.file.size, input.file.size);
+        return NETWORK;
+      },
+      readList: async () => awaiting,
+    });
+    queue.add([file()], placement);
+    for (let flap = 0; flap < 200; flap += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      queue.online();
+      queue.apiAnswered(awaiting);
+    }
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(states()).toEqual(["failed"]);
+    expect(queue.rows()[0]).toMatchObject({ giveUp: true, error: { kind: "state-unknown" } });
+    expect(sentTimes).toBe(5);
+
+    // The user can still ask for more.
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    const asked = sentTimes;
+    await vi.advanceTimersByTimeAsync(1_000);
+    queue.online();
+    await settle();
+    expect(sentTimes).toBe(asked + 1);
+    expect(states()).toEqual(["retrying"]);
+  });
+
+  it("a stop while the bytes are on their way: Try again looks first whether they arrived", async () => {
+    const arrived = listWith({ id: "M1", status: "PROCESSING" });
+    const { queue, uploads, states } = setup({ readList: async () => arrived });
+    queue.add([file()], placement);
+    await settle();
+    expect(states()).toEqual(["uploading"]);
+    queue.halt();
+    expect(states()).toEqual(["stopped"]);
+    queue.retry(queue.rows()[0].id);
+    await settle();
+    expect(states()).toEqual(["processing"]);
+    expect(uploads).toHaveLength(1);
+  });
+
+  it("online events in a burst wake the waits once", async () => {
+    const { queue, creates, cut } = behindConnection();
+    cut();
+    queue.add([file()], placement);
+    await settle();
+    for (let burst = 0; burst < 10; burst += 1) {
+      queue.online();
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(creates).toHaveLength(2);
+  });
+
+  it("halt: the page lost its access: every file stops, nothing wakes it, and the page is not told again", async () => {
+    const { queue, states, creates, pageFailures, cut, restore, answered } = behindConnection();
+    cut();
+    queue.add([file(), file()], placement);
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(states()).toEqual(["offline", "offline"]);
+    const before = creates.length;
+    queue.halt();
+    restore();
+    queue.online();
+    answered();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(states()).toEqual(["stopped", "stopped"]);
+    expect(creates).toHaveLength(before);
+    expect(pageFailures).toEqual([]);
   });
 });

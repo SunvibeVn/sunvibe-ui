@@ -15,20 +15,27 @@ import { SurveyTextField } from "../survey/survey-text-field";
 
 import { useChecklistPage } from "./checklist-context";
 import { useChecklistMedia } from "./media-context";
+import { PhotoKeptNotice } from "./photo-kept-notice";
+import { usePairText } from "./use-pair-text";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif";
 const ASSET = "asset";
 const PICK =
   "relative inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:border-violet-200 hover:bg-violet-50/50 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-violet-600";
 
+const focusOn = (id: string) => document.getElementById(id)?.focus();
+
 /**
  * "Add photos" (survey-media spec 6.2 Upload): placement (the asset or a space of the saved G1), a category allowed
  * there, an optional caption, then "Choose photos" (several at once) or "Take photo" (the camera). Every picked file
- * becomes its own row in the uploader; size and place counts are hints only.
+ * becomes its own row in the uploader; size and place counts are hints only. Files picked before the category, or with
+ * a caption to correct, are kept on the page until the user uploads or discards them (SV-194): a shot is never lost to
+ * a missing choice, and never filed under a category nobody chose for it.
  */
 export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
+  const pair = usePairText();
   const { view } = useChecklistPage();
   const ids = { placement: useId(), category: useId(), caption: useId(), hint: useId() };
   const [placement, setPlacement] = useState<string>(ASSET);
@@ -42,22 +49,35 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
   const chosen = category !== "" && categories.includes(category) ? category : "";
   const remaining = remainingPlaces(model.limits);
 
+  /** Sends `files` under the choices on screen; false when one is missing or wrong (said and focused). */
+  const upload = (files: readonly Blob[]): boolean => {
+    if (chosen === "") {
+      setProblem("category");
+      focusOn(ids.category);
+      return false;
+    }
+    const checked = captionInput(caption);
+    if (checked.problem !== null) {
+      setProblem(checked.problem);
+      focusOn(ids.caption);
+      return false;
+    }
+    setProblem(null);
+    media?.addFiles(files, { spaceId, category: chosen, caption: checked.caption });
+    return true;
+  };
+
+  const uploadKept = () => {
+    if (media !== null && upload(media.kept)) media.dropKept();
+  };
+  const spaceCode = spaces.find((space) => space.id === spaceId)?.code ?? null;
+
   const pick = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     // The same file may be picked again later (a new photo each time).
     event.target.value = "";
     if (files.length === 0 || media === null) return;
-    if (chosen === "") {
-      setProblem("category");
-      return;
-    }
-    const checked = captionInput(caption);
-    if (checked.problem !== null) {
-      setProblem(checked.problem);
-      return;
-    }
-    setProblem(null);
-    media.addFiles(files, { spaceId, category: chosen, caption: checked.caption });
+    if (!upload(files)) media.keepFiles(files);
   };
 
   return (
@@ -125,6 +145,7 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
       <p id={ids.hint} className="text-xs text-slate-600">
         {t("checklist.media.upload.hint", { maxMb: megabytes(model.limits.maxFileBytes), remaining })}
       </p>
+      <PhotoKeptNotice target={chosen === "" ? null : pair(spaceCode, chosen)} onUpload={uploadKept} />
       <div className="flex flex-wrap gap-2">
         <label className={PICK}>
           <input type="file" multiple accept={ACCEPT} className="sr-only" aria-describedby={ids.hint} onChange={pick} />
