@@ -117,8 +117,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
         ...correctionReasons(panel.group, panel.content as never, panel.input as never, userId, view.visit, page.ctx),
         ...(cascade ? cascadeReasons(view, panel.input as ChecklistInput["identification"], userId) : []),
       ];
+      setReasons(found);
       if (found.length > 0) {
-        setReasons(found);
         setState((prev) => panelEvent(prev, { type: "correction", server: false }));
         focusProblem();
         return;

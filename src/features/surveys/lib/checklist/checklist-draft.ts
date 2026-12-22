@@ -31,12 +31,13 @@ export type CorrectionDraft = CorrectionText & { editKeys: string };
 export const NO_CORRECTION_DRAFT: CorrectionDraft = { ...NO_CORRECTION, editKeys: "" };
 
 /**
- * The edits a correction explains: those its reasons name, else every edit (the server asked, or the reasons are about
- * what the edits clear in other groups).
+ * The edits a correction explains: those its reasons name. Every edit when a reason names none (a charge override names
+ * the common charge, a G1 change the units it clears in other groups) or the server asked: no text is dropped too early.
  */
 export function correctedEdits(reasons: readonly CorrectionReason[], edits: GroupEdits): string {
-  const named = [...new Set(reasons.map((reason) => reason.unitKey))].filter((key) => Object.hasOwn(edits, key));
-  return JSON.stringify(named.length > 0 ? named : Object.keys(edits));
+  const named = [...new Set(reasons.map((reason) => reason.unitKey))];
+  const known = named.length > 0 && named.every((key) => Object.hasOwn(edits, key));
+  return JSON.stringify(known ? named : Object.keys(edits));
 }
 
 /** True when none of the edits a correction was typed for is left: it must not turn up as the reason of another one. */
