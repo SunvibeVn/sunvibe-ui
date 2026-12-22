@@ -394,6 +394,41 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     expect(lands).toHaveLength(2);
   });
 
+  it("two list reads at once: the older one does not bring back what the newer one took away (SV-074)", async () => {
+    const held = {
+      ...photoItem("M9", "READY"),
+      caption: "Front gate",
+      contentAvailable: true,
+      held: { at: "2026-11-03T02:00:00Z", byName: "Ann Admin", byUserId: "U-ADMIN", reason: "SECURITY_INCIDENT" as const },
+    };
+    const allowed = answer(photoList({ canHold: true, items: [held] }));
+    const refused = answer(photoList({ canHold: false, items: [{ ...held, caption: null, captionHidden: true, contentAvailable: false, held: { at: held.held.at } }] }));
+    const lands: ((value: typeof allowed) => void)[] = [];
+    api.listMedia.mockResolvedValueOnce(allowed);
+    const { result } = await mounted();
+    expect(result.current.list?.items?.[0]).toMatchObject({ caption: "Front gate" });
+
+    // The poll of the minute is on its way when a file that lost its answer asks for the list as well.
+    api.listMedia.mockImplementation(() => new Promise((resolve) => lands.push(resolve as never)));
+    await advance(60_000);
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    act(() => result.current.addFiles([photo()], placement));
+    await advance(0);
+    expect(lands).toHaveLength(2);
+
+    lands[1](refused);
+    await advance(0);
+    expect(result.current.list?.items?.[0]).toMatchObject({ caption: null });
+    // Same versions, so nothing else says that this answer is the older one.
+    lands[0](allowed);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null }] });
+    expect(lands).toHaveLength(3);
+    lands[2](refused);
+    await advance(0);
+    expect(result.current.list).toMatchObject({ canHold: false, items: [{ caption: null }] });
+  });
+
   it("the leave guard also asks for a file that failed and exists only here, not for one the server refused", async () => {
     const { result } = await mounted();
     api.createMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [] });

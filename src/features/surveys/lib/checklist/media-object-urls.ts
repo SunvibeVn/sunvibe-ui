@@ -10,8 +10,9 @@ import { type MediaUiError, toMediaUiError } from "../media-ui-error";
 // A read on its way stops with its image: every revoke-all (route leave, pagehide, a 403 or 404, serving off) aborts
 // them all, a photo's revoke aborts its own, its download included (SM-FE-08, SV-074 a). A network error or a 5xx
 // reads again after 5, 15 and 45 s before the photo shows no image (SM-FE-03). The matching photo of another visit is not in this checklist's list:
-// a list answer (a 204 included) drops it only once it is a minute old, so it is read at most once a minute (a hold
-// or removal of it then shows), and it goes when the row showing it does (SM-FE-04). After an image says serving is off, a list that says it is on (another
+// a list answer (a 204 included) reads it again once it is a minute old (a hold or removal of it then shows). What is on
+// screen stays until that read answers and goes with any answer but an image, so it does not flicker (SV-074 c); it goes
+// with the last row showing it (SM-FE-04). After an image says serving is off, a list that says it is on (another
 // instance, A-24) lets images be read again only after 15, 30, 60, 120, then 300 s (SM-FE-05).
 
 export const MAX_PARALLEL_IMAGES = 4;
@@ -44,11 +45,16 @@ export type ObjectUrlDeps = {
   onChange(): void;
 };
 
-/** `missed`: no answer came (not a refusal of the photo), so another read may still get it. */
-type Stored = ImageEntry & { mediaId: string; missed?: true };
+/**
+ * `missed`: no answer came (not a refusal of the photo), so another read may still get it. `rechecking`: it stays on
+ * screen while it is read again.
+ */
+type Stored = ImageEntry & { mediaId: string; missed?: true; rechecking?: true };
 
 type Job = { key: string; mediaId: string; variant: MediaVariant; download: boolean; done?: (result: DownloadResult) => void };
 type Running = Job & { controller: AbortController };
+
+const VARIANTS: readonly MediaVariant[] = ["thumbnail", "preview", "full"];
 
 const keyOf = (mediaId: string, variant: MediaVariant) => `${mediaId}:${variant}`;
 
@@ -77,6 +83,8 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
   const failures = new Map<string, number>();
   /** Photos of another visit (a duplicate's match), not in this checklist's list, and since when they are kept. */
   const otherVisit = new Map<string, number>();
+  /** How many parts show each of those photos: two upload rows may have the same match. */
+  const shownBy = new Map<string, number>();
   /** Images that said serving is off with no image loaded since, and until when reads wait after that. */
   let servingOffByImage = 0;
   let servingWaitUntil = 0;
@@ -95,12 +103,30 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     failures.delete(key);
   }
 
+  /** What is known of an image now; the URL it had goes. */
+  function put(key: string, entry: Stored) {
+    const before = entries.get(key);
+    if (before?.state === "ready") deps.revokeObjectURL(before.url);
+    entries.set(key, entry);
+  }
+
   function revokeMedia(mediaId: string) {
     for (const [key, entry] of [...entries]) if (entry.mediaId === mediaId) revokeEntry(key);
     queue = queue.filter((job) => job.mediaId !== mediaId || job.download);
     for (const job of running) if (job.mediaId === mediaId && !job.download) job.controller.abort();
+    dropDownloads(mediaId);
+  }
+
+  /** The photo is no longer this viewer's: its downloads stop, and a file just handed over loses its URL. */
+  function dropDownloads(mediaId: string) {
     cancelDownload(mediaId);
     for (const [url, owner] of [...downloads]) if (owner === mediaId) releaseDownload(url);
+  }
+
+  /** The photos with a download on its way, or handed over and not released yet. */
+  function downloading(): Set<string> {
+    const jobs = [...queue, ...running].filter((job) => job.download).map((job) => job.mediaId);
+    return new Set([...jobs, ...downloads.values()]);
   }
 
   /** Stops the photo's downloads that have no file yet; they answer `aborted`. */
@@ -136,18 +162,40 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
   }
 
   /**
-   * Another visit's matching photo a minute old goes, so the part showing it reads it again and a hold or removal of it
-   * shows (SM-FE-04); checked on every list answer, a 204 included. True when one went.
+   * Another visit's matching photo a minute old is read again, so a hold or removal of it shows (SM-FE-04); checked on
+   * every list answer, a 204 included. What it shows stays meanwhile (SV-074 c), for one minute at most: a read with no
+   * end by then goes with its image, and the part showing it asks again. True when one went.
    */
   function recheckOtherVisit(): boolean {
     let any = false;
     for (const [mediaId, since] of [...otherVisit]) {
       if (deps.now() - since < OTHER_VISIT_RECHECK_MS) continue;
+      if (readAgainBehind(mediaId)) {
+        otherVisit.set(mediaId, deps.now());
+        continue;
+      }
       otherVisit.delete(mediaId);
       revokeMedia(mediaId);
       any = true;
     }
+    pump();
     return any;
+  }
+
+  /** Queues a read of each image of the photo behind what it shows; false when one has nothing settled to show. */
+  function readAgainBehind(mediaId: string): boolean {
+    const shown = VARIANTS.flatMap((variant) => {
+      const key = keyOf(mediaId, variant);
+      const entry = entries.get(key);
+      return entry === undefined ? [] : [{ key, variant, entry }];
+    });
+    const settled = shown.every(({ entry }) => (entry.state === "ready" || entry.state === "unavailable") && !entry.rechecking);
+    if (shown.length === 0 || !settled) return false;
+    for (const { key, variant, entry } of shown) {
+      entries.set(key, { ...entry, rechecking: true });
+      queue.push({ key, mediaId, variant, download: false });
+    }
+    return true;
   }
 
   /** Reads wait for the cool-down (SM-FE-05) and start again after it, unless a list said serving is off meanwhile. */
@@ -164,7 +212,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
 
   /** Puts the read of `job` back in the queue after `wait`, with the placeholder meanwhile. */
   function readAgainLater(job: Job, wait: number, budgetMinutes?: number) {
-    entries.set(job.key, {
+    put(job.key, {
       state: "waiting",
       retryAt: deps.now() + wait,
       ...(budgetMinutes === undefined ? {} : { budgetMinutes }),
@@ -207,7 +255,8 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
   }
 
   function settle(job: Running, result: ImageResult, mine: number) {
-    const stale = disposed || mine !== generation || (job.download ? job.controller.signal.aborted : !entries.has(job.key));
+    // A stopped read says nothing, also when a new one for the same image started before its answer came.
+    const stale = disposed || mine !== generation || job.controller.signal.aborted || (!job.download && !entries.has(job.key));
     if (result.ok) {
       const url = deps.createObjectURL(result.data);
       if (stale) {
@@ -222,7 +271,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
         return;
       }
       failures.delete(job.key);
-      entries.set(job.key, { state: "ready", url, mediaId: job.mediaId });
+      put(job.key, { state: "ready", url, mediaId: job.mediaId });
       changed();
       return;
     }
@@ -269,7 +318,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       return;
     }
     const missed = transient || result.kind === "unavailable";
-    if (!job.download) entries.set(job.key, { state: "unavailable", mediaId: job.mediaId, ...(missed ? { missed } : {}) });
+    if (!job.download) put(job.key, { state: "unavailable", mediaId: job.mediaId, ...(missed ? { missed } : {}) });
     job.done?.({ ok: false, error });
     changed();
   }
@@ -340,6 +389,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
           .filter((item) => item.contentAvailable === true && !item.removed && item.id)
           .map((item) => item.id as string),
       );
+      for (const mediaId of downloading()) if (!servable.has(mediaId)) dropDownloads(mediaId);
       let any = recheckOtherVisit();
       for (const [key, entry] of [...entries]) {
         if (!servable.has(entry.mediaId) && !otherVisit.has(entry.mediaId)) {
@@ -353,8 +403,21 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       revokeMedia(mediaId);
       changed();
     },
-    /** The part showing another visit's matching photo went: its image goes too (a photo of this checklist stays). */
+    /** A part shows another visit's matching photo; it calls `release` when it goes. */
+    retain(mediaId: string): void {
+      shownBy.set(mediaId, (shownBy.get(mediaId) ?? 0) + 1);
+    },
+    /**
+     * A part showing another visit's matching photo went: with the last one its image goes too (a photo of this
+     * checklist stays).
+     */
     release(mediaId: string): void {
+      const left = (shownBy.get(mediaId) ?? 0) - 1;
+      if (left > 0) {
+        shownBy.set(mediaId, left);
+        return;
+      }
+      shownBy.delete(mediaId);
       if (!otherVisit.delete(mediaId)) return;
       revokeMedia(mediaId);
       changed();

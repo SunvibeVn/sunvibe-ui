@@ -97,3 +97,17 @@ describe("PhotoUploadRows (survey-media spec 6.2 Uploader; SM-27)", () => {
     expect(buttons()).toEqual(["Upload again", "Dismiss"]);
   });
 });
+
+describe("PhotoUploadRows, the match of another visit (SV-074 c)", () => {
+  it("eachRowSaysItShowsTheMatch_andThatItWent", () => {
+    const retainImage = vi.fn();
+    const releaseImage = vi.fn();
+    const error = { kind: "other-visit" as const, matchingMediaId: "OTHER" };
+    const both = [uploadRow({ id: "a", state: "failed", error }), uploadRow({ id: "b", state: "failed", error })];
+    const at = (rows: UploadRow[]) => inChecklist(<PhotoUploadRows />, mediaController({ rows, retainImage, releaseImage }));
+    const { rerender } = render(at(both));
+    expect(retainImage.mock.calls).toEqual([["OTHER"], ["OTHER"]]);
+    rerender(at([both[1]]));
+    expect(releaseImage.mock.calls).toEqual([["OTHER"]]);
+  });
+});

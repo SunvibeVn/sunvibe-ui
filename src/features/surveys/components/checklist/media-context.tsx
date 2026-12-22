@@ -48,7 +48,9 @@ export type MediaController = {
   /** Stable across renders. */
   /** `otherVisit`: the matching photo of another visit, which this checklist's list does not hold (SM-FE-04). */
   requestImage(mediaId: string, variant: MediaVariant, options?: { otherVisit?: boolean }): void;
-  /** The part showing another visit's matching photo went: its image goes too. */
+  /** A part shows another visit's matching photo: its image stays until as many parts called `releaseImage`. */
+  retainImage(mediaId: string): void;
+  /** That part went: with the last one its image goes too. */
   releaseImage(mediaId: string): void;
   /** Reads the full file for a download; `releaseDownload` revokes its URL once the browser took it. */
   download(mediaId: string): Promise<DownloadResult>;
