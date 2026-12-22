@@ -487,6 +487,12 @@ export function createSessionStore(deps: SessionStoreDeps) {
       const outcome = await restore();
       // Another tab signed in while this retry waited: restore that sign-in once, as on page load.
       if (outcome === "dropped" && boundAtStart === null && canRestoreAfresh(outcome, hint)) await restore();
+      // This tab's sign-in is not the browser's any more: its user goes, and with it a page that stayed through the
+      // outage (SV-191). The cross-tab sync resets the rest.
+      else if (outcome === "dropped" && boundAtStart !== null) {
+        user = null;
+        publish("restoring");
+      }
     },
 
     /** Updates the user summary (for example after the phone is verified); the user id never changes here. */

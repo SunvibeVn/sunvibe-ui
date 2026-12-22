@@ -46,6 +46,7 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
   const codes = spaceCodes(view);
+  const receiverError = error("receivedByUserId") ?? (needsRelayBasis(stored, hazard, userId) ? undefined : error("relayBasis", "text", 500));
   const set = (patch: Partial<ChecklistHazardInput>) => panel.setUnit(key, { ...hazard, ...patch });
   const reported = hazard.status === "OWNER_REPORTED_FIXED";
 
@@ -70,7 +71,13 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
       />
       <div className="grid gap-3 sm:grid-cols-3">
         <FormField id={`${id}-severity`} label={t("checklist.fields.hazardSeverity")} error={error("severity")}>
-          <Select id={`${id}-severity`} value={hazard.severity} onChange={(event) => set({ severity: event.target.value as ChecklistHazardInput["severity"] })}>
+          <Select
+            id={`${id}-severity`}
+            value={hazard.severity}
+            invalid={error("severity") !== undefined}
+            aria-describedby={describedBy(`${id}-severity`, error("severity"))}
+            onChange={(event) => set({ severity: event.target.value as ChecklistHazardInput["severity"] })}
+          >
             {SEVERITIES.map((value) => (
               <option key={value} value={value}>
                 {t(`checklist.values.severity.${value}`)}
@@ -82,6 +89,8 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
           <Select
             id={`${id}-status`}
             value={hazard.status}
+            invalid={error("status") !== undefined}
+            aria-describedby={describedBy(`${id}-status`, error("status"))}
             onChange={(event) => {
               const status = event.target.value as ChecklistHazardInput["status"];
               set(
@@ -99,7 +108,13 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
           </Select>
         </FormField>
         <FormField id={`${id}-space`} label={t("checklist.fields.hazardSpace")} error={error("spaceId")}>
-          <Select id={`${id}-space`} value={hazard.spaceId ?? ""} onChange={(event) => set({ spaceId: event.target.value === "" ? null : event.target.value })}>
+          <Select
+            id={`${id}-space`}
+            value={hazard.spaceId ?? ""}
+            invalid={error("spaceId") !== undefined}
+            aria-describedby={describedBy(`${id}-space`, error("spaceId"))}
+            onChange={(event) => set({ spaceId: event.target.value === "" ? null : event.target.value })}
+          >
             <option value="">{t("checklist.fields.wholeProperty")}</option>
             {ctx.spaces.map((spaceId) => (
               <option key={spaceId} value={spaceId}>
@@ -136,13 +151,14 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
             id={`${id}-receiver`}
             label={t("checklist.receiver.label")}
             required
-            error={error("receivedByUserId") ?? (needsRelayBasis(stored, hazard, userId) ? undefined : error("relayBasis", "text", 500))}
+            error={receiverError}
             hint={t("checklist.receiver.nobodyListed")}
           >
             <Select
               id={`${id}-receiver`}
               value={hazard.receivedByUserId ?? ""}
-              aria-describedby={describedBy(`${id}-receiver`, error("receivedByUserId"), true)}
+              invalid={receiverError !== undefined}
+              aria-describedby={describedBy(`${id}-receiver`, receiverError, true)}
               onChange={(event) =>
                 set({
                   receivedByUserId: event.target.value === "" ? null : event.target.value,

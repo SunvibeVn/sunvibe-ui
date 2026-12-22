@@ -59,6 +59,16 @@ export function privateContentShown(view: SessionView, visible: boolean): boolea
   return visible && view === "content";
 }
 
+/**
+ * Whether a protected page on screen stays there although its session cannot be confirmed for now (SV-191): only when a
+ * part of it asked for that (`keepers`), and only for the user it was shown to, while the store could not reach the
+ * server or tries again for them. Every end of the session (a refresh 401, a sign-out here or in another tab, another
+ * account) clears the user or signs out, so the page leaves as always.
+ */
+export function contentKept(snapshot: SessionSnapshot, keepers: number): boolean {
+  return keepers > 0 && snapshot.user !== null && (snapshot.status === "unavailable" || snapshot.status === "restoring");
+}
+
 const SUPER_ADMIN = "SUPER_ADMIN";
 const ADMIN = "ADMIN";
 

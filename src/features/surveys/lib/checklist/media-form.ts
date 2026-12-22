@@ -31,6 +31,11 @@ export function megabytes(bytes: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
+/** A size limit in MB, rounded down: a file as large as the number shown is never refused for its size (SV-074 b). */
+export function limitMegabytes(bytes: number): string {
+  return megabytes((Math.floor((bytes * 10) / 1_048_576) / 10) * 1_048_576);
+}
+
 /** Places left under the cap of selected photos (BR-6). */
 export function remainingPlaces(limits: { maxSelected: number; selectedCount: number }): number {
   return Math.max(0, limits.maxSelected - limits.selectedCount);

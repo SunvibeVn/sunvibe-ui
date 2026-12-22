@@ -40,6 +40,8 @@ describe("saveFailureEvent (spec 6.3 for a panel)", () => {
     expect(saveFailureEvent({ kind: "surveyor-ineligible" })).toEqual({ type: "failed", reason: "ineligible" });
     expect(saveFailureEvent({ kind: "forbidden" })).toEqual({ type: "failed", reason: "forbidden" });
     expect(saveFailureEvent({ kind: "signed-out" })).toEqual({ type: "cancel" });
+    // The page stays on screen while the session cannot be restored (SV-191), so the panel says what happened.
+    expect(saveFailureEvent({ kind: "unavailable" })).toEqual({ type: "failed", reason: "session" });
   });
 });
 

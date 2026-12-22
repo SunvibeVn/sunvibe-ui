@@ -26,6 +26,9 @@ export type LeadUiError = {
   correlationId?: string;
 };
 
+/** A read without an answer (network, 429, 5xx, no session for now) says nothing about what is on screen; a 403 does. */
+export const isNoAnswer = (error: LeadUiError): boolean => error.kind === "retry" || error.kind === "unavailable";
+
 /** `value` with `correlationId` added when there is one (never an `undefined` property). */
 export const withCorrelation = <T extends object>(value: T, correlationId: string | undefined): T =>
   correlationId === undefined ? value : { ...value, correlationId };

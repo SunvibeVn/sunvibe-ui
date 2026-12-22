@@ -1,5 +1,7 @@
 import { expect } from "@playwright/test";
 
+import { requireEnvironment } from "./environment";
+
 // The local inbox of the auth E2E runs (sunvibe-server scripts/dev/run-e2e-auth-api, auth-email-access spec A-21): Mailpit
 // on 127.0.0.1:8025, which exists only for these runs. Nothing here logs a code or a link.
 
@@ -10,12 +12,12 @@ export const MAILPIT_UNAVAILABLE_REASON =
 
 let probe: Promise<boolean> | undefined;
 
-/** True when the inbox answers; probed once per worker. */
-export function isMailpitAvailable(): Promise<boolean> {
+/** True when the inbox answers (probed once per worker); otherwise it throws, so the spec fails instead of skipping. */
+export async function isMailpitAvailable(): Promise<boolean> {
   probe ??= fetch(`${MAILPIT_URL}/api/v1/info`, { signal: AbortSignal.timeout(3_000) })
     .then((response) => response.ok)
     .catch(() => false);
-  return probe;
+  return requireEnvironment((await probe) ? [] : [`Mailpit at ${MAILPIT_URL}`], MAILPIT_UNAVAILABLE_REASON);
 }
 
 type MessageSummary = { ID: string };

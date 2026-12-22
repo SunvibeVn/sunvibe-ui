@@ -32,7 +32,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         </p>
       )}
       <p className="mt-6 text-center text-sm text-ink-muted">
-        New to Sunvibe?{" "}
+        New to 43space?{" "}
         <Link href={AUTH_ROUTES.signUp} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
           Create an account
         </Link>

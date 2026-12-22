@@ -291,6 +291,43 @@ describe("object URL store: SM-FE-03, SM-FE-04, SM-FE-05 (SV-071)", () => {
   });
 });
 
+describe("object URL store: the page stayed through an outage of the session (SV-191)", () => {
+  it("sessionReturned_readsAgainWhatFailedMeanwhile_butNotAPhotoTheServerRefused", async () => {
+    const { store, reads, answer } = setup();
+    store.request("M1", "preview");
+    store.request("M2", "preview");
+    store.request("M3", "preview");
+    await answer("M1", { ok: false, kind: "unavailable" });
+    await answer("M2", http(409, "MEDIA_NOT_READY"));
+    await answer("M3", { ok: false, kind: "not-jpeg" });
+    expect(store.get("M1", "preview")).toEqual({ state: "unavailable" });
+    const epoch = store.epoch();
+
+    store.sessionReturned();
+    expect(store.get("M1", "preview")).toBeUndefined();
+    expect(store.get("M2", "preview")).toEqual({ state: "unavailable" });
+    expect(store.get("M3", "preview")).toEqual({ state: "unavailable" });
+    expect(store.epoch()).toBe(epoch + 1);
+
+    store.request("M1", "preview");
+    expect(reads.map((read) => read.mediaId)).toEqual(["M1"]);
+    await answer("M1");
+    expect(store.get("M1", "preview")).toMatchObject({ state: "ready" });
+  });
+
+  it("sessionReturned_withNothingToReadAgain_changesNothing", async () => {
+    const onChange = vi.fn();
+    const { store, answer } = setup({ onChange });
+    store.request("M1", "preview");
+    await answer("M1");
+    const epoch = store.epoch();
+    onChange.mockClear();
+    store.sessionReturned();
+    expect(store.epoch()).toBe(epoch);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
 describe("object URL store (survey-media spec 6.2 images, A-24, A-25; SM-28)", () => {
   it("creates an object URL from a JPEG and keeps it by media id and variant", async () => {
     const { store, answer } = setup();
@@ -477,6 +514,76 @@ describe("object URL store (survey-media spec 6.2 images, A-24, A-25; SM-28)", (
     expect(reads[0]).toMatchObject({ mediaId: "M1", variant: "full" });
     await answer("M1");
     expect(await pending).toEqual({ ok: true, url: "blob:test/1" });
+  });
+});
+
+describe("object URL store: a download stops with its photo (SV-074 a)", () => {
+  const ABORTED = { ok: false, error: { kind: "aborted" } };
+
+  it("revokeMedia_abortsItsDownload_andGivesNoUrl_evenWhenTheBytesStillArrive", async () => {
+    const { store, reads, created, revoked, answer } = setup();
+    const pending = store.download("M1");
+    const other = store.download("M2");
+    store.revokeMedia("M1");
+    expect(reads.map((read) => [read.mediaId, read.signal.aborted])).toEqual([
+      ["M1", true],
+      ["M2", false],
+    ]);
+    await answer("M1");
+    expect(await pending).toEqual(ABORTED);
+    expect(revoked).toEqual(created);
+    await answer("M2");
+    expect(await other).toMatchObject({ ok: true });
+  });
+
+  it("revokeMedia_revokesTheUrlOfADownloadJustHandedOver", async () => {
+    const { store, revoked, answer } = setup();
+    const pending = store.download("M1");
+    await answer("M1");
+    await pending;
+    store.revokeMedia("M2");
+    expect(revoked).toEqual([]);
+    store.revokeMedia("M1");
+    expect(revoked).toEqual(["blob:test/1"]);
+  });
+
+  it("cancelDownload_stopsTheReadOnItsWay_andLeavesTheImages", async () => {
+    const { store, reads, revoked, answer } = setup();
+    store.request("M1", "preview");
+    await answer("M1");
+    const pending = store.download("M1");
+    store.cancelDownload("M1");
+    expect(reads[0].signal.aborted).toBe(true);
+    await answer("M1", { ok: false, kind: "network" });
+    expect(await pending).toEqual(ABORTED);
+    expect(revoked).toEqual([]);
+    expect(store.get("M1", "preview")).toMatchObject({ state: "ready" });
+  });
+
+  it("cancelDownload_ofOneStillWaiting_neverReadsIt", async () => {
+    const { store, reads, answer } = setup();
+    for (const id of ["A", "B", "C", "D"]) store.request(id, "thumbnail");
+    const pending = store.download("M1");
+    store.cancelDownload("M1");
+    expect(await pending).toEqual(ABORTED);
+    await answer("A");
+    expect(reads.map((read) => read.mediaId)).toEqual(["B", "C", "D"]);
+  });
+
+  it("cancelDownload_leavesAFinishedDownloadsUrlToTheBrowser", async () => {
+    const { store, revoked, answer } = setup();
+    const pending = store.download("M1");
+    await answer("M1");
+    await pending;
+    store.cancelDownload("M1");
+    expect(revoked).toEqual([]);
+  });
+
+  it("aRefusedDownload_stillSaysWhy", async () => {
+    const { store, answer } = setup();
+    const pending = store.download("M1");
+    await answer("M1", http(409, "MEDIA_NOT_AVAILABLE"));
+    expect(await pending).toMatchObject({ ok: false, error: { kind: "not-available" } });
   });
 });
 

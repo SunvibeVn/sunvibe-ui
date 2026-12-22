@@ -1,5 +1,6 @@
 import { CLOSED_STATUSES, LEAD_STATUSES, type LeadStatus } from "@/features/lead-shared";
 
+import { requestCodeOf } from "./duplicate-input";
 import type { Scope, Viewer } from "./viewer";
 
 export type { Scope } from "./viewer";
@@ -18,6 +19,8 @@ export type ListState = {
   ward?: string;
   /** Assignee user id; kept on "all" only. */
   assignee?: string;
+  /** A whole request code (SV-198). Nothing else is ever kept here: the URL and the call never hold a phone or a name. */
+  code?: string;
   page: number;
 };
 
@@ -27,13 +30,14 @@ export type ListApiQuery = {
   status: LeadStatus[];
   wardCode?: string;
   assigneeUserId?: string;
+  requestCode?: string;
   /** Zero-based. */
   page: number;
   size: typeof LIST_PAGE_SIZE;
 };
 
 /**
- * A change of tab or filter; `page` is always reset to 1. `null` clears the ward or assignee, `undefined` leaves it.
+ * A change of tab or filter; `page` is always reset to 1. `null` clears the ward, assignee or code, `undefined` leaves it.
  * An empty `statuses` means the default set.
  */
 export type ListFilterChange = {
@@ -41,6 +45,7 @@ export type ListFilterChange = {
   statuses?: readonly LeadStatus[];
   ward?: string | null;
   assignee?: string | null;
+  code?: string | null;
 };
 
 /** How "Show closed leads" looks for a state (A-8). */
@@ -74,9 +79,10 @@ export function statusBoxes(scope: Scope, assignee?: string): LeadStatus[] {
 
 /**
  * The statuses a tab starts on (spec 5.3 table): Unassigned on "All Leads", else Assigned, Contacted, Survey Scheduled,
- * Qualified, On Hold.
+ * Qualified, On Hold. With a request code every box is ticked: the code names one lead, whatever its status (SV-198).
  */
-export function defaultStatuses(scope: Scope, assignee?: string): LeadStatus[] {
+export function defaultStatuses(scope: Scope, assignee?: string, code?: string): LeadStatus[] {
+  if (code !== undefined) return statusBoxes(scope, assignee);
   return showsNew(scope, assignee) ? ["NEW"] : [...OPEN_WITHOUT_NEW];
 }
 
@@ -97,6 +103,10 @@ function validAssignee(value: unknown): string | undefined {
   return typeof value === "string" && USER_ID.test(value) ? value : undefined;
 }
 
+function validCode(value: unknown): string | undefined {
+  return typeof value === "string" ? (requestCodeOf(value) ?? undefined) : undefined;
+}
+
 function validPage(value: unknown): number {
   if (typeof value === "number") return Number.isSafeInteger(value) && value >= 1 ? value : 1;
   if (typeof value !== "string" || !PAGE.test(value)) return 1;
@@ -108,30 +118,40 @@ function validPage(value: unknown): number {
  * A normalized state: every value valid and allowed for its scope, no empty optional field, statuses limited to the
  * tab's boxes and the default set when none is left.
  */
-function build(scope: Scope, picked: readonly unknown[], ward: unknown, assignee: unknown, page: unknown): ListState {
+function build(
+  scope: Scope,
+  picked: readonly unknown[],
+  ward: unknown,
+  assignee: unknown,
+  page: unknown,
+  code?: unknown,
+): ListState {
   const wardCode = scope === "all" ? validWard(ward) : undefined;
   const userId = scope === "all" ? validAssignee(assignee) : undefined;
+  const requestCode = validCode(code);
   const statuses = shownStatuses(picked, scope, userId);
   const state: ListState = {
     scope,
-    statuses: statuses.length > 0 ? statuses : defaultStatuses(scope, userId),
+    statuses: statuses.length > 0 ? statuses : defaultStatuses(scope, userId, requestCode),
     page: validPage(page),
   };
   if (wardCode !== undefined) state.ward = wardCode;
   if (userId !== undefined) state.assignee = userId;
+  if (requestCode !== undefined) state.code = requestCode;
   return state;
 }
 
 function normalize(state: ListState): ListState {
-  return build(state.scope, state.statuses, state.ward, state.assignee, state.page);
+  return build(state.scope, state.statuses, state.ward, state.assignee, state.page, state.code);
 }
 
 /**
  * Reads the list URL for `viewer` (spec 5.3 parse table, A-7). A scope the viewer may not open becomes the default tab,
  * so a SALE always gets "mine" (W11-23); statuses that tab does not show are dropped. The W11 `scope=unassigned` opens
  * "All Leads" with Unassigned only (ward kept). `closed=1` (W11) adds the three closed statuses to the tab's open
- * ones when no status of the URL is left; a status wins over it. Run it before any call and `router.replace` the URL
- * with `serializeListState` of the result when it differs (W11-23).
+ * ones when no status of the URL is left; a status wins over it. A `code` that is not a request
+ * code is dropped (SV-198). Run it before any call and `router.replace` the URL with `serializeListState` of the result
+ * when it differs (W11-23).
  */
 export function parseListState(params: URLSearchParams, viewer: Viewer): ListState {
   const rawScope = params.get("scope");
@@ -149,7 +169,7 @@ export function parseListState(params: URLSearchParams, viewer: Viewer): ListSta
     const open = statusBoxes(scope, assignee).filter((status) => !(CLOSED_STATUSES as readonly string[]).includes(status));
     picked = [...open, ...CLOSED_STATUSES];
   }
-  return build(scope, picked, ward, assignee, page);
+  return build(scope, picked, ward, assignee, page, params.get("code"));
 }
 
 /**
@@ -160,22 +180,33 @@ export function parseListState(params: URLSearchParams, viewer: Viewer): ListSta
 export function serializeListState(state: ListState): string {
   const normalized = normalize(state);
   const params = new URLSearchParams({ scope: normalized.scope });
-  if (!sameStatuses(normalized.statuses, defaultStatuses(normalized.scope, normalized.assignee))) {
+  if (!sameStatuses(normalized.statuses, defaultStatuses(normalized.scope, normalized.assignee, normalized.code))) {
     for (const status of normalized.statuses) params.append("status", status);
   }
   if (normalized.ward !== undefined) params.set("ward", normalized.ward);
   if (normalized.assignee !== undefined) params.set("assignee", normalized.assignee);
+  if (normalized.code !== undefined) params.set("code", normalized.code);
   if (normalized.page > 1) params.set("page", String(normalized.page));
   return params.toString();
 }
 
-/** True when the list is narrowed beyond the tab's default (drives "Clear filters"). */
-export function hasActiveFilter(state: ListState): boolean {
+/** True when the list is narrowed by its statuses, ward or assignee. */
+function narrowed(state: ListState): boolean {
   return (
-    !sameStatuses(state.statuses, defaultStatuses(state.scope, state.assignee)) ||
+    !sameStatuses(state.statuses, defaultStatuses(state.scope, state.assignee, state.code)) ||
     state.ward !== undefined ||
     state.assignee !== undefined
   );
+}
+
+/** True when the list is narrowed beyond the tab's default (drives "Clear filters"). */
+export function hasActiveFilter(state: ListState): boolean {
+  return state.code !== undefined || narrowed(state);
+}
+
+/** True when the request code alone decides what the list shows, so an empty list means the tab has no such lead. */
+export function onlyCode(state: ListState): boolean {
+  return state.code !== undefined && !narrowed(state);
 }
 
 /**
@@ -193,6 +224,7 @@ export function toApiQuery(state: ListState): ListApiQuery {
   };
   if (normalized.ward !== undefined) query.wardCode = normalized.ward;
   if (normalized.assignee !== undefined) query.assigneeUserId = normalized.assignee;
+  if (normalized.code !== undefined) query.requestCode = normalized.code;
   return query;
 }
 
@@ -200,7 +232,9 @@ export function toApiQuery(state: ListState): ListApiQuery {
  * `state` with `change` applied and `page` reset to 1 (spec 5.3 rules). A tab switch resets the statuses to the
  * target tab's default and drops ward and assignee. Setting an assignee turns the no-assignee default into the
  * assignee default, else drops Unassigned from the set; clearing it turns the assignee default back into the
- * no-assignee default, else keeps the set. An assignee that is not a plain id clears it. An explicit `statuses` is
+ * no-assignee default, else keeps the set. An assignee that is not a plain id clears it. A request code starts the tab
+ * over with that code alone, in every status (SV-198); clearing it, or a text that is not a code, turns that status set
+ * back into the tab's default. Filters set after the code narrow it; a tab switch drops it. An explicit `statuses` is
  * applied last. The input is not changed.
  */
 export function withFilter(state: ListState, change: ListFilterChange): ListState {
@@ -208,22 +242,32 @@ export function withFilter(state: ListState, change: ListFilterChange): ListStat
   if (change.scope !== undefined && change.scope !== next.scope) {
     next = { scope: change.scope, statuses: defaultStatuses(change.scope), page: 1 };
   }
+  if (change.code !== undefined) {
+    const before = next.code;
+    const after = validCode(change.code);
+    if (after !== undefined) {
+      next = build(next.scope, [], undefined, undefined, 1, after);
+    } else if (before !== undefined) {
+      const everyStatus = sameStatuses(next.statuses, defaultStatuses(next.scope, next.assignee, before));
+      next = build(next.scope, everyStatus ? [] : next.statuses, next.ward, next.assignee, 1);
+    }
+  }
   if (change.ward !== undefined) {
-    next = build(next.scope, next.statuses, change.ward ?? undefined, next.assignee, 1);
+    next = build(next.scope, next.statuses, change.ward ?? undefined, next.assignee, 1, next.code);
   }
   if (change.assignee !== undefined && next.scope === "all") {
     const before = next.assignee;
     const after = validAssignee(change.assignee);
     let statuses = next.statuses;
-    if (after !== undefined && before === undefined && sameStatuses(statuses, defaultStatuses("all"))) {
-      statuses = defaultStatuses("all", after);
-    } else if (after === undefined && before !== undefined && sameStatuses(statuses, defaultStatuses("all", before))) {
-      statuses = defaultStatuses("all");
+    if (after !== undefined && before === undefined && sameStatuses(statuses, defaultStatuses("all", undefined, next.code))) {
+      statuses = defaultStatuses("all", after, next.code);
+    } else if (after === undefined && before !== undefined && sameStatuses(statuses, defaultStatuses("all", before, next.code))) {
+      statuses = defaultStatuses("all", undefined, next.code);
     }
-    next = build(next.scope, statuses, next.ward, after, 1);
+    next = build(next.scope, statuses, next.ward, after, 1, next.code);
   }
   if (change.statuses !== undefined) {
-    next = build(next.scope, change.statuses, next.ward, next.assignee, 1);
+    next = build(next.scope, change.statuses, next.ward, next.assignee, 1, next.code);
   }
   return { ...next, page: 1 };
 }
@@ -248,7 +292,7 @@ export function toggleClosed(state: ListState): ListState {
   return withFilter(state, { statuses });
 }
 
-/** "Clear filters": the tab's default set, no ward, no assignee, page 1 (A-6). */
+/** "Clear filters": the tab's default set, no ward, no assignee, no request code, page 1 (A-6). */
 export function clearFilters(state: ListState): ListState {
   return { scope: state.scope, statuses: defaultStatuses(state.scope), page: 1 };
 }

@@ -124,7 +124,14 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form
+        id={formId}
+        action={dispatch}
+        // Controlled fields: the reset React makes after a form action would clear the choices on screen, not the values.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {state.message !== null && <SurveyMessage value={state.message} />}
         <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
           {t("requirement.warning")}

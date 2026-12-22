@@ -16,8 +16,8 @@ import {
 import { memoryStorage } from "./test-support/memory-storage";
 
 const COOKIE_TEXT =
-  "Sunvibe needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
-const NOT_AVAILABLE = "This email can't be used right now. Try another email or contact Sunvibe.";
+  "43space needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.";
+const NOT_AVAILABLE = "This email can't be used right now. Try another email or contact 43space.";
 const SESSION_CHANGED = "Your session changed. Please start again.";
 
 const START: SignInRef = { generation: "gen-1", userId: "u-1" };

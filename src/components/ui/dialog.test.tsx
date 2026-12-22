@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "./dialog";
@@ -98,5 +99,44 @@ describe("Dialog (pins)", () => {
     const tokens = (screen.getByRole("button", { name: "Close" }).getAttribute("class") ?? "").split(/\s+/);
     expect(tokens).toEqual(expect.arrayContaining(["focus-visible:outline-2", "focus-visible:outline-focus"]));
     expect(tokens).not.toContain("focus-visible:outline-violet-600");
+  });
+});
+
+// SV-158: Chromium closes a dialog by itself at the third Esc in a row, also when each cancel event was refused.
+describe("Dialog closed by the browser", () => {
+  const closedByBrowser = (dialog: HTMLDialogElement) => act(async () => dialog.close());
+
+  it("dialog_browserClosesIt_ownerKeepsItOpen_showsAgainEachTime", async () => {
+    const onClose = vi.fn();
+    render(<Dialog open onClose={onClose} title="Requalify">Body</Dialog>);
+    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
+    await closedByBrowser(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(dialog.open).toBe(true);
+    await closedByBrowser(dialog);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(dialog.open).toBe(true);
+  });
+
+  it("dialog_browserClosesIt_ownerCloses_staysClosedAndGivesFocusBack", async () => {
+    function Owner() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Opener</button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Requalify">Body</Dialog>
+        </>
+      );
+    }
+    const { container } = render(<Owner />);
+    const opener = screen.getByRole("button", { name: "Opener" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = container.querySelector("dialog") as HTMLDialogElement;
+    expect(showModal).toHaveBeenCalledTimes(1);
+    await closedByBrowser(dialog);
+    expect(dialog.open).toBe(false);
+    expect(showModal).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(opener);
   });
 });

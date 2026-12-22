@@ -7,7 +7,7 @@ import type { ChecklistUiError } from "../checklist-ui-error";
 // (Review Focus 3).
 
 /** Why a save did not happen; each has its text in `checklist.panel`. */
-export type NotSavedReason = "invalid" | "server" | "failed" | "network" | "forbidden" | "ineligible" | "stale";
+export type NotSavedReason = "invalid" | "server" | "failed" | "network" | "session" | "forbidden" | "ineligible" | "stale";
 
 export type PanelState = {
   status: "idle" | "saving" | "failed" | "correction";
@@ -35,6 +35,7 @@ export type PanelEvent =
   | { type: "correction"; server: boolean }
   | { type: "cancel" };
 
+/** The state after `event`; the marks of an earlier try stay only while they are what this one is refused for. */
 export function panelEvent(state: PanelState, event: PanelEvent): PanelState {
   switch (event.type) {
     case "saved":
@@ -42,19 +43,20 @@ export function panelEvent(state: PanelState, event: PanelEvent): PanelState {
       return idle();
     case "failed":
       return event.staleGroup === undefined
-        ? { ...state, status: "failed", reason: event.reason }
-        : { ...state, status: "failed", reason: event.reason, staleGroup: event.staleGroup };
+        ? { ...state, status: "failed", reason: event.reason, problems: {} }
+        : { ...state, status: "failed", reason: event.reason, problems: {}, staleGroup: event.staleGroup };
     case "invalid":
       return { ...state, status: "failed", reason: event.reason ?? "invalid", problems: event.problems };
     case "correction":
-      return { ...state, status: "correction", reason: null, serverCorrection: event.server };
+      return { ...state, status: "correction", reason: null, problems: {}, serverCorrection: event.server };
   }
 }
 
 /**
  * What a refused save does to its panel (spec 6.3): a 400 naming `correction` opens the correction box with the edits
  * kept (BR-22, A-29); other 400 paths go to their fields; a 409 on a version names the group that changed, and the
- * compare view follows once the page has read again; the page answers 404, 403, read-only and the session itself.
+ * compare view follows once the page has read again; the page answers 404, 403, read-only and an ended session itself.
+ * A session that cannot be restored for now leaves the page on screen (SV-191), so the panel says it was not saved.
  */
 export function saveFailureEvent(error: ChecklistUiError): PanelEvent {
   switch (error.kind) {
@@ -69,6 +71,8 @@ export function saveFailureEvent(error: ChecklistUiError): PanelEvent {
       return { type: "failed", reason: "server" };
     case "retry":
       return { type: "failed", reason: "network" };
+    case "unavailable":
+      return { type: "failed", reason: "session" };
     case "surveyor-ineligible":
       return { type: "failed", reason: "ineligible" };
     case "forbidden":

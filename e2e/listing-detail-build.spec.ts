@@ -22,7 +22,7 @@ const DESCRIPTION =
 const NOT_FOUND = {
   heading: "Không tìm thấy tin đăng",
   message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
-  tabTitle: "Không tìm thấy tin đăng | Sunvibe",
+  tabTitle: "Không tìm thấy tin đăng | 43space",
 } as const;
 const FAILURE_MESSAGE = "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.";
 
@@ -129,11 +129,11 @@ test.describe("the listing page on a production build with a stub API (listing-d
     expect(noindex(html)).toBe(false);
     const canonicalLink = /<link\b[^>]*\brel="canonical"[^>]*>/.exec(html)?.[0] ?? "";
     expect(/\bhref="([^"]*)"/.exec(canonicalLink)?.[1] ?? "").toMatch(new RegExp(`${CANONICAL}$`));
-    expect(html).toContain(`<title>${STUB_LISTING.title} | Sunvibe</title>`);
+    expect(html).toContain(`<title>${STUB_LISTING.title} | 43space</title>`);
     expect(metaContent(html, "name", "description")).toBe(DESCRIPTION);
     expect(metaContent(html, "property", "og:title")).toBe(STUB_LISTING.title);
     expect(metaContent(html, "property", "og:description")).toBe(DESCRIPTION);
-    expect(metaContent(html, "property", "og:site_name")).toBe("Sunvibe");
+    expect(metaContent(html, "property", "og:site_name")).toBe("43space");
     expect(metaContent(html, "property", "og:image")).toBeTruthy();
     expect(metaContent(html, "name", "twitter:image")).toBeTruthy();
     expect(html).not.toContain("application/ld+json");

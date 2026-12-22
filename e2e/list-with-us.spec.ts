@@ -59,7 +59,7 @@ test.describe("with the API", () => {
     expect(response.request().postDataJSON()).toMatchObject({ propertyType: "WHOLE_BUILDING" });
     expect(code).toMatch(REQUEST_CODE);
     await expect(
-      page.getByText("Sunvibe đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai."),
+      page.getByText("43space đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai."),
     ).toBeVisible();
   });
 

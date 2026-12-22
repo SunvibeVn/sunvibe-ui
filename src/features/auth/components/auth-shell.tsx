@@ -1,15 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
-import { BrainIcon, ChatIcon, FileCheckIcon } from "@/components/icons";
 import { siteConfig } from "@/config/site";
 import { AuthIllustration } from "./auth-illustration";
-
-const highlights = [
-  { icon: <BrainIcon size={18} />, text: "AI matchmaking between landlords and tenants" },
-  { icon: <FileCheckIcon size={18} />, text: "Digital leases, checks and rent tracking" },
-  { icon: <ChatIcon size={18} />, text: "A leasing assistant that answers 24/7" },
-];
 
 /** Split-screen layout for the sign-in pages: brand panel on large screens, form on the right. */
 export function AuthShell({ children }: { children: ReactNode }) {
@@ -21,19 +14,9 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </Link>
         <div className="my-auto py-10">
           <h2 className="max-w-sm text-3xl font-semibold leading-tight tracking-tight">
-            Renting, made effortless by AI.
+            Property rentals, for owners and tenants.
           </h2>
           <AuthIllustration className="mt-10 w-full max-w-md" />
-          <ul className="mt-10 space-y-4">
-            {highlights.map((item) => (
-              <li key={item.text} className="flex items-center gap-3 text-sm text-ink">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-surface text-ink">
-                  {item.icon}
-                </span>
-                {item.text}
-              </li>
-            ))}
-          </ul>
         </div>
         <p className="text-xs text-ink-muted">© 2026 {siteConfig.legalName}</p>
       </aside>

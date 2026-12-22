@@ -1,4 +1,4 @@
-const NOSCRIPT_TEXT = "Sunvibe needs JavaScript to sign in. Turn on JavaScript in your browser, then reload this page.";
+const NOSCRIPT_TEXT = "43space needs JavaScript to sign in. Turn on JavaScript in your browser, then reload this page.";
 
 /** Sign-in runs in the browser (the browser holds the session), so the auth pages say so when JavaScript is off. */
 export function NoscriptNotice() {

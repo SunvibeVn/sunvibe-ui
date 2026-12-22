@@ -9,6 +9,7 @@ import {
   detailHeader,
   expectLeadDetail,
   expectListPage,
+  expectListSettled,
   filterBar,
   fixture,
   hasSignInHint,
@@ -112,7 +113,7 @@ test.describe("SALE in the workspace", () => {
 
     // C-43, A-9: logo, "Workspace", the user's full name and "Sign Out"; no link to the workspace itself.
     const bar = header(page);
-    await expect(bar.getByRole("link", { name: "43Space home" })).toBeVisible();
+    await expect(bar.getByRole("link", { name: "43space home", exact: true })).toBeVisible();
     await expect(bar.getByText(T.topBarLabel, { exact: true })).toBeVisible();
     await expect(bar.getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: T.signOut, exact: true })).toBeVisible();
@@ -233,6 +234,20 @@ test.describe("SALE in the workspace", () => {
     expect(widths.boxScroll, "the table box scrolls sideways at 1280 px").toBeGreaterThan(widths.boxClient);
     expect(widths.page, "the page does not scroll sideways").toBeLessThanOrEqual(widths.viewport);
 
+    // SV-201: with the box not scrolled, the View link lies whole inside it, on top of the cells that scroll under it.
+    await cell(row, COL.code).scrollIntoViewIfNeeded();
+    const view = await cell(row, COL.action)
+      .getByRole("link")
+      .evaluate((link) => {
+        const box = (link.closest("table") as HTMLElement).parentElement as HTMLElement;
+        const at = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+        return { scrolled: box.scrollLeft, right: at.right, boxRight: box.getBoundingClientRect().right, onTop: hit === link };
+      });
+    expect(view.scrolled, "the table box is not scrolled").toBe(0);
+    expect(view.right, "the View link ends inside the table box").toBeLessThanOrEqual(view.boxRight);
+    expect(view.onTop, "the View link is on top").toBe(true);
+
     // On a wide desktop the list takes the whole content width: the table fits without scrolling.
     await page.setViewportSize({ width: 1600, height: 900 });
     try {
@@ -286,6 +301,42 @@ test.describe("SALE in the workspace", () => {
     await clear.click();
     await expect(statusBox(page, T.status.WITHDRAWN)).not.toBeChecked();
     expect(await tickedStatusLabels(page)).toEqual([T.status.ASSIGNED, T.status.CONTACTED, T.status.SURVEY_SCHEDULED, T.status.QUALIFIED, T.status.ON_HOLD]);
+  });
+
+  test("SV-198: a request code finds its lead in any status; a phone number is refused on the page and leaves it nowhere", async () => {
+    const bar = filterBar(page);
+    const field = bar.getByRole("textbox", { name: T.codeField });
+    const find = bar.getByRole("button", { name: T.codeFind, exact: true });
+    const start = page.url();
+    await expectListSettled(page);
+
+    const beforePhone = calls.length;
+    await field.fill("0912345678");
+    await find.click();
+    await expect(bar.getByText(T.codeInvalid)).toBeVisible();
+    expect(page.url(), "the URL after a phone number").toBe(start);
+    expect(calls.slice(beforePhone), "API calls after a phone number").toHaveLength(0);
+    expect(await storesHolding(page, "0912345678"), "browser storage after a phone number").toEqual([]);
+
+    const beforeCode = calls.length;
+    await field.fill(` ${L2.code.toLowerCase()} `);
+    await field.press("Enter");
+    await expect(page).toHaveURL((url) => url.search === `?scope=mine&code=${L2.code}`);
+    await expect(byText(page, "1 lead")).toBeVisible({ timeout: 20_000 });
+    await expect(leadLink(page, L2)).toBeVisible();
+    await expect(field).toHaveValue(L2.code);
+    const sent = calls.slice(beforeCode).filter(isListCall);
+    expect(sent, "list calls for the code").toHaveLength(1);
+    expect(sent[0].url.searchParams.get("requestCode")).toBe(L2.code);
+    expect(sent[0].url.searchParams.getAll("status"), "a closed lead is found too").toEqual(
+      expect.arrayContaining(["ASSIGNED", "DUPLICATE", "REJECTED", "WITHDRAWN"]),
+    );
+    expect(await tickedStatusLabels(page), "every status is looked in").toEqual(await statusBoxLabels(page));
+
+    await bar.getByRole("link", { name: T.clearFilters }).click();
+    await expect(page).toHaveURL(start);
+    await expect(field).toHaveValue("");
+    await expect(leadLink(page, L3)).toBeVisible({ timeout: 20_000 });
   });
 
   test("W11-42: hovering the rows sends no detail request; opening a lead sends one", async () => {

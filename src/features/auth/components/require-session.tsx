@@ -1,9 +1,10 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type SignOutEvent,
   type SignOutExit,
+  contentKept,
   exitView,
   loginRedirectUrl,
   nextExit,
@@ -12,6 +13,7 @@ import {
   sessionView,
 } from "../lib/session-view";
 import { documentJar, isLogoutPending } from "../session/browser-cookies";
+import { KeepPageContext } from "../session/keep-page";
 import { retryPendingLogout, signOut } from "../session/logout";
 import { privateViews } from "../session/private-views";
 import { sessionApi } from "../session/session-api";
@@ -53,6 +55,9 @@ function logoutStillPending(): boolean {
  * Next keeps a visited route mounted but hidden (React `<Activity>`) after a client-side navigation. While hidden the
  * private children are taken out, and on reveal the session is read again before anything paints; the marker tells
  * the cross-tab sync that this tab still holds a private view (auth-browser-session §4.5, §4.7).
+ *
+ * A page with a `SessionOutageNotice` on screen stays, with that notice in it, while the server cannot be reached
+ * (SV-191); the retry block replaces every other page.
  */
 export function RequireSession({ texts, children }: RequireSessionProps) {
   const snapshot = useSession();
@@ -63,6 +68,12 @@ export function RequireSession({ texts, children }: RequireSessionProps) {
   const hasFailedText = t.logoutFailed !== undefined;
   const view = sessionView(snapshot);
   const [visible, setVisible] = useState(true);
+  const [keepers, setKeepers] = useState(0);
+  const keep = useCallback(() => {
+    setKeepers((count) => count + 1);
+    return () => setKeepers((count) => count - 1);
+  }, []);
+  const keepPage = useMemo(() => ({ keep, texts: t }), [keep, t]);
 
   // React attaches this ref when the route is shown and detaches it when <Activity> hides the route, both in the
   // commit before paint, so the state change re-renders before anything shows.
@@ -124,6 +135,8 @@ export function RequireSession({ texts, children }: RequireSessionProps) {
         tryingAgain={exit === "retrying"}
       />
     );
+  // The same place in the tree as the signed-in page below, so nothing in it is mounted again.
+  else if (visible && contentKept(snapshot, keepers)) body = children;
   else if (view === "unavailable")
     body = (
       <SessionUnavailable
@@ -143,8 +156,10 @@ export function RequireSession({ texts, children }: RequireSessionProps) {
 
   return (
     <SignOutHereContext value={signOutHere}>
-      <span hidden data-private-view="" ref={markPrivateView} />
-      {body}
+      <KeepPageContext value={keepPage}>
+        <span hidden data-private-view="" ref={markPrivateView} />
+        {body}
+      </KeepPageContext>
     </SignOutHereContext>
   );
 }

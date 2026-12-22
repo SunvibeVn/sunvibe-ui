@@ -52,7 +52,7 @@ function AccountContent({ children }: { children?: ReactNode }) {
 function DoneNotice() {
   const params = useSearchParams();
   if (params.get("phone") === "verified") {
-    return <Alert tone="success">Your phone number is verified. Welcome to Sunvibe!</Alert>;
+    return <Alert tone="success">Your phone number is verified. Welcome to 43space!</Alert>;
   }
   if (params.get("email") === "bound") {
     return <Alert tone="success">Your email is saved. Use it to log in from now on.</Alert>;
@@ -119,7 +119,7 @@ function Profile({ me, children }: { me: MeResponse; children?: ReactNode }) {
 
       <p className="flex items-center gap-2 text-xs text-ink-muted">
         <ShieldCheckIcon size={14} />
-        Your session is protected and renews automatically while you use Sunvibe.
+        Your session is protected and renews automatically while you use 43space.
       </p>
     </div>
   );

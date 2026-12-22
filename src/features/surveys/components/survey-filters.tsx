@@ -6,7 +6,9 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
+import { useSessionReturn } from "@/features/lead-shared/client";
 
+import { isNoAnswer, toSurveyUiError } from "../lib/survey-ui-error";
 import type { SurveyListState } from "../lib/survey-list-url-state";
 import { listSurveyors } from "../services/surveys-api";
 import type { Surveyor } from "../types";
@@ -28,13 +30,17 @@ export function SurveyFilters({ state, onSurveyor }: SurveyFiltersProps) {
   const [surveyors, setSurveyors] = useState<SurveyorsLoad>({ state: "loading" });
   const [round, setRound] = useState(0);
   const all = state.scope === "all";
+  // The page stays through an outage of the session (SV-200): what could not be read then is read after it.
+  useSessionReturn(() => setRound((count) => count + 1));
 
   useEffect(() => {
     if (!all) return;
     let cancelled = false;
     void listSurveyors().then((result) => {
       if (cancelled) return;
-      setSurveyors(result.ok ? { state: "ready", list: result.data ?? [] } : { state: "error" });
+      const error = toSurveyUiError(result);
+      if (result.ok) setSurveyors({ state: "ready", list: result.data ?? [] });
+      else setSurveyors((shown) => (shown.state === "ready" && error !== null && isNoAnswer(error) ? shown : { state: "error" }));
     });
     return () => {
       cancelled = true;

@@ -10,7 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { paginationRange } from "@/components/ui/pagination-range";
 import { useSession } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
+import { afterRefresh } from "@/lib/use-url-list";
 
 import { reviewHref, reviewReasonKey, reviewRows } from "../lib/review-queue";
 import {
@@ -20,7 +22,7 @@ import {
   type SurveyListState,
   toReviewQueueQuery,
 } from "../lib/survey-list-url-state";
-import { type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
+import { isNoAnswer, type SurveyUiError, toSurveyUiError } from "../lib/survey-ui-error";
 import { getReviewQueue } from "../services/checklists-api";
 import type { ChecklistReviewQueue } from "../types";
 
@@ -106,7 +108,8 @@ function Rows({ page, state }: { page: ChecklistReviewQueue; state: SurveyListSt
 /**
  * The "Reviews" tab of `/workspace/surveys` (survey-checklist submission spec 6.2, A-9): the submitted revisions of the
  * leads the viewer can see, oldest first, each with who submitted it and whether this viewer can review it or why not.
- * One read per user and URL: the queue has no read budget, so it is never polled (handoff 6).
+ * One read per user and URL, and one after an outage of the session: the queue has no read budget, so it is never polled
+ * (handoff 6).
  */
 export function ReviewQueue({ state }: { state: SurveyListState }) {
   const t = useTranslations("Surveys");
@@ -120,6 +123,11 @@ export function ReviewQueue({ state }: { state: SurveyListState }) {
     userIdRef.current = userId;
   }, [userId]);
 
+  useSessionReturn(() => {
+    setLoaded((shown) => (shown?.outcome.kind === "page" ? shown : null));
+    setReloads((count) => count + 1);
+  });
+
   // Next keeps this route hidden (Activity) and shows it again on Back: forget the rows until the new read answers.
   useLayoutEffect(() => () => setLoaded(null), []);
 
@@ -130,12 +138,13 @@ export function ReviewQueue({ state }: { state: SurveyListState }) {
     void getReviewQueue(toReviewQueueQuery(state)).then((result) => {
       if (cancelled || userIdRef.current !== startedFor) return;
       const error = toSurveyUiError(result);
-      setLoaded({
+      const answer: Loaded = {
         userId: startedFor,
         key,
         outcome:
           error === null && result.ok ? { kind: "page", page: result.data ?? {} } : { kind: "error", error: error ?? { kind: "retry" } },
-      });
+      };
+      setLoaded((shown) => afterRefresh(shown, answer, isNoAnswer));
     });
     return () => {
       cancelled = true;

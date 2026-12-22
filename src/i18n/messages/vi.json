@@ -2,8 +2,8 @@
   "OwnerIntake": {
     "page": {
       "title": "Ký gửi bất động sản",
-      "description": "Đăng ký thông tin bất động sản cần cho thuê; Sunvibe sẽ liên hệ tư vấn và hỗ trợ Quý khách.",
-      "intro": "Đăng ký thông tin bất động sản cần cho thuê; Sunvibe sẽ liên hệ tư vấn và hỗ trợ Quý khách.",
+      "description": "Đăng ký thông tin bất động sản cần cho thuê; 43space sẽ liên hệ tư vấn và hỗ trợ Quý khách.",
+      "intro": "Đăng ký thông tin bất động sản cần cho thuê; 43space sẽ liên hệ tư vấn và hỗ trợ Quý khách.",
       "expectation": "Sale sẽ gọi lại để tư vấn cho bạn.",
       "requiredHint": "Trường có dấu * là bắt buộc.",
       "error": {
@@ -12,7 +12,7 @@
         "retry": "Thử lại"
       }
     },
-    "serviceArea": "Hiện Sunvibe nhận ký gửi tại TP. Đà Nẵng",
+    "serviceArea": "Hiện 43space nhận ký gửi tại TP. Đà Nẵng",
     "fields": {
       "contactName": { "label": "Họ tên", "placeholder": "Nguyễn Văn A" },
       "phone": { "label": "Số điện thoại", "hint": "Số Việt Nam 10 chữ số, ví dụ 0909 123 456 hoặc +84 909 123 456." },
@@ -73,7 +73,7 @@
       "denied": "Bạn chưa cho phép lấy vị trí. Bạn vẫn có thể gửi form mà không cần vị trí.",
       "failed": "Không lấy được vị trí hiện tại. Bạn vẫn có thể gửi form mà không cần vị trí.",
       "unsupported": "Trình duyệt không hỗ trợ lấy vị trí.",
-      "outOfArea": "Vị trí hiện tại nằm ngoài khu vực Sunvibe đang phục vụ."
+      "outOfArea": "Vị trí hiện tại nằm ngoài khu vực 43space đang phục vụ."
     },
     "map": {
       "label": "Vị trí trên bản đồ",
@@ -94,7 +94,7 @@
     },
     "success": {
       "title": "Đã gửi yêu cầu",
-      "confirmation": "Sunvibe đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai.",
+      "confirmation": "43space đã nhận thông tin và sẽ liên hệ lại. Thông tin của bạn chưa được đăng công khai.",
       "requestCodeLabel": "Mã yêu cầu",
       "copy": "Sao chép mã",
       "copied": "Đã sao chép",
@@ -104,7 +104,7 @@
     "errors": {
       "generic": "Không gửi được, vui lòng thử lại.",
       "retry": "Gửi lại",
-      "network": "Không kết nối được tới Sunvibe, vui lòng kiểm tra mạng và thử lại.",
+      "network": "Không kết nối được tới 43space, vui lòng kiểm tra mạng và thử lại.",
       "keyReused": "Thông tin đã thay đổi, vui lòng bấm gửi lại.",
       "supportCode": "Mã hỗ trợ: {correlationId}",
       "rateLimited": "Bạn đã gửi quá nhiều lần, vui lòng thử lại sau.",
@@ -141,7 +141,7 @@
         },
         "latitude": {
           "invalid": "Vị trí trên bản đồ không hợp lệ.",
-          "outOfArea": "Vị trí nằm ngoài khu vực Sunvibe đang phục vụ."
+          "outOfArea": "Vị trí nằm ngoài khu vực 43space đang phục vụ."
         },
         "longitude": {
           "invalid": "Vị trí trên bản đồ không hợp lệ."
@@ -209,7 +209,7 @@
     "link": "Khu làm việc"
   },
   "TestEnvironment": {
-    "notice": "Môi trường thử nghiệm của Sunvibe. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào."
+    "notice": "Môi trường thử nghiệm của 43space. Chỉ dùng dữ liệu giả; dữ liệu có thể bị xóa bất cứ lúc nào."
   },
   "SiteFooter": {
     "tagline": "Không gian sống, theo cách của bạn.",
@@ -222,7 +222,7 @@
   },
   "NotFound": {
     "title": "Không tìm thấy trang",
-    "message": "Đường dẫn có thể không đúng, hoặc trang không còn trên Sunvibe.",
+    "message": "Đường dẫn có thể không đúng, hoặc trang không còn trên 43space.",
     "home": "Về trang chủ"
   },
   "SiteError": {

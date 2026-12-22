@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
+import type { DroppedEdit } from "../../lib/checklist/checklist-draft";
 import type { GroupContext } from "../../lib/checklist/group-input";
 import type { EarlierChecklist } from "../../lib/checklist/page-notices";
 import type { PageMessage, PanelLocks } from "../../lib/checklist/page-state";
@@ -33,6 +34,8 @@ export type ChecklistController = {
   leadId: string;
   checklistId: string;
   view: ChecklistView;
+  /** The code of every space this page has shown, one removed meanwhile included: it names the edits typed in it. */
+  spaceCodes: ReadonlyMap<string, string>;
   /** The G1 spaces and scope on screen: the per-space lists and PARTS-only units of the other groups follow them. */
   ctx: GroupContext;
   /** Today and the visit's arrival date (Vietnam) and the viewer, for the page's checks. */
@@ -40,7 +43,7 @@ export type ChecklistController = {
   locks: PanelLocks;
   earlier: EarlierChecklist | null;
   /** Edits a G1 removal or scope switch dropped, per group ("Not kept: ..."). */
-  notKept: Partial<Record<ChecklistGroupPath, string[]>>;
+  notKept: Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
   clearNotKept(group: ChecklistGroupPath): void;
   message: ChecklistPageMessage | null;
   /** Saves a group; `cascade` for a G1 save that removes a space or switches the scope (every panel locks, A-12). */

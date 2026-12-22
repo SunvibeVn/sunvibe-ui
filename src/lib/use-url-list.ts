@@ -20,6 +20,8 @@ export type ListStatus<TPage, TError> =
   | { kind: "ready"; page: TPage }
   | { kind: "error"; error: TError };
 
+const noError = (): boolean => false;
+
 /** The list a URL describes: its state, the normalized query, and whether the URL already is that query. */
 export function readListUrl<TState>(query: string, url: ListUrl<TState>) {
   const state = url.parse(new URLSearchParams(query));
@@ -70,6 +72,19 @@ export function listOnScreen<TPage, TError>(
   return { page, status: outcome.kind === "page" ? { kind: "ready", page: outcome.page } : { kind: "error", error: outcome.error } };
 }
 
+/**
+ * What the list holds after a `refresh`: its answer, or still the rows on screen (same user, same URL) when it failed for
+ * a reason that says nothing about them.
+ */
+export function afterRefresh<TPage, TError>(
+  shown: Loaded<TPage, TError> | null,
+  answer: Loaded<TPage, TError>,
+  keepsRows: (error: TError) => boolean,
+): Loaded<TPage, TError> {
+  const rowsShown = shown?.outcome.kind === "page" && shown.userId === answer.userId && shown.key === answer.key;
+  return rowsShown && answer.outcome.kind === "error" && keepsRows(answer.outcome.error) ? shown : answer;
+}
+
 type UrlListOptions<TState, TChange, TPage, TError> = ListUrl<TState> & {
   /** The list route. Next keeps a hidden route running, so the list acts only on its own URL. */
   path: string;
@@ -81,6 +96,8 @@ type UrlListOptions<TState, TChange, TPage, TError> = ListUrl<TState> & {
   load(state: TState): Promise<ListOutcome<TPage, TError>>;
   /** True for a state with no list call of its own (a tab that reads something else). */
   skips?(state: TState): boolean;
+  /** The errors of a `refresh` that leave the rows on screen; none by default. Keep it stable. */
+  keepsRows?(error: TError): boolean;
   /** Forgets the rows when the route is hidden, so nothing old shows on Back while the new read runs. */
   forgetWhenHidden?: boolean;
 };
@@ -88,7 +105,8 @@ type UrlListOptions<TState, TChange, TPage, TError> = ListUrl<TState> & {
 /**
  * A staff list driven by its URL. Staff data is read in the browser only: the URL is normalized for the viewer first
  * (`router.replace`), then one call per user and URL. The call runs again when the route is shown after being hidden
- * (Activity). `useSearchParams` needs a Suspense boundary around the caller.
+ * (Activity). `useSearchParams` needs a Suspense boundary around the caller. `retry` reads again from the skeleton,
+ * `refresh` behind the rows on screen.
  */
 export function useUrlList<TState extends { page: number }, TChange, TPage, TError>({
   path,
@@ -98,6 +116,7 @@ export function useUrlList<TState extends { page: number }, TChange, TPage, TErr
   withFilter,
   load,
   skips,
+  keepsRows = noError,
   forgetWhenHidden = false,
 }: UrlListOptions<TState, TChange, TPage, TError>) {
   const router = useRouter();
@@ -108,6 +127,8 @@ export function useUrlList<TState extends { page: number }, TChange, TPage, TErr
 
   const [loaded, setLoaded] = useState<Loaded<TPage, TError> | null>(null);
   const [reloads, setReloads] = useState(0);
+  /** Set by `refresh` for the read it starts: whether its answer is still wanted when it arrives. */
+  const refreshing = useRef<(() => boolean) | null>(null);
   const userIdRef = useRef(userId);
   useEffect(() => {
     userIdRef.current = userId;
@@ -126,18 +147,33 @@ export function useUrlList<TState extends { page: number }, TChange, TPage, TErr
 
   // 2. One call per user and normalized URL; an answer for another URL or another user is dropped.
   useEffect(() => {
+    const wanted = refreshing.current;
+    refreshing.current = null;
     if (userId === null || !normalized || pathname !== path || skips?.(state)) return;
     return startListRead({
       userId,
       key: canonical,
       load: () => load(state),
       currentUser: () => userIdRef.current,
-      onAnswer: setLoaded,
+      onAnswer: (answer) => {
+        if (wanted === null) setLoaded(answer);
+        // A refusal takes the rows away whatever the user does with them.
+        else if (answer.outcome.kind === "error" || wanted()) setLoaded((shown) => afterRefresh(shown, answer, keepsRows));
+      },
     });
-  }, [userId, normalized, pathname, path, canonical, state, load, skips, reloads]);
+  }, [userId, normalized, pathname, path, canonical, state, load, skips, keepsRows, reloads]);
 
   const retry = useCallback(() => {
     setLoaded(null);
+    setReloads((count) => count + 1);
+  }, []);
+
+  /** `wanted` is asked before the read and again when rows arrive: false while new rows would drop the user's work. */
+  const refresh = useCallback((wanted: () => boolean) => {
+    if (!wanted()) return;
+    refreshing.current = wanted;
+    // Without rows on screen there is nothing to read behind: the skeleton shows.
+    setLoaded((shown) => (shown?.outcome.kind === "page" ? shown : null));
     setReloads((count) => count + 1);
   }, []);
 
@@ -146,5 +182,5 @@ export function useUrlList<TState extends { page: number }, TChange, TPage, TErr
     router.replace(`${path}?${serialize(next)}`, { scroll: false });
   };
 
-  return { state, canonical, normalized, ...listOnScreen(loaded, { userId, canonical, normalized }), retry, setFilter };
+  return { state, canonical, normalized, ...listOnScreen(loaded, { userId, canonical, normalized }), retry, refresh, setFilter };
 }

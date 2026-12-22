@@ -27,5 +27,5 @@ paths:
 - Access token in the memory of one tab only; refresh token is an httpOnly cookie set by the API. Access and refresh
   tokens never go into any storage; the single-use registration and reset tokens may be kept in sessionStorage.
 - API errors: map the `code` of a PublicApiResult (toPublicResult in src/lib/api) to UI messages; never by `message`,
-  never show raw server text. The server-only createHttpClient (src/lib/api/server.ts), used only by server-only
-  services such as property-api.ts, throws ApiError (src/lib/api) for public server fetches.
+  never show raw server text. The server-only createHttpClient (src/lib/api/server.ts), for server-only services
+  only, throws ApiError (src/lib/api) for public server fetches.

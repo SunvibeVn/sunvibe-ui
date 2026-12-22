@@ -1,0 +1,430 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { SessionSnapshot } from "@/features/auth/client";
+import { tabDrafts } from "@/features/lead-shared/client";
+import en from "@/i18n/messages/en.json";
+
+import { contextOf } from "../../lib/checklist/correction-rule";
+import { A, B, emptyContent, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { NO_LOCKS } from "../../lib/checklist/page-state";
+import { spaceCodes } from "../../lib/checklist/readiness-view";
+import type { ChecklistView } from "../../types";
+
+const session = vi.hoisted(() => ({ status: "signed-in" }));
+vi.mock("@/features/auth/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/client")>()),
+  useSession: (): SessionSnapshot => ({ status: session.status, user: { userId: A } }) as SessionSnapshot,
+}));
+
+import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
+import { AmenitiesPanel } from "./amenities-panel";
+import { DimensionsPanel } from "./dimensions-panel";
+import { SafetyPanel } from "./safety-panel";
+
+const VIEW = viewOf(emptyContent("PARTS"));
+const noop = () => undefined;
+const unused = () => Promise.reject(new Error("not part of this test"));
+
+/** The checklist page around one group panel (G3: per space P1 and P2, each with a layout note). */
+function controller(overrides: Partial<ChecklistController> = {}): ChecklistController {
+  const view = overrides.view ?? VIEW;
+  return {
+    userId: A,
+    leadId: view.leadId ?? "",
+    checklistId: view.id ?? "",
+    view,
+    spaceCodes: spaceCodes(view),
+    ctx: contextOf(view),
+    rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: A },
+    locks: NO_LOCKS,
+    earlier: null,
+    notKept: {},
+    clearNotKept: noop,
+    message: null,
+    save: unused,
+    takeOver: unused,
+    submit: unused,
+    decide: unused,
+    fail: () => Promise.resolve(false),
+    reload: () => Promise.resolve(undefined),
+    accessLost: 0,
+    ...overrides,
+  };
+}
+
+const inPage = (page: ChecklistController, group: ReactNode = <DimensionsPanel />) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <ChecklistProvider value={page}>
+      {group}
+    </ChecklistProvider>
+  </NextIntlClientProvider>
+);
+
+const panel = () => screen.getByRole("region", { name: /^G3/ });
+/** The panel's only status: the E2E suites read it as one element. */
+const status = () => within(panel()).getByRole("status").textContent;
+const saveButton = () => within(panel()).getByRole<HTMLButtonElement>("button", { name: "Save" });
+const note = (space: 0 | 1) => within(panel()).getAllByRole<HTMLTextAreaElement>("textbox", { name: /^Layout/ })[space];
+const type = (space: 0 | 1, value: string) => fireEvent.change(note(space), { target: { value } });
+const press = (button: HTMLElement) => act(async () => void fireEvent.click(button));
+
+/** The element brought to the middle of the screen, once per call. */
+const scrolled = vi.fn();
+const refused = (...paths: string[]): CommandOutcome => ({
+  kind: "failed",
+  error: { kind: "validation", fieldErrors: Object.fromEntries(paths.map((path) => [path, "x"])) },
+});
+
+/** A panel whose save answers `outcome`. */
+function openPanel(outcome: CommandOutcome = { kind: "saved" }, overrides: Partial<ChecklistController> = {}) {
+  const save = vi.fn(() => Promise.resolve(outcome));
+  const page = controller({ save: save as ChecklistController["save"], ...overrides });
+  return { save, page, ...render(inPage(page)) };
+}
+
+beforeEach(() => {
+  session.status = "signed-in";
+  tabDrafts.resetFor(null);
+  // jsdom lays nothing out: it has no scrollIntoView.
+  Element.prototype.scrollIntoView = scrolled;
+  scrolled.mockClear();
+});
+afterEach(() => tabDrafts.resetFor(null));
+
+describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
+  it("says whether the group is saved, by whom, or holds unsaved changes", () => {
+    const saved: ChecklistView = {
+      ...VIEW,
+      groups: {
+        ...VIEW.groups,
+        dimensions: { ...VIEW.groups?.dimensions, updatedAt: "2026-10-23T04:05:00Z", updatedByName: "Anh Sale" },
+      },
+    };
+    const { unmount } = openPanel();
+    expect(status()).toBe("Not saved yet");
+    expect(saveButton().disabled).toBe(true);
+
+    type(0, "Two rooms in a row");
+    expect(status()).toBe("Unsaved changes");
+    expect(saveButton().disabled).toBe(false);
+    unmount();
+    tabDrafts.resetFor(null);
+
+    openPanel(undefined, { view: saved });
+    expect(status()).toMatch(/^Saved .*11:05.* by Anh Sale$/);
+  });
+
+  it("sends the group once with the version on screen, and a saved group has no unsaved change", async () => {
+    let answer: (outcome: CommandOutcome) => void = noop;
+    const save = vi.fn(() => new Promise<CommandOutcome>((resolve) => (answer = resolve)));
+    render(inPage(controller({ save: save as unknown as ChecklistController["save"] })));
+    type(1, "Attic room");
+    const button = saveButton();
+    // A double click in one frame: the button has not been disabled yet at the second one.
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    const [group, body, cascade] = save.mock.calls[0] as unknown as [string, { expectedVersion: number; content: { spaces: { layoutNote: string | null }[] } }, boolean];
+    expect([group, body.expectedVersion, cascade]).toEqual(["dimensions", 1, false]);
+    expect(body.content.spaces.map((space) => space.layoutNote)).toEqual([null, "Attic room"]);
+    expect(status()).toBe("Saving…");
+
+    await act(async () => answer({ kind: "saved" }));
+    expect(status()).toBe("Not saved yet");
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("a problem the page finds is shown at its field and nothing is sent", async () => {
+    const { save } = openPanel();
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+
+    expect(save).not.toHaveBeenCalled();
+    expect(status()).toBe("Not saved: check the marked fields.");
+    expect(note(1).getAttribute("aria-invalid")).toBe("true");
+    expect(note(0).hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("a field the server refused is marked, and the typed text stays", async () => {
+    openPanel({ kind: "failed", error: { kind: "validation", fieldErrors: { "content.spaces.1.layoutNote": "x" } } });
+    type(1, "Attic room");
+    await press(saveButton());
+
+    expect(status()).toBe("Not saved: some details are not valid.");
+    expect(note(1).getAttribute("aria-invalid")).toBe("true");
+    expect(note(1).value).toBe("Attic room");
+  });
+
+  it("a lost connection asks to save again; the edits stay", async () => {
+    openPanel({ kind: "failed", error: { kind: "retry" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+
+    expect(status()).toBe("Not saved. Check your connection and save again.");
+    expect(note(0).value).toBe("Two rooms in a row");
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("a save while the session cannot be restored says so; the edits stay (SV-191)", async () => {
+    openPanel({ kind: "failed", error: { kind: "unavailable" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+
+    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save.");
+    expect(note(0).value).toBe("Two rooms in a row");
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("once the session is back, a save it had stopped is an unsaved change again (SV-191)", async () => {
+    session.status = "unavailable";
+    const { rerender, page } = openPanel({ kind: "failed", error: { kind: "unavailable" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    expect(status()).toContain("restore your session");
+    session.status = "signed-in";
+    rerender(inPage(page));
+    expect(status()).toBe("Unsaved changes");
+  });
+
+  it("a correction the server asks for opens its box in place of Save; Cancel goes back", async () => {
+    openPanel({ kind: "failed", error: { kind: "correction-required", fieldErrors: { correction: "x" } } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+
+    expect(status()).toBe("Not saved: a correction is needed.");
+    const box = within(panel()).getByRole("group", { name: "Correction" });
+    expect(within(panel()).queryByRole("button", { name: "Save" })).toBeNull();
+
+    fireEvent.click(within(box).getByRole("button", { name: "Cancel" }));
+    expect(status()).toBe("Unsaved changes");
+    expect(saveButton()).toBeTruthy();
+  });
+
+  it("a group changed meanwhile shows both versions and saves only after a choice", async () => {
+    const { rerender, page } = openPanel({ kind: "failed", error: { kind: "stale", staleGroup: null } });
+    type(0, "Mine");
+    await press(saveButton());
+    rerender(inPage({ ...page, view: { ...VIEW, groups: { ...VIEW.groups, dimensions: { ...VIEW.groups?.dimensions, version: 2 } } } }));
+
+    expect(status()).toBe("Not saved: Size and layout changed since you opened it. Compare and choose.");
+    expect(within(panel()).getByText("Yours: Mine")).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.click(within(panel()).getByRole("button", { name: "Discard mine" }));
+    expect(note(0).value).toBe("");
+  });
+
+  it("waits while another save locks every group", () => {
+    const { rerender, page } = openPanel();
+    type(0, "Two rooms in a row");
+    rerender(inPage({ ...page, locks: { all: true, groups: [] } }));
+    expect(within(panel()).getByText("Another save is on its way. Wait for it to finish.")).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+});
+
+describe("GroupPanel: the result of a save beside its button, and the first problem (SV-193)", () => {
+  it("the status is in the bar of the Save button, which stays at the bottom of a phone screen", () => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    expect(within(bar).getByRole("status").textContent).toBe("Not saved yet");
+    expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
+  });
+
+  it("on a wide screen the head of the group says it too, as text only", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    const texts = within(panel()).getAllByText("Unsaved changes");
+    expect(texts).toHaveLength(2);
+    expect(texts.filter((text) => text.getAttribute("role") === "status")).toHaveLength(1);
+    expect(texts.find((text) => !text.hasAttribute("role"))?.className.split(" ")).toEqual(expect.arrayContaining(["hidden", "md:block"]));
+  });
+
+  it("a problem the page finds takes the focus to the first marked field", async () => {
+    openPanel();
+    type(0, "x".repeat(1001));
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+    expect(document.activeElement).toBe(note(0));
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+    expect(scrolled).toHaveBeenCalledWith({ block: "center" });
+  });
+
+  it("the same problem again takes the focus there again", async () => {
+    openPanel();
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+    note(1).blur();
+    await press(saveButton());
+    expect(document.activeElement).toBe(note(1));
+  });
+
+  it("a field the server refused takes the focus once the panel can be used again", async () => {
+    let answer: (outcome: CommandOutcome) => void = noop;
+    const page = controller({ save: (() => new Promise((resolve) => (answer = resolve))) as ChecklistController["save"] });
+    const { rerender } = render(inPage(page));
+    type(1, "Attic room");
+    await press(saveButton());
+    rerender(inPage({ ...page, locks: { all: false, groups: ["dimensions"] } }));
+    await act(async () => answer(refused("content.spaces.1.layoutNote")));
+    expect(scrolled).not.toHaveBeenCalled();
+
+    rerender(inPage(page));
+    expect(document.activeElement).toBe(note(1));
+  });
+
+  it("a problem without a control of its own takes the focus to its text", async () => {
+    openPanel(refused("content.spaces.0.area.state", "content.spaces.1.layoutNote"));
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    const area = within(panel()).getAllByRole("group", { name: "Area (m2)" })[0];
+    expect(area.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent).toBe("The server did not accept this value.");
+  });
+
+  it("a correction takes the focus to its box, and its own check to the first empty field", async () => {
+    openPanel({ kind: "failed", error: { kind: "correction-required", fieldErrors: { correction: "x" } } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    const box = within(within(panel()).getByRole("group", { name: "Correction" }));
+    expect(document.activeElement).toBe(box.getByRole("heading", { name: "Correction" }));
+
+    await press(box.getByRole("button", { name: "Save with the correction" }));
+    expect(document.activeElement).toBe(box.getByRole("textbox", { name: /^Reason for the correction/ }));
+  });
+
+  it("marks of an earlier try are gone when the next one fails for another reason", async () => {
+    openPanel({ kind: "failed", error: { kind: "retry" } });
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+    expect(note(1).getAttribute("aria-invalid")).toBe("true");
+    type(1, "Attic room");
+    await press(saveButton());
+    expect(status()).toBe("Not saved. Check your connection and save again.");
+    expect(note(1).hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("a correction the page itself asks for takes the focus, past the marks of an earlier try", async () => {
+    // B measured P1, so A corrects it.
+    const content = emptyContent("PARTS");
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, {
+      area: { ...sourced("VALUE", 40, "MEASURED"), meta: siteMeta({ enteredByUserId: B, observedByUserId: B, lastSource: "MEASURED" }) },
+    });
+    const { save } = openPanel(undefined, { view: viewOf(content) });
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+    type(1, "Attic room");
+    fireEvent.change(within(panel()).getByRole("textbox", { name: "Area (m2)" }), { target: { value: "35" } });
+    await press(saveButton());
+    expect(save).not.toHaveBeenCalled();
+    expect(note(1).hasAttribute("aria-invalid")).toBe(false);
+    expect(document.activeElement).toBe(within(panel()).getByRole("heading", { name: "Correction" }));
+  });
+
+  it("moves the focus once: another save that locks and frees the panel later does not", async () => {
+    const { rerender, page } = openPanel();
+    type(1, "x".repeat(1001));
+    await press(saveButton());
+    note(1).blur();
+    rerender(inPage({ ...page, locks: { all: true, groups: [] } }));
+    rerender(inPage(page));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("a group changed meanwhile takes the focus to the two versions", async () => {
+    let answer: (outcome: CommandOutcome) => void = noop;
+    const page = controller({ save: (() => new Promise((resolve) => (answer = resolve))) as ChecklistController["save"] });
+    const { rerender } = render(inPage(page));
+    type(0, "Mine");
+    await press(saveButton());
+    rerender(inPage({ ...page, view: { ...VIEW, groups: { ...VIEW.groups, dimensions: { ...VIEW.groups?.dimensions, version: 2 } } } }));
+    await act(async () => answer({ kind: "failed", error: { kind: "stale", staleGroup: null } }));
+    expect(document.activeElement?.textContent).toBe("This group changed since you opened it. Compare and choose.");
+  });
+
+  it("nothing to correct (a lost connection) leaves the focus and the page where they are", async () => {
+    openPanel({ kind: "failed", error: { kind: "retry" } });
+    type(0, "Two rooms in a row");
+    note(0).focus();
+    await press(saveButton());
+    expect(document.activeElement).toBe(note(0));
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("does not take the focus from another group the user went on with", async () => {
+    let answer: (outcome: CommandOutcome) => void = noop;
+    const page = controller({ save: (() => new Promise((resolve) => (answer = resolve))) as ChecklistController["save"] });
+    render(
+      inPage(
+        page,
+        <>
+          <DimensionsPanel />
+          <input aria-label="Elsewhere" />
+        </>,
+      ),
+    );
+    type(1, "Attic room");
+    await press(saveButton());
+    const elsewhere = screen.getByLabelText("Elsewhere");
+    elsewhere.focus();
+    await act(async () => answer(refused("content.spaces.1.layoutNote")));
+    expect(document.activeElement).toBe(elsewhere);
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(status()).toBe("Not saved: some details are not valid.");
+  });
+
+  it.each([
+    ["presence", "Present"],
+    ["source", "Source"],
+  ])("an item of G6 with a refused %s is marked and takes the focus", async (field, label) => {
+    const save = vi.fn(() => Promise.resolve(refused(`content.sharedItems.0.${field}`)));
+    render(inPage(controller({ save: save as ChecklistController["save"] }), <AmenitiesPanel />));
+    const g6 = within(screen.getByRole("region", { name: /^G6/ }));
+    fireEvent.click(g6.getAllByRole("checkbox", { name: "Air conditioner" })[0]);
+    await press(g6.getByRole("button", { name: "Save" }));
+    const select = g6.getAllByRole("combobox", { name: label })[0];
+    expect(document.activeElement).toBe(select);
+    expect(select.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it.each([
+    ["severity", "Severity"],
+    ["status", "Status"],
+    ["spaceId", "Space"],
+  ])("a hazard of G5 with a refused %s is marked and takes the focus", async (field, label) => {
+    const save = vi.fn(() => Promise.resolve(refused(`content.hazards.value.0.${field}`)));
+    render(inPage(controller({ save: save as ChecklistController["save"] }), <SafetyPanel />));
+    const g5 = within(screen.getByRole("region", { name: /^G5/ }));
+    fireEvent.click(g5.getByRole("button", { name: "Add a risk" }));
+    fireEvent.change(g5.getByRole("textbox", { name: /^Description/ }), { target: { value: "Loose rail" } });
+    await press(g5.getByRole("button", { name: "Save" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(g5.getByRole("combobox", { name: label }));
+  });
+
+  it("an owner statement of a field without who heard it takes the focus to that choice", async () => {
+    openPanel();
+    const area = within(within(panel()).getAllByRole("group", { name: "Area (m2)" })[0]);
+    fireEvent.click(area.getByRole("radio", { name: "Recorded" }));
+    fireEvent.change(area.getByRole("textbox", { name: "Area (m2)" }), { target: { value: "30" } });
+    fireEvent.change(area.getByRole("combobox", { name: /^Source/ }), { target: { value: "OWNER_STATED" } });
+    fireEvent.change(area.getByLabelText(/^Date the owner said it/), { target: { value: "2026-10-23" } });
+    await press(saveButton());
+    expect(document.activeElement).toBe(area.getByRole("combobox", { name: /^Who heard it/ }));
+  });
+
+  it("an owner statement of an item without who heard it takes the focus to that choice", async () => {
+    render(inPage(controller(), <AmenitiesPanel />));
+    const g6 = within(screen.getByRole("region", { name: /^G6/ }));
+    fireEvent.click(g6.getAllByRole("checkbox", { name: "Air conditioner" })[0]);
+    fireEvent.change(g6.getAllByRole("combobox", { name: "Source" })[0], { target: { value: "OWNER_STATED" } });
+    fireEvent.change(g6.getByLabelText(/^Date the owner said it/), { target: { value: "2026-10-23" } });
+    await press(g6.getByRole("button", { name: "Save" }));
+    expect(document.activeElement).toBe(g6.getByRole("combobox", { name: /^Who heard it/ }));
+  });
+});

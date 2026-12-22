@@ -12,8 +12,8 @@ export const AUTH_ERROR_TEXT = {
   invalidCredentials: "Email or password is incorrect.",
   invalidPhoneCredentials: "Phone number or password is incorrect.",
   channelDisabled: "This sign-in method isn't available.",
-  emailNotAvailable: "This email can't be used right now. Try another email or contact Sunvibe.",
-  emailAccountExists: "This email already has a Sunvibe account.",
+  emailNotAvailable: "This email can't be used right now. Try another email or contact 43space.",
+  emailAccountExists: "This email already has a 43space account.",
   emailDeliveryFailed: "We couldn't send the email. Try again in a minute.",
   locked: (wait: string) => `Too many failed attempts. Try again in ${wait}.`,
   tooManyRequests: (wait: string) => `Too many requests. Please wait ${wait} and try again.`,
@@ -25,7 +25,7 @@ export const AUTH_ERROR_TEXT = {
   accountDisabled: "Account is locked or disabled.",
   /** Sign-in, sign-up and password reset refuse to send when the browser keeps no cookie or `sessionStorage`. */
   cookiesRequired:
-    "Sunvibe needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.",
+    "43space needs cookies to keep you signed in. Turn on cookies for sunvibe.vn in your browser settings, then reload this page.",
 } as const;
 
 const SIGN_UP_CODE_TEXT: Partial<Record<string, string>> = {

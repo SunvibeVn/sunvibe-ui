@@ -23,13 +23,13 @@ import { siteConfig } from "@/config/site";
 
 import RootLayout, { metadata } from "./layout";
 
-// Pins (design-system-foundation spec 6.4, U-10, U-11): the tab-title suffix and the share card keep "Sunvibe" (DSF-D2
-// revised), and both fonts keep their variables and the latin subset.
+// Pins (design-system-foundation spec 6.4, U-10, U-11): the tab-title suffix and the share card say "43space" (owner
+// decision 2026-12-13, D11-12), and both fonts keep their variables and the latin subset.
 describe("root layout metadata and fonts (pins)", () => {
-  it("rootLayout_metadata_sunvibeSuffixAndSiteName", () => {
-    expect(metadata.title).toEqual({ default: siteConfig.title, template: "%s | Sunvibe" });
+  it("rootLayout_metadata_43spaceSuffixAndSiteName", () => {
+    expect(metadata.title).toEqual({ default: siteConfig.title, template: "%s | 43space" });
     expect(metadata.description).toBe(siteConfig.description);
-    expect(metadata.openGraph?.siteName).toBe("Sunvibe");
+    expect(metadata.openGraph?.siteName).toBe("43space");
   });
 
   it("rootLayout_loadsNotoFonts", async () => {

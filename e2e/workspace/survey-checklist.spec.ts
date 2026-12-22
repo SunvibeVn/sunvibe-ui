@@ -375,6 +375,9 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
   test("W16-32: on hold, the checklist is read-only with the reason", async () => {
     await mainArea(leader).getByRole("link", { name: "Back to the lead" }).click();
     await expectLeadDetail(leader, L13);
+    // L13 has a visit and nothing scheduled, so On Hold is sent at once; while the survey still loads it would be asked
+    // about first (SV-197).
+    await expect(surveySection(leader).getByRole("link", { name: C.open })).toBeVisible({ timeout: 20_000 });
     await openEntry(leader);
     await entryStatus(leader).selectOption({ label: T.status.ON_HOLD });
     await entryActivity(leader).fill(uniqueText("owner travels"));

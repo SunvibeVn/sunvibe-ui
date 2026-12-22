@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/features/auth/client";
+import { useSessionReturn } from "@/features/lead-shared/client";
 import {
   type EligibleAssignee,
   type LeadStatus,
@@ -14,6 +15,7 @@ import {
   wardTypeLabelKey,
 } from "@/features/lead-shared";
 
+import { isNoAnswer, toLeadUiError } from "../lib/lead-ui-error";
 import { listAssignees, listWards } from "../services/owner-leads-api";
 import {
   type ListFilterChange,
@@ -28,6 +30,7 @@ import type { Viewer } from "../lib/viewer";
 
 import { assigneeFilterLabel } from "./assignee-filter-label";
 import { listHref } from "./list-href";
+import { RequestCodeForm } from "./request-code-form";
 import { useAssigneeOptionLabel } from "./use-assignee-option-label";
 
 type LeadFiltersProps = {
@@ -62,18 +65,22 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
   const [wards, setWards] = useState<Loaded<Ward> | null>(null);
   const [assignees, setAssignees] = useState<Loaded<EligibleAssignee> | null>(null);
   const loadAssignees = viewer.access === "ALL";
+  // The page stays through an outage of the session (SV-200): what could not be read then is read after it.
+  const [round, setRound] = useState(0);
+  useSessionReturn(() => setRound((count) => count + 1));
 
   useEffect(() => {
     if (userId === "") return;
     let cancelled = false;
     void listWards().then((result) => {
       if (cancelled) return;
-      setWards(result.ok ? { userId, status: "ok", items: result.data } : { userId, status: "failed" });
+      if (result.ok) setWards({ userId, status: "ok", items: result.data });
+      else setWards((shown) => (shown?.userId === userId && shown.status === "ok" ? shown : { userId, status: "failed" }));
     });
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, round]);
 
   useEffect(() => {
     // The endpoint answers 403 to a SALE: it is asked for ALL viewers only.
@@ -81,12 +88,17 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
     let cancelled = false;
     void listAssignees().then((result) => {
       if (cancelled) return;
-      setAssignees(result.ok ? { userId, status: "ok", items: result.data } : { userId, status: "failed" });
+      const error = toLeadUiError(result);
+      if (result.ok) setAssignees({ userId, status: "ok", items: result.data });
+      else {
+        const keeps = error !== null && isNoAnswer(error);
+        setAssignees((shown) => (keeps && shown?.userId === userId && shown.status === "ok" ? shown : { userId, status: "failed" }));
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [userId, loadAssignees]);
+  }, [userId, loadAssignees, round]);
 
   // Another user's answer is never shown.
   const wardList = wards?.userId === userId ? wards : null;
@@ -175,8 +187,9 @@ function AllTabFilters({ state, viewer, rows, onFilter }: LeadFiltersProps) {
 }
 
 /**
- * Status checkboxes of the tab (C-45), "Show closed leads" and (on "All Leads") ward and assignee (spec 5.3). The
- * boxes mirror the effective filter. Every change goes through `onFilter`: page 1, only what the viewer may open.
+ * The request code field (SV-198), the status checkboxes of the tab (C-45), "Show closed leads" and (on "All Leads")
+ * ward and assignee (spec 5.3). The boxes mirror the effective filter. Every change goes through `onFilter`: page 1,
+ * only what the viewer may open.
  */
 export function LeadFilters(props: LeadFiltersProps) {
   const { state, viewer, onFilter } = props;
@@ -198,6 +211,8 @@ export function LeadFilters(props: LeadFiltersProps) {
 
   return (
     <section aria-label={t("filters.label")} className={BAR}>
+      {/* Keyed by the tab: a refused text stays behind with the tab it was typed in. */}
+      <RequestCodeForm key={state.scope} code={state.code} onCode={(code) => onFilter({ code })} />
       {/* From `md` up "Clear filters" sits at the right end of the status row (owner 2026-10-23). */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <fieldset className="min-w-0 md:flex-1">

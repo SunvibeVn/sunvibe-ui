@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -13,6 +12,8 @@ import type { ChecklistProblem } from "../../schemas/checklist";
 import { SurveyTextField } from "../survey/survey-text-field";
 
 import { checklistProblemText } from "./checklist-copy";
+import { FeeList } from "./fee-list";
+import { ProblemText } from "./problem-text";
 
 /** How a field's value is entered (survey-checklist spec 4.6). */
 export type ValueKind =
@@ -42,6 +43,8 @@ type ValueEditorProps = {
   onChange(value: unknown): void;
   /** Problems below the value, by relative path ("" for the value itself, `amount`, `reason`, ...). */
   problems: Problems;
+  /** The save check `problems` come from, by identity: the fee rows keep each message with its fee (SV-324). */
+  check?: unknown;
   disabled?: boolean;
 };
 
@@ -153,11 +156,16 @@ function Choice({
 }
 
 /** The value part of a field control, by kind; every sub-input has its label and its own message. */
-export function ValueEditor({ id, label, kind, value, onChange, problems, disabled }: ValueEditorProps) {
+export function ValueEditor({ id, label, kind, value, onChange, problems, check, disabled }: ValueEditorProps) {
   const t = useTranslations("OwnerLeads");
   const error = (path: string, fieldKind: "text" | "date" = "text", max?: number) => {
     const problem = problems[path];
     return problem === undefined ? undefined : checklistProblemText(t, problem, fieldKind, max);
+  };
+  /** The message of one input of a fee; none for a fee the last check did not see. */
+  const feeError = (place: number | null, ...of: Parameters<typeof error>) => {
+    const [path, ...rest] = of;
+    return place === null ? undefined : error(`${place}.${path}`, ...rest);
   };
   const v = (value ?? {}) as Json;
   const set = (patch: Json) => onChange({ ...v, ...patch });
@@ -409,51 +417,38 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, disabl
       const setFee = (index: number, patch: Json) => onChange(fees.map((fee, at) => (at === index ? { ...fee, ...patch } : fee)));
       return (
         <div className="space-y-3">
-          <p className="text-sm font-medium text-slate-700">{label}</p>
-          {fees.map((fee, index) => (
-            <div key={index} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-3">
-              <SurveyTextField
-                id={`${id}-${index}-name`}
-                label={t("checklist.fields.feeName")}
-                value={typeof fee.name === "string" ? fee.name : ""}
-                onChange={(name) => setFee(index, { name })}
-                error={error(`${index}.name`, "text", 100)}
-              />
-              <MoneyInput
-                id={`${id}-${index}-amount`}
-                label={t("checklist.fields.feeAmount")}
-                value={(fee.amount as Json | null)?.amount}
-                onChange={(amount) => setFee(index, { amount: amount === null ? null : { amount, currency: "VND" } })}
-                error={error(`${index}.amount.amount`) ?? error(`${index}.amount`)}
-                disabled={disabled}
-              />
-              <Choice
-                id={`${id}-${index}-unit`}
-                label={t("checklist.fields.chargeUnit")}
-                value={(fee.chargeUnit as string | undefined) ?? null}
-                options={CHARGE_UNITS.map((item) => ({ value: item, label: t(`checklist.values.chargeUnit.${item}`) }))}
-                onChange={(chargeUnit) => setFee(index, { chargeUnit })}
-                error={error(`${index}.chargeUnit`)}
-                disabled={disabled}
-                placeholder={choose}
-              />
-              <div className="sm:col-span-3">
-                <Button variant="ghost" className="px-3 py-1" disabled={disabled} onClick={() => onChange(fees.filter((_, at) => at !== index))}>
-                  {t("checklist.terms.removeFee")}
-                </Button>
-              </div>
-            </div>
-          ))}
-          {fees.length < 10 && (
-            <Button
-              variant="secondary"
-              disabled={disabled}
-              onClick={() => onChange([...fees, { name: "", amount: null, chargeUnit: null }])}
-            >
-              {t("checklist.terms.addFee")}
-            </Button>
-          )}
-          {error("") !== undefined && <p className="text-sm text-rose-600">{error("")}</p>}
+          <FeeList label={label} fees={fees} onChange={onChange} check={check} disabled={disabled}>
+            {(fee, index, place) => (
+              <>
+                <SurveyTextField
+                  id={`${id}-${index}-name`}
+                  label={t("checklist.fields.feeName")}
+                  value={typeof fee.name === "string" ? fee.name : ""}
+                  onChange={(name) => setFee(index, { name })}
+                  error={feeError(place, "name", "text", 100)}
+                />
+                <MoneyInput
+                  id={`${id}-${index}-amount`}
+                  label={t("checklist.fields.feeAmount")}
+                  value={(fee.amount as Json | null)?.amount}
+                  onChange={(amount) => setFee(index, { amount: amount === null ? null : { amount, currency: "VND" } })}
+                  error={feeError(place, "amount.amount") ?? feeError(place, "amount")}
+                  disabled={disabled}
+                />
+                <Choice
+                  id={`${id}-${index}-unit`}
+                  label={t("checklist.fields.chargeUnit")}
+                  value={(fee.chargeUnit as string | undefined) ?? null}
+                  options={CHARGE_UNITS.map((item) => ({ value: item, label: t(`checklist.values.chargeUnit.${item}`) }))}
+                  onChange={(chargeUnit) => setFee(index, { chargeUnit })}
+                  error={feeError(place, "chargeUnit")}
+                  disabled={disabled}
+                  placeholder={choose}
+                />
+              </>
+            )}
+          </FeeList>
+          {error("") !== undefined && <ProblemText>{error("")}</ProblemText>}
         </div>
       );
     }

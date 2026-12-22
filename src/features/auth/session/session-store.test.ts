@@ -922,6 +922,28 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     await expect(t.store.getAccessToken()).resolves.toBe("at-2");
   });
 
+  // A page may stay on screen through an outage (SV-191), so a retry that is dropped must not keep its user.
+  it.each<[string, (t: ReturnType<typeof setup>) => void, (t: ReturnType<typeof setup>) => void]>([
+    ["anotherSignInBefore", (t) => t.jar.put("sv_signed_in", "gen-other"), () => undefined],
+    ["anotherSignInMeanwhile", () => undefined, (t) => t.jar.put("sv_signed_in", "gen-other")],
+    ["logoutPendingMeanwhile", () => undefined, (t) => t.jar.put("sv_logout_pending", "1")],
+  ])("retry_dropped_forgetsTheUser (%s)", async (_name, before, meanwhile) => {
+    const t = setup();
+    t.respond(ok(session("u1", "at-1")));
+    await t.store.getAccessToken();
+    t.store.markUnavailable();
+    before(t);
+    const refresh = deferred<RefreshResult>();
+    t.respond(refresh.promise);
+    const retried = t.store.retry();
+    await Promise.resolve();
+    meanwhile(t);
+    refresh.resolve(ok(session("u1", "at-2")));
+    await retried;
+    expect(t.store.getSnapshot()).toEqual({ status: "restoring", user: null });
+    await expect(t.store.getAccessToken()).resolves.toBeNull();
+  });
+
   it("retry_withoutHint_isSignedOutWithoutRefresh", async () => {
     const t = setup();
     t.respond(httpError(500));

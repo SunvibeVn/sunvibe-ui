@@ -11,7 +11,8 @@ import { paginationRange } from "@/components/ui/pagination-range";
 import { Tabs } from "@/components/ui/tabs";
 import { ForbiddenNotice, useSession } from "@/features/auth/client";
 import { type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, type ListFlashKind } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, type ListFlashKind, useSessionReturn } from "@/features/lead-shared/client";
+import { useTabReturn } from "@/lib/use-tab-return";
 import { type ListOutcome, useUrlList } from "@/lib/use-url-list";
 
 import type { BulkAssignEnd } from "../lib/bulk-assign-flow";
@@ -28,11 +29,12 @@ import {
   toggle,
   toggleAllOnPage,
 } from "../lib/lead-selection-state";
-import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
+import { isNoAnswer, type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
 import {
   LIST_PAGE_SIZE,
   type ListState,
   hasActiveFilter,
+  onlyCode,
   parseListState,
   serializeListState,
   toApiQuery,
@@ -94,7 +96,7 @@ function ListError({ error, onRetry }: { error: LeadUiError; onRetry: () => void
 
 function LeadListContent() {
   const t = useTranslations("OwnerLeads");
-  const { user } = useSession();
+  const { user, status: sessionStatus } = useSession();
   const pathname = usePathname();
   const userId = user?.userId ?? null;
   // The session store replaces `roles` (a new array) on every token refresh: key on the values, or each refresh
@@ -104,13 +106,14 @@ function LeadListContent() {
   const viewer = useMemo(() => viewerOf(rolesKey === "" ? [] : rolesKey.split(",")), [rolesKey]);
   // The URL is read for THIS viewer (a SALE always lands on "mine", W11-23).
   const parse = useCallback((params: URLSearchParams) => parseListState(params, viewer), [viewer]);
-  const { state, canonical, normalized, page, status, retry, setFilter } = useUrlList({
+  const { state, canonical, normalized, page, status, retry, refresh, setFilter } = useUrlList({
     path: LIST_PATH,
     userId,
     parse,
     serialize: serializeListState,
     withFilter,
     load: loadLeads,
+    keepsRows: isNoAnswer,
   });
 
   const [notice, setNotice] = useState<ListFlashKind | null>(null);
@@ -154,17 +157,27 @@ function LeadListContent() {
     setOwned(NOTHING_OWNED);
     setEnded(null);
   }
-  // The answer of a bulk assignment is handled after it returns: it is shown for the user and the URL current then.
-  const current = useRef({ userId, canonical });
-  useLayoutEffect(() => {
-    current.current = { userId, canonical };
-  });
-
-  if (userId === null) return null;
-
   const rows = page?.items ?? NO_LEADS;
   const bulkOn = state.scope === "all";
   const selection = bulkOn ? selectionOf(owned, page) : NO_SELECTION;
+  // New rows drop the selection: none are read, and none land, while the user works on one.
+  const idle = selection.length === 0 && dialogLeads === null && !busy;
+  // The answer of a bulk assignment is handled after it returns: it is shown for the user and the URL current then.
+  const current = useRef({ userId, canonical, idle });
+  useLayoutEffect(() => {
+    current.current = { userId, canonical, idle };
+  });
+
+  // The tab is shown again, or the session is back after an outage: new leads show without a reload (SV-200). While the
+  // session cannot be restored nothing is read by itself (auth-browser-session S-17).
+  const readAgain = () => refresh(() => current.current.idle);
+  useTabReturn(() => {
+    if (sessionStatus === "signed-in") readAgain();
+  });
+  useSessionReturn(readAgain);
+
+  if (userId === null) return null;
+
   const showPanel = bulkOn && status.kind === "ready" && rows.some((row) => selectable(row) !== null);
   const rowSelection: RowSelection | undefined = bulkOn
     ? {
@@ -297,6 +310,25 @@ function ListResults({ page, state, viewer, filtered, selection }: ListResultsPr
         >
           {t("empty.firstPage")}
         </Link>
+      </div>
+    );
+  }
+
+  if (items.length === 0 && onlyCode(state)) {
+    const code = state.code ?? "";
+    const inMine = state.scope === "mine";
+    return (
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <p className="text-slate-700">{t(inMine ? "empty.codeInMine" : "empty.codeInAll", { code })}</p>
+        {inMine && viewer.tabs.includes("all") && (
+          <Link
+            href={listHref(state, { scope: "all", code }, viewer)}
+            prefetch={false}
+            className="inline-flex min-h-10 items-center font-semibold text-violet-700 underline-offset-2 hover:underline"
+          >
+            {t("empty.lookInAll")}
+          </Link>
+        )}
       </div>
     );
   }

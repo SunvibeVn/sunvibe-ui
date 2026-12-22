@@ -3,6 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
 import type { EligibleAssignee, LeadDetail } from "@/features/lead-shared";
+import type { SurveyState } from "@/features/surveys/client";
 import en from "@/i18n/messages/en.json";
 
 import { viewerOf } from "../lib/viewer";
@@ -59,14 +60,17 @@ const STAFF: EligibleAssignee[] = [
 
 const loaded = (list: EligibleAssignee[]): ApiResult<EligibleAssignee[]> => ({ ok: true, status: 200, replayed: false, data: list });
 
+const NO_VISIT: SurveyState = { state: "ready", block: { appointments: [] } };
+
 /** What the detail page gives the dialog; the dialog reads the lead and its version, and calls back after a save. */
-function controllerFor(lead: LeadDetail): LeadDetailController {
+function controllerFor(lead: LeadDetail, survey: SurveyState): LeadDetailController {
   const controller: Partial<LeadDetailController> = {
     userId: "u-leader",
     leadId: "L-1",
     lead,
     version: 4,
     viewer: viewerOf(["SALE_LEADER"]),
+    survey,
     applyCommandResult: vi.fn(),
     reload: vi.fn(async () => true),
     leaveToList: vi.fn(),
@@ -74,11 +78,11 @@ function controllerFor(lead: LeadDetail): LeadDetailController {
   return controller as LeadDetailController;
 }
 
-function renderDialog(lead: LeadDetail) {
+function renderDialog(lead: LeadDetail, survey: SurveyState = NO_VISIT) {
   const props = { message: null, onMessage: vi.fn(), onDone: vi.fn(), onClose: vi.fn(), onBusy: vi.fn() };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <LeadDetailProvider value={controllerFor(lead)}>
+      <LeadDetailProvider value={controllerFor(lead, survey)}>
         <AssignDialog {...props} />
       </LeadDetailProvider>
     </NextIntlClientProvider>,
@@ -142,6 +146,20 @@ describe("AssignDialog", () => {
     expect(assignLead).not.toHaveBeenCalled();
   });
 
+  it("sends the assignment to another person with the note and the version, then closes", async () => {
+    vi.mocked(listAssignees).mockResolvedValue(loaded(STAFF));
+    vi.mocked(assignLead).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { id: "L-1", version: 5, lastActivityAt: "2026-12-22T02:00:00Z" } });
+    const props = renderDialog({ id: "L-1", status: "CONTACTED", assignedUserId: "u-lan", assignedUserName: "Lan Nguyen" });
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+
+    fireEvent.change(assigneeSelect(), { target: { value: "u-minh" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Note" }), { target: { value: "Lan is away" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+
+    await vi.waitFor(() => expect(props.onDone).toHaveBeenCalledWith({ kind: "assigned" }));
+    expect(assignLead).toHaveBeenCalledWith("L-1", { assigneeUserId: "u-minh", note: "Lan is away", expectedVersion: 4 });
+  });
+
   it("shows a failed staff list with its support code, and Try again loads it again", async () => {
     vi.mocked(listAssignees)
       .mockResolvedValueOnce({ ok: false, kind: "http", status: 500, fieldErrors: [], correlationId: "c0ffee12" })
@@ -169,5 +187,81 @@ describe("AssignDialog", () => {
     fireEvent.click(within(footer()).getByRole("button", { name: "Cancel" }));
 
     expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("AssignDialog for a lead with a scheduled survey (SV-197)", () => {
+  const LEAD: LeadDetail = { id: "L-1", status: "SURVEY_SCHEDULED", assignedUserId: "u-lan", assignedUserName: "Lan Nguyen" };
+  const scheduled = (state: "CONFIRMED" | "UNCONFIRMED"): SurveyState => ({
+    state: "ready",
+    block: {
+      appointments: [
+        { id: "A-1", status: "SCHEDULED", startAt: "2026-12-24T02:00:00Z", surveyorUserId: "u-lan", confirmation: { state } },
+      ],
+    },
+  });
+  const pick = (userId: string) => fireEvent.change(assigneeSelect(), { target: { value: userId } });
+
+  beforeEach(() => {
+    vi.mocked(listAssignees).mockReset().mockResolvedValue(loaded(STAFF));
+    vi.mocked(assignLead).mockReset();
+  });
+
+  it("says the survey moves, once another person is picked", async () => {
+    renderDialog(LEAD, scheduled("UNCONFIRMED"));
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    expect(screen.queryByText(/survey/i)).toBeNull();
+
+    pick("u-minh");
+    const line = "The survey scheduled for 24/12/2026 09:00 moves to Minh Tran.";
+    expect(screen.getByText(line)).toBeTruthy();
+    // Tied to the select, so a screen reader hears it with the choice.
+    expect(document.getElementById(assigneeSelect().getAttribute("aria-describedby") ?? "")?.textContent).toBe(line);
+    expect(assignLead).not.toHaveBeenCalled();
+
+    pick("u-lan");
+    expect(screen.queryByText(/survey/i)).toBeNull();
+    expect(assigneeSelect().hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("says the owner's confirmation is removed when there is one", async () => {
+    renderDialog(LEAD, scheduled("CONFIRMED"));
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    pick("u-minh");
+    expect(
+      screen.getByText("The survey scheduled for 24/12/2026 09:00 moves to Minh Tran, and the owner's confirmation is removed."),
+    ).toBeTruthy();
+  });
+
+  it("still shows the person who was picked, and the next Assign sends that person, after a refused save", async () => {
+    vi.mocked(assignLead).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
+    const { onMessage } = renderDialog(LEAD, scheduled("UNCONFIRMED"));
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    pick("u-minh");
+    const assign = within(footer()).getByRole("button", { name: "Assign" });
+    fireEvent.click(assign);
+    await vi.waitFor(() => expect(onMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "stale" })));
+    await vi.waitFor(() => expect((assign as HTMLButtonElement).disabled).toBe(false));
+
+    expect(assigneeSelect().value).toBe("u-minh");
+    fireEvent.click(assign);
+    await vi.waitFor(() => expect(assignLead).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(assignLead).mock.lastCall?.[1].assigneeUserId).toBe("u-minh");
+  });
+
+  it("does not claim a survey while it is loading", async () => {
+    renderDialog(LEAD, { state: "loading" });
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    pick("u-minh");
+    expect(
+      screen.getByText("If a survey is still scheduled for this lead, it moves to Minh Tran and any owner confirmation is removed."),
+    ).toBeTruthy();
+  });
+
+  it("says nothing when no survey is scheduled", async () => {
+    renderDialog(LEAD);
+    await screen.findByRole("option", { name: "Minh Tran · Sale leader" });
+    pick("u-minh");
+    expect(screen.queryByText(/survey/i)).toBeNull();
   });
 });

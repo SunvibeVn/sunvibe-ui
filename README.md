@@ -1,6 +1,6 @@
 # Sunvibe UI
 
-Web frontend for Sunvibe, an AI-powered property rental platform. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and zod; tested with Vitest.
+Web frontend for Sunvibe, shown to people as 43space: a property rental web app. Built with Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4 and zod; tested with Vitest.
 
 ## Getting started
 
@@ -38,7 +38,7 @@ src/
 ├── proxy.ts                # Optimistic redirects from the sign-in hint cookie only (Next 16 "middleware")
 ├── app/                    # Routing only: layouts, pages, metadata files
 │   ├── layout.tsx          # Root layout: <html>, fonts, site-wide metadata, SessionProvider
-│   ├── globals.css         # Tailwind entry + the 43Space design tokens (documented in docs/design-system.md)
+│   ├── globals.css         # Tailwind entry + the 43space design tokens (documented in docs/design-system.md)
 │   ├── icon.png, opengraph-image.jpg, twitter-image.jpg
 │   ├── (marketing)/        # "/" landing page, with site header + footer
 │   ├── (auth)/             # /login, /sign-up, /forgot-password, /reset-password
@@ -49,15 +49,14 @@ src/
 ├── features/               # One folder per business domain; backend-facing ones mirror a service
 │   ├── marketing/          # Landing page sections and content (frontend only)
 │   ├── owner-intake/       # "List with us" form
-│   ├── auth/               # ↔ auth-service, called from the browser
-│   │   ├── components/     #   Forms, auth shell, account overview, user menu, RequireSession/RequireRole
-│   │   ├── lib/            #   Form state, *-flow.ts (pure flow logic), safe redirects, client hooks
-│   │   ├── schemas/        #   zod schemas
-│   │   ├── session/        #   Session store, session-api, api-client, cookie lock, cross-tab sync, logout
-│   │   ├── index.ts        #   Public API for pages and layouts
-│   │   ├── client.ts       #   Public API for Client Components (useSession, callApi, RequireSession)
-│   │   └── proxy.ts        #   Public API for src/proxy.ts only
-│   └── property/           # ↔ property-service (server-only, public data)
+│   └── auth/               # ↔ auth-service, called from the browser
+│       ├── components/     #   Forms, auth shell, account overview, user menu, RequireSession/RequireRole
+│       ├── lib/            #   Form state, *-flow.ts (pure flow logic), safe redirects, client hooks
+│       ├── schemas/        #   zod schemas
+│       ├── session/        #   Session store, session-api, api-client, cookie lock, cross-tab sync, logout
+│       ├── index.ts        #   Public API for pages and layouts
+│       ├── client.ts       #   Public API for Client Components (useSession, callApi, RequireSession)
+│       └── proxy.ts        #   Public API for src/proxy.ts only
 │
 ├── components/             # Shared, feature-agnostic UI
 │   ├── brand/              # Logo
@@ -69,7 +68,7 @@ src/
 ├── config/                 # site.ts, navigation.ts, public-env.ts (NEXT_PUBLIC_*), env.ts (server env)
 ├── i18n/                   # next-intl setup; Vietnamese messages in messages/vi.json
 └── lib/                    # Framework-agnostic helpers
-    ├── api/                # createPublicClient/toPublicResult (openapi-fetch); server.ts: server-only createHttpClient, used only by server-only services such as property-api.ts
+    ├── api/                # createPublicClient/toPublicResult (openapi-fetch); server.ts: server-only createHttpClient, for server-only services
     └── utils/
 public/images/brand/        # Logo and share-banner source files
 ```
@@ -80,11 +79,11 @@ public/images/brand/        # Logo and share-banner source files
 
 **One feature per business domain.** A feature owns everything for its domain: `components/`, `lib/`, `schemas/`, `session/` or `services/` as needed. Inside a feature, use relative imports.
 
-**Import features only through their entry points.** ESLint blocks deep imports such as `@/features/property/services/...`. Use `@/features/<name>` from pages and layouts, `@/features/<name>/client` from Client Components (a page may import a Client Component from there too), and `@/features/<name>/proxy` from `src/proxy.ts`. Each feature's internals stay free to change.
+**Import features only through their entry points.** ESLint blocks deep imports such as `@/features/owner-leads/services/...`. Use `@/features/<name>` from pages and layouts, `@/features/<name>/client` from Client Components (a page may import a Client Component from there too), and `@/features/<name>/proxy` from `src/proxy.ts`. Each feature's internals stay free to change.
 
 **API calls use openapi-fetch typed from `src/api/generated/schema.d.ts`.** Never hand-write an endpoint that is not in `sunvibe-server/api/openapi.json`. Anonymous calls use `createPublicClient` + `toPublicResult` from `@/lib/api` with `credentials: "omit"`; map errors by their `code`, never show raw server text. Signed-in calls use `callApi` / `apiClient` from `@/features/auth/client`.
 
-**Public SEO pages may fetch public endpoints in Server Components** (for example `propertyService`, built on the server-only `createHttpClient`). Server code never sends a user token. Caching is opt-in per call, following `cacheComponents` in `next.config.ts`.
+**Public SEO pages may fetch public endpoints in Server Components**. Server code never sends a user token. Caching is opt-in per call, following `cacheComponents` in `next.config.ts`.
 
 **Anything that reads cookies, headers or `searchParams` renders inside `<Suspense>`.** With `cacheComponents` on, reading them outside a boundary is a build error.
 
@@ -107,4 +106,4 @@ The browser talks to sunvibe-server directly (ADR-001); Next.js holds no session
 2. Create `src/features/<name>/` with its components and pure `lib/` modules; call the API with `createPublicClient` (anonymous) or `callApi` (signed in).
 3. Export the public API from `src/features/<name>/index.ts` and `client.ts`.
 
-The endpoint paths and DTOs in `property` are a starting contract; align them with property-service before use. `auth` follows the real contract in `src/api/generated/schema.d.ts`.
+Paths and DTOs come from the real contract in `src/api/generated/schema.d.ts`; never from an assumed one.
