@@ -39,7 +39,7 @@ type ReviewDecisionFormProps = {
   revisionNo: number;
   /** The listing's data version of the review read shown; the decision sends it back (listing BR-3). */
   dataVersion: number;
-  /** The checklist of the review read, version 1, in its order. */
+  /** The checklist of the review read, in its order: a box for each code, and an approval sends exactly these. */
   checklist: readonly string[];
   /** The review read's terms check: Approve waits while the terms equal no version (E06S4-D7). */
   termsMatch: string;
@@ -123,7 +123,9 @@ export function ReviewDecisionForm({
   const submit = () => {
     if (sending.current) return;
     sending.current = true;
-    dispatch({ input: { listingId, revisionNo, values, dataVersion, markCount: marks.count }, onOutcome });
+    // Only the ticks whose boxes are on screen: a re-read may list fewer codes than were ticked.
+    const shown = { ...values, checks: checklist.filter((code) => values.checks.includes(code)) };
+    dispatch({ input: { listingId, revisionNo, values: shown, dataVersion, markCount: marks.count }, onOutcome });
   };
   const set = (field: keyof DecisionFormValues, patch: Partial<DecisionFormValues>) => {
     fields.changed(field);

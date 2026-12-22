@@ -28,17 +28,9 @@ describe("review decision schema (listing-publish E06-S4, E06S4-D6, E06S4-P10)",
     expect(problems({ ...RETURN, note: `${"a".repeat(999)}\r\nb` })).toEqual({ note: "noteTooLong" });
   });
 
-  it("reviewDecisionSchema_codes_closedListsAndMaxFive: the outcome, the checks, the reasons and the group are the contract's closed lists, each list at most five; the shape that only the server checks passes", () => {
+  it("reviewDecisionSchema_codes_closedListsAndMaxFive: the outcome, the reasons and the group are the contract's closed lists, the reasons at most five; the shape that only the server checks passes", () => {
     expect(problems({ ...RETURN, outcome: null })).toEqual({ outcome: "outcome" });
     expect(problems({ ...RETURN, outcome: "PUBLISHED" as never })).toEqual({ outcome: "outcome" });
-    expect(problems({ ...RETURN, checks: ["CONTENT_MATCHES_UNIT", "PHOTOS_OK"] })).toEqual({ checks: "checks" });
-    expect(
-      problems({
-        ...RETURN,
-        outcome: "APPROVED",
-        checks: ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT", "NO_FRAUD_SIGNS"],
-      }),
-    ).toEqual({ checks: "checks" });
     expect(problems({ ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"] })).toEqual({ changeReasons: "changeReasons" });
     expect(
       problems({ ...RETURN, changeReasons: ["CONTENT_MISMATCH", "TEXT_RULE_VIOLATION", "MISSING_INFORMATION", "TERMS_MISMATCH", "OTHER", "OTHER"] }),
@@ -51,6 +43,17 @@ describe("review decision schema (listing-publish E06-S4, E06S4-D6, E06S4-P10)",
     expect(problems({ ...RETURN, outcome: "REJECTED", rejectionGroup: null })).toEqual({});
     expect(problems({ ...RETURN, note: "bell \u0007" })).toEqual({});
     expect(problems({ ...RETURN, outcome: "REJECTED", rejectionGroup: "WRONG_UNIT" })).toEqual({});
+  });
+
+  it("reviewDecisionSchema_checks_everyCodeOfTheChecklist: the checks are whatever codes the review read listed: five today, seven with checklist version 2, one this UI has never heard of; all are kept, and only the list's size and its element type are refused (SV-413, SV-240)", () => {
+    const five = ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"];
+    const seven = [...five, "PHOTOS_FOLLOW_RULES", "EARLIER_LISTINGS_CHECKED"];
+    for (const checks of [five, seven, [...seven, "A_LATER_CHECK"]]) {
+      expect(reviewDecisionSchema.safeParse({ ...RETURN, outcome: "APPROVED", checks }).data?.checks).toEqual(checks);
+    }
+    expect(problems({ ...RETURN, checks: Array.from({ length: 20 }, () => "A_CHECK") })).toEqual({});
+    expect(problems({ ...RETURN, checks: Array.from({ length: 21 }, () => "A_CHECK") })).toEqual({ checks: "checks" });
+    expect(problems({ ...RETURN, checks: [1] as never })).toEqual({ checks: "checks" });
   });
 
   it("reviewDecisionSchema_handlingNote_optionalWithTheNotesBounds: the handling reason is optional and bounded as the note: 1,000 code points pass, 1,001 and over 4,000 UTF-16 units fail (listing-publish E06-S9, E06S9-P5)", () => {

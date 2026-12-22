@@ -23,12 +23,17 @@ const INELIGIBILITY_KEYS: Record<IneligibilityCode, ListingKey> = {
   LISTING_ARCHIVED: "review.ineligible.LISTING_ARCHIVED",
 };
 
-const CHECK_KEYS: Record<CheckCode, ListingKey> = {
+/** The two codes of checklist version 2, which the generated client does not name yet (E06-S13, SV-413). */
+type NextCheckCode = "PHOTOS_FOLLOW_RULES" | "EARLIER_LISTINGS_CHECKED";
+
+const CHECK_KEYS: Record<CheckCode | NextCheckCode, ListingKey> = {
   CONTENT_MATCHES_UNIT: "review.checks.CONTENT_MATCHES_UNIT",
   TEXT_FOLLOWS_RULES: "review.checks.TEXT_FOLLOWS_RULES",
   TERMS_MATCH_AGREEMENT: "review.checks.TERMS_MATCH_AGREEMENT",
   NO_FRAUD_SIGNS: "review.checks.NO_FRAUD_SIGNS",
   AGREEMENT_END_AND_RIGHT: "review.checks.AGREEMENT_END_AND_RIGHT",
+  PHOTOS_FOLLOW_RULES: "review.checks.PHOTOS_FOLLOW_RULES",
+  EARLIER_LISTINGS_CHECKED: "review.checks.EARLIER_LISTINGS_CHECKED",
 };
 
 const CHANGE_REASON_KEYS: Record<ChangeReasonCode, ListingKey> = {
@@ -82,7 +87,7 @@ export function ineligibilityKey(code: string): ListingKey {
   return keyOf(INELIGIBILITY_KEYS, code, "review.ineligible.unknown");
 }
 
-/** One item of the checklist, version 1 (BR-7 items 1, 3, 4, 5, 6). */
+/** One item of the checklist (BR-7): version 1's five and version 2's two. */
 export function checkKey(code: string): ListingKey {
   return keyOf(CHECK_KEYS, code, "review.checks.unknown");
 }

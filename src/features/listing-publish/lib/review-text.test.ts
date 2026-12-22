@@ -65,6 +65,13 @@ describe("review texts (listing-publish E06-S4, spec section 6, E06S4-P13)", () 
     expect(AVAILABILITIES.map((code) => t(availabilityKey(code)))).toEqual(["Available", "Occupied", "Maintenance", "Blocked"]);
   });
 
+  it("reviewText_checklistVersion2_twoSentences: the two checks of checklist version 2 each read their sentence, word for word (E06-S13 spec section 6, SV-413)", () => {
+    expect(["PHOTOS_FOLLOW_RULES", "EARLIER_LISTINGS_CHECKED"].map((code) => t(checkKey(code)))).toEqual([
+      "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
+      "The unit's earlier listings and their takedowns were checked.",
+    ]);
+  });
+
   it("reviewText_unknownCode_fallbackKey: a code this UI does not know reads its fallback text, never the code; an inherited name is not a code", () => {
     for (const code of ["SOMETHING_NEW", "toString", "__proto__", ""]) {
       expect(ineligibilityKey(code)).toBe("review.ineligible.unknown");
