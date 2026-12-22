@@ -64,7 +64,7 @@ describe("LeadFilters", () => {
   });
 
   it("reads the wards and assignees again once the session is back after an outage (SV-200)", async () => {
-    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "unavailable" });
+    vi.mocked(listWards).mockResolvedValue({ ok: false, kind: "network" });
     vi.mocked(listAssignees).mockResolvedValue({ ok: false, kind: "unavailable" });
     const filters = () => (
       <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
