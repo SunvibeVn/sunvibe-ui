@@ -8,11 +8,10 @@ import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { otherGroupVersions } from "../../lib/checklist/answer-merge";
-import { rebaseDraft } from "../../lib/checklist/checklist-draft";
-import { compareRows, unitLabel } from "../../lib/checklist/compare-view";
+import { type DroppedEdit, droppedEdits, rebaseDraft } from "../../lib/checklist/checklist-draft";
+import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
-import { spaceCodes } from "../../lib/checklist/readiness-view";
 import { sameUnit } from "../../lib/checklist/unit-equality";
 import { unitPath } from "../../lib/checklist/unit-path";
 import { type ChecklistProblems, checkGroupInput } from "../../schemas/checklist";
@@ -65,7 +64,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const { view, userId } = page;
   const [state, setState] = useState<PanelState>(idle);
   const [reasons, setReasons] = useState<CorrectionReason[]>([]);
-  const [kept, setKept] = useState<string[]>([]);
+  const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
   const section = useRef<HTMLElement>(null);
@@ -73,7 +72,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
   useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
   const name = CHECKLIST_GROUP_NAME[panel.group];
-  const codes = spaceCodes(view);
+  const codes = page.spaceCodes;
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const cascade = panel.group === "identification" && g1Cascades(view, panel.input as ChecklistInput["identification"]);
@@ -182,7 +181,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       </div>
 
       {notKept.length > 0 && (
-        <Alert tone="info">{t("checklist.panel.notKept", { items: notKept.map((key) => unitLabel(key, codes, t)).join(", ") })}</Alert>
+        <Alert tone="info">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</Alert>
       )}
 
       {panel.conflict && (
@@ -213,7 +212,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.content as never,
                   page.ctx,
                 );
-                setKept(rebased.dropped);
+                setKept(droppedEdits(rebased.dropped, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);
               }}
             >

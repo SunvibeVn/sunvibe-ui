@@ -3,10 +3,13 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
+import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
-import { A, emptyContent, viewOf } from "../../lib/checklist/fixtures.test-support";
-import type { MediaItem, MediaList } from "../../types";
+import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import { A, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { unitKey } from "../../lib/checklist/units";
+import type { ChecklistGroupPath, ChecklistView, MediaItem, MediaList } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
 
 // Only the network and the router are fakes: the session, the API client, the queue and the page are the real ones.
@@ -40,9 +43,9 @@ const LIST: MediaList = {
 
 /**
  * The API: `session` says how it answers a refresh, `tokenValid` whether it still takes the token it gave last, `gone`
- * that the user no longer sees the lead.
+ * that the user no longer sees the lead, `view` the checklist it holds, `afterSave` what a save makes of it.
  */
-const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, gone: false, downAfterList: false, items: [] as MediaItem[], reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[] };
+const server = { session: "ok" as "ok" | "down" | "over", tokenValid: true, gone: false, downAfterList: false, items: [] as MediaItem[], reads: 0, uploadKeys: [] as string[], sentBytes: [] as string[], view: VIEW, afterSave: null as ChecklistView | null };
 
 const json = (status: number, body?: unknown) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -69,8 +72,12 @@ async function answer(request: Request): Promise<Response> {
     return json(200, { ...LIST, items: server.items });
   }
   if (pathname.includes("/content/")) return new Response(new Blob(["x"], { type: "image/jpeg" }), { headers: { "Content-Type": "image/jpeg" } });
+  if (request.method === "PUT") {
+    if (server.afterSave !== null) server.view = server.afterSave;
+    return json(200, server.view);
+  }
   server.reads += 1;
-  return json(200, VIEW);
+  return json(200, server.view);
 }
 
 /** One finished photo of the checklist; its image is the only thing the page still has to read. */
@@ -147,7 +154,8 @@ async function loseSession(refresh: "down" | "over") {
 }
 
 beforeEach(() => {
-  Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [] });
+  Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null });
+  tabDrafts.resetFor(null);
   router.replace.mockClear();
   vi.stubGlobal("fetch", vi.fn(answer));
   vi.stubGlobal("XMLHttpRequest", SilentXhr);
@@ -209,5 +217,103 @@ describe("ChecklistPage when the session cannot be refreshed (SV-191)", { timeou
     await loseSession("over");
     expect(screen.queryByLabelText("Take photo")).toBeNull();
     expect(uploads()).toBeNull();
+  });
+});
+
+const HAZARD = "01JE2EHAZARD00000000000H01";
+const FAN = "01JE2EITEM0000000000000X01";
+const hazard = (spaceId: string | null, description = "Loose railing") => ({
+  hazardId: HAZARD,
+  description,
+  severity: "IMPORTANT",
+  status: "OPEN",
+  statusNote: null,
+  ownerReportedOn: null,
+  receivedByUserId: null,
+  relayBasis: null,
+  previous: null,
+  spaceId,
+});
+const fan = (spaceId: string | null) => ({ itemId: FAN, label: "Fan", presence: "YES", quantity: 1, condition: null, note: null, spaceId });
+
+/** Edits typed on version 1 of a group and still in the tab. */
+function typed(group: ChecklistGroupPath, edits: Record<string, unknown>, created: string[] = []) {
+  const key = checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group });
+  tabDrafts.set(key, writeChecklistDraft(1, edits as never, created));
+}
+
+/** The checklist with the hazard saved in `spaceId`; G5 and G6 were saved again since the edits (version 2). */
+function withHazard(spaceId: string | null): ChecklistView {
+  const content = emptyContent("PARTS");
+  content.safety.hazards = { state: "VALUE", value: [{ ...hazard(spaceId), meta: siteMeta() }], naReason: null } as never;
+  const { groups } = viewOf(content);
+  const newer = <T,>(entry: T) => ({ ...entry, version: 2 });
+  return { ...VIEW, groups: { ...groups, safety: newer(groups?.safety), amenities: newer(groups?.amenities) } };
+}
+
+/** The checklist after a G1 save that removed P2. */
+function withoutP2(): ChecklistView {
+  const after = viewOf(emptyContent("PARTS"), 2);
+  for (const entry of Object.values(after.groups ?? {})) {
+    const content = entry?.content as { spaces?: { spaceId?: string }[] };
+    if (content.spaces) content.spaces = content.spaces.filter((space) => space.spaceId === P1);
+  }
+  return { ...after, media: VIEW.media };
+}
+
+const group = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
+const compared = (no: number) => group(no).getAllByRole("listitem").filter((item) => item.textContent?.includes("Yours")).map((item) => [...item.querySelectorAll("p")].map((line) => line.textContent));
+
+describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 }, () => {
+  it("compareView_hazardAndOtherItem_nameTheirSpace", async () => {
+    server.view = withHazard(P1);
+    typed("safety", { [unitKey.hazard(HAZARD)]: hazard(P1, "Railing repaired badly") });
+    typed("amenities", { [unitKey.otherItem(FAN)]: fan(P2) }, [unitKey.otherItem(FAN)]);
+    await openChecklist();
+
+    expect(compared(5)).toEqual([["P1 · Risks", "Saved now: Loose railing", "Yours: Railing repaired badly"]]);
+    expect(compared(6)).toEqual([["P2 · Other items", "Saved now: Nothing", "Yours: Fan: Yes"]]);
+  });
+
+  it("compareView_removedHazard_namesTheSpaceItIsSavedIn", async () => {
+    server.view = withHazard(P2);
+    typed("safety", { [unitKey.hazard(HAZARD)]: null });
+    await openChecklist();
+    expect(compared(5)).toEqual([["P2 · Risks", "Saved now: Loose railing", "Yours: Removed"]]);
+  });
+
+  it("compareView_hazardMovedToAnotherSpace_namesBoth", async () => {
+    server.view = withHazard(P1);
+    typed("safety", { [unitKey.hazard(HAZARD)]: hazard(null) });
+    await openChecklist();
+    expect(compared(5)).toEqual([["Risks", "Saved now: P1 · Loose railing", "Yours: Whole property · Loose railing"]]);
+  });
+
+  it("notKept_afterTheirSpaceWasRemoved_namesIt", async () => {
+    typed("dimensions", { [unitKey.spaceField("dimensions", P2, "area")]: sourced("VALUE", 9, "MEASURED") });
+    typed("safety", { [unitKey.hazardList]: { state: "VALUE", none: false }, [unitKey.hazard(HAZARD)]: hazard(P2) }, [unitKey.hazard(HAZARD)]);
+    typed("amenities", { [unitKey.otherItem(FAN)]: fan(P2) }, [unitKey.otherItem(FAN)]);
+    await openChecklist();
+
+    server.afterSave = withoutP2();
+    fireEvent.click(group(1).getByRole("button", { name: "Remove P2" }));
+    await act(async () => void fireEvent.click(group(1).getByRole("button", { name: "Save" })));
+
+    expect(await group(3).findByText("Not kept: P2 · Area (m2)")).toBeTruthy();
+    expect(group(5).getByText("Not kept: P2 · Risks")).toBeTruthy();
+    expect(group(6).getByText("Not kept: P2 · Other items")).toBeTruthy();
+  });
+
+  it("compareView_spaceRemovedByAnotherSave_isStillNamed_andSoIsWhatSaveMineDrops", async () => {
+    await openChecklist();
+    fireEvent.change(g3().getAllByRole<HTMLTextAreaElement>("textbox", { name: /^Layout/ })[1], { target: { value: "Attic room" } });
+    // Any other save of this page brings the newer checklist, without P2.
+    server.afterSave = withoutP2();
+    fireEvent.change(group(1).getAllByRole("textbox").at(-1) as HTMLElement, { target: { value: "Seen by daylight" } });
+    await act(async () => void fireEvent.click(group(1).getByRole("button", { name: "Save" })));
+
+    await waitFor(() => expect(compared(3)[0][0]).toBe("P2 · Layout note"));
+    fireEvent.click(group(3).getByRole("button", { name: "Save mine on top" }));
+    expect(group(3).getByText("Not kept: P2 · Layout note")).toBeTruthy();
   });
 });
