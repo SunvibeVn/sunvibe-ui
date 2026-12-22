@@ -82,6 +82,29 @@ describe("LeadTable", () => {
     }
   });
 
+  // SV-201: the table is 1200px wide at least and scrolls sideways (C-46). The last column stays at the right edge of
+  // its box, over the cells that scroll under it, so a lead opens without scrolling. jsdom lays nothing out: the classes
+  // are checked here, the place on screen in e2e/workspace/sale.spec.ts.
+  it("keeps the ACTION column, and no other, at the right edge of the scrolling box (SV-201)", () => {
+    renderTable([ASSIGNED, REJECTED]);
+
+    for (const row of screen.getAllByRole("row")) {
+      const cells = [...row.children];
+      const pinned = cells.filter((cell) => cell.classList.contains("sticky"));
+      expect(pinned).toEqual([cells[9]]);
+      // Opaque, or the cells under it would show through.
+      expect([...pinned[0].classList]).toEqual(expect.arrayContaining(["right-0", "bg-white"]));
+    }
+  });
+
+  it("shows the code as plain text, with the View link as the only link of the row (C-46)", () => {
+    renderTable([ASSIGNED]);
+
+    const [, row] = screen.getAllByRole("row");
+    expect(within(row).getAllByRole("link").map((link) => link.textContent)).toEqual(["View"]);
+    expect(within(within(row).getAllByRole("cell")[0]).queryByRole("link")).toBeNull();
+  });
+
   it("has no checkbox", () => {
     renderTable([ASSIGNED, REJECTED]);
 

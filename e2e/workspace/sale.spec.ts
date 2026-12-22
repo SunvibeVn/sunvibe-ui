@@ -227,6 +227,19 @@ test.describe("SALE in the workspace", () => {
     expect(widths.boxScroll, "the table box scrolls sideways at 1280 px").toBeGreaterThan(widths.boxClient);
     expect(widths.page, "the page does not scroll sideways").toBeLessThanOrEqual(widths.viewport);
 
+    // SV-201: with the box not scrolled, the View link lies whole inside it, on top of the cells that scroll under it.
+    const view = await cell(row, COL.action)
+      .getByRole("link")
+      .evaluate((link) => {
+        const box = (link.closest("table") as HTMLElement).parentElement as HTMLElement;
+        const at = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2);
+        return { scrolled: box.scrollLeft, right: at.right, boxRight: box.getBoundingClientRect().right, onTop: hit === link };
+      });
+    expect(view.scrolled, "the table box is not scrolled").toBe(0);
+    expect(view.right, "the View link ends inside the table box").toBeLessThanOrEqual(view.boxRight);
+    expect(view.onTop, "the View link is on top").toBe(true);
+
     // On a wide desktop the list takes the whole content width: the table fits without scrolling.
     await page.setViewportSize({ width: 1600, height: 900 });
     try {
