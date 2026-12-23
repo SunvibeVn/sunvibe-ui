@@ -22,6 +22,15 @@ export function resolveListingPublicRead(value: string | undefined, production: 
   return production ? value === "true" : value !== "false";
 }
 
+/**
+ * Whether the build offers sign-up (SV-136, SV-140; auth-email-access hardening spec 5.1): a production build is closed
+ * unless the value is exactly "true"; next dev and tests are open unless it is exactly "false". This only shows or hides:
+ * it closes nothing at the API.
+ */
+export function resolveSignUpOpen(value: string | undefined, production: boolean): boolean {
+  return production ? value === "true" : value !== "false";
+}
+
 /** The company's contact on the listing page (listing-detail E07S3-D12, D20): a channel, its staffed hours, a number. */
 export type ListingCompanyContact = {
   channel: string;
@@ -81,6 +90,13 @@ export const publicEnv = {
   /** Whether the public listing pages answer at all (listing-detail BR-14); inlined at build time. */
   get listingPublicReadEnabled() {
     return resolveListingPublicRead(process.env.NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED, isProduction);
+  },
+  /**
+   * Whether the sign-up pages have their forms and other pages link to them. A value set at build time is inlined; set it
+   * there and nowhere else, or the server and the browser may read different ones.
+   */
+  get signUpOpen() {
+    return resolveSignUpOpen(process.env.NEXT_PUBLIC_AUTH_SIGNUP_OPEN, isProduction);
   },
   /** The company's contact on the listing page, or null (E07S3-D12); inlined at build time, an invalid value throws. */
   get listingCompanyContact() {

@@ -492,7 +492,8 @@
     },
     "search": {
       "title": "Nơi chúng ta bắt đầu",
-      "account": "Tìm không gian nhanh hơn: <signUp>đăng ký</signUp> hoặc <logIn>đăng nhập</logIn>"
+      "account": "Tìm không gian nhanh hơn: <signUp>đăng ký</signUp> hoặc <logIn>đăng nhập</logIn>",
+      "accountSignUpClosed": "Tìm không gian nhanh hơn: <logIn>đăng nhập</logIn>"
     },
     "service": {
       "title": "Đồng hành cùng bạn.",

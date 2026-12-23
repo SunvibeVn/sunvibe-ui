@@ -828,6 +828,7 @@ describe("vi.json Home, the V9-19 home page (marketing-landing home V9-19 spec 2
       search: {
         title: "Nơi chúng ta bắt đầu",
         account: "Tìm không gian nhanh hơn: <signUp>đăng ký</signUp> hoặc <logIn>đăng nhập</logIn>",
+        accountSignUpClosed: "Tìm không gian nhanh hơn: <logIn>đăng nhập</logIn>",
       },
       service: {
         title: "Đồng hành cùng bạn.",

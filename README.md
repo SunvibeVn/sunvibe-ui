@@ -27,6 +27,7 @@ Sign-up, login and the account page need [sunvibe-server](../sunvibe-server) run
 | ---------------------- | --------------- | ---------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_SITE_URL` | Server + client | Public site URL (default `https://www.sunvibe.vn`); makes share-preview image links absolute. Any other origin (`https://test.sunvibe.vn`, a preview, a local build) is a test host: every answer gets `X-Robots-Tag: noindex, nofollow`, the sitemap is empty, `robots.txt` names none, and every page shows the test banner (W35a) |
 | `NEXT_PUBLIC_API_URL`  | Server + client | Origin of sunvibe-server that the browser calls (required and `https://` in production)  |
+| `NEXT_PUBLIC_AUTH_SIGNUP_OPEN` | Server + client | Opens sign-up. A production build is closed unless it is exactly `true`; `next dev` and tests are open unless it is `false`. Set it when the site is built |
 | `API_BASE_URL`         | Server only     | Base URL of sunvibe-server for the server-only property service (default `http://localhost:8081`) |
 
 `API_BASE_URL` must never get the `NEXT_PUBLIC_` prefix. The browser calls the backend directly (ADR-001); no Server Action, Route Handler or `src/proxy.ts` code forwards a user token.
