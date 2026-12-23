@@ -7,10 +7,13 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 import { type LiveDifferenceModel, liveDifferenceModel, type LivePartValue } from "../lib/live-difference-model";
+import type { PhotoListRead } from "../lib/photo-model";
 import { phraseText } from "../lib/revision-text";
 import { getListingRevisionLiveDifference } from "../services/publication-api";
 
+import { NamedPhotoList } from "./named-photo-list";
 import { RevisionTermsSection } from "./revision-terms-section";
+import { useRevisionPhotos } from "./use-revision-photos";
 
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
 const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
@@ -61,16 +64,22 @@ type Shown = { model: LiveDifferenceModel; read: string };
  * revision is live, or that the asked revision is the live one. It reads on mount and again each time the page re-reads
  * in place (`rereadAttempt`: after a decision's answer and on "Try again"), keeping what it shows meanwhile. The server
  * compares; nothing here is public.
+ *
+ * What differs in the photos (listing-publish E06-S13, S13-AC-10): the added ones from the list the page read, the removed
+ * ones from the live revision's own list, which is read only when there are some, then another cover and another order.
  */
 export function LiveDifferenceSection({
   listingId,
   revisionNo,
   rereadAttempt,
+  photos,
 }: {
   listingId: string;
   revisionNo: number;
   /** The page's re-read counter: each change reads the section again. */
   rereadAttempt: number;
+  /** The asked revision's photos as the page read them; without them no added photo is shown. */
+  photos?: PhotoListRead;
 }) {
   const t = useTranslations("ListingPublish");
   const format = useFormatter();
@@ -99,6 +108,11 @@ export function LiveDifferenceSection({
   }, [listingId, revisionNo, rereadAttempt, attempt]);
 
   const model: LiveDifferenceModel = shown?.model ?? { kind: "loading" };
+  const livePhotos = useRevisionPhotos(
+    listingId,
+    model.kind === "compared" && model.photos !== null && model.photos.removedIds.length > 0 ? model.liveRevisionNo : null,
+    rereadAttempt,
+  );
   if (model.kind === "none") return null;
 
   const retry = () => {
@@ -153,6 +167,16 @@ export function LiveDifferenceSection({
               ))}
             </div>
           )}
+          {model.photos !== null && (
+            <>
+              {photos !== undefined && (
+                <NamedPhotoList listingId={listingId} titleKey="liveDifference.photos.added" photoIds={model.photos.addedIds} photos={photos} readElsewhere />
+              )}
+              <NamedPhotoList listingId={listingId} titleKey="liveDifference.photos.removed" photoIds={model.photos.removedIds} photos={livePhotos} />
+              {model.photos.coverChanged && <p>{t("liveDifference.photos.coverChanged")}</p>}
+              {model.photos.orderChanged && <p>{t("liveDifference.photos.orderChanged")}</p>}
+            </>
+          )}
         </div>
       );
       break;
@@ -161,7 +185,7 @@ export function LiveDifferenceSection({
 
   return (
     <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 id={headingId} className="text-base font-semibold text-slate-900">
+      <h2 id={headingId} tabIndex={-1} className="text-base font-semibold text-slate-900 focus:outline-none">
         {t("liveDifference.title")}
       </h2>
       {body}

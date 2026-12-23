@@ -53,7 +53,7 @@ describe("live difference model (listing-publish E06-S6, spec section 6, E06S6-D
     expect(liveDifferenceModel(null)).toEqual({ kind: "loading" });
 
     const compared = liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: [], photos: null }));
-    expect(compared).toEqual({ kind: "compared", liveRevisionNo: 2, wentLiveAt: "2026-11-22T03:00:00Z", changedPartKeys: [], values: [] });
+    expect(compared).toEqual({ kind: "compared", liveRevisionNo: 2, wentLiveAt: "2026-11-22T03:00:00Z", changedPartKeys: [], values: [], photos: null });
 
     expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [], photos: null }))).toEqual({ kind: "noLive" });
     expect(liveDifferenceModel(ok({ revisionNo: 2, comparison: "IS_LIVE_REVISION", live: null, changedParts: [], photos: null }))).toEqual({ kind: "isLive" });
@@ -81,6 +81,15 @@ describe("live difference model (listing-publish E06-S6, spec section 6, E06S6-D
       "Minimum term: 6 months",
       "Pay every month",
     ]);
+  });
+
+  it("liveDifferenceModel_photos_idsAndChanges: PHOTOS reads 'Photos' and has no live value of its own; the added and the removed photos stay ids in the answer's order, with whether the cover and the order changed (listing-publish E06-S13, S13-AC-10)", () => {
+    const photos = { addedPhotoIds: ["P4", "P3"], removedPhotoIds: ["P1"], coverChanged: true, orderChanged: false };
+    const model = liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: ["TITLE", "PHOTOS"], photos }));
+    if (model.kind !== "compared") throw new Error(`expected compared, got ${model.kind}`);
+    expect(model.changedPartKeys.map((key) => t(key))).toEqual(["Title", "Photos"]);
+    expect(model.values.map((value) => value.part)).toEqual(["TITLE"]);
+    expect(model.photos).toEqual({ addedIds: ["P4", "P3"], removedIds: ["P1"], coverChanged: true, orderChanged: false });
   });
 
   it("liveDifferenceModel_notFoundOrSession_none: the one 404 and the session answers show nothing; a 403, a 500 and no answer are the error", () => {

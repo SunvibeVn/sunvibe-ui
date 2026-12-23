@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
-import type { ListingRevisionDetail, ListingRevisionReview, ListingTerms } from "../types";
+import type {
+  ListingLiveDifference,
+  ListingPhotoItem,
+  ListingRevisionDetail,
+  ListingRevisionPhotos,
+  ListingRevisionReview,
+  ListingTerms,
+} from "../types";
 
 // Pinned before listing-publish E06-S8 (spec 8.2); E06-S8 adds the "Open the listing" case (SU-7).
 // Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
@@ -44,7 +51,9 @@ vi.mock("../services/photo-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/photo-api")>()),
   getListingRevisionPhotos: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn(() => new Promise<never>(() => undefined)) }));
 
+import { getListingRevisionPhotos } from "../services/photo-api";
 import { getListingRevisionLiveDifference } from "../services/publication-api";
 import { decideListingRevision, getListingRevisionReview, openListingUnitLocation } from "../services/review-api";
 import { getListingRevision } from "../services/revision-api";
@@ -84,7 +93,15 @@ const REVIEW: ListingRevisionReview = {
   termsMatch: "IN_EFFECT",
   unit: { unitCode: "A-101", availability: "AVAILABLE", availabilityDiffers: true },
   freshness: { confirmedOn: "2026-11-20", validThrough: "2026-12-04", deadlinePassed: false, latestValid: true },
-  checklist: ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"],
+  checklist: [
+    "CONTENT_MATCHES_UNIT",
+    "PHOTOS_FOLLOW_RULES",
+    "TEXT_FOLLOWS_RULES",
+    "TERMS_MATCH_AGREEMENT",
+    "NO_FRAUD_SIGNS",
+    "AGREEMENT_END_AND_RIGHT",
+    "EARLIER_LISTINGS_CHECKED",
+  ],
 };
 
 const REVISION: ListingRevisionDetail = {
@@ -182,11 +199,16 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(within(freshness).getByText("Valid through: Dec 4, 2026")).toBeTruthy();
     expect(within(region(v.checklist)).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       v.checks.CONTENT_MATCHES_UNIT,
+      v.checks.PHOTOS_FOLLOW_RULES,
       v.checks.TEXT_FOLLOWS_RULES,
       v.checks.TERMS_MATCH_AGREEMENT,
       v.checks.NO_FRAUD_SIGNS,
       v.checks.AGREEMENT_END_AND_RIGHT,
+      v.checks.EARLIER_LISTINGS_CHECKED,
     ]);
+    // "Photos" stands right after the changes from the live revision (E06-S13).
+    const photos = screen.queryByRole("region", { name: "Photos" });
+    expect([photos?.previousElementSibling, photos?.nextElementSibling]).toEqual([region(en.ListingPublish.liveDifference.title), agreement]);
     view.unmount();
 
     // A reader who may not decide: the eligibility line with the reasons, no location button.
@@ -457,7 +479,7 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     }
   });
 
-  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, the form keeps its five ticks and Approve waits on the terms", async () => {
+  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, the form keeps its seven ticks and Approve waits on the terms", async () => {
     vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, termsMatch: "NONE" }));
     vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
     vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "REVISION_TERMS_MISMATCH"));
@@ -479,13 +501,20 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
   });
 
   it("revisionReviewView_rereadOtherChecklist_ticksKeptNewBoxesWait: when the re-read lists more checks, the form shows them, keeps the ticks and waits for the new ones (SV-413)", async () => {
-    const seven = [...REVIEW.checklist, "PHOTOS_FOLLOW_RULES", "EARLIER_LISTINGS_CHECKED"] as ListingRevisionReview["checklist"];
-    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, checklist: seven }));
+    const five: ListingRevisionReview["checklist"] = [
+      "CONTENT_MATCHES_UNIT",
+      "TEXT_FOLLOWS_RULES",
+      "TERMS_MATCH_AGREEMENT",
+      "NO_FRAUD_SIGNS",
+      "AGREEMENT_END_AND_RIGHT",
+    ];
+    const seven: ListingRevisionReview["checklist"] = [...five, "PHOTOS_FOLLOW_RULES", "EARLIER_LISTINGS_CHECKED"];
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok({ ...REVIEW, checklist: five })).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, checklist: seven }));
     vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
     vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
     renderView();
     fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
-    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    for (const code of five) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
     fireEvent.click(submit());
 
     const boxes = () => within(screen.getByRole("group", { name: d.checks })).getAllByRole("checkbox") as HTMLInputElement[];
@@ -633,5 +662,89 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       checks: REVIEW.checklist,
       handlingNote: "Đã kiểm tra với chủ nhà.",
     });
+  });
+});
+
+describe("RevisionReviewView and the photos (listing-publish E06-S13, US-4 AC-2, spec section 6, E06S13-P14, S13-AC-9, AC-10)", () => {
+  const PHOTO: ListingPhotoItem = {
+    photoId: "P1",
+    status: "READY",
+    rejectionReason: null,
+    processingDelayed: false,
+    spaceLabel: "LIVING_ROOM",
+    caption: null,
+    capturedOn: "2026-11-20",
+    photographerId: "S1",
+    photographerName: null,
+    addedAt: "2026-11-20T03:00:00Z",
+    uploadDeadline: null,
+    sizeBytes: 4,
+    cover: false,
+  };
+  const listOf = (...photoIds: string[]) =>
+    ok<ListingRevisionPhotos>({
+      revisionNo: 2,
+      photos: photoIds.map((photoId) => ({ ...PHOTO, photoId })),
+      consent: { interior: true, exterior: true, advertisingAllowed: true },
+      limit: 20,
+      mayUpload: false,
+      intakePaused: false,
+      servingEnabled: true,
+    });
+  /** Revision 1 is live, and the asked one adds photo P2 to it. */
+  const DIFFERENCE = ok<ListingLiveDifference>({
+    revisionNo: 2,
+    comparison: "COMPARED",
+    live: { revisionNo: 1, wentLiveAt: "2026-11-01T03:00:00Z", title: "Cũ", description: "Cũ", features: REVISION.features, terms: { source: "IN_EFFECT", pendingStartDate: null, capturedAt: "2026-10-31T02:00:00Z", terms: TERMS } },
+    changedParts: ["PHOTOS"],
+    photos: { addedPhotoIds: ["P2"], removedPhotoIds: [], coverChanged: false, orderChanged: false },
+  });
+  const openNames = (name: string) =>
+    within(region(name))
+      .queryAllByRole("button")
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+
+  beforeEach(() => {
+    vi.mocked(getListingRevisionReview).mockReset().mockResolvedValue(ok(REVIEW));
+    vi.mocked(getListingRevision).mockReset().mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockReset();
+    vi.mocked(getListingRevisionLiveDifference).mockReset().mockResolvedValue(DIFFERENCE);
+    vi.mocked(getListingRevisionPhotos).mockReset();
+    vi.mocked(getListingTakedownMarks).mockReset().mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getListingEarlierListings).mockReset().mockReturnValue(new Promise(() => undefined));
+  });
+
+  it("revisionReviewView_photos_oneListReadForThePage: the photos section and the added photos of the difference show the one list the page reads with its first reads; a read again in place reads it once more and keeps it on screen until then", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(listOf("P1", "P2")).mockReturnValue(new Promise(() => undefined));
+    renderView();
+    await waitFor(() => expect(openNames("Photos")).toEqual(["Open photo 1", "Open photo 2"]));
+    await waitFor(() => expect(openNames(en.ListingPublish.liveDifference.title)).toEqual(["Open photo 2"]));
+    expect(vi.mocked(getListingRevisionPhotos).mock.calls).toEqual([[LISTING_ID, 2]]);
+
+    vi.mocked(decideListingRevision).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
+    fireEvent.click(screen.getByRole("radio", { name: v.outcomes.NEEDS_CHANGES }));
+    fireEvent.click(screen.getByRole("checkbox", { name: v.changeReasons.MISSING_INFORMATION }));
+    fireEvent.change(screen.getByRole("textbox", { name: v.decision.note }), { target: { value: "Thiếu diện tích." } });
+    fireEvent.click(screen.getByRole("button", { name: v.decision.submit }));
+    await waitFor(() => expect(getListingRevisionReview).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.decision.answers.concurrent));
+    expect(vi.mocked(getListingRevisionPhotos).mock.calls).toEqual([
+      [LISTING_ID, 2],
+      [LISTING_ID, 2],
+    ]);
+    expect(openNames("Photos")).toEqual(["Open photo 1", "Open photo 2"]);
+  });
+
+  it("revisionReviewView_photoRetry_onlyTheListRead: 'Try again' of the photos reads the photo list alone; no other read of the page runs again", async () => {
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce({ ok: false, kind: "network" })
+      .mockResolvedValueOnce(listOf("P1"));
+    renderView();
+    await screen.findByRole("region", { name: "Photos" });
+    await waitFor(() => expect(openNames("Photos")).toEqual(["Try again"]));
+    fireEvent.click(within(region("Photos")).getByRole("button"));
+    await waitFor(() => expect(openNames("Photos")).toEqual(["Open photo 1"]));
+    const readsOf = [getListingRevisionPhotos, getListingRevisionReview, getListingRevision, getListingRevisionLiveDifference, getListingTakedownMarks, getListingEarlierListings];
+    expect(readsOf.map((read) => vi.mocked(read as () => unknown).mock.calls.length)).toEqual([2, 1, 1, 1, 1, 1]);
   });
 });

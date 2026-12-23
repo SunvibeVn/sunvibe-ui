@@ -11,6 +11,7 @@ import type { ApiResult } from "@/features/auth/client";
 import { LISTING_REVIEWS_PATH } from "@/features/workspace";
 
 import { listingPath } from "../lib/listing-model";
+import type { PhotoListRead } from "../lib/photo-model";
 import { type DecisionFormValues, EMPTY_DECISION_FORM } from "../lib/review-decision-form";
 import { type DecisionFormState, decisionFormStateOf, type ReviewDecisionOutcome } from "../lib/review-decision-flow";
 import { rereadOutcome, type ReviewReady, reviewPageModel, revisionNoOf } from "../lib/revision-review-model";
@@ -25,9 +26,11 @@ import { EarlierListingsSection } from "./earlier-listings-section";
 import { LiveDifferenceSection } from "./live-difference-section";
 import { ReviewAnswerNotice } from "./review-answer-notice";
 import { ReviewDecisionForm, type TakedownMarks } from "./review-decision-form";
+import { ReviewPhotosSection } from "./review-photos-section";
 import { RevisionContentSection } from "./revision-content-section";
 import { TakedownMarkSection } from "./takedown-mark-section";
 import { UnitLocationSection } from "./unit-location-section";
+import { useRevisionPhotos } from "./use-revision-photos";
 
 /** The two reads of the page and the attempt they were started for. */
 type Reads = { review: ApiResult<ListingRevisionReview> | null; revision: ApiResult<ListingRevisionDetail> | null };
@@ -101,13 +104,14 @@ function AgreementSection({ agreement }: { agreement: ReviewReady["agreement"] }
 
 /**
  * The page once both reads answered: header, the answers of a decision, eligibility, content, the changes from the live
- * revision (read again on each `rereadAttempt`, E06-S6), the five sections of context, the takedown mark and the earlier
- * listings (`history`, E06-S9), and `decision` (the form) last.
+ * revision (read again on each `rereadAttempt`, E06-S6), the photos (E06-S13), the five sections of context, the takedown
+ * mark and the earlier listings (`history`, E06-S9), and `decision` (the form) last.
  */
 function ReviewBody({
   listingId,
   model,
   rereadAttempt,
+  photos,
   notices,
   history,
   decision,
@@ -115,6 +119,7 @@ function ReviewBody({
   listingId: string;
   model: ReviewReady;
   rereadAttempt: number;
+  photos: PhotoListRead;
   notices: ReactNode;
   history: ReactNode;
   decision: ReactNode;
@@ -151,7 +156,8 @@ function ReviewBody({
       <ReviewSection heading={t("review.content")}>
         <RevisionContentSection screen={model.screen} />
       </ReviewSection>
-      <LiveDifferenceSection listingId={listingId} revisionNo={model.revisionNo} rereadAttempt={rereadAttempt} />
+      <LiveDifferenceSection listingId={listingId} revisionNo={model.revisionNo} rereadAttempt={rereadAttempt} photos={photos} />
+      <ReviewPhotosSection listingId={listingId} photos={photos} />
       <ReviewSection heading={t("review.agreement.heading")}>
         <AgreementSection agreement={model.agreement} />
       </ReviewSection>
@@ -227,6 +233,9 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * and the decision form takes its count and lines. While it is pending or failed the count is 0, so the form shows no
  * "Handling reason" and sends today's body: the server's 409 `TAKEDOWN_HANDLING_MISMATCH` is the backstop, and its
  * re-read reads the marks again. "Earlier listings and takedowns" reads on its own, on each re-read too.
+ *
+ * The page reads the revision's photo list once for all its sections (listing-publish E06-S13, spec section 6, E06S13-P14):
+ * with the first reads and on each re-read in place, for "Photos" and for the added photos of the difference.
  */
 export function RevisionReviewView({ listingId, revisionNo }: { listingId: string; revisionNo: string }) {
   const t = useTranslations("ListingPublish");
@@ -273,6 +282,9 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       dropped = true;
     };
   }, [listingId, number, attempt, rereadAttempt, marksAttempt]);
+
+  // The photo list: with the first reads and again with each re-read in place; its "Try again" reads it alone.
+  const photos = useRevisionPhotos(listingId, number, attempt + rereadAttempt);
 
   const first = number === null ? ({ kind: "notFound" } as const) : reviewPageModel(reads.review, reads.revision);
   const current = shown?.model ?? (first.kind === "ready" ? first : null);
@@ -399,7 +411,17 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
         <EarlierListingsSection listingId={listingId} refresh={rereadAttempt} />
       </>
     );
-    return <ReviewBody listingId={listingId} model={current} rereadAttempt={rereadAttempt} notices={notices} history={history} decision={decision} />;
+    return (
+      <ReviewBody
+        listingId={listingId}
+        model={current}
+        rereadAttempt={rereadAttempt}
+        photos={photos}
+        notices={notices}
+        history={history}
+        decision={decision}
+      />
+    );
   }
 
   switch (first.kind) {

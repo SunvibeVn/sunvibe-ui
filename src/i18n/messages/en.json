@@ -3107,6 +3107,7 @@
       "heading": "Photos",
       "loading": "Loading the photos…",
       "empty": "This revision has no photos yet.",
+      "none": "This revision has no photos.",
       "readFailed": "The photos could not be loaded.",
       "rereadFailed": "The list could not be refreshed. What you see may be out of date.",
       "retry": "Try again",
@@ -3411,6 +3412,12 @@
         "TERMS": "Terms",
         "PHOTOS": "Photos",
         "OTHER": "Another part"
+      },
+      "photos": {
+        "added": "Added photos:",
+        "removed": "Removed photos, from the live revision:",
+        "coverChanged": "The cover changed",
+        "orderChanged": "The order changed"
       }
     },
     "preview": {
