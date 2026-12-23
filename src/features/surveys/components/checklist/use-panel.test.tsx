@@ -24,7 +24,7 @@ const HEARD = sourced("VALUE", "No smoking", "OWNER_STATED", { confirmedOn: "202
 /** G8 with house rules that B heard, edited by A one change after the other. */
 function openTerms() {
   const content = emptyContent("PARTS");
-  Object.assign(content.terms.common ?? {}, { houseRules: { ...HEARD, meta: ownerMeta() } });
+  Object.assign(content.terms.common ?? {}, { houseRules: { ...HEARD, meta: ownerMeta(B, "2026-10-20", B) } });
   const view = viewOf(content);
   const page = pageController({ view, ctx: contextOf(view), locks: NO_LOCKS });
   const wrapper = ({ children }: { children: ReactNode }) => inChecklist(children, null, page);
