@@ -671,6 +671,18 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     expect(screen.queryByText(en.Session.forbiddenNotice)).toBeNull();
   });
 
+  it("firstReadNotAnswered_saysSo_withItsCode_andTryAgainOpensTheChecklist", async () => {
+    server.override = (request) => (isRead(request) ? refuse(503) : null);
+    await openChecklist(() => screen.findByText(en.OwnerLeads.checklist.page.loadFailed));
+    expect(document.body.textContent).toBe(
+      [en.OwnerLeads.checklist.page.backToLead, en.OwnerLeads.checklist.page.loadFailed, "Support code: c-refused", en.OwnerLeads.errors.retry].join(""),
+    );
+    server.override = null;
+    await retry();
+    expect(await screen.findByLabelText("Take photo")).toBeTruthy();
+    expect(screen.queryByText(en.OwnerLeads.checklist.page.loadFailed)).toBeNull();
+  });
+
   it("laterRead_takesTheChecklistOffThePage_andTryAgainBringsTheEditsBack_withoutTheSentenceOfTheSave", async () => {
     await openChecklist();
     await saveRefusedWithTheRead();

@@ -1,5 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
@@ -35,6 +36,9 @@ type Answer = { status: number; body?: unknown } | "never";
  */
 const server = { block: {} as Record<string, unknown>, override: null as ((method: string, path: string) => Promise<Response> | null) | null, mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
 
+/** Ends a mark that got no answer: while an action is on its way, React ends none of the actions of the tests after it. */
+let releaseMark: (() => void) | null = null;
+
 async function answer(request: Request): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   const json = (status: number, body: unknown = {}) =>
@@ -45,7 +49,8 @@ async function answer(request: Request): Promise<Response> {
   const own = server.override?.(request.method, pathname) ?? null;
   if (own !== null) return own;
   if (pathname.endsWith("/requalification")) {
-    return server.mark === "never" ? new Promise(() => undefined) : json(server.mark.status, server.mark.body);
+    if (server.mark !== "never") return json(server.mark.status, server.mark.body);
+    return new Promise((resolve) => (releaseMark = () => resolve(json(503))));
   }
   if (pathname.endsWith("/survey")) {
     const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
@@ -121,7 +126,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(answer));
   document.cookie = "sv_signed_in=gen-1; path=/";
 });
-afterEach(() => {
+afterEach(async () => {
+  await act(async () => releaseMark?.());
+  releaseMark = null;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -428,5 +435,153 @@ describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { t
     expect(asked).toBeGreaterThan(0);
     expect(router.replace).not.toHaveBeenCalled();
     expect(kept()).toEqual(all);
+  });
+});
+
+describe("LeadDetailView, a read asked for while an older one is on its way (SV-158)", { timeout: 40_000 }, () => {
+  const ACTIVITY = { userId: USER, leadId: LEAD, form: "activity" } as const;
+  const HISTORY = "/activities";
+  const json = (status: number, body: unknown) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  const shown = (text: string) => (document.body.textContent ?? "").includes(text);
+  /** Whether the lead shows, whether the forbidden notice does, and how often the page left for the list. */
+  const page = () => ({ lead: shown("SV-E2EA-AA2N"), forbidden: shown(en.Session.forbiddenNotice), left: router.replace.mock.calls.length });
+  const STAYS = { lead: true, forbidden: false, left: 0 };
+  const NOTICE = { lead: false, forbidden: true, left: 0 };
+  /** Sends the typed note, once the command before it is over. */
+  const saveNote = async () => {
+    const save = await waitFor(() => {
+      const button = screen.getByRole<HTMLButtonElement>("button", { name: en.OwnerLeads.history.save });
+      expect(button.disabled).toBe(false);
+      return button;
+    });
+    await act(async () => void fireEvent.click(save));
+  };
+
+  /** The reads that are held, in the order they were sent. */
+  let held: ((response: Response) => void)[] = [];
+  /** How often the page asked for the newest entries: every read of the page after a command asks for them again. */
+  let historyReads = 0;
+  let show: (mode: "visible" | "hidden") => Promise<void>;
+  const answerRead = async (index: number, status: number, body: unknown = { code: "X" }) => {
+    await act(async () => held[index](json(status, body)));
+    await settle();
+  };
+
+  /** Every note is refused, after which the page reads all it shows again; `read` answers the reads. */
+  async function open(read: (path: string) => Promise<Response> | null) {
+    tabDrafts.set(ACTIVITY, "typed");
+    server.override = (method, path) => {
+      if (method === "POST" && path.endsWith(HISTORY)) return Promise.resolve(json(409, { code: "CONCURRENT_MODIFICATION" }));
+      if (path.endsWith(HISTORY)) historyReads += 1;
+      return read(path);
+    };
+    // In the `Activity` with which Next hides a route that was left and shows it again on Back.
+    const at = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <Activity mode={mode}>
+            <LeadDetailView leadId={LEAD} />
+          </Activity>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(at("visible"));
+    await screen.findByRole("region", { name: "Survey" });
+    show = (mode) => act(async () => rerender(at(mode)));
+  }
+  const hold = () => new Promise<Response>((resolve) => held.push(resolve));
+
+  beforeEach(() => {
+    held = [];
+    historyReads = 0;
+  });
+  // Reads of one lead share a request: one that is never answered would hold up the next test.
+  afterEach(async () => {
+    for (const release of held) release(json(503, {}));
+    await settle();
+  });
+
+  // The two reads of the lead, and those of its survey block, are one request, so what an older one is told reaches both.
+  it.each([
+    ["ofTheLead", 403, `/owner-leads/${LEAD}`, NOTICE],
+    ["ofTheLead", 404, `/owner-leads/${LEAD}`, { ...STAYS, lead: false, left: 1 }],
+    ["ofTheSurveyBlock", 403, "/survey", NOTICE],
+    ["ofTheSurveyBlock", 404, "/survey", { ...STAYS, lead: false, left: 1 }],
+  ])("olderRead_%s_refusedWith%s_counts", async (_name, status, path, after) => {
+    let answers: "ok" | "failed" | "held" = "ok";
+    await open((asked) => {
+      if (!asked.endsWith(path) || answers === "ok") return null;
+      return answers === "failed" ? Promise.resolve(json(503, { code: "X", correlationId: "c-503" })) : hold();
+    });
+    // A read that fails leaves a retry on the page: the retry is the older read, the one after another note the newer.
+    answers = "failed";
+    await saveNote();
+    await waitFor(() => expect(shown("c-503")).toBe(true));
+    answers = "held";
+    await press(document.body, en.OwnerLeads.errors.retry);
+    const before = historyReads;
+    await saveNote();
+    await waitFor(() => expect(historyReads).toBeGreaterThan(before));
+    await settle();
+    expect([held.length, page()]).toEqual([1, STAYS]);
+
+    await answerRead(0, status);
+    expect(page()).toEqual(after);
+  });
+
+  describe("ofTheHistory", () => {
+    /** The page opens while its first read of the History is held, and a refused note asks for the newest entries again. */
+    async function openWithTwoReads() {
+      await open((asked) => (asked.endsWith(HISTORY) ? hold() : null));
+      await saveNote();
+      await waitFor(() => expect(held).toHaveLength(2));
+      expect(page()).toEqual(STAYS);
+    }
+    const ENTRIES = {
+      items: [{ type: "NOTE_ADDED", occurredAt: "2026-12-01T01:00:00Z", note: "called twice", actorUserId: USER }],
+      totalElements: 1,
+      hasMore: false,
+      nextCursor: null,
+    };
+
+    it("theOlderNotAnswered_theNewerDecides", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 503, { code: "X", correlationId: "c-older" });
+      expect([shown("c-older"), page()]).toEqual([false, STAYS]);
+      await answerRead(1, 403);
+      expect(page()).toEqual(NOTICE);
+    });
+
+    it.each([403, 404])("theOlderAnswers%sAfterTheNewerSucceeded_changesNothing", async (status) => {
+      await openWithTwoReads();
+      await answerRead(1, 200, ENTRIES);
+      await answerRead(0, status);
+      expect([shown("called twice"), page(), tabDrafts.get(ACTIVITY)]).toEqual([true, STAYS, "typed"]);
+    });
+
+    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_changesNothing", async (status) => {
+      const reason = JSON.stringify({ fields: { reason: REASON }, version: REVISION });
+      tabDrafts.set(DRAFT, reason);
+      await openWithTwoReads();
+      await show("hidden");
+      await answerRead(0, status);
+      await answerRead(1, status);
+      expect([page().forbidden, page().left]).toEqual([false, 0]);
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([reason, "typed"]);
+    });
+
+    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sOnceShownAgain_changesNothing", async (status) => {
+      await openWithTwoReads();
+      await show("hidden");
+      await show("visible");
+      await waitFor(() => expect(page().lead).toBe(true));
+      // The first read serves the page that is shown again too; the second was asked by the page that was left.
+      await answerRead(1, status);
+      expect(page()).toEqual(STAYS);
+      await answerRead(0, 200, ENTRIES);
+      expect(shown("called twice")).toBe(true);
+    });
   });
 });
