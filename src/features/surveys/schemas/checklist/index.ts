@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { containsPhoneNumberStart } from "@/lib/text/phone-in-text";
+import { containsPhoneNumber, containsPhoneNumberStart } from "@/lib/text/phone-in-text";
 
 import type { ChecklistGroupPath, ChecklistInput } from "../../types";
 import { basisDateProblem, cleanText, isIsoDate, optionalText, requiredText, type SurveyProblem } from "../survey/survey-text";
@@ -26,12 +26,16 @@ export type ChecklistRules = {
   unchangedPaths?: ReadonlySet<string>;
 };
 
-/** A space code: 1..20 of `[A-Za-z0-9 ._/-]` (spec 4.6), so "Phòng 101" is refused with the allowed characters. */
+/** The characters of a space code, as the server's TemplateV1Rules: A-Z with or without Vietnamese marks, digits, space . _ / - */
+const SPACE_CODE = /^[A-Za-z0-9 ._/ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ-]*$/;
+
+/** A space code (survey-checklist US-1 AC-3): 1..20 of those characters, counted in NFC (SV-248), and no phone number. */
 export const spaceCodeSchema = z
   .string()
   .refine((value) => cleanText(value) !== "", { error: "required" })
   .refine((value) => cleanText(value).length <= 20, { error: "tooLong" })
-  .refine((value) => /^[A-Za-z0-9 ._/-]*$/.test(cleanText(value)), { error: "codeChars" });
+  .refine((value) => SPACE_CODE.test(cleanText(value)), { error: "codeChars" })
+  .refine((value) => !containsPhoneNumber(cleanText(value)), { error: "phone" });
 
 const MIN_DATE = "2000-01-01";
 const MONEY_MAX = 999_999_999_999_999;
