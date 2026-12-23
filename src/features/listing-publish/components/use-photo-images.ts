@@ -23,6 +23,8 @@ export type PhotoImagesView = {
   imageOf: (photoId: string, variant: PhotoVariant) => PhotoImageState | null;
   /** A person asks for an image: read, and read anew when the budget refused it before. */
   want: (photoId: string, variant: PhotoVariant) => void;
+  /** The person closed what they asked for: it is not read again by itself. */
+  forget: () => void;
   /** The hour's thumbnails are used up. */
   budgetUsed: boolean;
 };
@@ -36,7 +38,7 @@ export function usePhotoImages(listingId: string, photoIds: readonly string[], s
   // An id has no space; the same photos in a list read again are the same text, so nothing is asked anew.
   const shown = photoIds.join(" ");
   const holderRef = useRef<PhotoImagesHolder | null>(null);
-  /** What a person asked for last: it comes back with the page and with serving. */
+  /** What a person asked for last, while it is open: it comes back with the page and with serving. */
   const wanted = useRef<{ photoId: string; variant: PhotoVariant } | null>(null);
   /** The holder in a new wrapper after each change and each `show`, so that the list renders what the store has now. */
   const [held, setHeld] = useState<{ holder: PhotoImagesHolder } | null>(null);
@@ -53,6 +55,8 @@ export function usePhotoImages(listingId: string, photoIds: readonly string[], s
 
   useEffect(() => {
     const ids = serving && shown !== "" ? shown.split(" ") : [];
+    // A photo that left the list took its open image with it.
+    if (wanted.current !== null && !shown.split(" ").includes(wanted.current.photoId)) wanted.current = null;
     const drop = () => holderRef.current?.show(listingId, []);
     const ask = () => {
       const holder = holderRef.current;
@@ -79,6 +83,9 @@ export function usePhotoImages(listingId: string, photoIds: readonly string[], s
     wanted.current = { photoId, variant };
     holderRef.current?.request(photoId, variant);
   }, []);
+  const forget = useCallback(() => {
+    wanted.current = null;
+  }, []);
 
-  return { imageOf, want, budgetUsed: photoIds.some((photoId) => imageOf(photoId, "thumbnail")?.kind === "budget") };
+  return { imageOf, want, forget, budgetUsed: photoIds.some((photoId) => imageOf(photoId, "thumbnail")?.kind === "budget") };
 }
