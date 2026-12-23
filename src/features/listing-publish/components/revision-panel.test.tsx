@@ -327,7 +327,7 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
       "Take a terms snapshot.",
       "The title holds what reads as a phone number.",
     ]);
-    expect(document.activeElement).toBe(list);
+    await waitFor(() => expect(document.activeElement).toBe(list));
   });
 
   it("revisionPanel_afterCommand_listingAndRevisionReread: after a command the listing and the revision read again, the form staying on screen meanwhile", async () => {

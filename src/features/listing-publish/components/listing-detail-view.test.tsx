@@ -1194,7 +1194,7 @@ describe("ListingDetailView and the history (listing-publish US-10 AC-1, spec se
         ).toEqual([]),
       );
 
-      expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title }));
+      await waitFor(() => expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title })));
     } finally {
       Reflect.deleteProperty(Element.prototype, "scrollIntoView");
       window.history.replaceState(null, "", address);

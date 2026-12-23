@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, type MockInstan
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingHistory, ListingHistoryItem } from "../types";
 
@@ -242,6 +243,7 @@ describe("ListingHistorySection at the History link's address (E06S16a-D11, UT-1
 
     first.resolve(page(ITEMS));
     await waitFor(() => expect(rows()).toHaveLength(5));
+    runPendingEffects();
 
     expect(heading()).toBe(focused);
     expect(document.activeElement).toBe(focused);
@@ -263,6 +265,7 @@ describe("ListingHistorySection at the History link's address (E06S16a-D11, UT-1
 
       view.rerenderWith(1);
       await waitFor(() => expect(rows()).toHaveLength(5));
+      runPendingEffects();
 
       expect(getListingHistory).toHaveBeenCalledTimes(2);
       expect(scrollIntoView).not.toHaveBeenCalled();
@@ -280,6 +283,7 @@ describe("ListingHistorySection at the History link's address (E06S16a-D11, UT-1
       window.location.hash = hash;
       const view = renderSection();
       await waitFor(() => expect(rows()).toHaveLength(5));
+      runPendingEffects();
 
       expect(scrollIntoView).not.toHaveBeenCalled();
       expect(focus).not.toHaveBeenCalled();
