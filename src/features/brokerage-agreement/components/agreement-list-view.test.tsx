@@ -252,7 +252,7 @@ describe("AgreementListView (brokerage-agreement E05-S7, spec section 6, UL-1, U
     expect(box().checked).toBe(true);
   });
 
-  it("agreementListView_addressNotNormalized_replacedBeforeAnyCall:an address the list does not accept is replaced first and nothing is asked for it", async () => {
+  it("agreementListView_addressNotNormalized_replacedBeforeAnyCall: an address the list does not accept is replaced first and nothing is asked for it", async () => {
     address.query = "status=active&page=0";
     vi.mocked(listAgreements).mockResolvedValue(EMPTY);
 

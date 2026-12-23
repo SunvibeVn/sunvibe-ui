@@ -495,8 +495,9 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       calls.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/draft/submission"));
 
     // Locking a version without its fee policy is refused with the five missing parts, in order; it stays a draft.
-    await button(agreement, "Lock for signing").click({ timeout: 20_000 });
-    await expect(sendDialog).toBeVisible();
+    await expect(button(agreement, "Lock for signing")).toBeVisible({ timeout: 20_000 });
+    await button(agreement, "Lock for signing").click();
+    await expect(button(sendDialog, "Lock")).toBeVisible();
     await button(sendDialog, "Lock").click();
     await expect(sendDialog.getByText("This version cannot be locked yet. Missing:", { exact: true })).toBeVisible({
       timeout: 20_000,
@@ -545,10 +546,12 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
     // A double click on Lock sends one request, with the data version of the read after the save (Review Focus 4).
     const sends = recordApiCalls(sale);
+    await expect(button(agreement, "Lock for signing")).toBeVisible();
     await button(agreement, "Lock for signing").click();
     await expect(sendDialog).toContainText(
       "Version 1 is locked to be signed on paper with the owner of this unit. After locking, it can no longer be edited. Record the signed agreement within 7 days. Sunvibe sends the owner nothing.",
     );
+    await expect(button(sendDialog, "Lock")).toBeVisible();
     await button(sendDialog, "Lock").dblclick();
     await expect(sendDialog).toHaveCount(0, { timeout: 20_000 });
     const sentPage = [
@@ -810,6 +813,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(event("Signed agreement recorded").getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(event("Agreement drafted")).toHaveCount(1);
     await expect(history.getByText("The rent is too low.")).toHaveCount(0);
+    // The owner's signatory on the paper is not named either (BR-17).
+    await expect(history.getByText("E2E Owner")).toHaveCount(0);
     await expect(button(history, "Hide history")).toBeVisible();
 
     // A manager (the leader account) sees the same row.
