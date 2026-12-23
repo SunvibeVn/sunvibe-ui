@@ -268,6 +268,7 @@ describe("AgreementDetailView, activation and the advertising answer (brokerage-
 
     await waitFor(() => expect(getAgreement).toHaveBeenCalledTimes(2));
     expect(await within(versionsRegion()).findByText(b.activation.changed)).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(b.activation.changed));
     // The read replaced the section: its fields start empty again, and the text stays above the versions.
     const again = screen.getByRole("region", { name: b.activation.title });
     expect((within(again).getByLabelText(b.activation.calledAt) as HTMLInputElement).value).toBe("");

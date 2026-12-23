@@ -215,8 +215,10 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     vi.mocked(getAgreement).mockResolvedValueOnce({ ok: false, kind: "http", status: 404, code: "NOT_FOUND", fieldErrors: [] });
     again.focus();
     fireEvent.click(again);
-    await screen.findByText(m.detail.notFound);
-    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.detail.notFound));
+    // The page holds this sentence alone, so its text is the body's too: compare the element.
+    const notFound = (await screen.findByText(m.detail.notFound)).closest("[tabindex='-1']");
+    expect(notFound).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(notFound));
   });
 
   it("agreementDetailEdit_savedWhileHidden_noFocusOnReturn: a save that answers while Next hides the page moves no focus when the page shows again (SV-313)", async () => {
@@ -242,6 +244,31 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     await screen.findByRole("button", { name: m.edit.open });
     await act(async () => undefined);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("agreementDetailEdit_hiddenByNext_typedValuesGone: a value typed and not saved is gone once Next hides the page: shown again, the form is closed, and opened it holds the server's value (BR-17)", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
+    const tree = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <Activity mode={mode}>
+          <AgreementDetailView agreementId={AGREEMENT_ID} />
+        </Activity>
+      </NextIntlClientProvider>
+    );
+    const rent = () => screen.getByLabelText(m.edit.monthlyRent) as HTMLInputElement;
+    const view = render(tree("visible"));
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    const read = rent().value;
+    fireEvent.change(rent(), { target: { value: "8123456" } });
+    expect(rent().value).not.toBe(read);
+
+    view.rerender(tree("hidden"));
+    expect(view.container.innerHTML).not.toContain("8123456");
+    view.rerender(tree("visible"));
+
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    expect(rent().value).toBe(read);
+    expect(updateDraft).not.toHaveBeenCalled();
   });
 
   it("agreementDetailEdit_readAgainWhileElsewhere_focusStays: a person who went on elsewhere while the page was read again keeps their place (SV-313)", async () => {
