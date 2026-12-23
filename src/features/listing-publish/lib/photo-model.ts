@@ -50,6 +50,18 @@ export type PhotosReady = {
 /** `hidden`: a session answer, which the session screens show, or the one 404 of a listing out of the viewer's scope. */
 export type PhotosModel = { kind: "hidden" } | { kind: "error" } | PhotosReady;
 
+/** What became of the last press of "Try again" of a photo read that failed (E06S13-P20). */
+export type PhotoRetry = "none" | "running" | "failedAgain";
+
+/** A revision's photo list as the read-only places show it: null while it is first read (E06S13-P14). */
+export type PhotoListRead = {
+  model: PhotosModel | null;
+  /** A later read failed: the list shown may be out of date. */
+  outdated: boolean;
+  retry: PhotoRetry;
+  onRetry: () => void;
+};
+
 /** "Photographer: {name}", or "a staff member" when the directory names nobody; never an id. */
 function photographerOf(name: string | null): Phrase {
   return { key: "photos.photographer", values: { name: name ?? { key: "photos.staffMember" } } };
@@ -66,6 +78,17 @@ export function checkingIds(photos: readonly ListingPhotoItem[]): string {
     .filter((photo) => photo.status === "RECEIVED")
     .map((photo) => photo.photoId)
     .join(" ");
+}
+
+/**
+ * Whether a check ended since the earlier list, given as its `checkingIds` (listing-publish E06-S13, spec section 6): one
+ * of its photos is still listed and is not being checked any more. With no earlier list (null) a check may have ended
+ * unseen, so photos of which none is being checked say so too.
+ */
+export function checkEnded(earlier: string | null, photos: readonly ListingPhotoItem[]): boolean {
+  if (earlier === null) return photos.length > 0 && checkingIds(photos) === "";
+  const wereChecked = new Set(earlier.split(" "));
+  return photos.some((photo) => wereChecked.has(photo.photoId) && photo.status !== "RECEIVED");
 }
 
 /** The section's model from the photos read (listing-publish E06-S11, spec section 6, S11-AC-13), in the read's order. */
