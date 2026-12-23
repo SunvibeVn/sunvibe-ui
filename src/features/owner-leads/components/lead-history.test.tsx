@@ -7,6 +7,7 @@ import { RequireSession, englishSessionTexts } from "@/features/auth/client";
 import type { LeadActivity, LeadStatus } from "@/features/lead-shared";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // The History of the lead page against a small server that keeps entries as the API does. Only the network, the router
 // and two sections of other features are fakes: the session, the API client, the drafts and the page are the real ones.
@@ -449,11 +450,12 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await release();
     await waitFor(() => expect(rows()).toHaveLength(100));
     expect(historyReads()).toEqual(["newest", "older than 71"]);
+    runPendingEffects();
     expect(document.activeElement).toBe(button(H.older));
 
     await showOlder();
     await waitFor(() => expect(rows()).toHaveLength(120));
-    expect(document.activeElement?.textContent).toBe(allOf(120));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(allOf(120)));
   });
 
   it("leaves the focus where the person put it while the last older entries loaded", async () => {
@@ -468,6 +470,7 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     activity.focus();
     await release();
     await waitFor(() => expect(numbers()).toEqual(upTo(1, 61)));
+    runPendingEffects();
     expect(document.activeElement).toBe(activity);
   });
 
@@ -559,11 +562,12 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await release();
     await waitFor(() => expect(retry.getAttribute("aria-busy")).toBeNull());
     expect(historyReads()).toEqual(["newest", "newest"]);
+    runPendingEffects();
     expect(document.activeElement).toBe(retry);
     server.refuse = null;
     await press(retry);
     await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
-    expect(document.activeElement?.textContent).toBe(H.title);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(H.title));
   });
 
   it("reads the History too when the page itself is tried again", async () => {
@@ -597,6 +601,7 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await showOlder();
     expect((await screen.findByText(H.olderFailed)).closest('[role="alert"]')?.textContent).toContain("c-read");
     expect(rows()).toHaveLength(50);
+    runPendingEffects();
     expect(document.activeElement).toBe(button(H.older));
     server.refuse = null;
     await showOlder();
