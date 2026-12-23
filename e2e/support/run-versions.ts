@@ -63,7 +63,10 @@ export const RUN_REPORTERS: ReporterDescription[] = [
   [path.join(__dirname, "evidence-reporter.ts")],
 ];
 
-/** The same without the HTML report, for the suites that work signed in throughout: phone, legacy and workspace. */
+/**
+ * The same without the HTML report, for the suites that work signed in throughout: phone, legacy and workspace. Do not
+ * bring it back with --reporter=html or --reporter=blob: both keep Playwright's own errors in full (e2e rule).
+ */
 export const SIGNED_IN_REPORTERS = RUN_REPORTERS.filter(([name]) => name !== "html");
 
 const SHOWN_FILES = 5;
