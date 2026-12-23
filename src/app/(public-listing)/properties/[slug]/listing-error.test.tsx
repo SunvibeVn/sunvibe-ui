@@ -13,7 +13,7 @@ describe("the listing page's error boundary", () => {
 
     const { container } = render(
       <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
-        <ListingError error={new Error("boom-secret-detail")} retry={retry} />
+        <ListingError error={Object.assign(new Error("boom-secret-detail"), { digest: "digest-2718281828" })} retry={retry} />
       </NextIntlClientProvider>,
     );
 
@@ -23,7 +23,9 @@ describe("the listing page's error boundary", () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("link", { name: "Về trang chủ" }).getAttribute("href")).toBe("/");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex");
-    expect(document.body.textContent).not.toContain("boom-secret-detail");
+    // Neither the error's message nor its digest is anywhere in the page, attributes included.
+    expect(document.documentElement.outerHTML).not.toContain("boom-secret-detail");
+    expect(document.documentElement.outerHTML).not.toContain("digest-2718281828");
     expect(container.querySelector("main")).toBeNull();
   });
 });

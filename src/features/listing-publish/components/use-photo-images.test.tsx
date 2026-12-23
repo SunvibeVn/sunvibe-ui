@@ -120,6 +120,27 @@ describe("usePhotoImages (listing-publish E06-S13, spec section 6, E06S13-P13, S
     expect([result.current.imageOf("A", "thumbnail")?.kind, result.current.imageOf("B", "preview")?.kind]).toEqual(["ready", "ready"]);
   });
 
+  it("usePhotoImages_closedPreview_notAskedAgain: an image the person closed is not read again when the page comes back or serving does; the thumbnails are (SV-425)", async () => {
+    const { result, rerender } = show(["A"]);
+    await settle();
+    act(() => result.current.want("A", "preview"));
+    await settle();
+    act(() => result.current.forget());
+
+    vi.mocked(getListingPhotoImage).mockClear();
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    act(() => void window.dispatchEvent(new Event("pageshow")));
+    await settle();
+    expect(asked()).toEqual([`${LISTING} A thumbnail`]);
+
+    rerender({ photoIds: ["A"], serving: false });
+    await settle();
+    vi.mocked(getListingPhotoImage).mockClear();
+    rerender({ photoIds: ["A"], serving: true });
+    await settle();
+    expect(asked()).toEqual([`${LISTING} A thumbnail`]);
+  });
+
   it("usePhotoImages_budget_listReadAgainAsksNothing: with the hour's budget used up the list says so, and reading the list again asks for no image, nor for the preview the budget refused; a new press does", async () => {
     vi.mocked(getListingPhotoImage).mockResolvedValue(BUDGET);
     const { result, rerender } = show(["A"]);

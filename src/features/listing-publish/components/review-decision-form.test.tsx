@@ -382,7 +382,7 @@ describe("ReviewDecisionForm and the checklist the review read returns (SV-413, 
   });
 });
 
-describe("ReviewDecisionForm and the photos (listing-publish E06-S13, US-4 AC-3, spec section 6, E06S13-P20, P21, S13-AC-11)", () => {
+describe("ReviewDecisionForm and the photos (listing-publish E06-S13, US-4 AC-3, spec section 6, E06S13-P20, P21, S13-AC-12)", () => {
   const REASON = v.changeReasons.PHOTO_NOT_ACCEPTED;
   const OTHERS = Object.entries(v.changeReasons).filter(([code]) => code !== "PHOTO_NOT_ACCEPTED" && code !== "unknown");
   const WHICH = "Which photos are not accepted?";
