@@ -4,7 +4,7 @@ import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type ApiResult, englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
-import { tabDrafts } from "@/features/lead-shared/client";
+import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
 import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
@@ -104,6 +104,15 @@ const PHOTO: MediaItem = {
   unavailableReason: null,
 };
 
+/** A photo an ADMIN holds. */
+const HELD: MediaItem = { ...PHOTO, held: { at: "2026-11-02T02:00:00Z", byUserId: B, byName: "Binh Leader", reason: "CREDENTIAL_EXPOSURE" } };
+
+/** The checklist after a takeover that kept a snapshot. */
+const WITH_TAKEOVER: ChecklistView = {
+  ...VIEW,
+  takeovers: [{ takeoverNo: 1, kind: "TAKEOVER", fromName: "Binh Leader", toName: "Anh Sale", reason: "Handover", hasSnapshot: true }],
+} as ChecklistView;
+
 /** The bytes of a photo: recorded and never answered. */
 class SilentXhr {
   status = 0;
@@ -122,10 +131,10 @@ class SilentXhr {
   addEventListener() {}
 }
 
-/** The survey block of the lead: never answered, or refused with a 403. */
-const block = { forbidden: false };
-const FORBIDDEN: ApiResult<never> = { ok: false, kind: "http", status: 403, fieldErrors: [] };
-const calls = { getLeadSurvey: () => (block.forbidden ? Promise.resolve(FORBIDDEN) : new Promise<never>(() => undefined)), listWards: () => new Promise<never>(() => undefined) };
+/** The survey block of the lead: never answered, or refused with `status`. */
+const block = { status: null as number | null };
+const refusedBlock = (status: number): ApiResult<never> => ({ ok: false, kind: "http", status, fieldErrors: [] });
+const calls = { getLeadSurvey: () => (block.status === null ? new Promise<never>(() => undefined) : Promise.resolve(refusedBlock(block.status))), listWards: () => new Promise<never>(() => undefined) };
 
 /**
  * The page as the staff workspace shows it: inside the session gate and the role gate of the layout, and in the
@@ -168,7 +177,7 @@ async function loseSession(refresh: "down" | "over") {
 }
 
 beforeEach(() => {
-  block.forbidden = false;
+  block.status = null;
   Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null, canHold: false, override: null });
   tabDrafts.resetFor(null);
   router.replace.mockClear();
@@ -403,7 +412,7 @@ describe("ChecklistPage, a 403 of what it reads (SV-158)", { timeout: 20_000 }, 
   });
 
   it("surveyBlockForbidden_theChecklistIsReadAgain_andItsAnswerDecides", async () => {
-    block.forbidden = true;
+    block.status = 403;
     await openChecklist();
     await waitFor(() => expect(server.reads).toBe(2));
     // The checklist can still be read: nothing is dropped, and it is asked once.
@@ -413,7 +422,7 @@ describe("ChecklistPage, a 403 of what it reads (SV-158)", { timeout: 20_000 }, 
   });
 
   it("surveyBlockForbidden_andTheReadAfterItToo_dropsTheReasons", async () => {
-    block.forbidden = true;
+    block.status = 403;
     let reads = 0;
     server.override = (request) => {
       if (!request.url.endsWith(`/${VIEW.id}`)) return null;
@@ -422,6 +431,173 @@ describe("ChecklistPage, a 403 of what it reads (SV-158)", { timeout: 20_000 }, 
     };
     await openChecklist(() => waitFor(() => expect(reads).toBe(2)));
     await waitFor(() => expect(reasons()).toEqual([undefined, undefined]));
+  });
+});
+
+/** Every form that keeps typed text for a lead; the type names one that is missing here. */
+const LEAD_FORMS = Object.keys({
+  activity: 0,
+  entryStatus: 0,
+  duplicate: 0,
+  noteKey: 0,
+  assignNote: 0,
+  surveyBook: 0,
+  surveyChange: 0,
+  surveyConfirm: 0,
+  surveyCancel: 0,
+  surveyVisit: 0,
+  surveyResume: 0,
+  surveyRequalify: 0,
+  requirement: 0,
+  checklistIntake: 0,
+} satisfies Record<Exclude<DraftKey["form"], "bulkAssignNote" | `checklist:${string}`>, 0>) as DraftKey["form"][];
+
+const OTHER_LEAD = "01JE2EHEAD0000000000000015";
+const NOT_OF_THE_LEAD = ["bulkAssignNote", `${OTHER_LEAD} activity`];
+const refuse = (status: number) => Promise.resolve(json(status, { code: "X", correlationId: "c-refused" }));
+
+describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
+  const EDITS = `checklist:${VIEW.id}:dimensions`;
+  /** What the tab keeps now: the forms of this lead, those of anything else with their lead. */
+  const kept = () => {
+    const names: string[] = [];
+    tabDrafts.clearMatching(({ leadId, form }) => {
+      names.push(leadId === "" || leadId === VIEW.leadId ? form : `${leadId} ${form}`);
+      return false;
+    });
+    return names.sort();
+  };
+  const all = [...LEAD_FORMS, EDITS, ...NOT_OF_THE_LEAD].sort();
+  const editsAndReasonGone = all.filter((name) => name !== EDITS && name !== "surveyRequalify");
+  const pathOf = (request: Request) => new URL(request.url).pathname;
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  const saveG3 = () => act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
+  const inDialog = (name: string) => act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name })));
+
+  beforeEach(() => {
+    for (const form of LEAD_FORMS) tabDrafts.set({ userId: A, leadId: VIEW.leadId ?? "", form }, "typed on the lead page");
+    tabDrafts.set({ userId: A, leadId: OTHER_LEAD, form: "activity" }, "typed for another lead");
+    tabDrafts.set({ userId: A, leadId: "", form: "bulkAssignNote" }, "typed on the list");
+    typed("dimensions", { [unitKey.spaceField("dimensions", P1, "layoutNote")]: "Two rooms in a row" });
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
+  // A photo or a snapshot that is gone may be all that the 404 says.
+  it.each([
+    ["upload", [], false, async () => takePhoto()],
+    ["content/thumbnail", [PHOTO], false, async () => undefined],
+    [
+      "removal",
+      [PHOTO],
+      false,
+      async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+        await inDialog("Remove");
+      },
+    ],
+    [
+      "hold",
+      [PHOTO],
+      true,
+      async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Hold" }));
+        fireEvent.change(screen.getByLabelText("Reason for the hold"), { target: { value: "SECURITY_INCIDENT" } });
+        await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Hold the photo" })));
+      },
+    ],
+    ["hold-release", [HELD], true, async () => void fireEvent.click(await screen.findByRole("button", { name: "Release the hold" }))],
+  ] as const)("typedText_404OfOnePhoto_%s_leaves_andDropsTheChecklistEditsAndTheReasonOnly", async (path, items, canHold, press) => {
+    Object.assign(server, { items: [...items], canHold });
+    server.override = (request) => {
+      const refused = path === "upload" ? pathOf(request).endsWith("/media") && request.method === "POST" : pathOf(request).endsWith(`/${path}`);
+      return refused ? refuse(404) : null;
+    };
+    await openChecklist();
+    await press();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await settle();
+    expect(kept()).toEqual(editsAndReasonGone);
+  });
+
+  it("typedText_404OfASnapshot_leaves_andDropsTheChecklistEditsAndTheReasonOnly", async () => {
+    server.view = WITH_TAKEOVER;
+    server.override = (request) => (pathOf(request).endsWith("/takeovers/1") ? refuse(404) : null);
+    await openChecklist();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "View snapshot" })));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await settle();
+    expect(kept()).toEqual(editsAndReasonGone);
+  });
+
+  it("typedText_404OfTakingAPhotoOut_staysAndReadsAgain_andNothingGoes", async () => {
+    server.items = [{ ...PHOTO, carriedFromChecklistNo: 1 }];
+    server.override = (request) => (pathOf(request).endsWith("/deselection") ? refuse(404) : null);
+    await openChecklist();
+    const reads = server.reads;
+    fireEvent.click(await screen.findByRole("button", { name: "Remove from this revision" }));
+    await inDialog("Remove from this revision");
+    await waitFor(() => expect(server.reads).toBe(reads + 1));
+    await settle();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(note().value).toBe("Two rooms in a row");
+    expect(kept()).toEqual(all);
+  });
+
+  it("typedText_404OfTheSurveyBlock_dropsNothing_andTheChecklistStays", async () => {
+    block.status = 404;
+    await openChecklist();
+    await settle();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(note().value).toBe("Two rooms in a row");
+    expect(kept()).toEqual(all);
+  });
+
+  it.each([
+    ["403", () => refuse(403)],
+    ["409", () => refuse(409)],
+    ["429", () => refuse(429)],
+    ["503", () => refuse(503)],
+    ["noConnection", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ] as const)("typedText_%sOfASave_dropsNothing", async (_name, answered) => {
+    server.override = (request) => (request.method === "PUT" ? answered() : null);
+    await openChecklist();
+    await saveG3();
+    await settle();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(note().value).toBe("Two rooms in a row");
+    expect(kept()).toEqual(all);
+  });
+
+  it.each([
+    ["andTheReadAllowsEditing_saysWhy_andStaysEditable", 200, true],
+    ["andTheReadDoesNotAnswer_saysWhy_andIsReadOnly", 503, false],
+  ] as const)("contentShown_403OfASave_%s", async (_name, read, editable) => {
+    await openChecklist();
+    server.override = (request) => {
+      if (request.method === "PUT") return refuse(403);
+      return read !== 200 && pathOf(request).endsWith(`/${VIEW.id}`) ? refuse(read) : null;
+    };
+    await saveG3();
+    await settle();
+    expect(screen.getAllByText(en.OwnerLeads.checklist.errors.forbidden).length).toBeGreaterThan(0);
+    expect(document.body.textContent).toContain("SV-E2EA-AA2N");
+    expect(screen.queryAllByRole("button", { name: "Save" }).length > 0).toBe(editable);
+  });
+
+  it("contentShown_403OfASnapshot_saysItDidNotLoad_andBackIsTheChecklist", async () => {
+    server.view = WITH_TAKEOVER;
+    server.override = (request) => (pathOf(request).endsWith("/takeovers/1") ? refuse(403) : null);
+    await openChecklist();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "View snapshot" })));
+    expect(await screen.findByText(en.OwnerLeads.checklist.takeover.snapshotFailed)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.takeover.closeSnapshot }));
+    expect(note().value).toBe("Two rooms in a row");
+    expect(kept()).toEqual(all);
   });
 });
 

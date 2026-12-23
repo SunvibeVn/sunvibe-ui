@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
-import { tabDrafts } from "@/features/lead-shared/client";
+import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
@@ -31,8 +31,9 @@ type Answer = { status: number; body?: unknown } | "never";
 /**
  * `mark` answers the requalification, `survey` whether the block can be read, `allowed` whether it allows a mark. With
  * `older` the History has an older page, which answers that status. `leadGate` holds the answer of the lead until it resolves.
+ * `block` adds to the survey block, and `override` is one test's own answers.
  */
-const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
+const server = { block: {} as Record<string, unknown>, override: null as ((method: string, path: string) => Promise<Response> | null) | null, mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
 
 async function answer(request: Request): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -41,13 +42,15 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith("/auth/session/refresh")) {
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALE"] } });
   }
+  const own = server.override?.(request.method, pathname) ?? null;
+  if (own !== null) return own;
   if (pathname.endsWith("/requalification")) {
     return server.mark === "never" ? new Promise(() => undefined) : json(server.mark.status, server.mark.body);
   }
   if (pathname.endsWith("/survey")) {
     const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
     if (server.survey !== 200) return json(server.survey, { code: "X", correlationId: "c-survey" });
-    return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
+    return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification }, ...server.block });
   }
   if (pathname.endsWith("/activities") && server.older !== null) {
     if (searchParams.has("cursor")) return json(server.older);
@@ -110,7 +113,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null });
+  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null, block: {}, override: null });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
   localStorage.clear();
@@ -292,5 +295,97 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     await act(async () => open.close());
     expect(open.open).toBe(true);
     expect(within(open).getByDisplayValue(REASON)).toBeTruthy();
+  });
+});
+
+/** Every form that keeps typed text for a lead; the type names one that is missing here. */
+const LEAD_FORMS = Object.keys({
+  activity: 0,
+  entryStatus: 0,
+  duplicate: 0,
+  noteKey: 0,
+  assignNote: 0,
+  surveyBook: 0,
+  surveyChange: 0,
+  surveyConfirm: 0,
+  surveyCancel: 0,
+  surveyVisit: 0,
+  surveyResume: 0,
+  surveyRequalify: 0,
+  requirement: 0,
+  checklistIntake: 0,
+} satisfies Record<Exclude<DraftKey["form"], "bulkAssignNote" | `checklist:${string}`>, 0>) as DraftKey["form"][];
+
+describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
+  const OTHER_LEAD = "01JE2EHEAD0000000000000015";
+  const EDITS = ["checklist:C1:dimensions", "checklist:C1:dimensions:correction"] as const;
+  const notOfTheLead = ["bulkAssignNote", `${OTHER_LEAD} activity`, `${OTHER_LEAD} checklist:C2:terms`];
+  const all = [...LEAD_FORMS, ...EDITS, ...notOfTheLead].sort();
+  /** What the tab keeps now: the forms of this lead, those of anything else with their lead. */
+  const kept = () => {
+    const names: string[] = [];
+    tabDrafts.clearMatching(({ leadId, form }) => {
+      names.push(leadId === "" || leadId === LEAD ? form : `${leadId} ${form}`);
+      return false;
+    });
+    return names.sort();
+  };
+  const refuse = (status: number) =>
+    Promise.resolve(new Response(JSON.stringify({ code: "X" }), { status, headers: { "Content-Type": "application/json" } }));
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  beforeEach(() => {
+    for (const form of [...LEAD_FORMS, ...EDITS]) tabDrafts.set({ userId: USER, leadId: LEAD, form }, "typed");
+    // Read back as JSON by the note; the reason stays only while it is for the revision that takes a mark.
+    tabDrafts.set({ userId: USER, leadId: LEAD, form: "noteKey" }, JSON.stringify(["key", "typed"]));
+    tabDrafts.set(DRAFT, JSON.stringify({ fields: { reason: REASON }, version: REVISION }));
+    tabDrafts.set({ userId: USER, leadId: OTHER_LEAD, form: "activity" }, "typed for another lead");
+    tabDrafts.set({ userId: USER, leadId: OTHER_LEAD, form: "checklist:C2:terms" }, "typed for another lead");
+    tabDrafts.set({ userId: USER, leadId: "", form: "bulkAssignNote" }, "typed on the list");
+  });
+
+  it.each([
+    ["ofTheLead", `/owner-leads/${LEAD}`],
+    ["ofTheHistory", "/activities"],
+    ["ofTheSurveyBlock", "/survey"],
+  ])("typedText_403_%s_dropsTheReasonOnly", async (_name, path) => {
+    server.override = (_method, asked) => (asked.endsWith(path) ? refuse(403) : null);
+    showLead();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    await settle();
+    expect(kept()).toEqual(all.filter((form) => form !== "surveyRequalify"));
+  });
+
+  it.each([
+    ["403", () => refuse(403)],
+    ["409", () => refuse(409)],
+    ["429", () => refuse(429)],
+    ["503", () => refuse(503)],
+    ["noConnection", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ] as const)("typedText_%sOfANote_dropsNothing", async (_name, answered) => {
+    let sent = 0;
+    server.override = (method, path) => (method === "POST" && path.endsWith("/activities") ? (sent++, answered()) : null);
+    await openLead();
+    await press(document.body, en.OwnerLeads.history.save);
+    await settle();
+    expect(sent).toBe(1);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(kept()).toEqual(all);
+  });
+
+  it("typedText_404OfTheOverlapWarning_dropsNothing_andTheDialogStays", async () => {
+    server.block = { booking: { allowed: true, kind: "FIRST", blockedBy: null } };
+    let asked = 0;
+    server.override = (_method, path) => {
+      if (path.endsWith("/wards")) return Promise.resolve(new Response("[]", { headers: { "Content-Type": "application/json" } }));
+      return path.endsWith("/survey-overlaps") ? (asked++, refuse(404)) : null;
+    };
+    await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: en.OwnerLeads.survey.book }));
+    fireEvent.change(screen.getByLabelText(/^Start/), { target: { value: "2036-01-10T09:00" } });
+    expect(await screen.findByText(en.OwnerLeads.survey.overlap.failed)).toBeTruthy();
+    expect(asked).toBeGreaterThan(0);
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(kept()).toEqual(all);
   });
 });
