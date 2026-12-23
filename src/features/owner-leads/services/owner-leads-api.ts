@@ -28,7 +28,7 @@ const CODE_LOOKUP_SIZE = 5;
 /** The wards endpoint is public: an anonymous client, never a Bearer (data-fetching.mdc). Tests pass a fake client. */
 export type WardsDeps = { client?: ReturnType<typeof createPublicClient> };
 
-export type AddNoteInput = Pick<Schemas["AddLeadNoteRequest"], "note" | "nextActionAt">;
+export type AddNoteInput = Pick<Schemas["AddLeadNoteRequest"], "note" | "nextActionAt" | "completedNextActionAt">;
 export type ChangeStatusInput = Omit<Schemas["ChangeLeadStatusRequest"], "toStatus"> & { toStatus: LeadStatus };
 export type AssignLeadInput = Schemas["AssignLeadRequest"];
 /** The bulk assignment body: the person, the optional note and 1 to 20 leads with the versions of the list rows. */

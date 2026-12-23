@@ -1665,7 +1665,7 @@ export interface paths {
         };
         /**
          * List owner leads (SALE, SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description scope=mine (default): leads assigned to the caller; unassigned: status NEW; all: every lead. A SALE may only use mine. The items hold no phone, email, address or coordinates.
+         * @description scope=mine (default): leads assigned to the caller; unassigned: status NEW; all: every lead. A SALE may only use mine. First come the leads whose nextActionAt is now or earlier, the longest overdue first, then all others, newest first; ties by id, descending. Each request compares with its own time, so a lead can move to the front between two pages. The items hold no phone, email, address or coordinates.
          */
         get: operations["list_1"];
         put?: never;
@@ -1731,7 +1731,7 @@ export interface paths {
         put?: never;
         /**
          * Add a note to an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description A note with nextActionAt also updates the lead (new version); without it the lead row is unchanged. A client that may send a note again sends an Idempotency-Key: the same key and body from the same user within 24 hours save nothing more and return the first entry, with the lead as it is now and the header Idempotent-Replayed: true. Without the key every call saves a note.
+         * @description A note with nextActionAt also updates the lead (new version), and so does one whose completedNextActionAt is still the lead's next action time, which it ends; otherwise the lead row is unchanged. A client that may send a note again sends an Idempotency-Key: the same key and body from the same user within 24 hours save nothing more and return the first entry, with the lead as it is now and the header Idempotent-Replayed: true. Without the key every call saves a note.
          */
         post: operations["addNote"];
         delete?: never;
@@ -2046,7 +2046,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description Closing (DUPLICATE, REJECTED, WITHDRAWN) needs a reason; DUPLICATE also needs duplicateOfLeadId, a lead the caller can see. A lead that another lead names as its original cannot become DUPLICATE (409 INVALID_STATE_TRANSITION).
+         * @description Closing (DUPLICATE, REJECTED, WITHDRAWN) needs a reason; DUPLICATE also needs duplicateOfLeadId, a lead the caller can see. A lead that another lead names as its original cannot become DUPLICATE (409 INVALID_STATE_TRANSITION). completedNextActionAt ends the lead's next action when it is still at that time; closing ends it in any case.
          */
         post: operations["changeStatus"];
         delete?: never;
@@ -2787,6 +2787,11 @@ export interface components {
     schemas: {
         /** @description Add a note to an owner lead */
         AddLeadNoteRequest: {
+            /**
+             * Format: date-time
+             * @description Optional; the call-back time this entry ends; the lead keeps another one it has by now. Not together with nextActionAt. From 1970-01-01T00:00:00Z to the end of year 9999
+             */
+            completedNextActionAt?: string;
             /**
              * Format: date-time
              * @description Optional; when the next action on the lead is due (left out keeps the current one), from 1970-01-01T00:00:00Z to the end of year 9999
@@ -3927,6 +3932,11 @@ export interface components {
         };
         /** @description Move an owner lead to another status */
         ChangeLeadStatusRequest: {
+            /**
+             * Format: date-time
+             * @description Optional; the call-back time this entry ends; the lead keeps another one it has by now. Not together with nextActionAt, also when closing; alone it is ignored on a closing change. From 1970-01-01T00:00:00Z to the end of year 9999
+             */
+            completedNextActionAt?: string;
             /** @description Required for DUPLICATE: id of the lead this one repeats */
             duplicateOfLeadId?: string;
             /**
@@ -6610,6 +6620,11 @@ export interface components {
             actorName?: string | null;
             /** @description User id of the staff member; null for the system or the owner */
             actorUserId?: string | null;
+            /**
+             * Format: date-time
+             * @description The call-back time this entry ended
+             */
+            completedNextActionAt?: string | null;
             fromAssigneeId?: string | null;
             /** @description Full name of the previous assignee; null when there was none or the id has no user row */
             fromAssigneeName?: string | null;
@@ -16613,7 +16628,7 @@ export interface operations {
                     "*/*": components["schemas"]["LeadNoteResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on note, nextActionAt or Idempotency-Key; MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED on note, nextActionAt, completedNextActionAt (also when sent with nextActionAt, checked before the lead) or Idempotency-Key; MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16649,7 +16664,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time, or an earlier sending by the caller with the same key is still running: send it again with the same key, a new key could save the note twice; or IDEMPOTENCY_KEY_REUSED (no field): the caller used the key within 24 hours for another lead, note or nextActionAt */
+            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time, or an earlier sending by the caller with the same key is still running: send it again with the same key, a new key could save the note twice; or IDEMPOTENCY_KEY_REUSED (no field): the caller used the key within 24 hours for another lead, note, nextActionAt or completedNextActionAt */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17949,7 +17964,7 @@ export interface operations {
                     "*/*": components["schemas"]["OwnerLeadSummaryResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on toStatus, expectedVersion, reason, duplicateOfLeadId or note; MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED on toStatus, expectedVersion, reason, duplicateOfLeadId, note, nextActionAt or completedNextActionAt (also when sent with nextActionAt, checked before the lead); MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
