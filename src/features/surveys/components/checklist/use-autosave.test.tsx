@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
 import { SessionProvider } from "@/features/auth/public";
 import { tabDrafts } from "@/features/lead-shared/client";
+import { DraftSessionSync } from "@/features/lead-shared/session-sync";
 import en from "@/i18n/messages/en.json";
 
 import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, readUnanswered, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
@@ -189,6 +190,7 @@ async function open() {
   const at = (mode: "visible" | "hidden", id: number) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <SessionProvider>
+        <DraftSessionSync />
         <RequireSession texts={englishSessionTexts}>
           <RequireRole anyOf={["SALE"]}>
             <SurveyCallsProvider value={calls}>
@@ -351,8 +353,10 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
       content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
     });
     await open();
-    await act(async () => void fireEvent.click(region(5).getByRole("radio", { name: "None seen" })));
-    await act(async () => void fireEvent.click(region(5).getByRole("radio", { name: "Not checked" })));
+    const choose = (name: string) => act(async () => void fireEvent.click(within(region(5).getByRole("radiogroup", { name: "Risks" })).getByRole("radio", { name })));
+    await choose("None seen");
+    expect(draftOf("safety")).not.toBeNull();
+    await choose("Not checked");
     if (when === "theTimer") await wait(5_000);
     else await outOfSight();
     expect(names()).toEqual([]);
