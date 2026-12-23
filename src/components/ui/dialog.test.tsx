@@ -210,6 +210,20 @@ describe("Dialog whose opener cannot take the focus back", () => {
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Saved" }));
   });
 
+  // Next keeps a route that was left in the same main area, hidden: its opener is there and takes no focus, and the
+  // controls near it are those of another page.
+  it("dialog_openerHiddenWithItsRoute_noOtherControlTakesTheFocus", async () => {
+    const { rerender } = render(<Page rows={ALL} open={false} />);
+    const opener = screen.getByRole("button", { name: "Two" });
+    opener.focus();
+    rerender(<Page rows={ALL} open />);
+    act(() => (document.activeElement as HTMLElement).blur());
+    opener.focus = () => undefined;
+    rerender(<Page rows={ALL} open={false} />);
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("dialog_openerGone_notAsked_focusLeftToThePage", async () => {
     await closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false, returnNear: false });
     expect(document.activeElement).toBe(document.body);

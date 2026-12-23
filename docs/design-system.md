@@ -107,6 +107,7 @@ The default gutter is 20 px and the header is 64 px. From 760 px they are 40 px 
 Below 351 px the gutter is 16 px, and when the viewport is also below 651 px high the header is 56 px.
 Scroll padding uses the header height on pages with the sticky header and keeps the test banner's bottom padding.
 In the staff workspace it is 4.5rem, and 9rem below 48rem while the group navigation of a checklist is on screen.
+In a window at most 20rem high (400% zoom) every bar that sticks to the top or the bottom scrolls with the page, and the scroll padding is 0.5rem.
 
 ## Contrast pairs
 
@@ -184,7 +185,7 @@ Home section titles are 20 px below 760 px and `text-section` from 760 px. The h
 | Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow; `fill` makes a card as tall as its grid cell, so a row of listing tiles lines up. |
 | Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. |
 | Tabs | Standard uses ink for the selected label and underline. Workspace keeps its violet selection. |
-| Dialog | Control radius, line border and a serif title. |
+| Dialog | Control radius, line border and a serif title. The focus returns to the opener. `returnNear`, for a dialog that may close by itself and leave its opener gone or disabled, gives it to a control near the opener when the page itself does not place it. |
 | Header | Sticky page-coloured bar with a line border, full width with 12 px inline padding (24 px from 760 px, 40 px from 901 px), centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
 | Footer | Page background and top rule, linked logo, tagline, links to available destinations, and legal name and contact in the site's language. |
 | Home hero carousel | Photo on top with 44 px photo buttons in the text row on phones; from 760 px the buttons sit over the photo's sides as opaque white chevrons on a translucent ink disc (`ink` at 55 %, 75 % on hover and focus), with the two-colour focus: a white outline over an ink band. The prototype's bare chevron at 50 % opacity measured under 3:1 on the bright photo (R-6), so the disc replaces it [DEL-11]. A polite region says the position; no autoplay. The `hero-photo-enter` utility slides and fades the incoming photo for 420 ms and does nothing under reduced motion. |

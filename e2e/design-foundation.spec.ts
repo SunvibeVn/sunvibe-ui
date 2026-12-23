@@ -440,7 +440,8 @@ test("zoom400_barsScrollWithThePage", async ({ page }) => {
   });
   const password = page.getByRole("textbox", { name: "Password" });
   await password.evaluate((field) => field.scrollIntoView({ block: "center" }));
-  expect((await header(page).boundingBox())?.y ?? 0, "the header is above the window").toBeLessThan(-TOLERANCE);
+  // Its position, not its place: a sticky header that hides on scroll is above the window too.
+  await expect(header(page)).toHaveCSS("position", "relative");
   expect((await page.locator("[data-test-environment-notice]").boundingBox())?.y ?? 0, "the strip is below it").toBeGreaterThan(ZOOM_400.height);
   await password.focus();
   await walk(page, (state) => state.description.includes("Create an account"));

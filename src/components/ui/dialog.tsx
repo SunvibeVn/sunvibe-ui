@@ -13,7 +13,8 @@ function placeOf(opener: HTMLElement): () => void {
   const controls = [...area.querySelectorAll<HTMLElement>(CONTROLS)];
   const at = controls.indexOf(opener);
   return () => {
-    if (at < 0) return;
+    // Still there and enabled, but without the focus: hidden with its route, which Next keeps in the same main area.
+    if (at < 0 || (opener.isConnected && !opener.matches(":disabled"))) return;
     for (const control of [...controls.slice(at + 1), ...controls.slice(0, at).reverse()]) {
       if (document.activeElement !== null && document.activeElement !== document.body) return;
       if (control.isConnected) control.focus();

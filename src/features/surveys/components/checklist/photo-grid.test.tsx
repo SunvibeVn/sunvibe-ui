@@ -39,6 +39,23 @@ function openRemove(items: MediaItem[]) {
   return { view, dialog: screen.getByRole("dialog") };
 }
 
+describe("PhotoGrid, the viewer closes when its photo goes (SV-422)", () => {
+  it("photoGoneWhileViewed_focusOnAControlNearIt", async () => {
+    const first = photo({ contentAvailable: true });
+    const second = photo({ id: "M2", mediaNo: 2, contentAvailable: true });
+    const third = photo({ id: "M3", mediaNo: 3, contentAvailable: true });
+    const view = render(gridOf([first, second, third]));
+    const open = screen.getByRole("button", { name: "Open photo #2" });
+    open.focus();
+    fireEvent.click(open);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    view.rerender(gridOf([first, third]));
+    await act(async () => undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open photo #3" }));
+  });
+});
+
 describe("PhotoGrid, the Remove dialog follows the list (SV-074)", () => {
   it("photoHeldMeanwhile_saysWhatTheListSaysNow", () => {
     const { view, dialog } = openRemove([photo()]);
