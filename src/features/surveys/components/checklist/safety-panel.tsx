@@ -36,7 +36,10 @@ export function SafetyPanel() {
   const groupId = useId();
   const input = panel.input as ChecklistInput["safety"];
   const hazards = (input.hazards.state === "VALUE" ? input.hazards.value : null) ?? [];
-  const choice: ListChoice = input.hazards.state !== "VALUE" ? "UNKNOWN" : hazards.length === 0 ? "NONE" : "LIST";
+  // The stored risks were all taken away and nobody said that there is none: that is for the person to choose (AS-D2).
+  const risksGone = panel.stored.hazards.value?.length && hazards.length === 0 && !Object.hasOwn(panel.edits, unitKey.hazardList);
+  const listChoice: ListChoice = hazards.length === 0 ? "NONE" : "LIST";
+  const choice: ListChoice | null = input.hazards.state !== "VALUE" ? "UNKNOWN" : risksGone ? null : listChoice;
   const earlier = earlierHazardRows(page.view, hazards);
   const earlierOf = (hazard: ChecklistHazardInput) => {
     if (!hazard.previous) return null;

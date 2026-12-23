@@ -85,3 +85,20 @@ describe("SafetyPanel, the three choices of the risks (survey-checklist spec 6.2
     expect(choice(fields.hazardsList).checked).toBe(true);
   });
 });
+
+describe("SafetyPanel, the last risk removed (survey-checklist AS-D2)", () => {
+  it("lastRiskRemoved_noChoiceIsChosen_noneSeenIsTaken", () => {
+    const content = emptyContent("PARTS");
+    const risk = { hazardId: "H1", spaceId: null, previous: null, description: "Loose rail", severity: "MINOR", status: "OPEN", statusNote: null, ownerReportedOn: null, receivedByUserId: null, relayBasis: null };
+    content.safety.hazards = { state: "VALUE", value: [{ ...risk, meta: siteMeta() }], naReason: null, meta: siteMeta() } as never;
+    const draft = openPanel(viewOf(content));
+    expect(choice(fields.hazardsList).checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.safety.removeHazard }));
+    expect(choices().getAllByRole<HTMLInputElement>("radio").filter((radio) => radio.checked)).toEqual([]);
+
+    fireEvent.click(choice(fields.hazardsNone));
+    expect(choice(fields.hazardsNone).checked).toBe(true);
+    expect(draft()?.edits).toEqual({ [unitKey.hazard("H1")]: null, [unitKey.hazardList]: { state: "VALUE", naReason: null } });
+  });
+});

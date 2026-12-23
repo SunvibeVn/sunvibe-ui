@@ -22,6 +22,7 @@ import {
 } from "../../lib/checklist/review-model";
 import { checklistHref, tabOf } from "../../lib/checklist/routes";
 
+import { AutosaveNotice } from "./autosave-notice";
 import { type ChecklistController, ChecklistProvider } from "./checklist-context";
 import { ChecklistEdit } from "./checklist-edit";
 import { ChecklistHeader } from "./checklist-header";
@@ -182,7 +183,10 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
         <LeaveGuard userId={controller.userId} leadId={controller.leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         <div className="space-y-4">
           {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
-          <SessionOutageNotice className="sticky top-16 z-[35] md:top-20" />
+          <div className="sticky top-16 z-[35] space-y-2 empty:hidden md:top-20">
+            <SessionOutageNotice />
+            <AutosaveNotice />
+          </div>
           {back}
           <ChecklistHeader titleRef={title} />
           {snapshot !== null ? (

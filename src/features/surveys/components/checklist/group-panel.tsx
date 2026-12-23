@@ -9,6 +9,7 @@ import { useFormDraft, useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type PressedPlan, pressedPlan } from "../../lib/checklist/autosave-flow";
+import { autosaveText } from "../../lib/checklist/autosave-text";
 import {
   checklistCorrectionKey,
   correctedEdits,
@@ -75,7 +76,8 @@ type GroupPanelProps = {
  * waits its turn among the commands of the page and is made of the group as it is then (survey-checklist AS-D3). Only
  * this panel waits for its save, except a G1 save that removes a space or switches the scope (A-12). A save that was
  * not accepted takes the focus to the first thing to correct (SV-193). What was typed in the correction box stays, as
- * the edits do, until they are saved or given up (SV-403).
+ * the edits do, until they are saved or given up (SV-403). The status also says what the page saves by itself, and why
+ * something waits; only "Saving…" and "Saved" of those saves change without being read out (autosave spec, section 5).
  */
 export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const t = useTranslations("OwnerLeads");
@@ -102,6 +104,21 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const correcting = state.status === "correction";
+  const auto = page.autosave.groups[panel.group];
+  /** The last save of the group was the person's: its end is said aloud, that of the page's own save is not. */
+  const [pressed, setPressed] = useState(false);
+  /** What a pressed Save left behind that the page goes on with by itself. */
+  const handedOver = state.status === "failed" && (state.reason === "network" || state.reason === "session" || state.reason === "refused");
+  const answers = page.answers[panel.group] ?? 0;
+  const [answersSeen, setAnswersSeen] = useState(answers);
+  if (answers !== answersSeen) {
+    // The group was saved, whoever sent it: the end of a Save before that is over, and its marks once nothing is left.
+    setAnswersSeen(answers);
+    if (state.status !== "saving") {
+      setPressed(false);
+      if (!dirty || handedOver) setState(idle());
+    }
+  }
   // A correction goes with the edits it was typed for (saved, discarded or taken back one by one): it must not turn up
   // as the reason of another edit.
   const outlived = correctionOutlived(typedCorrection.editKeys, panel.edits);
@@ -112,6 +129,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const save = async (correction: ChecklistCorrectionInput | null) => {
     if (saving.current || panel.locked || !startSave(state).accepted) return;
     saving.current = true;
+    setPressed(true);
     setState((prev) => startSave(prev).state);
     const submitted = panel.draftText;
     let input = panel.input;
@@ -167,20 +185,25 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     setState((prev) => panelEvent({ ...prev, status: "idle" }, event));
   };
 
+  const autoText = auto === undefined ? null : autosaveText(auto);
+  // What stops every save comes before the end of a pressed Save; what an edit waits for comes after it.
+  const autoSpeaks = state.status !== "saving" && autoText !== null && (auto?.state !== "waiting" || handedOver || state.status === "idle");
+  const said = handedOver && !dirty ? idle() : state;
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
-  else if (state.status === "failed" && state.reason === "network") status = t("checklist.panel.notSavedNetwork");
-  else if (state.status === "failed" && state.reason === "session") status = t("checklist.panel.notSavedSession");
-  else if (state.status === "failed" && state.reason === "refused") status = t("checklist.panel.notSavedRefused");
-  else if (state.status === "failed" && state.reason === "stale")
+  else if (autoSpeaks) status = t(autoText.key, { count: autoText.count ?? 0 });
+  else if (said.status === "failed" && said.reason === "network") status = t("checklist.panel.notSavedNetwork");
+  else if (said.status === "failed" && said.reason === "session") status = t("checklist.panel.notSavedSession");
+  else if (said.status === "failed" && said.reason === "refused") status = t("checklist.panel.notSavedRefused");
+  else if (said.status === "failed" && said.reason === "stale")
     status = t("checklist.panel.notSaved", {
       reason: t("checklist.panel.reasonStale", {
-        group: t(`checklist.groups.${CHECKLIST_GROUP_NAME[state.staleGroup ?? panel.group]}`),
+        group: t(`checklist.groups.${CHECKLIST_GROUP_NAME[said.staleGroup ?? panel.group]}`),
       }),
     });
-  else if (state.status === "failed" && state.reason !== null)
-    status = t("checklist.panel.notSaved", { reason: t(`checklist.panel.${REASON_KEY[state.reason]}` as "checklist.panel.reasonFailed") });
-  else if (state.status === "correction") status = t("checklist.panel.notSaved", { reason: t("checklist.panel.reasonCorrection") });
+  else if (said.status === "failed" && said.reason !== null)
+    status = t("checklist.panel.notSaved", { reason: t(`checklist.panel.${REASON_KEY[said.reason]}` as "checklist.panel.reasonFailed") });
+  else if (said.status === "correction") status = t("checklist.panel.notSaved", { reason: t("checklist.panel.reasonCorrection") });
   else if (dirty) status = t("checklist.panel.unsaved");
   else if (groupView?.updatedAt)
     status = t("checklist.panel.savedBy", {
@@ -190,7 +213,10 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   else status = t("checklist.panel.neverSaved");
 
   const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
-  const statusColor = correcting || state.status === "failed" ? "text-rose-700" : "text-slate-600";
+  // Nothing turns red by a save the page made.
+  const statusColor = autoSpeaks && auto?.state !== "sending" ? "text-amber-700" : !autoSpeaks && (correcting || said.status === "failed") ? "text-rose-700" : "text-slate-600";
+  const isSaved = !dirty && !autoSpeaks && said.status === "idle";
+  const silent = (autoSpeaks && auto?.state === "sending") || (isSaved && !pressed);
   const title = t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) });
 
   return (
@@ -269,7 +295,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
               {state.status === "saving" ? t("checklist.panel.saving") : t("checklist.panel.save")}
             </Button>
           )}
-          <p role="status" aria-live="polite" className={`min-w-0 break-words text-sm ${statusColor}`}>
+          <p role="status" aria-live={silent ? "off" : "polite"} className={`min-w-0 break-words text-sm ${statusColor}`}>
             {status}
           </p>
         </div>

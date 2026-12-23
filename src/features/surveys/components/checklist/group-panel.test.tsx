@@ -23,7 +23,7 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
   useSession: (): SessionSnapshot => ({ status: session.status, user: { userId: A } }) as SessionSnapshot,
 }));
 
-import { type ChecklistController, ChecklistProvider, type CommandOutcome, NO_AUTOSAVE } from "./checklist-context";
+import { type ChecklistController, ChecklistProvider, type CommandOutcome, type GroupAutosave, NO_AUTOSAVE } from "./checklist-context";
 import { turnOf } from "./media-fixtures.test-support";
 import { AmenitiesPanel } from "./amenities-panel";
 import { ConditionPanel } from "./condition-panel";
@@ -499,6 +499,124 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     fireEvent.change(g6.getByLabelText(/^Date the owner said it/), { target: { value: "2026-10-23" } });
     await press(g6.getByRole("button", { name: "Save" }));
     expect(document.activeElement).toBe(g6.getByRole("combobox", { name: /^Who heard it/ }));
+  });
+});
+
+describe("GroupPanel: what the page saves by itself (survey-checklist autosave spec, section 5)", () => {
+  const texts = en.OwnerLeads.checklist.panel;
+  const live = () => within(panel()).getByRole("status").getAttribute("aria-live");
+  const auto = (state: GroupAutosave["state"], held: GroupAutosave["held"] = null): Partial<ChecklistController> => ({
+    autosave: { ...NO_AUTOSAVE, groups: { dimensions: { state, held } } },
+  });
+  /** A panel drawn again as the page goes on: `now(...)` gives it the page's next state. */
+  function openPage(...outcomes: CommandOutcome[]) {
+    const save = vi.fn(() => Promise.resolve(outcomes.shift() ?? { kind: "saved" }));
+    const base = { save: save as unknown as ChecklistController["save"] };
+    const { rerender } = render(inPage(controller(base)));
+    return { save, now: (overrides: Partial<ChecklistController>) => rerender(inPage(controller({ ...base, ...overrides }))) };
+  }
+  const savedView = (): ChecklistView => ({
+    ...VIEW,
+    groups: { ...VIEW.groups, dimensions: { ...VIEW.groups?.dimensions, updatedAt: "2026-10-23T03:00:00Z", updatedByName: "Anh Sale" } },
+  });
+  const forget = () => act(async () => tabDrafts.resetFor(null));
+
+  it("status_automaticSaving_isSilent", async () => {
+    const { now } = openPage();
+    type(0, "Two rooms");
+    now(auto("sending"));
+    expect([status(), live()]).toEqual([texts.saving, "off"]);
+    expect(saveButton().disabled).toBe(false);
+    expect(note(0).disabled).toBe(false);
+    await forget();
+    now({ view: savedView(), answers: { dimensions: 1 } });
+    expect(status()).toMatch(/^Saved .* by Anh Sale$/);
+    expect(live()).toBe("off");
+
+    type(0, "Three rooms");
+    now(auto("network"));
+    expect(live()).toBe("polite");
+    now(auto("waiting", { reason: "correction", count: 1 }));
+    expect(live()).toBe("polite");
+  });
+
+  it("status_pressedSave_isAnnounced", async () => {
+    const { now } = openPage();
+    type(0, "Two rooms");
+    await press(saveButton());
+    now({ view: savedView() });
+    expect(status()).toMatch(/^Saved /);
+    expect(live()).toBe("polite");
+  });
+
+  it("status_someSavedOthersWait_showsTheWaitingText", () => {
+    const { now } = openPage();
+    type(1, "Attic room");
+    now({ ...auto("waiting", { reason: "correction", count: 1 }), view: savedView(), answers: { dimensions: 1 } });
+    expect(status()).toBe(texts.heldCorrection);
+  });
+
+  it.each([
+    [1, "Not saved yet: 1 entry is not complete. Choose Save to see where."],
+    [2, "Not saved yet: 2 entries are not complete. Choose Save to see where."],
+  ])("status_incompleteEntries_countsThem: %i", (count, text) => {
+    const { now } = openPage();
+    type(0, "Two rooms");
+    now(auto("waiting", { reason: "invalid", count }));
+    expect(status()).toBe(text);
+  });
+
+  it("marksOfAnEarlierSave_automaticSave_leavesThem", async () => {
+    const { now } = openPage(refused("content.spaces.0.layoutNote"));
+    type(0, "Two rooms");
+    type(1, "Attic room");
+    await press(saveButton());
+    now(auto("sending"));
+    expect(note(0).getAttribute("aria-invalid")).toBe("true");
+    now({ answers: { dimensions: 1 } });
+    expect(note(0).getAttribute("aria-invalid")).toBe("true");
+    expect(status()).toBe("Not saved: some details are not valid.");
+  });
+
+  it("marks_groupSavedWhole_areGone", async () => {
+    const { now } = openPage(refused("content.spaces.0.layoutNote"));
+    type(0, "Two rooms");
+    await press(saveButton());
+    await forget();
+    now({ view: savedView(), answers: { dimensions: 1 } });
+    expect(note(0).hasAttribute("aria-invalid")).toBe(false);
+    expect(status()).toMatch(/^Saved /);
+  });
+
+  it("ownInvalid_thenNoNetwork_saysTheNetwork_marksStay", async () => {
+    const { now } = openPage(refused("content.spaces.0.layoutNote"));
+    type(0, "Two rooms");
+    await press(saveButton());
+    now(auto("network"));
+    expect(status()).toBe(texts.notSavedNetwork);
+    expect(note(0).getAttribute("aria-invalid")).toBe("true");
+    now(auto("waiting", { reason: "group", count: 1 }));
+    expect(status()).toBe("Not saved: some details are not valid.");
+  });
+
+  it("pressedSave_answerLost_sentAgain_saysSaved", async () => {
+    const { now } = openPage({ kind: "failed", error: { kind: "retry" } });
+    type(0, "Two rooms");
+    await press(saveButton());
+    expect(status()).toBe(texts.notSavedNetwork);
+    now(auto("sending"));
+    expect(status()).toBe(texts.saving);
+    await forget();
+    now({ view: savedView(), answers: { dimensions: 1 } });
+    expect(status()).toMatch(/^Saved /);
+  });
+
+  it("pressedSave_answerLost_thenRefused_saysTheGroupNeedsALook", async () => {
+    const { now } = openPage({ kind: "failed", error: { kind: "retry" } });
+    type(0, "Two rooms");
+    await press(saveButton());
+    now(auto("waiting", { reason: "group", count: 1 }));
+    expect(status()).toBe(texts.heldGroup);
   });
 });
 
