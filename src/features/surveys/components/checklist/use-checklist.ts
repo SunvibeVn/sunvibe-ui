@@ -101,8 +101,8 @@ export type AutosaveCommands = {
   answeredBy(view: ChecklistView): void;
   forgetKept(): void;
   read(): Promise<ChecklistView | null>;
-  /** The draft text that the page itself wrote last for a group. */
-  written(group: ChecklistGroupPath): string | null;
+  /** The draft text that the page itself wrote for a group, once: the same text later is the person's. */
+  takeWritten(group: ChecklistGroupPath): string | null;
   /** Grows at the end of every read, answered or not. */
   readEnds: number;
 };
@@ -328,8 +328,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // The checklist is gone for this user (W16-32): its data goes, nothing stays in the hidden route. So does what was
     // typed for the lead; after a 404 that may be about one photo only, no more than this checklist and the reason of
     // a requalification (survey-schedule spec 6.2, SV-158).
+    const ownLeadId = pageKey()?.leadId ?? urlLeadId;
     sendsRef.current = null;
-    for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
+    for (const leadId of new Set([urlLeadId, ownLeadId])) {
       if (gone === "lead") {
         forgetLeadDrafts(tabDrafts, { userId, leadId });
         continue;
@@ -340,9 +341,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     viewRef.current = null;
     setLoaded(null);
     setSpaceCodes(NO_CODES);
+    // The answer to a save that left with the person moves nobody: they are on another page by now.
+    if (!live.current) return;
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, urlLeadId, checklistId, router]);
+  }, [userId, urlLeadId, checklistId, router, pageKey]);
 
   /**
    * Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. A refusal
@@ -400,14 +403,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   }, [userId, read]);
 
   // The page was left and opened again while a save of it was out: the answer of that save moves the drafts and only the
-  // view of the page that sent it, so this one reads (survey-checklist AS-D13).
+  // view of the page that sent it, so this one reads (survey-checklist AS-D13), also when its first read is still on its
+  // way: the server may have answered that one before it stored the save.
   useEffect(() => {
     let before = kept()?.id ?? null;
     return tabDrafts.subscribe(() => {
       const now = kept()?.id ?? null;
       const gone = before !== null && now !== before && !endedRef.current.has(before);
       before = now;
-      if (gone && sendsRef.current !== null && signedInUserId() === userId) void read();
+      const showsOrReads = sendsRef.current !== null || newest.current > settled.current;
+      if (gone && showsOrReads && signedInUserId() === userId) void read();
     });
   }, [kept, read, userId]);
 
@@ -741,7 +746,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       },
       forgetKept,
       read,
-      written: (group) => writtenRef.current.get(`checklist:${checklistId}:${group}`) ?? null,
+      takeWritten(group) {
+        const form = `checklist:${checklistId}:${group}`;
+        const text = writtenRef.current.get(form) ?? null;
+        writtenRef.current.delete(form);
+        return text;
+      },
       readEnds,
     }),
     [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds],

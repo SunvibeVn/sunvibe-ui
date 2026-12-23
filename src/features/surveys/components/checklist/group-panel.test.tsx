@@ -540,6 +540,17 @@ describe("GroupPanel: what the page saves by itself (survey-checklist autosave s
     expect(live()).toBe("polite");
   });
 
+  it("status_unsaved_isSilent", async () => {
+    const { now } = openPage();
+    type(0, "Two rooms");
+    expect([status(), live()]).toEqual([texts.unsaved, "off"]);
+    await press(saveButton());
+    now({ view: savedView() });
+    expect(live()).toBe("polite");
+    type(0, "Three rooms");
+    expect([status(), live()]).toEqual([texts.unsaved, "off"]);
+  });
+
   it("status_pressedSave_isAnnounced", async () => {
     const { now } = openPage();
     type(0, "Two rooms");

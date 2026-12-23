@@ -215,8 +215,9 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
   // Nothing turns red by a save the page made.
   const statusColor = autoSpeaks && auto?.state !== "sending" ? "text-amber-700" : !autoSpeaks && (correcting || said.status === "failed") ? "text-rose-700" : "text-slate-600";
-  const isSaved = !dirty && !autoSpeaks && said.status === "idle";
-  const silent = (autoSpeaks && auto?.state === "sending") || (isSaved && !pressed);
+  // Read out are the result of Save, a failure and a reason to wait; not that something was typed or went by itself.
+  const isPlain = !autoSpeaks && said.status === "idle";
+  const silent = (autoSpeaks && auto?.state === "sending") || (isPlain && (dirty || !pressed));
   const title = t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) });
 
   return (

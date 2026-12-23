@@ -18,7 +18,6 @@ import type {
   ChecklistView,
 } from "../../types";
 
-/** What a save or a takeover gave the part that sent it; page-level outcomes (404, read-only) are handled already. */
 /** What the page does with the edits of a group by itself (survey-checklist, autosave spec section 5). */
 export type GroupAutosave = {
   state: "sending" | "session" | "network" | "refused" | "waiting";
@@ -42,6 +41,7 @@ export const NO_AUTOSAVE: Autosave = {
   sendReady: () => Promise.resolve({ kind: "sent", view: null }),
 };
 
+/** What a save or a takeover gave the part that sent it; page-level outcomes (404, read-only) are handled already. */
 export type CommandOutcome =
   | { kind: "saved" }
   /** `refused`: the server answered and does not take this body, though the class of the error is `retry` (AS-D7c). */

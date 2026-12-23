@@ -157,9 +157,11 @@ async function answer(request: Request): Promise<Response> {
   }
   server.reads += 1;
   const reply = server.readReply;
+  // A read answers what was stored when it arrived, however late its answer is.
+  const asked = server.view;
   if (reply === "hold") await new Promise<void>((resolve) => server.heldReads.push(resolve));
   if (reply === "lost") throw new TypeError("Failed to fetch");
-  return typeof reply === "string" ? json(200, server.view) : json(reply.status, reply.body);
+  return typeof reply === "string" ? json(200, asked) : json(reply.status, reply.body);
 }
 
 /** The time of the fake clock at which the page was opened; `Sent.at` counts from here. */
@@ -247,6 +249,7 @@ const see = (state: DocumentVisibilityState) => {
 const outOfSight = () => see("hidden");
 const inSight = () => see("visible");
 const online = () => acted(() => void window.dispatchEvent(new Event("online")));
+const releaseReads = () => acted(() => server.heldReads.splice(0).forEach((release) => release()));
 const readNow = () => acted(() => void page().reload());
 
 /** The checklist with something other than the empty content stored. */
@@ -327,6 +330,44 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
     expect(statusOf(3)).toMatch(/^Saved .* by Anh Sale$/);
     expect(draftOf("dimensions")).toBeNull();
     expect(kept()).toBeNull();
+  });
+
+  it("sameTextAsAfterTheLastAnswer_typedAgain_isSaved", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Front gat");
+    await wait(5_000);
+    await typeNote("Front gate");
+    await server.sent[0].end();
+    await typeNote("Front gat");
+    expect(draftOf("dimensions")).toBeNull();
+    await typeNote("Front gate");
+    await wait(20_000);
+    expect(storedNote()).toBe("Front gate");
+  });
+
+  it.each(["theTimer", "aLeavingMoment"])("riskChoice_putBack_nothingIsUnsaved: %s", async (when) => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    await act(async () => void fireEvent.click(region(5).getByRole("radio", { name: "None seen" })));
+    await act(async () => void fireEvent.click(region(5).getByRole("radio", { name: "Not checked" })));
+    if (when === "theTimer") await wait(5_000);
+    else await outOfSight();
+    expect(names()).toEqual([]);
+    expect(draftOf("safety")).toBeNull();
+  });
+
+  it("dueDuringAConflict_theViewCatchesUp_isSaved", async () => {
+    await open();
+    await act(async () => tabDrafts.set(checklistDraftKey({ ...KEY, group: "dimensions" }), writeChecklistDraft(2, { [NOTE_1]: "Two rooms" }, [])));
+    await wait(6_000);
+    expect(names()).toEqual([]);
+    otherSaves("Three rooms");
+    await readNow();
+    expect(noteSent(0)).toBe("Two rooms");
+    expect(server.sent[0].body.expectedVersion).toBe(2);
   });
 
   it("pressedSaveBetween_doesNotMoveTheAutomaticOnes", async () => {
@@ -680,6 +721,17 @@ describe("useAutosave: no answer (survey-checklist AS-13)", { timeout: 60_000 },
     expect(times()).toEqual([5_000, 10_000, 15_000, 30_000]);
   });
 
+  it("named429_ofManyWeeks_noTimerSpins", async () => {
+    const armed = vi.spyOn(globalThis, "setTimeout");
+    await open();
+    server.replies = [{ status: 429, retryAfter: 3_000_000 }];
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    // A browser fires a timer above this at once.
+    expect(Math.max(...armed.mock.calls.map(([, ms]) => ms ?? 0))).toBeLessThan(2 ** 31);
+  });
+
   it("named429_isKept", async () => {
     await open();
     server.replies = [{ status: 429, retryAfter: 30 }];
@@ -756,6 +808,29 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     await press(1);
     expect(names()).toEqual(["dimensions", "dimensions", "identification"]);
     expect(times()).toEqual([5_000, 5_000, 5_000]);
+  });
+
+  it.each(["aRemovedSpace", "aSubmit"])("answerLost_ofG2_thenACommand_theLostOneGoesFirst: %s", async (what) => {
+    await open();
+    server.replies = ["storedButLost"];
+    await edit("parts", { [ROUTE]: plain("VALUE", "Front gate") });
+    await wait(5_000);
+    if (what === "aRemovedSpace") {
+      await edit("identification", { [unitKey.space(P2)]: null });
+      await press(1);
+    } else {
+      await act(async () => void page().submit());
+      await flush();
+    }
+    expect(names()).toEqual(["parts", "parts", what === "aSubmit" ? "submission" : "identification"]);
+    expect(server.sent[1].body).toEqual(server.sent[0].body);
+    expect(server.view.groups?.parts?.version).toBe(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("parts")).toBeNull();
+    // The submit carries the version of the checklist after the lost save; the other one is stored on its own group's.
+    if (what === "aSubmit") expect(server.sent[2].body.expectedVersion).toBe((server.view.version ?? 0) - 1);
+    else expect(server.view.groups?.identification?.version).toBe(2);
+    expect(server.mostOut).toBe(1);
   });
 
   it("answerLost_valuePutBack_isUnsavedUntilItWasSent", async () => {
@@ -862,6 +937,19 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(autosave("dimensions")?.state).toBe("refused");
     expect(kept()).toBeNull();
     expect(note().value).toBe("Two rooms");
+  });
+
+  it("three5xx_valuePutBack_nothingIsUnsaved", async () => {
+    await open();
+    server.replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeNote("");
+    expect(draftOf("dimensions")).not.toBeNull();
+    await wait(40_000);
+    expect(names()).toHaveLength(3);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")).toBeNull();
   });
 
   it("three5xx_bodyStored_isSaved", async () => {
@@ -1081,6 +1169,62 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(conflictOf(3)).toBe(false);
   });
 
+  it("pageMountedAnew_answerBeforeItsFirstRead_readsAgain", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    server.readReply = "hold";
+    await mountAnew();
+    server.readReply = "ok";
+    await server.sent[0].end();
+    // The first read was answered before the save was stored.
+    await releaseReads();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(note().value).toBe("A");
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_beforeItsFirstRead_theOldPageStillSendsTheRest", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    server.readReply = "hold";
+    await mountAnew();
+    expect(names()).toEqual(["identification"]);
+    await server.sent[0].end();
+    expect(names()).toEqual(["identification", "dimensions"]);
+  });
+
+  it("signOut_leavingRunSendsNothing_andALateAnswerWritesNothing", async () => {
+    // The page is loaded again after the sign-out; jsdom only says that it cannot.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    await outOfSight();
+    expect(names()).toEqual(["identification"]);
+    document.cookie = "sv_signed_in=; path=/; max-age=0";
+    await acted(() => void window.dispatchEvent(new Event("focus")));
+    await server.sent[0].end();
+    await wait(30_000);
+    expect(names()).toEqual(["identification"]);
+    expect([draftOf("identification"), draftOf("dimensions"), kept()]).toEqual([null, null, null]);
+  });
+
+  it("pageLeft_itsSaveAnswered404_dropsTheEdits_andMovesNobody", async () => {
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    await server.sent[0].end({ status: 404 });
+    expect([draftOf("dimensions"), kept()]).toEqual([null, null]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("submitFailed_theChecklistGoesOnSaving", async () => {
     await open();
     server.replies = [{ status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } }];
@@ -1167,6 +1311,12 @@ describe("useAutosave: the session and another device (survey-checklist AS-17, A
     expect(conflictOf(3)).toBe(false);
     await wait(10_000);
     expect(names()).toEqual([]);
+  });
+
+  it("draftOnANewerVersionThanTheView_isNotDropped", async () => {
+    await act(async () => tabDrafts.set(checklistDraftKey({ ...KEY, group: "dimensions" }), writeChecklistDraft(2, { [NOTE_1]: null }, [])));
+    await open();
+    expect(draftOf("dimensions")).not.toBeNull();
   });
 
   it("olderDraft_whileItsSaveIsKept_stays", async () => {

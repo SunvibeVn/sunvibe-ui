@@ -46,8 +46,7 @@ export function SubmitPanel() {
     void guard.run(async () => {
       setPreparing(true);
       setFailure(null);
-      const ready = await autosave.sendReady();
-      setPreparing(false);
+      const ready = await autosave.sendReady().finally(() => setPreparing(false));
       if (ready.kind === "no-answer") {
         setFailure({ texts: [ready.reason === "session" ? "checklist.panel.notSavedSession" : "checklist.panel.notSavedNetwork"] });
       } else if (submitPanelState(ready.view ?? view).kind === "available") setOpen(true);

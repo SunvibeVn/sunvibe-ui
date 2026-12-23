@@ -12,7 +12,6 @@ import {
   type RefusedEdits,
   refusedEdits,
   sameEdits,
-  type SavePlan,
 } from "../../lib/checklist/autosave-flow";
 import { AUTOSAVE, changed, dueAt, type GroupTiming, nextTryAt, settled, signalTryAt, started } from "../../lib/checklist/autosave-state";
 import { checklistDraftKey, readChecklistDraft, rebaseDraft, type UnansweredSave } from "../../lib/checklist/checklist-draft";
@@ -37,13 +36,15 @@ type Shown = Pick<Autosave, "groups" | "offline">;
 
 const NOTHING_SHOWN: Shown = { groups: {}, offline: [] };
 const NO_CHANGE: GroupTiming = { firstChangeAt: null, lastChangeAt: null, startedAt: null };
+/** The longest time a browser waits; a longer one fires at once. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 const isSessionEnd = (end: CommandEnd) => end.kind === "unanswered" && (end.error.kind === "unavailable" || end.error.kind === "signed-out");
 const boxOf = (group: ChecklistGroupPath) => document.getElementById(`cl-group-${group}`);
 const isFocused = (group: ChecklistGroupPath) => boxOf(group)?.contains(document.activeElement) === true;
 const inSight = () => document.visibilityState !== "hidden";
 
-/** The saver whose page was opened last, by checklist: one that was left stops when another page goes on with the drafts. */
+/** The saver whose page showed the checklist last: one that was left stops when another page goes on with the drafts. */
 const newestSaver = new Map<string, object>();
 
 /**
@@ -85,7 +86,8 @@ function createSaver() {
   const textOf = (group: ChecklistGroupPath) => (page?.key ? (tabDrafts.get(checklistDraftKey({ ...page.key, group })) ?? "") : "");
   const draftOf = (group: ChecklistGroupPath) => readChecklistDraft(textOf(group));
   const maySend = () => page !== null && page.signedIn && readToAwait === null;
-  const isNewest = () => newestSaver.get(page?.key?.checklistId ?? "") === self;
+  const isNewest = () => (newestSaver.get(page?.key?.checklistId ?? "") ?? self) === self;
+  const isOnVersionOf = (view: ChecklistView, group: ChecklistGroupPath) => draftOf(group)?.version === (view.groups?.[group]?.version ?? 0);
 
   function planOf(group: ChecklistGroupPath, view: ChecklistView, leaving: boolean) {
     const rules = checklistRulesOf(view, page?.key?.userId ?? "");
@@ -132,6 +134,7 @@ function createSaver() {
       const text = textOf(group);
       if (text === (texts.get(group) ?? "")) continue;
       texts.set(group, text);
+      const written = page.commands.takeWritten(group);
       const before = refused.get(group);
       if (text === "" || (before && before.onVersion !== null && before.onVersion !== draftOf(group)?.version)) {
         refused.delete(group);
@@ -139,7 +142,7 @@ function createSaver() {
       }
       if (text === "") timings.set(group, settled(timingOf(group)));
       // What the page wrote itself after an answer is no change by the person.
-      else if (text !== page.commands.written(group)) touch(group);
+      else if (text !== written) touch(group);
     }
     show();
     look();
@@ -202,9 +205,18 @@ function createSaver() {
 
   const planned = (group: ChecklistGroupPath, view: ChecklistView, leaving: boolean): (() => Promise<CommandEnd>) | null => {
     const { save } = planOf(group, view, leaving);
-    return save === null || page === null ? null : sendOf(save, page.commands);
+    const commands = page?.commands;
+    return save === null || !commands ? null : () => commands.send(save);
   };
-  const sendOf = (save: SavePlan, commands: AutosaveCommands) => () => commands.send(save);
+
+  /** Edits that say nothing else than the stored content are none; true when the group had only such. */
+  function dropIfStored(group: ChecklistGroupPath, view: ChecklistView): boolean {
+    if (page?.key == null || !isOnVersionOf(view, group)) return false;
+    const { save, held } = planOf(group, view, true);
+    if (save !== null || held !== null) return false;
+    tabDrafts.clear(checklistDraftKey({ ...page.key, group }));
+    return true;
+  }
 
   /** Sends when nothing else runs; after the end the page looks again. */
   function start(send: () => Promise<CommandEnd>): void {
@@ -217,7 +229,7 @@ function createSaver() {
   }
 
   function arm(at: number): void {
-    timer = setTimeout(look, Math.max(0, Math.ceil(at - now())));
+    timer = setTimeout(look, Math.min(LONGEST_TIMER_MS, Math.max(0, Math.ceil(at - now()))));
   }
 
   /** The one place that decides what goes next by itself, or when to look again. */
@@ -274,7 +286,10 @@ function createSaver() {
       atOnce.delete(group);
       const send = planned(group, view, false);
       if (send !== null) return start(send);
-      timings.set(group, settled(timingOf(group)));
+      // The change of the draft looks again.
+      if (dropIfStored(group, view)) return;
+      // During a conflict the change stays due: it goes when the versions meet again.
+      if (draftOf(group) === null || isOnVersionOf(view, group)) timings.set(group, settled(timingOf(group)));
     }
   }
 
@@ -332,7 +347,10 @@ function createSaver() {
         const failed = noAnswer(
           await step((commands) => {
             const view = commands.view();
-            return view?.editable === true && commands.kept() === null ? planned(group, view, true) : null;
+            if (view?.editable !== true || commands.kept() !== null) return null;
+            const send = planned(group, view, true);
+            if (send === null) dropIfStored(group, view);
+            return send;
           }),
         );
         if (failed !== null) return failed;
@@ -369,7 +387,7 @@ function createSaver() {
     for (const group of CHECKLIST_GROUP_PATHS) {
       const draft = draftOf(group);
       const now = view.groups?.[group];
-      if (draft === null || kept?.group === group || draft.version === (now?.version ?? 0)) continue;
+      if (draft === null || kept?.group === group || draft.version >= (now?.version ?? 0)) continue;
       const { edits, dropped } = rebaseDraft(draft, group, now?.content, contextOf(view));
       if (Object.keys(edits).length === 0 && dropped.length === 0) tabDrafts.clear(checklistDraftKey({ ...page.key, group }));
     }
@@ -388,9 +406,6 @@ function createSaver() {
     // Out of sight nothing is tried; coming into sight is a signal of its own.
     if (inSight()) signal();
   }
-  function focusEntered(): void {
-    show();
-  }
 
   return {
     subscribe(listener: () => void): () => void {
@@ -403,6 +418,7 @@ function createSaver() {
     update(next: PageNow): void {
       const before = page;
       page = { ...next, key: next.key ?? before?.key ?? null };
+      if (live && next.view !== null && page.key) newestSaver.set(page.key.checklistId, self);
       page.commands.watch({ sent, ended });
       if (before?.signedIn === false && next.signedIn) notSooner = Number.NEGATIVE_INFINITY;
       if (readToAwait !== null && next.commands.readEnds > readToAwait) {
@@ -423,14 +439,14 @@ function createSaver() {
     /** The page is on screen. Drafts found there count as typed now, and a save without an answer goes after the read. */
     open(): () => void {
       live = true;
-      if (page?.key) newestSaver.set(page.key.checklistId, self);
       signalAt = now();
       texts.clear();
+      for (const group of CHECKLIST_GROUP_PATHS) page?.commands.takeWritten(group);
       const stopDrafts = tabDrafts.subscribe(drafted);
       const stopFree = page?.commands.flow.onFree(look);
       document.addEventListener("visibilitychange", sightChanged);
       document.addEventListener("focusout", focusLeft);
-      document.addEventListener("focusin", focusEntered);
+      document.addEventListener("focusin", show);
       window.addEventListener("online", networkBack);
       drafted();
       return () => {
@@ -439,7 +455,7 @@ function createSaver() {
         stopFree?.();
         document.removeEventListener("visibilitychange", sightChanged);
         document.removeEventListener("focusout", focusLeft);
-        document.removeEventListener("focusin", focusEntered);
+        document.removeEventListener("focusin", show);
         window.removeEventListener("online", networkBack);
         if (timer !== null) clearTimeout(timer);
         timer = null;
