@@ -310,6 +310,7 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
 const LEAD_FORMS = Object.keys({
   activity: 0,
   entryStatus: 0,
+  entryCallBack: 0,
   duplicate: 0,
   noteKey: 0,
   assignNote: 0,

@@ -454,6 +454,7 @@ describe("ChecklistPage, a 403 of what it reads (SV-158)", { timeout: 20_000 }, 
 const LEAD_FORMS = Object.keys({
   activity: 0,
   entryStatus: 0,
+  entryCallBack: 0,
   duplicate: 0,
   noteKey: 0,
   assignNote: 0,
