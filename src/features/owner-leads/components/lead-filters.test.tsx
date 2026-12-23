@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -229,7 +229,7 @@ describe("the request code field (SV-198)", () => {
     expect(field().getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(field().getAttribute("aria-describedby") ?? "")?.textContent).toBe(INVALID);
     expect(field().value).toBe(typed);
-    expect(document.activeElement).toBe(field());
+    await waitFor(() => expect(document.activeElement).toBe(field()));
     expect(onFilter).not.toHaveBeenCalled();
 
     fireEvent.change(field(), { target: { value: `${typed}S` } });
@@ -291,7 +291,7 @@ describe("the request code field (SV-198)", () => {
     fireEvent.change(field(), { target: { value: "0912345678" } });
     find();
     await screen.findByText(INVALID);
-    expect(document.activeElement).toBe(field());
+    await waitFor(() => expect(document.activeElement).toBe(field()));
 
     // Next keeps a route left by a client-side navigation mounted but hidden, and runs its effects again when shown.
     rerender(view("hidden"));

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
@@ -202,7 +202,7 @@ describe("SelectionStep refused twice for the same reason (SV-161)", () => {
     render(view(controllerFor(partsNew)));
     fireEvent.click(saveButton());
     const problem = await screen.findByRole("alert");
-    expect(document.activeElement).toBe(problem);
+    await waitFor(() => expect(document.activeElement).toBe(problem));
 
     saveButton().focus();
     await act(async () => void fireEvent.click(saveButton()));
@@ -213,7 +213,9 @@ describe("SelectionStep refused twice for the same reason (SV-161)", () => {
   it("emptyChoice_partChosenAfterwards_leavesTheFocusOnThePart", async () => {
     render(view(controllerFor(partsNew)));
     fireEvent.click(saveButton());
-    await screen.findByRole("alert");
+    const problem = await screen.findByRole("alert");
+    // The problem takes the focus first; only then does the person go on to the part.
+    await waitFor(() => expect(document.activeElement).toBe(problem));
     box("P103").focus();
     fireEvent.click(box("P103"));
     expect(document.activeElement).toBe(box("P103"));
