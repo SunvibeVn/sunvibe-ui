@@ -13,7 +13,6 @@ type FieldProblemProps = {
 export function FieldProblem({ id, refusal, children }: FieldProblemProps) {
   const ref = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    ref.current?.focus();
   }, [refusal]);
   return (
     <p ref={ref} id={id} tabIndex={-1} role="alert" className="text-sm text-rose-600 focus:outline-none">

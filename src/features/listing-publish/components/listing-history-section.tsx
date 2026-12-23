@@ -77,7 +77,6 @@ export function ListingHistorySection({
     arrived.current = true;
     if (window.location.hash !== HISTORY_HASH) return;
     sectionRef.current?.scrollIntoView({ block: "start" });
-    headingRef.current?.focus({ preventScroll: true });
   });
 
   const retry = () => {

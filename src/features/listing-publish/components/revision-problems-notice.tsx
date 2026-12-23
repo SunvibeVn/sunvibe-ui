@@ -24,7 +24,6 @@ export function RevisionProblemsNotice({
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    if (focusOnMount) listRef.current?.focus();
   }, [focusOnMount]);
 
   if (problems.length === 0) return null;

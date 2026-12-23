@@ -54,7 +54,6 @@ export function RequestCodeForm({ code, onCode }: RequestCodeFormProps) {
   useEffect(() => {
     if (!check.invalid || focusedFor.current === check) return;
     focusedFor.current = check;
-    document.getElementById(inputId)?.focus();
   }, [check, inputId]);
 
   return (
