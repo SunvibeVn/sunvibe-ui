@@ -1,6 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   assigneeOption,
   byLabel,
@@ -202,7 +203,7 @@ test.describe("Requalification of a passed survey (property-create requalificati
     // The lead was put on hold meanwhile: the mark no longer sends it back to Contacted.
     await refuseAsStale(leader);
     await leader.route(LEAD_READ, async (route) => {
-      const response = await route.fetch();
+      const response = await forwardRequest(route);
       await route.fulfill({ response, json: { ...(await response.json()), status: "ON_HOLD" } });
     });
     await submit.click();

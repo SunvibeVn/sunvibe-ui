@@ -57,11 +57,14 @@ const isListening = (url: string): boolean =>
 export const runMetadata = (baseUrl: string): RunVersions | undefined =>
   process.env.TEST_WORKER_INDEX === undefined ? { ...readVersions(), uiServerReused: isListening(baseUrl) } : undefined;
 
-/** The reporters of the four suites; --reporter on the command line replaces them, the metadata stays. */
+/** The reporters of a suite; --reporter on the command line replaces them, the metadata stays. */
 export const RUN_REPORTERS: ReporterDescription[] = [
   ...(process.env.CI ? ([["github"], ["html", { open: "never" }]] satisfies ReporterDescription[]) : ([["list"]] satisfies ReporterDescription[])),
   [path.join(__dirname, "evidence-reporter.ts")],
 ];
+
+/** The same without the HTML report, for the suites that work signed in throughout: phone, legacy and workspace. */
+export const SIGNED_IN_REPORTERS = RUN_REPORTERS.filter(([name]) => name !== "html");
 
 const SHOWN_FILES = 5;
 

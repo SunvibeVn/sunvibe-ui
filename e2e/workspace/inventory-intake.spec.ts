@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Locator, type Page, request, test } f
 
 import { API_URL } from "../support/api";
 import { CUSTOMER, expectSignedInAccount } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   DESKTOP,
   detailHeader,
@@ -276,7 +277,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await sale.route(
       BLOCK_READ,
       async (route) => {
-        const response = await route.fetch();
+        const response = await forwardRequest(route);
         const block = (await response.json()) as { version: number };
         await route.fulfill({ response, json: { ...block, version: block.version + 1 } });
       },
