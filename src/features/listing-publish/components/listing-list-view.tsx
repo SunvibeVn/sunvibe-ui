@@ -103,6 +103,7 @@ export function ListingListView() {
   useLayoutEffect(
     () => () => {
       setRead(null);
+      setAttempt((previous) => (previous.readAgainOf === null ? previous : { ...previous, readAgainOf: null }));
     },
     [],
   );

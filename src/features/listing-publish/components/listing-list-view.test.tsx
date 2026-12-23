@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -403,6 +404,24 @@ describe("ListingListView (listing-publish E06-S16a, US-7 AC-5, spec section 6, 
     address.query = "visible=false";
     view.rerender(viewTree());
     await waitFor(() => expect(getListings).toHaveBeenCalledTimes(5));
+    await screen.findByRole("link", { name: ITEM.code });
+    expect(screen.queryByText(l.readAgain)).toBeNull();
+  });
+
+  it("listingListView_readAgainNotice_goneAfterHidden: a person who opens a listing and comes back to the same filter reads the list as on a first visit, without the notice (SV-375)", async () => {
+    vi.mocked(getListings)
+      .mockResolvedValueOnce(answered(listOf([ITEM], true, ITEM.listingId)))
+      .mockResolvedValueOnce(failed(400, [{ field: "cursor", message: "x" }]))
+      .mockResolvedValue(answered(listOf([ITEM])));
+    const tree = (mode: "visible" | "hidden") => <Activity mode={mode}>{viewTree()}</Activity>;
+    const view = render(tree("visible"));
+    fireEvent.click(await screen.findByRole("button", { name: l.loadMore }));
+    expect(await screen.findByText(l.readAgain)).toBeTruthy();
+
+    view.rerender(tree("hidden"));
+    view.rerender(tree("visible"));
+
+    await waitFor(() => expect(getListings).toHaveBeenCalledTimes(4));
     await screen.findByRole("link", { name: ITEM.code });
     expect(screen.queryByText(l.readAgain)).toBeNull();
   });

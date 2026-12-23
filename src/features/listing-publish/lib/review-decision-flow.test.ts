@@ -136,7 +136,7 @@ describe("review decision flow (listing-publish E06-S4, spec section 6, E06S4-D5
     expect(shown(both.outcome)).toEqual(["Complete the decision: choose what it needs and write a note."]);
   });
 
-  // The photos a return names (listing-publish E06-S13, spec section 6, S13-AC-11).
+  // The photos a return names (listing-publish E06-S13, spec section 6, S13-AC-12).
 
   const NAMING: DecisionFormValues = { ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"], notAcceptedPhotoIds: ["P1", "P2"] };
 
