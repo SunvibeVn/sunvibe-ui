@@ -2,6 +2,8 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 
+import focusReadWaits from "./scripts/eslint/focus-read-waits.mjs";
+
 // In flat config a later block replaces the options of a rule, so every block below repeats this pattern.
 const FEATURE_PUBLIC_API = {
   group: [
@@ -80,6 +82,11 @@ const eslintConfig = defineConfig([
     rules: {
       "no-restricted-imports": ["error", { patterns: [FEATURE_PUBLIC_API, NOT_OWNER_LEADS, NOT_SURVEYS] }],
     },
+  },
+  {
+    files: ["src/**/*.test.tsx"],
+    plugins: { sunvibe: { rules: { "focus-read-waits": focusReadWaits } } },
+    rules: { "sunvibe/focus-read-waits": "error" },
   },
   {
     files: ["e2e/**/*.ts"],

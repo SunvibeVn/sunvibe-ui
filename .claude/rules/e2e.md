@@ -31,7 +31,9 @@ paths:
 - `next dev` hides what only a production server does (e2e/reset-link-address.spec.ts): tag such specs @production and
   run them with E2E_SERVER=production npm run e2e -- --grep @production. They need no API, because a production build
   refuses a non-https API URL. It is a switch of the main suite, not a suite of its own. One spec has the tag only because
-  CI has a browser in that run: e2e/forward-request.spec.ts.
+  CI has a browser in that run: e2e/forward-request.spec.ts. The public listing pages need a build with their switch on
+  and a stub of the API: tag those specs @build-only with @listing-build (the detail page) or @home-listings-build (home
+  and search). The CI job `e2e-listing-build` runs both sets, each with the command its specs name.
 - One worker, no retries: the specs send real requests and the API rate limits (login 10/min, refresh 30/min per IP;
   a public send-code 5/h, which only a restart of the API resets) are not raised for tests. Count them in the spec
   header, and stub an answer when the case is about what the page does with it.
@@ -40,25 +42,27 @@ paths:
   keeps trace off in its config). Never commit, upload or share traces of signed-in specs.
 - The HTML and blob reports keep Playwright's own errors in full, request headers included. Never run a signed-in suite
   (e2e:workspace, e2e:phone, e2e:legacy, and the specs of npm run e2e that sign in) with --reporter=html or
-  --reporter=blob, nor npm run e2e with CI set (its config then writes the HTML report) except for --grep @production;
-  never commit, upload or share such a report. The list and JSON reporters are enough.
+  --reporter=blob, nor npm run e2e with CI set (its config then writes the HTML report) except for the sets a CI job
+  runs (@production, @listing-build, @home-listings-build); never commit, upload or share such a report. The list and
+  JSON reporters are enough.
   Treat `test-results/` of a signed-in run like its traces: never commit, upload or share it.
 - A `page.route` handler that needs the API's own answer calls forwardRequest(route) (e2e/support/forward-request.ts), never
   `route.fetch()`: its error text is fixed (ESLint refuses the bare call). A spec types the password of a seed account with
   fillSeedPassword (e2e/support/auth.ts); ESLint refuses another call that types an account's `password`.
-- After a click that sends a request first, wait for the next address with `{ timeout: MOVE_ON_TIMEOUT_MS }`
-  (e2e/support/auth.ts), or MAIL_SENT_TIMEOUT_MS when it sends an email: the default 5 s is shorter than the app's own
-  deadline for a call (15 s, 30 s for an email).
+- After a click that sends a request first, wait for the next address, or for the text its answer brings, with
+  `{ timeout: MOVE_ON_TIMEOUT_MS }` (e2e/support/auth.ts), or MAIL_SENT_TIMEOUT_MS when it sends an email: the default
+  5 s is shorter than the app's own deadline for a call (15 s, 30 s for an email). A stubbed answer needs neither.
 - Locate by role, label or text (getByRole, getByLabel, getByText); wait for a state (expect(...).toBeVisible(),
   toHaveURL) instead of a fixed timeout; a fixed wait needs a comment that says why.
 - A spec covers one user flow and names the acceptance criteria it proves (e.g. `W11-24`), like the existing specs.
 - Each spec owns its data (seed fixture ids or data it creates); specs depend on each other only through the
   workspace projects' order.
 - Adapted from ECC skills/e2e-testing (commit 76aaa77, MIT, Copyright (c) 2026 Affaan Mustafa); its parallel
-  workers, retries and trace-on-retry examples do not apply here. Its CI upload applies to one job only: the CI job
-  `e2e-production` runs the @production specs and uploads the Playwright report of a failed run (short retention). That
-  report is public. The job's --trace off covers a spec that sets no trace, but a spec's own test.use wins over it, so
-  a @production spec never sets trace to anything but off, sets no screenshot or video and starts no tracing itself.
-  A failed assertion still records the page around it with its form values: a @production spec signs nobody in and
-  types only throwaway values, never a credential or personal data. Open that artifact only from a run of reviewed code
-  of this repo, never from a fork's pull request. See hub-docs/setup/AI_FLOW.md, "External sources".
+  workers, retries and trace-on-retry examples do not apply here. Its CI upload applies to two jobs:
+  `e2e-production` (@production) and `e2e-listing-build` (@listing-build, @home-listings-build) upload the Playwright
+  report of a failed run (short retention). That report is public. The --trace off of each run covers a spec that sets
+  no trace, but a spec's own test.use wins over it, so a spec of either job never sets trace to anything but off, sets
+  no screenshot or video and starts no tracing itself. A failed assertion still records the page around it with its form
+  values: a spec of either job signs nobody in and types only throwaway values, never a credential or personal data.
+  Open that artifact only from a run of reviewed code of this repo, never from a fork's pull request. See
+  hub-docs/setup/AI_FLOW.md, "External sources".

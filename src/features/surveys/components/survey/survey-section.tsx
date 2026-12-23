@@ -116,7 +116,7 @@ export function SurveySection() {
     body = (
       <div className="space-y-3">
         <Alert tone="error">
-          <p>{survey.error.kind === "forbidden" ? t("survey.errors.forbidden") : t("survey.loadFailed")}</p>
+          <p>{t("survey.loadFailed")}</p>
           {survey.error.correlationId !== undefined && (
             <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: survey.error.correlationId })}</p>
           )}
