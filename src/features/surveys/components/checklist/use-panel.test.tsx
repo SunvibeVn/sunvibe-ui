@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { Activity, createElement, type ReactNode } from "react";
+import { Activity, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionSnapshot } from "@/features/auth/client";
@@ -44,7 +44,7 @@ function open(group: "terms" | "safety", key: string) {
   const view = viewOf(content);
   const page = pageController({ view, ctx: contextOf(view), locks: NO_LOCKS });
   let mode: "visible" | "hidden" = "visible";
-  const wrapper = ({ children }: { children: ReactNode }) => createElement(Activity, { mode }, inChecklist(children, null, page));
+  const wrapper = ({ children }: { children: ReactNode }) => <Activity mode={mode}>{inChecklist(children, null, page)}</Activity>;
   const { result, rerender } = renderHook(() => usePanel(group), { wrapper });
   const unit = () => result.current.units.get(key) as Record<string, unknown>;
   return {
@@ -106,10 +106,14 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     expect(panel.unit()).toMatchObject({ description: "Loose rail on the stairs", relayBasis: "Told in the office" });
   });
 
-  it("relay_putBackWithoutAFocusedField_keepsNoText", () => {
-    // A browser may give a clicked select no focus: nothing would say that the person went on.
+  it.each(["nothing", "the page around it"])("relay_putBackWhile_%s_hasTheFocus_keepsNoText", (focused) => {
+    // A browser may give a clicked select no focus, or give it to the page's <main tabIndex={-1}>.
     const panel = open("safety", RISK);
-    expect(document.activeElement).toBe(document.body);
+    const main = document.createElement("main");
+    main.tabIndex = -1;
+    document.body.append(main);
+    if (focused !== "nothing") main.focus();
+    expect(document.activeElement).toBe(focused === "nothing" ? document.body : main);
     panel.edit({ severity: "IMPORTANT", relayBasis: "Her message" });
     panel.edit({ severity: "MINOR" });
     panel.edit({ description: "Loose rail on the stairs" });

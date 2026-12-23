@@ -93,7 +93,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
       const ruled = changes.map(([unitKey, raw, isNew]) => {
         const { unit, typed } = settleRelay(raw, storedUnits.get(unitKey), page.userId, typedRelays.current.get(unitKey));
         // Without a focused field nothing would say that it was left (a select clicked in some browsers).
-        const inField = document.activeElement !== null && document.activeElement !== document.body;
+        const inField = document.activeElement?.matches("input, select, textarea, button") === true;
         if (typed !== undefined && inField) typedRelays.current.set(unitKey, typed);
         else typedRelays.current.delete(unitKey);
         return [unitKey, unit, isNew] as const;
