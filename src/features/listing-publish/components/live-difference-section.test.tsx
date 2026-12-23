@@ -56,7 +56,7 @@ const LIVE: ListingLiveRevision = {
 
 const ok = (data: ListingLiveDifference): ApiResult<ListingLiveDifference> => ({ ok: true, status: 200, replayed: false, data });
 const http = (status: number, code: string): ApiResult<ListingLiveDifference> => ({ ok: false, kind: "http", status, code, fieldErrors: [] });
-const compared = (changedParts: ListingLiveDifference["changedParts"]) => ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts });
+const compared = (changedParts: ListingLiveDifference["changedParts"]) => ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts, photos: null });
 
 /** A promise with its resolver, to hold an answer until the test lets it go. */
 function deferred<T>() {
@@ -114,12 +114,12 @@ describe("LiveDifferenceSection (listing-publish US-4 AC-2, spec section 6, E06S
   });
 
   it("liveDifferenceSection_noLiveAndIsLive_sentences: no live revision and the asked revision being the live one each say so", async () => {
-    vi.mocked(getListingRevisionLiveDifference).mockResolvedValueOnce(ok({ revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [] }));
+    vi.mocked(getListingRevisionLiveDifference).mockResolvedValueOnce(ok({ revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [], photos: null }));
     const view = renderSection();
     expect(await within(region()).findByText(l.noLive)).toBeTruthy();
     view.unmount();
 
-    vi.mocked(getListingRevisionLiveDifference).mockResolvedValueOnce(ok({ revisionNo: 3, comparison: "IS_LIVE_REVISION", live: null, changedParts: [] }));
+    vi.mocked(getListingRevisionLiveDifference).mockResolvedValueOnce(ok({ revisionNo: 3, comparison: "IS_LIVE_REVISION", live: null, changedParts: [], photos: null }));
     renderSection();
     expect(await within(region()).findByText(l.isLive)).toBeTruthy();
     expect(region().textContent).toBe(`${l.title}${l.isLive}`);
@@ -136,7 +136,7 @@ describe("LiveDifferenceSection (listing-publish US-4 AC-2, spec section 6, E06S
     expect(within(region()).queryByRole("status")).toBeNull();
     expect(within(region()).getByText("Changed: Title")).toBeTruthy();
 
-    reread.resolve(ok({ revisionNo: 3, comparison: "IS_LIVE_REVISION", live: null, changedParts: [] }));
+    reread.resolve(ok({ revisionNo: 3, comparison: "IS_LIVE_REVISION", live: null, changedParts: [], photos: null }));
     expect(await within(region()).findByText(l.isLive)).toBeTruthy();
     expect(within(region()).queryByText("Changed: Title")).toBeNull();
     expect(within(region()).queryByRole("status")).toBeNull();

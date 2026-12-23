@@ -60,6 +60,7 @@ const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: null,
   sizeBytes: 4,
+  cover: false,
 });
 type Answer = ApiResult<ListingPhotoItem>;
 const CREATED: Answer = { ok: true, status: 201, replayed: false, data: item("AWAITING_CONTENT") };

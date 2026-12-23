@@ -54,7 +54,7 @@ const DIFFERENCE: ApiResult<ListingLiveDifference> = {
   ok: true,
   status: 200,
   replayed: false,
-  data: { revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [] },
+  data: { revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [], photos: null },
 };
 
 describe("publication calls (listing-publish E06-S6, spec sections 4.1 to 4.3, U-1)", () => {

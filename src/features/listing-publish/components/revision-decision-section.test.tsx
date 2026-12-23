@@ -28,6 +28,7 @@ const RETURNED: ListingRevisionDecision = {
   decidedAt: "2026-11-22T03:00:00Z",
   checklistVersion: null,
   changeReasons: ["MISSING_INFORMATION", "OTHER"],
+  notAcceptedPhotoIds: [],
   rejectionGroup: null,
   note: "Thiếu diện tích.\nThêm ảnh phòng tắm.",
 };

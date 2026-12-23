@@ -158,6 +158,7 @@ describe("photo states, reasons and duplicate refusals (listing-publish E06-S12,
       addedAt: "2026-12-21T03:00:00Z",
       uploadDeadline: null,
       sizeBytes: 4,
+      cover: false,
       ...patch,
     }) as ListingPhotoItem;
   const note = (patch: Parameters<typeof photo>[0]) => {

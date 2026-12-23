@@ -24,6 +24,7 @@ const LIVING_ROOM: ListingPhotoItem = {
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: null,
   sizeBytes: 4,
+  cover: false,
 };
 const KITCHEN: ListingPhotoItem = {
   ...LIVING_ROOM,
@@ -40,7 +41,16 @@ const answered = (patch: Partial<ListingRevisionPhotos> = {}): ApiResult<Listing
   ok: true,
   status: 200,
   replayed: false,
-  data: { revisionNo: 2, photos: [LIVING_ROOM, KITCHEN], consent: { interior: true, exterior: false }, limit: 20, mayUpload: true, ...patch },
+  data: {
+    revisionNo: 2,
+    photos: [LIVING_ROOM, KITCHEN],
+    consent: { interior: true, exterior: false, advertisingAllowed: true },
+    limit: 20,
+    mayUpload: true,
+    intakePaused: false,
+    servingEnabled: true,
+    ...patch,
+  },
 });
 const ready = (patch: Partial<ListingRevisionPhotos> = {}) => photosModel(answered(patch)) as PhotosReady;
 
@@ -79,7 +89,7 @@ describe("photosModel (listing-publish E06-S11, spec section 6, S11-AC-13)", () 
 
   it("photoModel_consent_summaryKeys: the inside and the outside each say whether their photos are allowed", () => {
     const summary = (interior: boolean, exterior: boolean) => {
-      const model = ready({ consent: { interior, exterior } });
+      const model = ready({ consent: { interior, exterior, advertisingAllowed: true } });
       return [...model.consentKeys.map((key) => t(key)), model.exteriorAllowed];
     };
     expect(summary(true, false)).toEqual(["Interior photos: allowed", "Exterior photos: not allowed", false]);

@@ -51,6 +51,7 @@ const WAITING: ListingPhotoItem = {
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: "2026-12-21T04:00:00Z",
   sizeBytes: 4,
+  cover: false,
 };
 
 const answered = <T>(data: T, status = 200): ApiResult<T> => ({ ok: true, status, replayed: false, data });
@@ -84,9 +85,11 @@ describe("photo calls (listing-publish E06-S11, spec sections 4 and 6)", () => {
     const photos = answered<ListingRevisionPhotos>({
       revisionNo: 2,
       photos: [WAITING],
-      consent: { interior: true, exterior: false },
+      consent: { interior: true, exterior: false, advertisingAllowed: true },
       limit: 20,
       mayUpload: true,
+      intakePaused: false,
+      servingEnabled: true,
     });
     const list = recording(photos);
     expect(await getListingRevisionPhotos(LISTING_ID, 2, list.deps)).toBe(photos);

@@ -52,18 +52,18 @@ describe("live difference model (listing-publish E06-S6, spec section 6, E06S6-D
   it("liveDifferenceModel_threeComparisons_kinds: loading before the answer; COMPARED with the live revision, NO_LIVE_REVISION and IS_LIVE_REVISION each their kind; COMPARED without a live revision is an error", () => {
     expect(liveDifferenceModel(null)).toEqual({ kind: "loading" });
 
-    const compared = liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: [] }));
+    const compared = liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: [], photos: null }));
     expect(compared).toEqual({ kind: "compared", liveRevisionNo: 2, wentLiveAt: "2026-11-22T03:00:00Z", changedPartKeys: [], values: [] });
 
-    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [] }))).toEqual({ kind: "noLive" });
-    expect(liveDifferenceModel(ok({ revisionNo: 2, comparison: "IS_LIVE_REVISION", live: null, changedParts: [] }))).toEqual({ kind: "isLive" });
-    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: null, changedParts: ["TITLE"] }))).toEqual({ kind: "error" });
-    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "SOMETHING_NEW" as never, live: null, changedParts: [] }))).toEqual({ kind: "error" });
+    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "NO_LIVE_REVISION", live: null, changedParts: [], photos: null }))).toEqual({ kind: "noLive" });
+    expect(liveDifferenceModel(ok({ revisionNo: 2, comparison: "IS_LIVE_REVISION", live: null, changedParts: [], photos: null }))).toEqual({ kind: "isLive" });
+    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live: null, changedParts: ["TITLE"], photos: null }))).toEqual({ kind: "error" });
+    expect(liveDifferenceModel(ok({ revisionNo: 3, comparison: "SOMETHING_NEW" as never, live: null, changedParts: [], photos: null }))).toEqual({ kind: "error" });
   });
 
   it("liveDifferenceModel_changedParts_labelsInAnswerOrder: the changed parts' labels in the answer's order, an unknown part read as its fallback; the live value of each known changed part, in the same order", () => {
     const model = liveDifferenceModel(
-      ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: ["TERMS", "TITLE", "NEW_PART" as never, "FEATURES", "DESCRIPTION"] }),
+      ok({ revisionNo: 3, comparison: "COMPARED", live: LIVE, changedParts: ["TERMS", "TITLE", "NEW_PART" as never, "FEATURES", "DESCRIPTION"], photos: null }),
     );
     if (model.kind !== "compared") throw new Error(`expected compared, got ${model.kind}`);
     expect(model.changedPartKeys.map((key) => t(key))).toEqual(["Terms", "Title", "Another part", "Features", "Description"]);

@@ -38,6 +38,12 @@ vi.mock("../services/takedown-api", async (importOriginal) => ({
   getListingTakedownMarks: vi.fn(() => new Promise<never>(() => undefined)),
   getListingEarlierListings: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The photo list of the revision (E06-S13), which never settles here: the page reads it once, for "Photos", the
+// difference and the decision form.
+vi.mock("../services/photo-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/photo-api")>()),
+  getListingRevisionPhotos: vi.fn(() => new Promise<never>(() => undefined)),
+}));
 
 import { getListingRevisionLiveDifference } from "../services/publication-api";
 import { decideListingRevision, getListingRevisionReview, openListingUnitLocation } from "../services/review-api";

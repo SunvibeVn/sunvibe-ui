@@ -45,6 +45,7 @@ const RECEIVED: ListingPhotoItem = {
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: null,
   sizeBytes: 4,
+  cover: false,
 };
 const WAITING: ListingPhotoItem = {
   ...RECEIVED,
@@ -60,7 +61,16 @@ const read = (photos: ListingPhotoItem[], patch: Partial<ListingRevisionPhotos> 
   ok: true,
   status: 200,
   replayed: false,
-  data: { revisionNo: 2, photos, consent: { interior: true, exterior: false }, limit: 20, mayUpload: true, ...patch },
+  data: {
+    revisionNo: 2,
+    photos,
+    consent: { interior: true, exterior: false, advertisingAllowed: true },
+    limit: 20,
+    mayUpload: true,
+    intakePaused: false,
+    servingEnabled: true,
+    ...patch,
+  },
 });
 const http = (status: number, code: string): PhotoAnswer => ({ ok: false, kind: "http", status, code, fieldErrors: [] });
 const NETWORK = { ok: false, kind: "network" } as const;
@@ -149,7 +159,9 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
   });
 
   it("revisionPhotosSection_empty_emptyLineAndAdd: no photo yet: the line, what the agreement allows, the count, and Add photo when the server says the viewer may", async () => {
-    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([])).mockResolvedValueOnce(read([], { mayUpload: false, consent: { interior: false, exterior: false } }));
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([]))
+      .mockResolvedValueOnce(read([], { mayUpload: false, consent: { interior: false, exterior: false, advertisingAllowed: true } }));
     renderSection();
     await settle();
     for (const text of [p.empty, p.consent.interiorOn, p.consent.exteriorOff, "0 of 20 photos"]) expect(within(section()).queryByText(text), text).not.toBeNull();
