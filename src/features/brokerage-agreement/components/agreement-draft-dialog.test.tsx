@@ -234,6 +234,55 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
     expect(createAgreement).not.toHaveBeenCalled();
   });
 
+  it("agreementDraftDialog_creating_nothingClosesUntilTheAnswer: while the create runs, Esc and the backdrop close nothing, so its answer is never lost; a refusal can be closed again (SV-312)", async () => {
+    let answer: (result: ApiResult<BrokerageAgreementCreated>) => void = () => undefined;
+    vi.mocked(createAgreement).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const props = renderDialog();
+    const dialog = screen.getByRole("dialog", { name: m.draft.title });
+    enter("2027-01-01", "2027-12-31");
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(createAgreement).toHaveBeenCalledTimes(1));
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    fireEvent.click(dialog);
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    answer(http(409, "AGREEMENT_EXISTS"));
+    expect(await screen.findByText(m.draft.errors.exists)).toBeTruthy();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("agreementDraftDialog_refused_focusGoesToTheProblem: a date in error takes the focus, the first one first; an answer without a date to correct gives it to the message (SV-312)", async () => {
+    renderDialog();
+    submitButton().focus();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(document.activeElement).toBe(startField()));
+
+    enter("2027-01-02", "2027-01-01");
+    submitButton().focus();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(document.activeElement).toBe(endField()));
+    expect(createAgreement).not.toHaveBeenCalled();
+
+    enter("2027-01-01", "2027-12-31");
+    vi.mocked(createAgreement).mockResolvedValueOnce(http(400, "VALIDATION_FAILED", { fields: ["endDate"] }));
+    submitButton().focus();
+    fireEvent.click(submitButton());
+    await waitFor(() => expect(createAgreement).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(document.activeElement).toBe(endField()));
+
+    for (const [index, refusal] of [http(409, "AGREEMENT_EXISTS"), http(500, "INTERNAL_ERROR")].entries()) {
+      vi.mocked(createAgreement).mockResolvedValueOnce(refusal);
+      await waitFor(() => expect(submitButton().disabled).toBe(false));
+      submitButton().focus();
+      fireEvent.click(submitButton());
+      await waitFor(() => expect(createAgreement).toHaveBeenCalledTimes(index + 2));
+      const text = index === 0 ? m.draft.errors.exists : m.draft.errors.failed;
+      await waitFor(() => expect(document.activeElement?.textContent).toBe(text));
+    }
+  });
+
   it("agreementDraftDialog_idle_everyWayCloses: while nothing runs, Esc, the backdrop and the corner button each close the dialog", () => {
     const props = renderDialog();
     const dialog = screen.getByRole("dialog", { name: m.draft.title });
