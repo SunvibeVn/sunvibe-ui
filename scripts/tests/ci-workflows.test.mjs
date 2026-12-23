@@ -1,10 +1,10 @@
 // The supply chain points of the workflows (SV-282): every action is pinned to a full commit, with its version beside
-// it, and no checkout leaves the job's token in .git/config, where npm ci and the build could read it. No install
+// it, and no checkout leaves the job's token in .git/config, where the build and the tests could read it. No install
 // script of a dependency runs in CI, and a new one in the lockfile turns this file red (SV-027).
 // Run: node --test "scripts/tests/*.test.mjs"
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,40 +45,59 @@ test("no checkout keeps the token of the job", () => {
   assert.deepEqual(keeping.map(({ name, step }) => `${name}: ${step}`), []);
 });
 
-// npm run and npm test start this project's own scripts. Every other npm command may install packages, so only one
-// form of it is allowed. A dependency that really needs its script gets a step `npm rebuild <package>`, named here.
+// A dependency that really needs its script gets a step `npm rebuild <package>`, named here. npm run and npm test start
+// this project's own scripts, which this test does not follow. --allow-git=none: npm prepares a git dependency by
+// running npm install inside it.
+const INSTALLS = ["npm ci --ignore-scripts --allow-git=none", "npx playwright install --with-deps chromium"];
+
 test("CI installs packages without their install scripts", () => {
   const commands = workflows.flatMap(({ name, text }) =>
-    text
-      .replace(/^\s*#.*$/gm, "")
-      .match(/(?<![\w./-])npm [^\n&|;]*/g)
-      ?.map((command) => ({ name, command: command.trim() })) ?? [],
+    [...text.replace(/^\s*#.*$/gm, "").matchAll(/(?<![\w.-])(?:(?:npm|npx|pnpm|bunx?|corepack) |yarn\b)[^\n&|;]*/g)].map(
+      ([command]) => ({ name, command: command.trim() }),
+    ),
   );
   const installs = commands.filter(({ command }) => !/^npm (run|test)\b/.test(command));
-  assert.ok(installs.length >= 3, `only ${installs.length} installs found: the reading of the workflows is broken`);
-  const loose = installs.filter(({ command }) => command !== "npm ci --ignore-scripts");
+  assert.ok(installs.length >= 4, `only ${installs.length} installs found: the reading of the workflows is broken`);
+  const loose = installs.filter(({ command }) => !INSTALLS.includes(command));
   assert.deepEqual(loose.map(({ name, command }) => `${name}: ${command}`), []);
 });
 
-// What each script does (read 2026-12-23): @parcel/watcher compiles only with npm_config_build_from_source;
-// @swc/core and unrs-resolver download a replacement only when the binary of the platform, an optional dependency in
-// the lockfile, is missing or does not load; fsevents is for macOS and ships its binary. None is needed. CI skips them, but a
-// developer's npm ci and the Vercel build still run them: read a new script before adding its package here.
-const REVIEWED_SCRIPTS = ["@parcel/watcher", "@swc/core", "fsevents", "unrs-resolver"];
+// What each script does (read 2026-12-23): @parcel/watcher compiles only with npm_config_build_from_source. @swc/core
+// and unrs-resolver download a replacement only when they cannot use the binary of the platform, an optional dependency
+// in the lockfile. fsevents is for macOS and ships its binary. None is needed. CI skips them, but an install elsewhere
+// runs them: read the script of a new package or version before writing it here.
+const REVIEWED_SCRIPTS = ["@parcel/watcher@2.6.0", "@swc/core@1.16.18", "fsevents@2.3.3", "unrs-resolver@1.12.2"];
 
-const locked = Object.entries(JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")).packages).filter(
-  ([path]) => path !== "",
-);
+/** Each package of the lockfile; an alias has the name of the package it stands for. */
+const locked = Object.entries(JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")).packages)
+  .filter(([path]) => path !== "")
+  .map(([path, entry]) => ({ path, entry, name: entry.name ?? path.split("node_modules/").at(-1) }));
 
 test("only the reviewed dependencies have an install script", () => {
-  const names = locked
-    .filter(([, entry]) => entry.hasInstallScript)
-    .map(([path, entry]) => entry.name ?? path.split("node_modules/").at(-1));
-  assert.deepEqual([...new Set(names)].sort(), REVIEWED_SCRIPTS);
+  const found = locked.filter(({ entry }) => entry.hasInstallScript).map(({ name, entry }) => `${name}@${entry.version}`);
+  assert.deepEqual([...new Set(found)].sort(), REVIEWED_SCRIPTS);
 });
 
-// npm also runs the `prepare` script of a git or folder dependency, and the lockfile does not mark that one.
-test("every dependency comes from the npm registry", () => {
-  const elsewhere = locked.filter(([, entry]) => !entry.resolved?.startsWith("https://registry.npmjs.org/"));
-  assert.deepEqual(elsewhere.map(([path]) => path), []);
+// The lockfile repeats what the publisher declared. npm also compiles a package that only has a binding.gyp, so this
+// reads the files: the packages installed on this machine, not those of another platform.
+test("no installed package has a script or a native build the lockfile does not show", () => {
+  const installed = locked.filter(({ path }) => existsSync(join(ROOT, path, "package.json")));
+  assert.ok(installed.length >= 300, `only ${installed.length} installed packages found: run npm ci first`);
+  const found = installed.filter(({ path }) => {
+    const { scripts = {} } = JSON.parse(readFileSync(join(ROOT, path, "package.json"), "utf8"));
+    const script = scripts.preinstall ?? scripts.install ?? scripts.postinstall;
+    return script !== undefined || existsSync(join(ROOT, path, "binding.gyp"));
+  });
+  const names = found.map(({ name, entry }) => `${name}@${entry.version}`);
+  assert.deepEqual(names.filter((name) => !REVIEWED_SCRIPTS.includes(name)), []);
+});
+
+// So the name and version above are those of the package npm downloads. A bundled package is part of its parent's file.
+test("every dependency is the npm registry's package of that name and version", () => {
+  const other = locked.filter(({ name, entry }) => {
+    const file = `${name.split("/").at(-1)}-${entry.version}.tgz`;
+    const expected = `https://registry.npmjs.org/${name}/-/${file}`;
+    return !entry.inBundle && (entry.resolved !== expected || !entry.integrity?.startsWith("sha512-"));
+  });
+  assert.deepEqual(other.map(({ path }) => path), []);
 });

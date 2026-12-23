@@ -20,13 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # npm ci and the build run third-party code after this step: leave no token in .git/config (SV-282).
+          # The build and the tests run third-party code after this step: leave no token in .git/config (SV-282).
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --allow-git=none
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -73,7 +73,7 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: sunvibe-ui/package-lock.json
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --allow-git=none
         working-directory: sunvibe-ui
       - run: npm run check:api-client
         working-directory: sunvibe-ui
@@ -92,13 +92,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # npm ci and the build run third-party code after this step: leave no token in .git/config.
+          # The build and the tests run third-party code after this step: leave no token in .git/config.
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --allow-git=none
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --grep @production --trace off
         env:
