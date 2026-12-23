@@ -190,70 +190,77 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
     const errors = { name: errorOf(field("name")), amount: errorOf(field("amount")), unit: errorOf(field("chargeUnit")) };
     const patch = (values: Partial<Omit<FeeRow, "fromSurvey">>) => setForm((current) => withFee(current, index, values));
     return (
-      <li key={index} className="space-y-3 rounded-lg border border-slate-200 p-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <FormField id={ids.name} label={t("edit.feeName")} error={errors.name}>
-            <Input
-              id={ids.name}
-              type="text"
-              autoComplete="off"
-              value={row.name}
-              invalid={invalid(field("name"))}
-              aria-describedby={describedBy(ids.name, errors.name)}
-              onChange={(event) => patch({ name: event.target.value })}
-            />
-          </FormField>
-          <FormField id={ids.basis} label={t("edit.feeBasis")}>
-            <Select
-              id={ids.basis}
-              value={row.basis}
-              invalid={invalid(field("basis"))}
-              onChange={(event) => patch({ basis: event.target.value as FeeRow["basis"] })}
-            >
-              {FEE_BASES.map((basis) => (
-                <option key={basis} value={basis}>
-                  {t(`edit.feeBasisOption.${basis}`)}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-          {row.basis === "AMOUNT" && (
-            <>
-              <FormField id={ids.amount} label={t("edit.feeAmount")} error={errors.amount}>
-                <Input
-                  id={ids.amount}
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={row.amount}
-                  invalid={invalid(field("amount"))}
-                  aria-describedby={describedBy(ids.amount, errors.amount)}
-                  onChange={(event) => patch({ amount: event.target.value })}
-                />
-              </FormField>
-              <FormField id={ids.unit} label={t("edit.feeUnit")} error={errors.unit}>
-                <Select
-                  id={ids.unit}
-                  value={row.chargeUnit}
-                  invalid={invalid(field("chargeUnit"))}
-                  aria-describedby={describedBy(ids.unit, errors.unit)}
-                  onChange={(event) => patch({ chargeUnit: event.target.value as FeeRow["chargeUnit"] })}
-                >
-                  <option value="">{t("edit.feeUnitNone")}</option>
-                  {CHARGE_UNITS.map((unit) => (
-                    <option key={unit} value={unit}>
-                      {t(chargeUnitText(unit))}
-                    </option>
-                  ))}
-                </Select>
-              </FormField>
-            </>
-          )}
+      <li key={index}>
+        {/* A group of its own: every fee has the same labels and the same "Remove". */}
+        <div
+          role="group"
+          aria-label={t("edit.feeRow", { number: index + 1 })}
+          className="space-y-3 rounded-lg border border-slate-200 p-3"
+        >
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FormField id={ids.name} label={t("edit.feeName")} error={errors.name}>
+              <Input
+                id={ids.name}
+                type="text"
+                autoComplete="off"
+                value={row.name}
+                invalid={invalid(field("name"))}
+                aria-describedby={describedBy(ids.name, errors.name)}
+                onChange={(event) => patch({ name: event.target.value })}
+              />
+            </FormField>
+            <FormField id={ids.basis} label={t("edit.feeBasis")}>
+              <Select
+                id={ids.basis}
+                value={row.basis}
+                invalid={invalid(field("basis"))}
+                onChange={(event) => patch({ basis: event.target.value as FeeRow["basis"] })}
+              >
+                {FEE_BASES.map((basis) => (
+                  <option key={basis} value={basis}>
+                    {t(`edit.feeBasisOption.${basis}`)}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+            {row.basis === "AMOUNT" && (
+              <>
+                <FormField id={ids.amount} label={t("edit.feeAmount")} error={errors.amount}>
+                  <Input
+                    id={ids.amount}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    value={row.amount}
+                    invalid={invalid(field("amount"))}
+                    aria-describedby={describedBy(ids.amount, errors.amount)}
+                    onChange={(event) => patch({ amount: event.target.value })}
+                  />
+                </FormField>
+                <FormField id={ids.unit} label={t("edit.feeUnit")} error={errors.unit}>
+                  <Select
+                    id={ids.unit}
+                    value={row.chargeUnit}
+                    invalid={invalid(field("chargeUnit"))}
+                    aria-describedby={describedBy(ids.unit, errors.unit)}
+                    onChange={(event) => patch({ chargeUnit: event.target.value as FeeRow["chargeUnit"] })}
+                  >
+                    <option value="">{t("edit.feeUnitNone")}</option>
+                    {CHARGE_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>
+                        {t(chargeUnitText(unit))}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              </>
+            )}
+          </div>
+          {note(row.fromSurvey)}
+          <Button variant="ghost" className="px-3 py-1.5" onClick={() => setForm((current) => withFeeRemoved(current, index))}>
+            {t("edit.removeFee")}
+          </Button>
         </div>
-        {note(row.fromSurvey)}
-        <Button variant="ghost" className="px-3 py-1.5" onClick={() => setForm((current) => withFeeRemoved(current, index))}>
-          {t("edit.removeFee")}
-        </Button>
       </li>
     );
   };

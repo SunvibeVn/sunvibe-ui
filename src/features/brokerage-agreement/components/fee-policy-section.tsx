@@ -42,6 +42,7 @@ type FeePolicySectionProps = {
 const PART_TEXT = {
   formula: {
     kind: "edit.feePolicy.formula",
+    tier: "edit.feePolicy.tier",
     tierFrom: "edit.feePolicy.tierFrom",
     tierPercent: "edit.feePolicy.tierPercent",
     addTier: "edit.feePolicy.addTier",
@@ -50,6 +51,7 @@ const PART_TEXT = {
   },
   renewal: {
     kind: "edit.feePolicy.renewal",
+    tier: "edit.feePolicy.renewalTier",
     tierFrom: "edit.feePolicy.renewalTierFrom",
     tierPercent: "edit.feePolicy.renewalTierPercent",
     addTier: "edit.feePolicy.addRenewalTier",
@@ -100,30 +102,34 @@ export function FeePolicySection({ values, onChange, errors, rejected }: FeePoli
   const tierRow = (part: FormulaPart, tier: TierValues, index: number) => {
     const text = PART_TEXT[part];
     return (
-      <li
-        key={index}
-        className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-      >
-        {numberField(
-          idOf(`${part}-tier-${index}-from`),
-          t(text.tierFrom),
-          `${part}.tiers.${index}.fromMonths`,
-          tier.fromMonths,
-          (fromMonths) => onChange((current) => setTier(current, part, index, { fromMonths })),
-          index === 0,
-        )}
-        {numberField(
-          idOf(`${part}-tier-${index}-percent`),
-          t(text.tierPercent),
-          `${part}.tiers.${index}.percent`,
-          tier.percent,
-          (percent) => onChange((current) => setTier(current, part, index, { percent })),
-        )}
-        {index > 0 && (
-          <Button variant="ghost" className="px-3 py-1.5" onClick={() => onChange((current) => removeTier(current, part, index))}>
-            {t(text.removeTier)}
-          </Button>
-        )}
+      <li key={index}>
+        {/* A group of its own: every tier has the same labels and the same remove button. */}
+        <div
+          role="group"
+          aria-label={t(text.tier, { number: index + 1 })}
+          className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+        >
+          {numberField(
+            idOf(`${part}-tier-${index}-from`),
+            t(text.tierFrom),
+            `${part}.tiers.${index}.fromMonths`,
+            tier.fromMonths,
+            (fromMonths) => onChange((current) => setTier(current, part, index, { fromMonths })),
+            index === 0,
+          )}
+          {numberField(
+            idOf(`${part}-tier-${index}-percent`),
+            t(text.tierPercent),
+            `${part}.tiers.${index}.percent`,
+            tier.percent,
+            (percent) => onChange((current) => setTier(current, part, index, { percent })),
+          )}
+          {index > 0 && (
+            <Button variant="ghost" className="px-3 py-1.5" onClick={() => onChange((current) => removeTier(current, part, index))}>
+              {t(text.removeTier)}
+            </Button>
+          )}
+        </div>
       </li>
     );
   };

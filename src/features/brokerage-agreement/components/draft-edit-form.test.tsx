@@ -221,6 +221,19 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
     expect(addFee().disabled).toBe(true);
   });
 
+  it("draftEditForm_feeRows_eachAGroupOfItsOwn: every fee is a group named by its place, so its fields and Remove are told from another fee's (SV-313)", async () => {
+    renderForm();
+    type(field(e.fees), "list");
+    fireEvent.click(addFee());
+    type(fields(e.feeName)[1] as HTMLInputElement, "Water");
+
+    const second = screen.getByRole("group", { name: "Fee 2" });
+    expect((within(second).getByLabelText(e.feeName) as HTMLInputElement).value).toBe("Water");
+    fireEvent.click(within(screen.getByRole("group", { name: "Fee 1" })).getByRole("button", { name: e.removeFee }));
+    expect((within(screen.getByRole("group", { name: "Fee 1" })).getByLabelText(e.feeName) as HTMLInputElement).value).toBe("Water");
+    expect(screen.queryByRole("group", { name: "Fee 2" })).toBeNull();
+  });
+
   it("draftEditForm_useSurveyValues_fromTheSurveyNoteUntilChanged: the survey values fill the parts they hold, with a note until the part changes", async () => {
     vi.mocked(getSurveyTerms).mockResolvedValue({ ok: true, status: 200, replayed: false, data: PROPOSAL });
     renderForm();
