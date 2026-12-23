@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ArrowLeftIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
-import { ForbiddenNotice, SessionOutageNotice } from "@/features/auth/client";
+import { SessionOutageNotice } from "@/features/auth/client";
+import { ReadFailureNotice, useFocusHandover } from "@/features/lead-shared/client";
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
 import { contextOf } from "../../lib/checklist/correction-rule";
@@ -100,6 +100,9 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
   // Next keeps this route hidden (Activity) after navigating away: nothing typed for the review stays behind it.
   useLayoutEffect(() => () => setReview((held) => ({ ...held, form: EMPTY_REVIEW_FORM })), []);
 
+  const title = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useFocusHandover(page.load.state === "error", title);
+
   const back = (
     <Link href={`/workspace/owner-leads/${encodeURIComponent(viewLeadId ?? leadId)}`} prefetch={false} className={BACK}>
       <ArrowLeftIcon size={16} />
@@ -122,29 +125,17 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     );
   }
   if (page.load.state === "error") {
-    const { error } = page.load;
-    const supportCode =
-      error.correlationId === undefined ? null : t("errors.supportCode", { correlationId: error.correlationId });
     return (
       <div className="space-y-4">
         {/* Edits may be kept behind this: closing the tab would lose them. */}
         <LeaveGuard userId={page.userId} leadId={leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         {back}
-        {error.kind === "forbidden" ? (
-          <>
-            {/* As on the lead page: nothing of the checklist stays on screen. */}
-            <ForbiddenNotice />
-            {supportCode !== null && <p className="text-xs text-slate-500">{supportCode}</p>}
-          </>
-        ) : (
-          <Alert tone="error">
-            <p>{t("checklist.page.loadFailed")}</p>
-            {supportCode !== null && <p className="mt-1 text-xs">{supportCode}</p>}
-          </Alert>
-        )}
-        <Button variant="secondary" onClick={() => void page.reload()}>
-          {t("errors.retry")}
-        </Button>
+        {/* As on the lead page: nothing of the checklist stays on screen. */}
+        <ReadFailureNotice
+          error={page.load.error}
+          failedText={t("checklist.page.loadFailed")}
+          retry={{ run: page.reload, loadingText: t("checklist.page.loading"), focus: retryFocus }}
+        />
       </div>
     );
   }
@@ -187,7 +178,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
           {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
           <SessionOutageNotice className="sticky top-16 z-[35] md:top-20" />
           {back}
-          <ChecklistHeader />
+          <ChecklistHeader titleRef={title} />
           {snapshot !== null ? (
             <CheckpointView takeoverNo={snapshot} onClose={() => setSnapshot(null)} />
           ) : (
