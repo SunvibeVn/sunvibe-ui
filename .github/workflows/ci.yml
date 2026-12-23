@@ -110,3 +110,44 @@ jobs:
           name: playwright-report-production
           path: playwright-report/
           retention-days: 5
+
+  # The @listing-build and @home-listings-build specs (SV-350): the public listing pages on a build with their switch on,
+  # which the build of e2e-production has off. The specs start their own stub of the API on 127.0.0.1:18081
+  # (e2e/support/public-listing-stub.ts); the service key below is a made-up word that only the stub reads, not a secret.
+  # They sign nobody in. The rules for a public report above hold here too. Not a required check.
+  e2e-listing-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The build and the tests run third-party code after this step: leave no token in .git/config.
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci --ignore-scripts --allow-git=none
+      - run: npx playwright install --with-deps chromium
+      # Each set with the command its specs name: the detail pages are built and served without the service key.
+      - run: npm run e2e -- --grep @listing-build --trace off
+        env:
+          E2E_SERVER: production
+          NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED: "true"
+          API_BASE_URL: http://127.0.0.1:18081
+      - run: npm run e2e -- --grep @home-listings-build --trace off
+        env:
+          E2E_SERVER: production
+          NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED: "true"
+          API_BASE_URL: http://127.0.0.1:18081
+          LISTING_READ_SERVICE_KEY: e2e-stub-key
+          LISTING_READ_VISITOR_IP_HEADER: x-real-ip
+      - name: Keep the report of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-listing-build
+          path: playwright-report/
+          retention-days: 5

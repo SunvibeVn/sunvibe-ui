@@ -1,6 +1,7 @@
 // The supply chain points of the workflows (SV-282): every action is pinned to a full commit, with its version beside
 // it, and no checkout leaves the job's token in .git/config, where the build and the tests could read it. No install
-// script of a dependency runs in CI, and a new one in the lockfile turns this file red (SV-027).
+// script of a dependency runs in CI, and a new one in the lockfile turns this file red (SV-027). Every E2E test that
+// only a build can run is in a job (SV-350).
 // Run: node --test "scripts/tests/*.test.mjs"
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -60,6 +61,24 @@ test("CI installs packages without their install scripts", () => {
   assert.ok(installs.length >= 4, `only ${installs.length} installs found: the reading of the workflows is broken`);
   const loose = installs.filter(({ command }) => !INSTALLS.includes(command));
   assert.deepEqual(loose.map(({ name, command }) => `${name}: ${command}`), []);
+});
+
+// A run on `next dev` leaves the @build-only tests out without counting a skip, so one that no job runs is never missed.
+test("every @build-only E2E test is run by a job", () => {
+  const titles = readdirSync(join(ROOT, "e2e"))
+    .filter((name) => name.endsWith(".spec.ts"))
+    .flatMap((name) =>
+      [...readFileSync(join(ROOT, "e2e", name), "utf8").matchAll(/^\s*test(?:\.describe)?\(\s*(["'`])(.*@build-only.*)\1/gm)].map(
+        ([, , title]) => ({ name, title }),
+      ),
+    );
+  assert.ok(titles.length >= 8, `only ${titles.length} @build-only titles found: the reading of the specs is broken`);
+  const greps = workflows.flatMap(({ text }) =>
+    [...text.replace(/^\s*#.*$/gm, "").matchAll(/npm run e2e -- .*--grep (\S+)/g)].map(([, tag]) => new RegExp(tag)),
+  );
+  assert.ok(greps.length >= 1, "no E2E run found: the reading of the workflows is broken");
+  const left = titles.filter(({ title }) => !greps.some((grep) => grep.test(title)));
+  assert.deepEqual(left.map(({ name, title }) => `${name}: ${title}`), []);
 });
 
 // What each script does (read 2026-12-23): @parcel/watcher compiles only with npm_config_build_from_source. @swc/core
