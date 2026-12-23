@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { checklistDraftKey, writeUnanswered } from "./checklist-draft";
+import { applyUnitChanges, checklistDraftKey, writeUnanswered } from "./checklist-draft";
 import { A, B, C, sourced, VISIT } from "./fixtures.test-support";
 import { afterEdit, leadAddressOffer, ownerFormOffer } from "./field-offers";
 import { pageNotices, showsUnsourcedReminder } from "./page-notices";
-import { needsRelayBasis, receiverOptions, withRelayRule } from "./receiver-options";
+import { needsRelayBasis, receiverOptions, settleRelay, type TypedRelay, withRelayRule } from "./receiver-options";
 import { scopeSwitchWarning } from "./scope-switch";
 import { hasUnsavedChanges } from "./unsaved";
 
@@ -185,6 +185,69 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
 
     const report = { hazardId: "H1", status: "OWNER_REPORTED_FIXED", ownerReportedOn: "2026-10-24", receivedByUserId: B, relayBasis: "A call note", statusNote: "Fixed" };
     expect(withRelayRule({ ...report, relayBasis: "Her message" }, report, A)).toBe(report);
+  });
+
+  /** The edits of one unit after each other, each made of the unit on screen, as the panel makes them. */
+  function editing(stored: Record<string, unknown>, viewer: string) {
+    let unit: Record<string, unknown> = stored;
+    let typed: TypedRelay | undefined;
+    return (patch: Record<string, unknown>, storedNow = stored) => {
+      ({ unit, typed } = settleRelay({ ...unit, ...patch }, storedNow, viewer, typed));
+      return unit;
+    };
+  }
+  const HEARD = sourced("VALUE", 3, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "A call note" });
+
+  it.each(["Her message", ""])("relay_throughTheStoredValue_theTypedTextComesBack (%j)", (text) => {
+    const edit = editing(HEARD, A);
+    edit({ value: 35 });
+    edit({ relayBasis: text });
+    expect(edit({ value: 3 })).toBe(HEARD);
+    expect(edit({ value: 3 })).toBe(HEARD);
+    expect(edit({ value: 36 })).toEqual({ ...HEARD, value: 36, relayBasis: text });
+    expect(edit({ confirmedOn: "2026-10-24" })).toEqual({ ...HEARD, value: 36, confirmedOn: "2026-10-24", relayBasis: text });
+  });
+
+  it("relay_nothingTyped_startsFromTheStoredText", () => {
+    const edit = editing(HEARD, A);
+    edit({ value: 35 });
+    expect(edit({ value: 3 })).toBe(HEARD);
+    expect(edit({ value: 36 })).toEqual({ ...HEARD, value: 36 });
+  });
+
+  it("relay_anotherStatementStoredMeanwhile_forgetsTheTypedText", () => {
+    const edit = editing(HEARD, A);
+    edit({ value: 35, relayBasis: "Her message" });
+    edit({ value: 3 });
+    const newer = { ...HEARD, confirmedOn: "2026-10-23", relayBasis: "A visit" };
+    expect(edit({ ...newer, value: 4 }, newer)).toEqual({ ...newer, value: 4 });
+  });
+
+  it("relay_anotherSourceInBetween_forgetsTheTypedText", () => {
+    const edit = editing(HEARD, A);
+    edit({ value: 35, relayBasis: "Her message" });
+    edit({ value: 3 });
+    edit({ source: "OBSERVED_ON_SITE", confirmedOn: null, receivedByUserId: null, relayBasis: null });
+    expect(edit({ ...HEARD, value: 4 })).toEqual({ ...HEARD, value: 4 });
+  });
+
+  it("relay_receiverChangedAndPutBack_givesTheStoredUnit", () => {
+    const edit = editing(HEARD, A);
+    expect(edit({ receivedByUserId: A })).toEqual({ ...HEARD, receivedByUserId: A, relayBasis: null });
+    expect(edit({ receivedByUserId: B })).toBe(HEARD);
+  });
+
+  it("relay_putBackWhileItsSaveHasNoAnswer_staysAnEditOfTheStoredUnit", () => {
+    const sentEdits = { edits: { x: { ...HEARD, value: 4, relayBasis: "Her message" } }, created: [] };
+    const back = withRelayRule({ ...sentEdits.edits.x, value: 3 }, HEARD, A);
+    expect(applyUnitChanges(sentEdits, [["x", back]], { storedUnits: new Map([["x", HEARD]]), sent: sentEdits }).edits).toEqual({ x: HEARD });
+  });
+
+  it("relay_heardByTheViewer_keepsNone", () => {
+    const edit = editing(HEARD, B);
+    expect(edit({ value: 35 })).toEqual({ ...HEARD, value: 35, relayBasis: null });
+    expect(edit({ value: 3 })).toBe(HEARD);
+    expect(edit({ receivedByUserId: C })).toEqual({ ...HEARD, receivedByUserId: C });
   });
 
   it("relay_newStatementSomeoneElseHeard_keepsWhatWasTyped", () => {

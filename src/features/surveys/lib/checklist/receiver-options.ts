@@ -59,3 +59,32 @@ export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string)
   if (unit.receivedByUserId !== viewerUserId || !unit.relayBasis) return next;
   return { ...unit, relayBasis: null } as U;
 }
+
+/** What a person typed at "How it reached you" for a statement that is put back to `stored` for now. */
+export type TypedRelay = { stored: unknown; relayBasis: string | null };
+
+const relayOf = (unit: unknown): string | null => (unit as Statement | null | undefined)?.relayBasis ?? null;
+
+/**
+ * `withRelayRule` for one edit after another. An edit can pass through the stored value on its way (36 to 3 to 35):
+ * the box closes there and opens again with what the person typed, not with the text of who entered the stored one.
+ * `typed` is kept by the panel only, never in the draft: what is not on screen is not sent.
+ */
+export function settleRelay<U>(
+  next: U,
+  stored: unknown,
+  viewerUserId: string,
+  typed: TypedRelay | undefined,
+): { unit: U; typed: TypedRelay | undefined } {
+  const unit = withRelayRule(next, stored, viewerUserId);
+  const before = typed !== undefined && sameUnit(typed.stored, stored) ? typed : undefined;
+  if (statementOf(stored) !== null && unit === stored) {
+    const heardByOther = (next as Statement).receivedByUserId !== viewerUserId;
+    const changed = heardByOther && relayOf(next) !== relayOf(stored);
+    return { unit, typed: changed ? { stored, relayBasis: relayOf(next) } : before };
+  }
+  if (before !== undefined && needsRelayBasis(stored, unit, viewerUserId) && relayOf(unit) === relayOf(stored)) {
+    return { unit: { ...unit, relayBasis: before.relayBasis }, typed: undefined };
+  }
+  return { unit, typed: undefined };
+}

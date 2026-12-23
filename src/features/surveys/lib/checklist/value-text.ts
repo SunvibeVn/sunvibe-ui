@@ -99,7 +99,8 @@ export function valueText(field: string, value: unknown, t: OwnerLeadsTranslate)
       : withNote(t, label, v.note);
   }
   if (field === "accessRestrictions") {
-    return v.noneObserved === true ? t("checklist.values.noneObserved") : String(v.note ?? "");
+    if (typeof v.noneObserved !== "boolean") return t("checklist.values.notChecked");
+    return v.noneObserved ? t("checklist.values.noneObserved") : String(v.note ?? "");
   }
   if (field === "furnishing") return t(`checklist.values.furnishing.${value as "BASIC"}`);
   if (field === "monthlyRent") return vnd(v.amount);
