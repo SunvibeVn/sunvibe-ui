@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -664,5 +664,200 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
     expect(within(region()).queryByRole("button", { name: r.withdraw })).toBeNull();
     expect(within(region()).getByText("Phòng trọ gần trường đại học")).toBeTruthy();
     expect(sentenceShown()).toBe(true);
+  });
+});
+
+describe("RevisionPanel at the end of a photo's check (listing-publish E06-S13, spec section 6 'When the problems are read again', E06S13-D15, S13-AC-20)", () => {
+  const COVER = "Choose a cover photo.";
+  const NOT_READY = "Every photo must be ready. Wait for the check, or remove the photos that were not accepted.";
+  const TYPED = "Phòng trọ của tôi gần chợ";
+  /** The Draft while a photo is being checked, and once every photo is READY. */
+  const CHECKING: ListingRevisionDetail = {
+    ...DRAFT,
+    problems: [
+      { part: "PHOTO_COVER", rule: "REQUIRED", position: null },
+      { part: "PHOTO_FILE", rule: "NOT_READY", position: null },
+    ],
+  };
+  const ALL_READY: ListingRevisionDetail = { ...DRAFT, problems: [{ part: "PHOTO_COVER", rule: "REQUIRED", position: null }] };
+
+  const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+  const reads = () => vi.mocked(getListingRevision).mock.calls.length;
+  const problems = () => {
+    const list = within(region()).queryByRole("list", { name: r.problems.heading });
+    return list === null ? [] : within(list).getAllByRole("listitem").map((item) => item.textContent);
+  };
+  const title = () => within(region()).getByRole("textbox", { name: r.title }) as HTMLInputElement;
+  const type = (value: string) => fireEvent.change(title(), { target: { value } });
+  const save = () => within(region()).queryByRole("button", { name: r.saveDraft }) as HTMLButtonElement | null;
+  /** What tells the person that something runs, or stops them: none of it for a quiet read. */
+  const disturbance = () => [
+    title().matches(":read-only, :disabled"),
+    save()?.matches(":disabled"),
+    [r.loading, r.saving, r.changedMeanwhile, r.rereadFailed, r.loadFailed].filter((text) => within(region()).queryByText(text) !== null),
+    within(region()).queryAllByRole("alert").length,
+  ];
+  const UNDISTURBED = [false, false, [], 0];
+
+  /** The panel under the page's counts: `outside` for a record or a photo change, `checked` for the end of a check. */
+  function renderCounts(panel: RevisionPanelInput) {
+    const onListingChanged = vi.fn<() => void>();
+    const element = (checked: number, outside: number) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RevisionPanel
+          listingId={LISTING_ID}
+          panel={panel}
+          listingRereading={false}
+          onListingChanged={onListingChanged}
+          outsideChange={outside}
+          photosChecked={checked}
+        />
+      </NextIntlClientProvider>
+    );
+    const view = render(element(0, 0));
+    return { onListingChanged, counts: (checked: number, outside = 0) => view.rerender(element(checked, outside)) };
+  }
+
+  beforeEach(() => {
+    for (const call of [getListingRevision, saveListingRevisionContent, getListingTermsSources]) vi.mocked(call).mockReset();
+    vi.mocked(getListingTermsSources).mockReturnValue(new Promise(() => undefined));
+  });
+
+  it("revisionPanel_photosChecked_problemsNewTextStaysFieldsEnabled: the problems are read again beside what the person does: typing goes on, no field or button waits, no pending text shows, and only the problems are taken from the answer", async () => {
+    const quiet = deferred<ApiResult<ListingRevisionDetail>>();
+    vi.mocked(getListingRevision).mockResolvedValueOnce(answered(CHECKING)).mockReturnValueOnce(quiet.promise);
+    vi.mocked(saveListingRevisionContent).mockReturnValueOnce(new Promise(() => undefined));
+    const { counts, onListingChanged } = renderCounts(DRAFTER);
+    await settle();
+    type("Phòng trọ của tôi");
+    expect(problems()).toEqual([COVER, NOT_READY]);
+
+    counts(1);
+    await settle();
+    expect([reads(), vi.mocked(getListingRevision).mock.calls[1], disturbance()]).toEqual([2, [LISTING_ID, 1], UNDISTURBED]);
+    title().focus();
+    type(TYPED);
+    quiet.resolve(answered({ ...ALL_READY, termsSnapshot: { source: "IN_EFFECT", pendingStartDate: null, capturedAt: "2026-12-23T04:00:00Z", terms: TERMS } }));
+    await settle();
+    expect([problems(), title().value, document.activeElement === title(), disturbance()]).toEqual([[COVER], TYPED, true, UNDISTURBED]);
+    expect(within(region()).queryByText(r.terms.none)).not.toBeNull();
+
+    // The same count given again reads nothing, and the next save carries the version shown.
+    counts(1);
+    await settle();
+    expect([reads(), onListingChanged.mock.calls.length]).toEqual([2, 0]);
+    fireEvent.click(save() as HTMLButtonElement);
+    expect(vi.mocked(saveListingRevisionContent).mock.calls[0]?.[2]).toMatchObject({ dataVersion: 4, title: TYPED });
+  });
+
+  it("revisionPanel_photosCheckedNoFileProblem_noRead: problems that do not ask for ready photos cannot change with a check, so nothing is read", async () => {
+    vi.mocked(getListingRevision).mockResolvedValue(answered(ALL_READY));
+    const { counts } = renderCounts(DRAFTER);
+    await settle();
+    counts(1);
+    await settle();
+    expect([reads(), problems()]).toEqual([1, [COVER]]);
+  });
+
+  it("revisionPanel_photosCheckedDuringItsRead_decidedOnThatAnswer: a check that ends while the panel reads waits for that answer: one that still asks for ready photos is read once more, another is not", async () => {
+    const first = deferred<ApiResult<ListingRevisionDetail>>();
+    const outside = deferred<ApiResult<ListingRevisionDetail>>();
+    vi.mocked(getListingRevision)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(answered(CHECKING))
+      .mockReturnValueOnce(outside.promise)
+      .mockResolvedValue(answered(CHECKING));
+    const { counts } = renderCounts(DRAFTER);
+    counts(1);
+    await settle();
+    expect(reads()).toBe(1);
+    first.resolve(answered(CHECKING));
+    await settle();
+    expect([reads(), problems()]).toEqual([2, [COVER, NOT_READY]]);
+
+    // A photo change's read runs, on problems that still ask for ready photos: its answer no longer does.
+    counts(2, 1);
+    await settle();
+    expect(reads()).toBe(3);
+    outside.resolve(answered(ALL_READY));
+    await settle();
+    expect([reads(), problems()]).toEqual([3, [COVER]]);
+  });
+
+  it("revisionPanel_saveStartsMeanwhile_answerDropped: a save that starts while the problems are read again drops that answer; the read after the save brings the problems", async () => {
+    const quiet = deferred<ApiResult<ListingRevisionDetail>>();
+    const saved = deferred<ApiResult<ListingRevisionChange>>();
+    vi.mocked(getListingRevision)
+      .mockResolvedValueOnce(answered(CHECKING))
+      .mockReturnValueOnce(quiet.promise)
+      .mockResolvedValueOnce(answered({ ...ALL_READY, title: TYPED, dataVersion: 5 }));
+    vi.mocked(saveListingRevisionContent).mockReturnValueOnce(saved.promise);
+    const { counts } = renderCounts(DRAFTER);
+    await settle();
+    type(TYPED);
+    counts(1);
+    await settle();
+    fireEvent.click(save() as HTMLButtonElement);
+    quiet.resolve(answered(ALL_READY));
+    await settle();
+    expect([reads(), problems()]).toEqual([2, [COVER, NOT_READY]]);
+    saved.resolve(change("DRAFT", 5));
+    await settle();
+    expect([reads(), problems(), title().value]).toEqual([3, [COVER], TYPED]);
+  });
+
+  it("revisionPanel_quietReadFails_nothingChanges: a failure of that read says nothing and holds nothing, whatever it is; the next check that ends reads again", async () => {
+    vi.mocked(getListingRevision)
+      .mockResolvedValueOnce(answered(CHECKING))
+      .mockResolvedValueOnce({ ok: false, kind: "network" })
+      .mockResolvedValueOnce({ ok: false, kind: "http", status: 404, code: "NOT_FOUND", fieldErrors: [] })
+      .mockResolvedValueOnce(answered(ALL_READY));
+    const { counts, onListingChanged } = renderCounts(DRAFTER);
+    await settle();
+    type(TYPED);
+    for (const count of [1, 2]) {
+      counts(count);
+      await settle();
+      expect([reads(), problems(), title().value, disturbance()]).toEqual([count + 1, [COVER, NOT_READY], TYPED, UNDISTURBED]);
+    }
+    counts(3);
+    await settle();
+    expect([reads(), problems(), onListingChanged.mock.calls.length]).toEqual([4, [COVER], 0]);
+  });
+
+  it("revisionPanel_answerOfOtherVersion_dropped: an answer that is not the revision shown is not taken, and nothing is said; an older answer than the last asked for is not taken either", async () => {
+    const older = deferred<ApiResult<ListingRevisionDetail>>();
+    vi.mocked(getListingRevision)
+      .mockResolvedValueOnce(answered(CHECKING))
+      .mockResolvedValueOnce(answered({ ...ALL_READY, title: "Phòng trọ đã sửa ở tab khác", dataVersion: 5 }))
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(answered(CHECKING));
+    const { counts } = renderCounts(DRAFTER);
+    await settle();
+    counts(1);
+    await settle();
+    expect([reads(), problems(), title().value, disturbance()]).toEqual([2, [COVER, NOT_READY], DRAFT.title, UNDISTURBED]);
+    counts(2);
+    await settle();
+    counts(3);
+    await settle();
+    older.resolve(answered(ALL_READY));
+    await settle();
+    expect([reads(), problems()]).toEqual([4, [COVER, NOT_READY]]);
+  });
+
+  it("revisionPanel_noDraft_noRead: with no open revision, or one that is no Draft, the end of a check reads nothing", async () => {
+    vi.mocked(getListingRevision).mockResolvedValue(answered(PENDING));
+    const none = renderCounts({ openRevisionNo: null, dataVersion: 9, viewerMayDraft: true });
+    none.counts(1);
+    await settle();
+    expect(reads()).toBe(0);
+    cleanup();
+
+    const pending = renderCounts({ ...DRAFTER, dataVersion: 6 });
+    await settle();
+    pending.counts(1);
+    await settle();
+    expect(reads()).toBe(1);
   });
 });

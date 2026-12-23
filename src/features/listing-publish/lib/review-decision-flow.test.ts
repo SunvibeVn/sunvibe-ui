@@ -92,7 +92,15 @@ describe("review decision flow (listing-publish E06-S4, spec section 6, E06S4-D5
   const APPROVE: DecisionFormValues = {
     ...EMPTY_DECISION_FORM,
     outcome: "APPROVED",
-    checks: ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"],
+    checks: [
+      "CONTENT_MATCHES_UNIT",
+      "PHOTOS_FOLLOW_RULES",
+      "TEXT_FOLLOWS_RULES",
+      "TERMS_MATCH_AGREEMENT",
+      "NO_FRAUD_SIGNS",
+      "AGREEMENT_END_AND_RIGHT",
+      "EARLIER_LISTINGS_CHECKED",
+    ],
     handlingNote: "Đã kiểm tra với chủ nhà.",
   };
 
@@ -126,5 +134,31 @@ describe("review decision flow (listing-publish E06-S4, spec section 6, E06S4-D5
     expect(decisionFormStateOf(outcome)).toEqual({ status: "error", fieldErrors: { handlingNote: "handlingNote" } });
     const both = await approvalOutcome(http(400, "VALIDATION_FAILED", ["handlingNote", "decisionMatchesOutcome"]), 2);
     expect(shown(both.outcome)).toEqual(["Complete the decision: choose what it needs and write a note."]);
+  });
+
+  // The photos a return names (listing-publish E06-S13, spec section 6, S13-AC-11).
+
+  const NAMING: DecisionFormValues = { ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"], notAcceptedPhotoIds: ["P1", "P2"] };
+
+  it("reviewDecisionFlow_photoIds_inTheBody: the named photos pass the form's check into the request; more than 20 send nothing", async () => {
+    const decided = { ok: true, status: 200, replayed: false, data: { listingId: LISTING_ID, revisionNo: 2, status: "NEEDS_CHANGES", dataVersion: 10 } } as const;
+    const named = await outcomeOf(decided, NAMING);
+    expect(named.decide).toHaveBeenCalledWith(LISTING_ID, 2, {
+      dataVersion: 9,
+      outcome: "NEEDS_CHANGES",
+      changeReasons: ["PHOTO_NOT_ACCEPTED"],
+      note: "Thiếu diện tích.",
+      notAcceptedPhotoIds: ["P1", "P2"],
+    });
+    const tooMany = await outcomeOf(decided, { ...NAMING, notAcceptedPhotoIds: Array.from({ length: 21 }, (_, index) => `P${index}`) });
+    expect([tooMany.outcome, tooMany.decide.mock.calls.length]).toEqual([{ kind: "invalid", fieldErrors: { notAcceptedPhotoIds: "notAcceptedPhotoIds" } }, 0]);
+  });
+
+  it("reviewDecisionFlow_422_refusedNothingReread: a 422 PHOTO_NOT_IN_REVISION is refused with its own sentence, so the page reads nothing again; another 422 is a failure", async () => {
+    const { outcome } = await outcomeOf(http(422, "PHOTO_NOT_IN_REVISION"), NAMING);
+    expect(outcome).toEqual({ kind: "refused", answer: "photoNotInRevision", reasonKeys: [] });
+    expect(shown(outcome)).toEqual(["A photo you named is not in this revision. Reload the page and choose again."]);
+    const other = await outcomeOf(http(422, "SOMETHING_NEW"), NAMING);
+    expect([other.outcome.kind, shown(other.outcome)]).toEqual(["refused", ["Something went wrong. Try again."]]);
   });
 });

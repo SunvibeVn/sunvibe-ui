@@ -58,7 +58,7 @@ const blankItem = (code: ChecklistAmenityCode) => ({
  * code at its placement is the item's identity (A-29): ticking a code again after its removal is the same item coming
  * back, so the server may ask for a correction then (its 400 opens the box).
  */
-function ItemList({ panel, keyOf, problems, title }: { panel: Panel; keyOf: (code: ChecklistAmenityCode) => string; problems: ChecklistProblems; title: string }) {
+function ItemList({ panel, keyOf, problems, title }: { panel: Panel<"amenities">; keyOf: (code: ChecklistAmenityCode) => string; problems: ChecklistProblems; title: string }) {
   const t = useTranslations("OwnerLeads");
   const id = useId();
   return (
@@ -89,12 +89,12 @@ function ItemList({ panel, keyOf, problems, title }: { panel: Panel; keyOf: (cod
   );
 }
 
-function OtherItem({ panel, item, problems }: { panel: Panel; item: ChecklistOtherItemInput; problems: ChecklistProblems }) {
+function OtherItem({ panel, item, problems }: { panel: Panel<"amenities">; item: ChecklistOtherItemInput; problems: ChecklistProblems }) {
   const t = useTranslations("OwnerLeads");
   const { ctx, view } = useChecklistPage();
   const id = useId();
   const key = unitKey.otherItem(item.itemId);
-  const rel = problemsUnder(problems, unitPath("amenities", panel.input as never, key));
+  const rel = problemsUnder(problems, unitPath(panel.group, panel.input, key));
   const codes = spaceCodes(view);
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-3">

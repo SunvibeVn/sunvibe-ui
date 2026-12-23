@@ -99,7 +99,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const live = useRef(false);
   /** The last list read was refused (403): photos that wait on the old list are no reason to ask every few seconds. */
   const refusedRef = useRef(false);
-  /** How often the held details were dropped: a list read sent before that says nothing about what may show now. */
+  /** How often the held details went: a list read sent before that says nothing about what may show now. */
   const refusalsRef = useRef(0);
   /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
   const removalsRef = useRef(new Map<string, number>());
@@ -123,6 +123,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     // Without `canHold` the server sent none of it.
     if (shown?.canHold !== true) return;
     for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
+    imagesRef.current?.revokeOtherVisits();
     listRef.current = withoutHeldDetails(shown);
     setList(listRef.current);
   }, []);
@@ -162,6 +163,11 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
       }
       const decision = listDecision({ view: viewRef.current, list: listRef.current }, result.data);
       if (decision.apply) {
+        // A read still on its way was sent before this answer: it must not bring the held details back (SV-074).
+        if (heldDetailsLost(listRef.current, result.data)) {
+          refusalsRef.current += 1;
+          imagesRef.current?.revokeOtherVisits();
+        }
         listRef.current = result.data;
         // Serving off, or a photo no longer servable: its object URLs go before the list shows (spec 6.2).
         imagesRef.current?.applyList(result.data);
@@ -383,6 +389,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     (mediaId: string, variant: MediaVariant, options?: { otherVisit?: boolean }) => imagesRef.current?.request(mediaId, variant, options),
     [],
   );
+  const retainImage = useCallback((mediaId: string) => imagesRef.current?.retain(mediaId), []);
   const releaseImage = useCallback((mediaId: string) => imagesRef.current?.release(mediaId), []);
   const cancelDownload = useCallback((mediaId: string) => imagesRef.current?.cancelDownload(mediaId), []);
 
@@ -422,6 +429,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     image: (mediaId: string, variant: MediaVariant) => (imagesVersion >= 0 ? imagesRef.current?.get(mediaId, variant) : undefined),
     imageEpoch,
     requestImage,
+    retainImage,
     releaseImage,
     download: (mediaId: string) =>
       imagesRef.current?.download(mediaId) ?? Promise.resolve({ ok: false as const, error: { kind: "aborted" as const } }),
@@ -441,6 +449,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     imagesVersion,
     imageEpoch,
     requestImage,
+    retainImage,
     releaseImage,
     cancelDownload,
   ]);

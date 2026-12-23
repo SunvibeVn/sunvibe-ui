@@ -27,6 +27,7 @@ export function PhotoThumb({ mediaId, mediaNo, show, variant = "thumbnail", alt,
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
   const requestImage = media?.requestImage;
+  const retainImage = media?.retainImage;
   const releaseImage = media?.releaseImage;
   const epoch = media?.imageEpoch ?? 0;
   const entry = show ? media?.image(mediaId, variant) : undefined;
@@ -35,11 +36,12 @@ export function PhotoThumb({ mediaId, mediaNo, show, variant = "thumbnail", alt,
   useEffect(() => {
     if (show && missing) requestImage?.(mediaId, variant, { otherVisit });
   }, [show, missing, requestImage, mediaId, variant, epoch, otherVisit]);
-  // Another visit's photo lives only while it is shown (SM-FE-04).
+  // Another visit's photo lives only while a part shows it (SM-FE-04, SV-074 c).
   useEffect(() => {
     if (!otherVisit) return;
+    retainImage?.(mediaId);
     return () => releaseImage?.(mediaId);
-  }, [otherVisit, releaseImage, mediaId]);
+  }, [otherVisit, retainImage, releaseImage, mediaId]);
   if (entry?.state === "ready") {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- a blob: object URL from memory; next/image is not allowed here (spec 6.2)

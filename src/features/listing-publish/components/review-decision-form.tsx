@@ -1,14 +1,23 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useRef } from "react";
+import { Fragment, useActionState, useEffect, useId, useRef } from "react";
 
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
 
 import { initialFormState } from "../lib/form-state";
-import { type DecisionFormValues, handlingNoteMissing, mayApprove, noteCount } from "../lib/review-decision-form";
+import type { PhotoListRead } from "../lib/photo-model";
+import {
+  type DecisionFormValues,
+  handlingNoteMissing,
+  mayApprove,
+  noteCount,
+  PHOTO_NOT_ACCEPTED,
+  photosMissing,
+  shownDecision,
+} from "../lib/review-decision-form";
 import {
   DECISION_ANSWER_KEYS,
   type DecisionFormState,
@@ -18,7 +27,7 @@ import {
   runReviewDecision,
 } from "../lib/review-decision-flow";
 import { changeReasonKey, checkKey, outcomeKey, rejectionGroupKey } from "../lib/review-text";
-import { phraseText } from "../lib/revision-text";
+import { type ListingKey, phraseText } from "../lib/revision-text";
 import type { TakedownMarkLine } from "../lib/takedown-mark-model";
 import { CHANGE_REASONS, OUTCOMES, REJECTION_GROUPS, reviewDecisionSchema } from "../schemas/review-decision.schema";
 import { decideListingRevision } from "../services/review-api";
@@ -39,7 +48,7 @@ type ReviewDecisionFormProps = {
   revisionNo: number;
   /** The listing's data version of the review read shown; the decision sends it back (listing BR-3). */
   dataVersion: number;
-  /** The checklist of the review read, version 1, in its order. */
+  /** The checklist of the review read, in its order: a box for each code, and an approval sends exactly these. */
   checklist: readonly string[];
   /** The review read's terms check: Approve waits while the terms equal no version (E06S4-D7). */
   termsMatch: string;
@@ -55,6 +64,8 @@ type ReviewDecisionFormProps = {
    * form shows no "Handling reason" and sends today's body. A UX gate only: the server decides again.
    */
   marks?: TakedownMarks;
+  /** The revision's photos as the page read them, which a return may name; without them it works as with no photo. */
+  photos?: PhotoListRead;
 };
 
 /** What one press of "Send decision" hands its action: the request's input and where its answer goes. */
@@ -75,6 +86,9 @@ function toggled(list: readonly string[], code: string, order: readonly string[]
  * outcome's fields; each answer shows its one sentence. The server decides the decision.
  * With open takedown marks (listing-publish E06-S9, US-4 AC-7, E06S9-D11, D14), Approve also shows the marks' lines and
  * "Handling reason" under them, which it waits for and sends; the other outcomes never show or send it.
+ * "Photo not accepted" names photos (listing-publish E06-S13, S13-AC-11): it is offered while the page's list has some, waits
+ * disabled until that list answers, and once ticked the return waits for at least one photo. Only what is on screen is
+ * sent (`shownDecision`).
  */
 export function ReviewDecisionForm({
   listingId,
@@ -87,6 +101,7 @@ export function ReviewDecisionForm({
   held,
   onOutcome,
   marks = NO_MARKS,
+  photos,
 }: ReviewDecisionFormProps) {
   const t = useTranslations("ListingPublish");
   const format = useFormatter();
@@ -111,6 +126,15 @@ export function ReviewDecisionForm({
 
   const fields = useFieldErrors(reviewDecisionSchema, values, state.fieldErrors);
 
+  const photoTiles = photos?.model?.kind === "ready" ? photos.model.tiles : [];
+  const photoIds = photoTiles.map((tile) => tile.photoId);
+  /** Why "Photo not accepted" cannot be ticked yet: the page's list has not answered, or failed ("Try again" is there). */
+  let photosWait: ListingKey | null = null;
+  if (photos?.model === null) photosWait = "photos.loading";
+  else if (photos?.model?.kind === "error") photosWait = "photos.readFailed";
+  /** Only what is on screen: a read again in place may list fewer checks or photos than were ticked. */
+  const shown = shownDecision(values, checklist, photoIds);
+
   // An answer's sentence takes the focus, so a screen reader hears it.
   useEffect(() => {
     if (state.messageKey !== undefined) messageRef.current?.focus();
@@ -123,7 +147,7 @@ export function ReviewDecisionForm({
   const submit = () => {
     if (sending.current) return;
     sending.current = true;
-    dispatch({ input: { listingId, revisionNo, values, dataVersion, markCount: marks.count }, onOutcome });
+    dispatch({ input: { listingId, revisionNo, values: shown, dataVersion, markCount: marks.count }, onOutcome });
   };
   const set = (field: keyof DecisionFormValues, patch: Partial<DecisionFormValues>) => {
     fields.changed(field);
@@ -143,8 +167,72 @@ export function ReviewDecisionForm({
     pending ||
     held ||
     outcome === null ||
+    photosMissing(shown) ||
     (outcome === "APPROVED" && (!mayApprove(values, checklist, termsMatch) || handlingNoteMissing(values, marks.count)));
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
+
+  const reasonBox = (code: (typeof CHANGE_REASONS)[number], more: { disabled?: boolean; "aria-describedby"?: string } = {}) => (
+    <label className="flex items-start gap-2 text-sm text-slate-800">
+      <input
+        type="checkbox"
+        checked={shown.changeReasons.includes(code)}
+        disabled={pending}
+        onChange={() => set("changeReasons", { changeReasons: toggled(values.changeReasons, code, CHANGE_REASONS) })}
+        className={CHOICE_CLASS}
+        {...more}
+      />
+      <span>{t(changeReasonKey(code))}</span>
+    </label>
+  );
+  /** "Photo not accepted": its hint, why it waits, and once ticked the photos it names; nothing when there is no photo. */
+  const photoReason = () => {
+    if (photosWait === null && photoTiles.length === 0) return null;
+    const hintId = idOf("photoHint");
+    const waitId = idOf("photoWait");
+    const requiredId = idOf("photosRequired");
+    const missing = photosMissing(shown);
+    return (
+      <div key={PHOTO_NOT_ACCEPTED} className="space-y-1.5">
+        {/* Beside the label, not in it: the box is named by its reason alone. */}
+        {reasonBox(PHOTO_NOT_ACCEPTED, {
+          disabled: pending || photosWait !== null,
+          "aria-describedby": photosWait === null ? hintId : `${hintId} ${waitId}`,
+        })}
+        <p id={hintId} className="pl-6 text-sm text-slate-600">
+          {t("review.decision.photos.hint")}
+        </p>
+        {photosWait !== null && (
+          <p id={waitId} className="pl-6 text-sm text-slate-700">
+            {t(photosWait)}
+          </p>
+        )}
+        {shown.changeReasons.includes(PHOTO_NOT_ACCEPTED) && (
+          <fieldset aria-describedby={missing ? requiredId : undefined} className="min-w-0 space-y-1.5 pl-6">
+            <legend className="text-sm font-medium text-slate-700">{t("review.decision.photos.which")}</legend>
+            {photoTiles.map((tile) => (
+              <label key={tile.photoId} className="flex items-start gap-2 text-sm text-slate-800">
+                <input
+                  type="checkbox"
+                  checked={shown.notAcceptedPhotoIds?.includes(tile.photoId) ?? false}
+                  disabled={pending}
+                  onChange={() =>
+                    set("notAcceptedPhotoIds", { notAcceptedPhotoIds: toggled(shown.notAcceptedPhotoIds ?? [], tile.photoId, photoIds) })
+                  }
+                  className={CHOICE_CLASS}
+                />
+                <span>{t("photos.name", { space: t(tile.labelKey), n: tile.number })}</span>
+              </label>
+            ))}
+            {missing && (
+              <p id={requiredId} className="text-sm text-slate-700">
+                {t("review.decision.photos.required")}
+              </p>
+            )}
+          </fieldset>
+        )}
+      </div>
+    );
+  };
 
   return (
     <form
@@ -236,18 +324,7 @@ export function ReviewDecisionForm({
       {outcome === "NEEDS_CHANGES" && (
         <fieldset className="min-w-0 space-y-1.5">
           <legend className="text-sm font-medium text-slate-700">{t("review.decision.changeReasons")}</legend>
-          {CHANGE_REASONS.map((code) => (
-            <label key={code} className="flex items-start gap-2 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                checked={values.changeReasons.includes(code)}
-                disabled={pending}
-                onChange={() => set("changeReasons", { changeReasons: toggled(values.changeReasons, code, CHANGE_REASONS) })}
-                className={CHOICE_CLASS}
-              />
-              <span>{t(changeReasonKey(code))}</span>
-            </label>
-          ))}
+          {CHANGE_REASONS.map((code) => (code === PHOTO_NOT_ACCEPTED ? photoReason() : <Fragment key={code}>{reasonBox(code)}</Fragment>))}
         </fieldset>
       )}
       {outcome === "REJECTED" && (

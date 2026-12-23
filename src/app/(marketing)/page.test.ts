@@ -65,4 +65,20 @@ describe("the home page (listing-search E07-S13 spec E07S13-D1, D3)", () => {
     expect(wrapped.type).toBe(GuestOnly);
     expect(wrapped.props.children).toBe("the account line");
   });
+
+  // listing-search E07-S8 spec 3.6 (US-10 AC-4, BR-12; S8-AC-32): the search section gets the home place form, which
+  // decides at render time (the switch, the catalog read) whether it shows; the page passes it unrendered.
+  it("homePage_searchSectionGetsTheHomeSearchPanel", async () => {
+    const page = await loadPage("true");
+    const { SearchSection } = await import("@/features/marketing");
+    const { HomeSearchPanel } = await import("@/features/listing-search");
+
+    const element = page.default({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+
+    const children: Array<{ type: unknown; props: Record<string, unknown> }> = element.props.children;
+    const search = children.find((child) => child.type === SearchSection);
+    const form = search?.props.form as { type: unknown; props: Record<string, unknown> } | undefined;
+    expect(form?.type).toBe(HomeSearchPanel);
+    expect(form?.props).toEqual({});
+  });
 });

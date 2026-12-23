@@ -13,6 +13,7 @@ const PART_KEYS: Record<ComparedPart, ListingKey> = {
   DESCRIPTION: "liveDifference.parts.DESCRIPTION",
   FEATURES: "liveDifference.parts.FEATURES",
   TERMS: "liveDifference.parts.TERMS",
+  PHOTOS: "liveDifference.parts.PHOTOS",
 };
 
 /** The live revision's value of one changed part, as text and lines only (the live content is the Sale's content). */
@@ -22,11 +23,14 @@ export type LivePartValue =
   | { part: "FEATURES"; lines: Phrase[] }
   | { part: "TERMS"; terms: RevisionTermsScreen | null };
 
+/** What differs in the photos (listing-publish E06-S13): the photos by id, in the answer's order; the lists hold the rest. */
+export type PhotoDifference = { addedIds: readonly string[]; removedIds: readonly string[]; coverChanged: boolean; orderChanged: boolean };
+
 /**
  * "Changes from the live revision" on the review page (listing-publish US-4 AC-2, spec section 6, E06S6-D12). `none`:
  * the one 404 or a session answer, which show nothing; `compared`: the live revision, its time, the changed parts'
- * labels in the answer's order and the live value of each; `noLive` and `isLive` one sentence each. The server
- * compares; the UI only shows what it answered.
+ * labels in the answer's order and the live value of each, and what differs in the photos (E06-S13); `noLive` and
+ * `isLive` one sentence each. The server compares; the UI only shows what it answered.
  */
 export type LiveDifferenceModel =
   | { kind: "loading" }
@@ -34,7 +38,14 @@ export type LiveDifferenceModel =
   | { kind: "none" }
   | { kind: "noLive" }
   | { kind: "isLive" }
-  | { kind: "compared"; liveRevisionNo: number; wentLiveAt: string; changedPartKeys: ListingKey[]; values: LivePartValue[] };
+  | {
+      kind: "compared";
+      liveRevisionNo: number;
+      wentLiveAt: string;
+      changedPartKeys: ListingKey[];
+      values: LivePartValue[];
+      photos: PhotoDifference | null;
+    };
 
 function partKey(code: string): ListingKey {
   return Object.hasOwn(PART_KEYS, code) ? (PART_KEYS[code as ComparedPart] as ListingKey) : "liveDifference.parts.OTHER";
@@ -86,6 +97,12 @@ function valueOf(code: string, live: ListingLiveRevision, screen: NonNullable<Re
   }
 }
 
+function photoDifference(photos: ListingLiveDifference["photos"]): PhotoDifference | null {
+  if (photos === null) return null;
+  const { addedPhotoIds, removedPhotoIds, coverChanged, orderChanged } = photos;
+  return { addedIds: addedPhotoIds, removedIds: removedPhotoIds, coverChanged, orderChanged };
+}
+
 /** The section's model from the live difference read; null while it has not answered. */
 export function liveDifferenceModel(result: ApiResult<ListingLiveDifference> | null): LiveDifferenceModel {
   if (result === null) return { kind: "loading" };
@@ -106,6 +123,7 @@ export function liveDifferenceModel(result: ApiResult<ListingLiveDifference> | n
           wentLiveAt: live.wentLiveAt,
           changedPartKeys: difference.changedParts.map(partKey),
           values: difference.changedParts.flatMap((code) => valueOf(code, live, screen) ?? []),
+          photos: photoDifference(difference.photos),
         };
       }
       default:

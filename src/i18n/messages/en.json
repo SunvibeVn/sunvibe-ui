@@ -32,6 +32,7 @@
       "ownerLeads": "SUPPLY LEADS",
       "surveys": "SURVEYS",
       "brokerageAgreements": "AGREEMENTS",
+      "listings": "LISTINGS",
       "listingReconfirmations": "RECONFIRMATIONS",
       "listingReviews": "LISTING REVIEWS",
       "territories": "TERRITORIES",
@@ -2128,6 +2129,7 @@
       "back": "Back to your account",
       "loading": "Loading your requests",
       "loadFailed": "Your requests could not be read.",
+      "unavailable": "Property confirmations are not available.",
       "retry": "Try again",
       "empty": "You have no requests.",
       "pendingTitle": "A request to confirm a property",
@@ -3057,6 +3059,19 @@
           "SOCIAL_HANDLE": "Fee {position} of the terms snapshot holds a social network or chat account. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again.",
           "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
         },
+        "PHOTO_COVER": {
+          "REQUIRED": "Choose a cover photo."
+        },
+        "PHOTO_FILE": {
+          "NOT_READY": "Every photo must be ready. Wait for the check, or remove the photos that were not accepted."
+        },
+        "PHOTO_CAPTION": {
+          "PHONE_NUMBER": "A photo caption holds what reads as a phone number.",
+          "EMAIL": "A photo caption holds an e-mail address.",
+          "LINK": "A photo caption holds a link or a web address.",
+          "SOCIAL_HANDLE": "A photo caption holds a social network or chat account.",
+          "FORBIDDEN_WORD": "A photo caption holds a claim a listing may not make."
+        },
         "unknown": "This revision breaks a rule this page does not know yet."
       },
       "unsaved": "Save the draft before you submit it.",
@@ -3097,6 +3112,148 @@
         "termsAbsent": "These terms are no longer available. Choose again.",
         "notSubmittable": "This revision cannot be submitted yet:",
         "failed": "Something went wrong. Try again."
+      }
+    },
+    "photos": {
+      "heading": "Photos",
+      "loading": "Loading the photos…",
+      "empty": "This revision has no photos yet.",
+      "none": "This revision has no photos.",
+      "readFailed": "The photos could not be loaded.",
+      "rereadFailed": "The list could not be refreshed. What you see may be out of date.",
+      "retry": "Try again",
+      "retrying": "Trying again…",
+      "failedAgain": "It failed again. Try again later.",
+      "rightOff": "This unit may not be advertised now. Check the brokerage agreement.",
+      "count": "{count} of {limit} photos",
+      "add": "Add photo",
+      "remove": "Remove",
+      "removeLabel": "Remove photo {n}",
+      "breaksRules": {
+        "remove": "Remove: breaks the photo rules",
+        "removeLabel": "Remove: breaks the photo rules, photo {n}",
+        "question": "Remove this photo because it breaks the photo rules? It cannot be used again.",
+        "confirm": "Remove photo",
+        "keep": "Keep it"
+      },
+      "name": "{space}, photo {n}",
+      "cover": "Cover",
+      "notCovered": "Not covered by the consent now",
+      "open": "Open photo",
+      "openLabel": "Open photo {n}",
+      "images": {
+        "loading": "Loading the photo…",
+        "close": "Close",
+        "budget": "You have opened many photos this hour. Try again in the next hour.",
+        "unshowable": "This photo cannot be shown.",
+        "unavailable": "Photos are temporarily unavailable."
+      },
+      "arrangement": {
+        "title": "Cover and order",
+        "up": "Move up",
+        "upLabel": "Move up: {space}, photo {n}",
+        "down": "Move down",
+        "downLabel": "Move down: {space}, photo {n}",
+        "coverLabel": "Cover: {space}, photo {n}",
+        "save": "Save",
+        "saving": "Saving…"
+      },
+      "consent": {
+        "interiorOn": "Interior photos: allowed",
+        "interiorOff": "Interior photos: not allowed",
+        "exteriorOn": "Exterior photos: allowed",
+        "exteriorOff": "Exterior photos: not allowed"
+      },
+      "labels": {
+        "LIVING_ROOM": "Living room",
+        "BEDROOM": "Bedroom",
+        "KITCHEN": "Kitchen",
+        "BATHROOM": "Bathroom",
+        "BALCONY": "Balcony",
+        "COMMON_AREA": "Common area",
+        "EXTERIOR": "Exterior",
+        "OTHER": "Other space",
+        "unknown": "Unknown space"
+      },
+      "statuses": {
+        "AWAITING_CONTENT": "Waiting for the file",
+        "RECEIVED": "Received",
+        "READY": "Ready",
+        "REJECTED": "Not accepted",
+        "FAILED": "Not processed",
+        "unknown": "Unknown status"
+      },
+      "notes": {
+        "checking": "The file is being checked.",
+        "delayed": "The check takes longer than usual. It goes on by itself.",
+        "failed": "The photo could not be processed. Remove it and add the photo again."
+      },
+      "rejections": {
+        "UNSUPPORTED_FORMAT": "This file type is not supported. Use JPEG, PNG, WebP or HEIC.",
+        "UNREADABLE": "The file could not be read as a photo.",
+        "ANIMATED": "Turn off Motion or Live Photo, or export a still image, then upload it again.",
+        "MOTION_PHOTO": "Turn off Motion or Live Photo, or export a still image, then upload it again.",
+        "COMPOSITE_FILE": "This file contains more than a photo.",
+        "TOO_MANY_PIXELS": "Use the camera's normal resolution, not a 200 MP mode.",
+        "MALWARE_DETECTED": "The file did not pass the security check.",
+        "SCAN_LIMIT_EXCEEDED": "The file is too complex to check. Export it again as a plain photo.",
+        "unknown": "The file was not accepted."
+      },
+      "capturedOn": "Taken on {date}",
+      "photographer": "Photographer: {name}",
+      "staffMember": "A staff member",
+      "form": {
+        "file": "Photo file",
+        "photographer": "Photographer",
+        "photographersLoading": "Loading the staff list…",
+        "photographersFailed": "The staff list could not be loaded.",
+        "capturedOn": "Capture date",
+        "spaceLabel": "Space",
+        "choose": "Choose…",
+        "caption": "Caption (optional)",
+        "statements": "Statements",
+        "takenAtUnit": "The photo was taken at this unit.",
+        "unitUnoccupied": "The unit was empty when the photo was taken.",
+        "takenWhilePermitted": "The photo was taken while the photo permission was on.",
+        "exteriorNote": "Needs the exterior permission.",
+        "submit": "Upload photo",
+        "cancel": "Cancel",
+        "progress": "Uploading… {percent}%",
+        "fileRequired": "Choose a photo file.",
+        "fileTooLarge": "The file is larger than 20 MB.",
+        "capturedOnRequired": "Enter the capture date.",
+        "spaceRequired": "Choose the space the photo shows.",
+        "captionTooLong": "The caption is longer than 100 characters.",
+        "captionLines": "The caption must be one line.",
+        "captionCharacters": "The caption holds a character that cannot be used.",
+        "statementsRequired": "Tick all three statements."
+      },
+      "refusals": {
+        "PHOTO_PERMISSION_OFF": "The unit's photo permission is off. Update the agreement's photo consent first.",
+        "EXTERIOR_PERMISSION_OFF": "The agreement does not allow exterior photos.",
+        "PHOTO_LIMIT_REACHED": "This revision already has 20 photos.",
+        "MEDIA_UPLOAD_DISABLED": "Photo uploads are not available yet.",
+        "MEDIA_UPLOAD_EXPIRED": "The upload took too long. Add the photo again.",
+        "PHOTO_SAME_AS_SURVEY": "This file is a survey photo. Survey photos cannot be used in a listing.",
+        "PHOTO_SAME_AS_OTHER_PROPERTY": "This file was already added to a listing of another property.",
+        "MEDIA_INTAKE_PAUSED": "Photo upload is paused. Reload this page later.",
+        "ADVERTISING_RIGHT_OFF": "This unit may not be advertised now, so no photo can be added. Check the brokerage agreement.",
+        "PHOTO_NOT_REUSABLE": "This photo was not accepted earlier and cannot be used again. Choose another photo.",
+        "PHOTO_LIST_CHANGED": "The photos changed meanwhile. Check the list and set the cover and order again.",
+        "capturedOn": {
+          "TOO_EARLY": "The photo was taken more than 60 days ago.",
+          "IN_FUTURE": "The capture date is in the future."
+        },
+        "photographerId": {
+          "NOT_ACTIVE_STAFF": "Choose a Sunvibe staff member as photographer."
+        },
+        "caption": {
+          "PHONE_NUMBER": "The caption holds what reads as a phone number.",
+          "EMAIL": "The caption holds an e-mail address.",
+          "LINK": "The caption holds a link or a web address.",
+          "SOCIAL_HANDLE": "The caption holds a social network or chat account.",
+          "FORBIDDEN_WORD": "The caption holds a claim a listing may not make."
+        }
       }
     },
     "freshness": {
@@ -3209,6 +3366,8 @@
       "reasons": "What needs to change:",
       "groupLine": "Why it was rejected: {group}",
       "note": "Reviewer's note:",
+      "photosNotAccepted": "Photos not accepted",
+      "photosNotCopied": "These photos are not copied into a new version.",
       "copy": "Copy into a new draft",
       "copying": "Copying…",
       "rejected": "This revision was rejected and cannot be copied. You may start a new draft.",
@@ -3264,7 +3423,14 @@
         "DESCRIPTION": "Description",
         "FEATURES": "Features",
         "TERMS": "Terms",
+        "PHOTOS": "Photos",
         "OTHER": "Another part"
+      },
+      "photos": {
+        "added": "Added photos:",
+        "removed": "Removed photos, from the live revision:",
+        "coverChanged": "The cover changed",
+        "orderChanged": "The order changed"
       }
     },
     "preview": {
@@ -3369,8 +3535,14 @@
         "handlingNote": "Handling reason",
         "handlingNoteCount": "{count, number} / 1,000",
         "handlingNoteMarks": "The handling reason covers every open takedown mark of this unit:",
+        "photos": {
+          "hint": "If only the label, the day or the caption is wrong, choose \"Information is missing.\" or \"Other\" and say it in the note.",
+          "which": "Which photos are not accepted?",
+          "required": "Choose at least one photo."
+        },
         "submit": "Send decision",
         "answers": {
+          "photoNotInRevision": "A photo you named is not in this revision. Reload the page and choose again.",
           "handlingNoteInvalid": "The handling reason is too long or holds a character that cannot be stored.",
           "decisionIncomplete": "Complete the decision: choose what it needs and write a note.",
           "noteInvalid": "The note is too long or holds a character that cannot be stored.",
@@ -3394,15 +3566,19 @@
         "unknown": "Another reason stops it."
       },
       "checks": {
-        "CONTENT_MATCHES_UNIT": "Text, features and terms match the unit (type, rooms, area, features).",
+        "CONTENT_MATCHES_UNIT": "Photos, text, features and terms match the unit (type, rooms, area, features).",
         "TEXT_FOLLOWS_RULES": "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
         "TERMS_MATCH_AGREEMENT": "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
-        "NO_FRAUD_SIGNS": "No sign of a fake listing or of content taken from elsewhere.",
+        "NO_FRAUD_SIGNS": "No sign of a fake listing, or of photos or content taken from elsewhere.",
         "AGREEMENT_END_AND_RIGHT": "The agreement's end and the current advertising right were checked.",
+        "PHOTOS_FOLLOW_RULES": "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
+        "EARLIER_LISTINGS_CHECKED": "The unit's earlier listings and their takedowns were checked.",
         "unknown": "A check this page does not know yet."
       },
       "changeReasons": {
         "CONTENT_MISMATCH": "The content does not match the unit.",
+        "PHOTO_NOT_ACCEPTED": "Photo not accepted.",
+        "PHOTO_OUTSIDE_CONSENT": "Photo outside the consent.",
         "TEXT_RULE_VIOLATION": "The text breaks the listing rules.",
         "MISSING_INFORMATION": "Information is missing.",
         "TERMS_MISMATCH": "The rental terms do not match the agreement version.",
@@ -3586,6 +3762,137 @@
         "open": "Not handled yet",
         "reinstated": "Reinstated",
         "handled": "Handled at an approval"
+      }
+    },
+    "list": {
+      "title": "Listings",
+      "note": "Shown means the listing meets every display rule and has public data. Public listing pages show it only where they are switched on.",
+      "loading": "Loading listings…",
+      "loadFailed": "The listings could not be loaded.",
+      "retry": "Try again",
+      "forbidden": "You cannot see listings.",
+      "emptyFiltered": "No listing matches.",
+      "empty": "No listing yet.",
+      "noMatchSoFar": "No match among the listings read so far.",
+      "loadMore": "Load more",
+      "windowNotice": "More listings may match than one answer reads.",
+      "windowFilters": "These filters are applied when listings are read and reach further back: a state other than Archived, Shown, a reason other than Listing state, Reconfirmation due, and Takedown mark. A listing of yours also opens from its agreement's page while it is among that agreement's 20 newest listings.",
+      "readAgain": "The list changed and was read again from the newest listings.",
+      "shown": "Shown",
+      "notShown": "Not shown",
+      "reasons": {
+        "LISTING_STATE": "Listing state",
+        "ADVERTISING_RIGHT": "Advertising right",
+        "TERMS_NOT_IN_EFFECT": "Rental terms changed",
+        "UNIT_NOT_AVAILABLE": "Unit not available",
+        "FRESHNESS": "Freshness",
+        "OTHER": "Another reason"
+      },
+      "conditionsUnread": "Conditions could not be read.",
+      "noPublicData": "No public data yet.",
+      "reconfirmationDue": "Reconfirmation due",
+      "takedownMarked": "Open takedown mark",
+      "agreementEnds": "Agreement ends {date}",
+      "noAgreementEnd": "No agreement end date",
+      "created": "Created {date}",
+      "history": "History",
+      "historyOf": "History of {code}",
+      "filters": {
+        "state": "State",
+        "anyState": "Any state",
+        "shown": "Shown",
+        "any": "Any",
+        "reason": "Reason",
+        "anyReason": "Any reason",
+        "reconfirmation": "Reconfirmation",
+        "due": "Due",
+        "notDue": "Not due",
+        "takedownMark": "Takedown mark",
+        "openMark": "Open mark",
+        "noOpenMark": "No open mark",
+        "endFrom": "Agreement ends from",
+        "endTo": "Agreement ends to",
+        "clear": "Clear filters"
+      }
+    },
+    "codeLookup": {
+      "title": "Find a listing by code",
+      "label": "Listing code or link",
+      "hint": "Type the code a caller reads out, with or without TD, dashes or spaces, or paste the listing's public link.",
+      "find": "Find",
+      "running": "Looking up the code…",
+      "failed": "The lookup failed. Press Find to try again.",
+      "noMatch": "No listing matches this code.",
+      "ownerRequest": "This is an owner request code. Look it up in the owner lead queue.",
+      "internal": "The state, the reasons and the assigned Sale are for staff only. Never tell them to a caller.",
+      "labels": {
+        "code": "Code",
+        "type": "Type",
+        "ward": "Ward",
+        "state": "State",
+        "publicPage": "Public page",
+        "sale": "Assigned Sale"
+      },
+      "place": "{ward} ({kind}), {province}",
+      "wardTypes": {
+        "WARD": "Ward",
+        "COMMUNE": "Commune",
+        "SPECIAL_ZONE": "Special zone",
+        "OTHER": "Another kind"
+      },
+      "notRecorded": "Not recorded",
+      "noSale": "None",
+      "youAreTheSale": "You are the assigned Sale.",
+      "openListing": "Open listing",
+      "openHistory": "Open history",
+      "lines": {
+        "title": "Which line to use",
+        "readBack": "Use the read-back: read back the code, the type and the ward of this listing, then say only what its public page says. Quote a price only with its fee sentence.",
+        "channelLine": "Use the general channel line: read back only the code you typed. Do not say the type, the ward, the state, a reason, the history, that the listing existed, or the Sale's name or number.",
+        "ifReported": "If the caller reports a problem, use the caller confirmation, the same in every case. If they suspect a scam or someone asked them for money, add the no-transfer reminder. Record nothing about the caller or what they report.",
+        "exactWords": "Say each line in the exact words of the operations document. Do not translate from this screen."
+      }
+    },
+    "history": {
+      "title": "History",
+      "loading": "Loading the history…",
+      "loadFailed": "The history could not be loaded.",
+      "retry": "Try again",
+      "empty": "No events yet.",
+      "loadMore": "Load more",
+      "revision": "Revision {revisionNo}",
+      "staff": "A staff member",
+      "system": "System",
+      "actions": {
+        "CREATED": "Listing created",
+        "REVISION_STARTED": "Draft started",
+        "REVISION_SAVED": "Draft saved",
+        "TERMS_CAPTURED": "Rental terms captured",
+        "REVISION_SUBMITTED": "Submitted for review",
+        "REVISION_WITHDRAWN": "Withdrawn from review",
+        "FRESHNESS_RECORDED": "Freshness recorded",
+        "REVISION_APPROVED": "Revision approved",
+        "REVISION_RETURNED": "Returned for changes",
+        "REVISION_REJECTED": "Revision rejected",
+        "APPROVAL_CANCELLED": "Approval cancelled",
+        "REVISION_COPIED": "Copied into a new draft",
+        "REVISION_PUT_LIVE": "Revision put live",
+        "REVISION_PUT_LIVE_ON_APPROVAL": "Put live on approval",
+        "REVISION_PUT_LIVE_ON_CONFIRMATION": "Put live on confirmation",
+        "REVISION_REPLACED": "Revision replaced",
+        "LISTING_PAUSED": "Listing paused",
+        "LISTING_RESUMED": "Listing resumed",
+        "LISTING_TAKEN_DOWN": "Listing urgently unpublished",
+        "LISTING_REINSTATED": "Listing reinstated",
+        "REVISION_PUT_LIVE_ON_RESUME": "Put live on resume",
+        "REVISION_PUT_LIVE_ON_REINSTATEMENT": "Put live on reinstatement",
+        "LISTING_ARCHIVED": "Listing archived",
+        "REVISION_CANCELLED_ON_ARCHIVE": "Cancelled by the archive",
+        "TAKEDOWN_MARKS_HANDLED": "Takedown marks handled",
+        "PHOTO_ADDED": "Photo added",
+        "PHOTO_REMOVED": "Photo removed",
+        "PHOTOS_ARRANGED": "Photo order and cover set",
+        "OTHER": "Other event"
       }
     }
   },

@@ -7,7 +7,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
-import { type MediaPanelModel, type PhotoBadge, type PhotoCard, viewedCard } from "../../lib/checklist/media-panel-model";
+import { gridCard, type MediaPanelModel, type PhotoBadge, type PhotoCard, viewedCard } from "../../lib/checklist/media-panel-model";
 
 import { PhotoHoldControls } from "./photo-hold-controls";
 import { PhotoRemoveDialog } from "./photo-remove-dialog";
@@ -99,8 +99,11 @@ function Card({ photo, mode, onRemove, onOpen }: CardProps) {
 export function PhotoGrid({ model, mode }: { model: MediaPanelModel; mode: PhotoGridMode }) {
   const t = useTranslations("OwnerLeads");
   const pair = usePairText();
-  const [removing, setRemoving] = useState<PhotoCard | null>(null);
-  // Only which photo is open: the viewer shows its card as the list on screen says (SM-FE-07).
+  // Only which photo is open: the Remove dialog and the viewer show its card as the list on screen says (SM-FE-07, SV-074).
+  const [removing, setRemoving] = useState<string | null>(null);
+  const removingCard = removing === null ? null : gridCard(model, removing);
+  // The photo left the grid: there is nothing to remove any more.
+  if (removing !== null && removingCard === null) setRemoving(null);
   const [viewing, setViewing] = useState<{ id: string; spaceCode: string | null } | null>(null);
   const viewingCard = viewing === null ? null : viewedCard(model, viewing.id);
   // The photo was held for this viewer, removed or is no longer servable: the viewer closes for good.
@@ -108,7 +111,7 @@ export function PhotoGrid({ model, mode }: { model: MediaPanelModel; mode: Photo
   const cards = (photos: readonly PhotoCard[], spaceCode: string | null) => (
     <ul className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-3">
       {photos.map((photo) => (
-        <Card key={photo.id} photo={photo} mode={mode} onRemove={setRemoving} onOpen={(open) => setViewing({ id: open.id, spaceCode })} />
+        <Card key={photo.id} photo={photo} mode={mode} onRemove={(gone) => setRemoving(gone.id)} onOpen={(open) => setViewing({ id: open.id, spaceCode })} />
       ))}
     </ul>
   );
@@ -146,13 +149,13 @@ export function PhotoGrid({ model, mode }: { model: MediaPanelModel; mode: Photo
               ? undefined
               : (photo) => {
                   setViewing(null);
-                  setRemoving(photo);
+                  setRemoving(photo.id);
                 }
           }
           onClose={() => setViewing(null)}
         />
       )}
-      {removing !== null && <PhotoRemoveDialog photo={removing} onClose={() => setRemoving(null)} />}
+      {removingCard !== null && <PhotoRemoveDialog photo={removingCard} onClose={() => setRemoving((open) => (open === removingCard.id ? null : open))} />}
     </section>
   );
 }

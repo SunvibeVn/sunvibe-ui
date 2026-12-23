@@ -301,9 +301,9 @@ export function cascadeReasons(
   const after: GroupContext = { spaces: nextG1.spaces.map((space) => space.spaceId), scope: nextG1.rentalScope };
   return CHECKLIST_GROUP_PATHS.filter((group) => group !== "identification").flatMap((group) => {
     const content = view.groups?.[group]?.content;
-    const stored = unitsOfInput(group, inputOfContent(group, content as never, before));
-    const next = unitsOfInput(group, inputOfContent(group, content as never, after));
-    return compare(group, content as never, stored, next, viewerUserId, view.visit);
+    const stored = unitsOfInput(group, inputOfContent(group, content, before));
+    const next = unitsOfInput(group, inputOfContent(group, content, after));
+    return compare(group, content, stored, next, viewerUserId, view.visit);
   });
 }
 

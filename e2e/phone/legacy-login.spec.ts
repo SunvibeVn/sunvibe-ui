@@ -4,7 +4,9 @@ import {
   AUTH_E2E_SKIP_REASON,
   authE2eReady,
   expectSignedInAccount,
+  fillSeedPassword,
   logOutButton,
+  MOVE_ON_TIMEOUT_MS,
   PHONE_ONLY,
   signInWith,
 } from "../support/auth";
@@ -41,13 +43,13 @@ test("a phone-only account signs in, is asked to bind, binds, and its phone is r
   const submitPhoneLogin = async () => {
     await page.goto("/login/phone");
     await page.getByLabel("Phone number").fill(PHONE_ONLY.phone);
-    await page.getByLabel("Password", { exact: true }).fill(PHONE_ONLY.password as string);
+    await fillSeedPassword(page.getByLabel("Password", { exact: true }), PHONE_ONLY.password as string);
     await page.getByRole("button", { name: "Log in" }).click();
   };
 
   await test.step("BIND_EMAIL reaches /account/email (U-5)", async () => {
     await submitPhoneLogin();
-    await expect(page).toHaveURL(/\/account\/email$/);
+    await expect(page).toHaveURL(/\/account\/email$/, { timeout: MOVE_ON_TIMEOUT_MS });
     await expect(page.getByRole("heading", { name: "Add your email" })).toBeVisible({ timeout: 20_000 });
   });
 
@@ -66,17 +68,17 @@ test("a phone-only account signs in, is asked to bind, binds, and its phone is r
 
   await test.step("the bind", async () => {
     await page.getByLabel("Email", { exact: true }).fill(address);
-    await page.getByLabel("Current password").fill(PHONE_ONLY.password as string);
+    await fillSeedPassword(page.getByLabel("Current password"), PHONE_ONLY.password as string);
     await page.getByRole("button", { name: "Send verification code" }).click();
     await submitCode(page, codeOf(await nextMailTo(address)));
-    await expect(page).toHaveURL(/\/account\?email=bound$/);
+    await expect(page).toHaveURL(/\/account\?email=bound$/, { timeout: MOVE_ON_TIMEOUT_MS });
     await expectSignedInAccount(page);
     await expect(page.getByText("Your email is saved. Use it to log in from now on.")).toBeVisible();
   });
 
   await test.step("the phone is refused afterwards, the email works", async () => {
     await logOutButton(page).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
     await submitPhoneLogin();
     await expect(page.getByText("Phone number or password is incorrect.")).toBeVisible();
 

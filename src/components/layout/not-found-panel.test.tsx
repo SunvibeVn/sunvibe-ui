@@ -35,4 +35,23 @@ describe("NotFoundPanel (marketing-landing SV-250)", () => {
 
     expect(screen.getByRole("link", { name: "Về trang chủ" }).getAttribute("class")).toBe(buttonClass({ variant: "primary" }));
   });
+
+  // listing-search E07-S8 spec 3.8 (E07S8-D16): an optional search link after "Về trang chủ", a secondary button.
+  it("notFoundPanel_searchLink_afterHome", () => {
+    render(
+      <NotFoundPanel
+        texts={vi.ListingDetail.notFound}
+        lang="vi"
+        search={{ href: "/rentals/long-term", label: vi.ListingSearch.notFound.searchLink }}
+      />,
+    );
+
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Về trang chủ", "/"],
+      ["Tìm căn thuê", "/rentals/long-term"],
+    ]);
+    expect(links[0].getAttribute("class")).toBe(buttonClass({ variant: "primary" }));
+    expect(links[1].getAttribute("class")).toBe(buttonClass({ variant: "secondary" }));
+  });
 });

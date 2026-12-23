@@ -15,11 +15,13 @@ import { getListing } from "../services/listing-api";
 
 import { FreshnessPanel } from "./freshness-panel";
 import { ListingArchiveSection } from "./listing-archive-section";
+import { ListingHistorySection } from "./listing-history-section";
 import { ListingStopSection } from "./listing-stop-section";
 import { PublicationSection } from "./publication-section";
 import { PublicPreviewSection } from "./public-preview-section";
 import { RevisionDecisionSection } from "./revision-decision-section";
 import { RevisionPanel } from "./revision-panel";
+import { RevisionPhotosSection } from "./revision-photos-section";
 import { TakedownMarkSection } from "./takedown-mark-section";
 
 const LOADING: ListingPageModel = { kind: "loading" };
@@ -39,7 +41,12 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * "Pause and urgent unpublish" (E06-S8) follows it and does the same, and its commands read the page again.
  * "Takedown mark" (E06-S9) follows the header and "Archive" (E06-S9) follows "Pause and urgent unpublish"; both read
  * again on each re-read of the page, and the archive reads the page again. The earlier listings are the review page's.
- * "Public preview" (E06-S7) follows "Current revision" for the open revision only, and reads on its own buttons.
+ * "Photos" (E06-S11) follows "Current revision" for the open revision only, reads again on each re-read of the page, and
+ * after a received or removed photo, or a set order and cover, has the revision read again; when the check of a photo
+ * ended, only its problems are, quietly (E06-S13). "Public preview" (E06-S7) follows it, for the open revision only too,
+ * and reads on its own buttons.
+ * "History" (E06-S16a) follows "Revisions" and reads again on each re-read of the page; at `#history` its heading takes
+ * the focus once when it mounts, which is only after the listing read (E06S16a-D11).
  * The "Current revision" panel (E06-S2) sits above the revisions; after each of its commands the page reads the listing
  * again in place, keeping what it shows until the answer, so the panel and its alert stay (E06S2-P11 (2)): a 404 shows
  * the not-found state, and a failed re-read keeps the page as it is. Until that answer the panel's commands wait, since
@@ -53,15 +60,17 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const [decisionInput, setDecisionInput] = useState<RevisionDecisionInput | null>(null);
   const [attempt, setAttempt] = useState(0);
   /**
-   * `refresh` counts the listing re-reads; `revision` and `record` hold the `refresh` the revision panel and a record
-   * last asked for (E06S3-D12), so each panel waits only for the re-read that concerns it.
+   * `refresh` counts the listing re-reads; `revision` and `record` hold the `refresh` the revision panel and a record or
+   * a photo change last asked for (E06S3-D12, E06S11-P14), so each panel waits only for the re-read that concerns it.
    */
   const [rereads, setRereads] = useState<Rereads>({ refresh: 0, revision: 0, record: 0 });
   const { refresh } = rereads;
   /** The `refresh` of the last read that answered: behind `refresh` while a re-read runs. */
   const [answered, setAnswered] = useState(0);
-  /** Moves after each record: the revision panel reads its open revision again (E06S3-D12). */
+  /** Moves after each record and photo change: the revision panel reads its open revision again (E06S3-D12, E06S11-P14). */
   const [outsideChange, setOutsideChange] = useState(0);
+  /** Moves when the check of a photo ended: the revision panel reads the problems again, disabling nothing (E06S13-D15). */
+  const [photosChecked, setPhotosChecked] = useState(0);
   const revisionsId = useId();
 
   useEffect(() => {
@@ -106,6 +115,12 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
     }
     reread("record");
     if (change === "recorded") setOutsideChange((count) => count + 1);
+  };
+  // A photo was received or removed, or the photos' order and cover were set: the same two re-reads. The revision's
+  // problems name its photos, and reading only the listing would leave them as they were (E06S11-P14).
+  const photosChanged = () => {
+    reread("record");
+    setOutsideChange((count) => count + 1);
   };
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
@@ -187,7 +202,23 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             onListingChanged={() => reread("revision")}
             outsideChange={outsideChange}
             outsideRereading={answered < rereads.record}
+            photosChecked={photosChecked}
           />
+          {model.revisionPanel.openRevisionNo !== null && (
+            <RevisionPhotosSection
+              // The preview below is a sibling with the bare number as its key: two siblings never share one.
+              key={`photos-${model.revisionPanel.openRevisionNo}`}
+              listingId={listingId}
+              revisionNo={model.revisionPanel.openRevisionNo}
+              viewerMayDraft={model.revisionPanel.viewerMayDraft}
+              isDraft={model.revisions.some(
+                (revision) => revision.revisionNo === model.revisionPanel.openRevisionNo && revision.statusKey === "revisionStatuses.DRAFT",
+              )}
+              refresh={refresh}
+              onPhotosChanged={photosChanged}
+              onPhotosChecked={() => setPhotosChecked((count) => count + 1)}
+            />
+          )}
           {model.revisionPanel.openRevisionNo !== null && (
             <PublicPreviewSection
               key={model.revisionPanel.openRevisionNo}
@@ -223,6 +254,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             </ol>
             {model.olderRevisions && <p className="text-sm text-slate-500">{t("page.olderRevisions")}</p>}
           </section>
+          <ListingHistorySection listingId={listingId} refresh={refresh} />
           <p className="text-sm text-slate-700">{t("page.publicRule")}</p>
         </div>
       );

@@ -132,6 +132,7 @@ test.describe("ADMIN in the workspace", () => {
       T.menuOwnerLeads,
       T.menuSurveys,
       T.menuAgreements,
+      T.menuListings,
       T.menuReconfirmations,
       T.menuListingReviews,
       T.menuInventoryCases,

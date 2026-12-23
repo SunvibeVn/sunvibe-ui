@@ -45,7 +45,7 @@ export type ReviewReady = {
   termsMatchKey: ListingKey;
   unit: ReviewUnit;
   freshness: ReviewFreshness;
-  /** The checklist, version 1, in the server's order. */
+  /** The checklist, in the server's order. */
   checklist: { code: string; key: ListingKey }[];
   /** The listing's data version a decision sends back. */
   dataVersion: number;

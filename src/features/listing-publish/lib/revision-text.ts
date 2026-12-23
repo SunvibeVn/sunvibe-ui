@@ -239,7 +239,14 @@ export function answerOf(result: ApiResult<unknown>, command: "save" | "other"):
  */
 export type RevisionProblem = { part: string; rule: string; position?: number | null };
 
-const PART_CODES: Readonly<Record<string, string>> = { title: "TITLE", description: "DESCRIPTION", terms: "TERMS" };
+const PART_CODES: Readonly<Record<string, string>> = {
+  title: "TITLE",
+  description: "DESCRIPTION",
+  terms: "TERMS",
+  photoCover: "PHOTO_COVER",
+  photoFile: "PHOTO_FILE",
+  photoCaption: "PHOTO_CAPTION",
+};
 
 /** A fee name's entry, `feeName.<position>.<RULE>` (`feeName.2.PHONE_NUMBER`), its position in canonical decimal form. */
 const FEE_NAME_FIELD = /^feeName\.([1-9][0-9]{0,8})\.(.+)$/;
@@ -259,7 +266,10 @@ export function problemsOf(fieldErrors: readonly { field: string }[]): RevisionP
   });
 }
 
-/** The length and presence rules (listing-publish BR-2, BR-4): one sentence per part and rule. */
+/**
+ * The length and presence rules (listing-publish BR-2, BR-4): one sentence per part and rule. A revision with photos
+ * needs a cover (PHOTO_COVER REQUIRED) and every photo ready (PHOTO_FILE NOT_READY, once for all of them; E06-S13).
+ */
 const PART_RULES: Readonly<Record<string, Readonly<Record<string, ListingKey>>>> = {
   TITLE: {
     REQUIRED: "revision.problems.TITLE.REQUIRED",
@@ -272,6 +282,8 @@ const PART_RULES: Readonly<Record<string, Readonly<Record<string, ListingKey>>>>
     TOO_LONG: "revision.problems.DESCRIPTION.TOO_LONG",
   },
   TERMS: { REQUIRED: "revision.problems.TERMS.REQUIRED" },
+  PHOTO_COVER: { REQUIRED: "revision.problems.PHOTO_COVER.REQUIRED" },
+  PHOTO_FILE: { NOT_READY: "revision.problems.PHOTO_FILE.NOT_READY" },
 };
 
 /** The machine check of the title and the description (listing BR-11, E06S2-D8): the part is the value `part`. */
@@ -297,6 +309,15 @@ const FEE_NAME_RULES: Readonly<Record<string, ListingKey>> = {
   FORBIDDEN_WORD: "revision.problems.FEE_NAME.FORBIDDEN_WORD",
 };
 
+/** The machine check of the photo captions (BR-2, E06S11-D7): one sentence per rule, which names no photo. */
+const PHOTO_CAPTION_RULES: Readonly<Record<string, ListingKey>> = {
+  PHONE_NUMBER: "revision.problems.PHOTO_CAPTION.PHONE_NUMBER",
+  EMAIL: "revision.problems.PHOTO_CAPTION.EMAIL",
+  LINK: "revision.problems.PHOTO_CAPTION.LINK",
+  SOCIAL_HANDLE: "revision.problems.PHOTO_CAPTION.SOCIAL_HANDLE",
+  FORBIDDEN_WORD: "revision.problems.PHOTO_CAPTION.FORBIDDEN_WORD",
+};
+
 /**
  * The sentence of a problem (spec section 6); it never quotes the text that matched, which the server does not
  * answer. An unknown part or rule, a rule its part does not have, or a fee name without its position, reads "This
@@ -307,6 +328,9 @@ export function problemSentence(problem: RevisionProblem): Phrase {
   if (rules !== undefined && Object.hasOwn(rules, problem.rule)) return { key: rules[problem.rule] as ListingKey };
   if (MACHINE_PARTS.has(problem.part) && Object.hasOwn(MACHINE_RULES, problem.rule)) {
     return { key: MACHINE_RULES[problem.rule] as ListingKey, values: { part: problem.part } };
+  }
+  if (problem.part === "PHOTO_CAPTION" && Object.hasOwn(PHOTO_CAPTION_RULES, problem.rule)) {
+    return { key: PHOTO_CAPTION_RULES[problem.rule] as ListingKey };
   }
   const position = problem.position;
   if (problem.part === "FEE_NAME" && typeof position === "number" && Object.hasOwn(FEE_NAME_RULES, problem.rule)) {

@@ -20,7 +20,12 @@ export type DecisionFormValues = {
    * D14): optional, so the values of a listing without a mark stay as they are; absent reads as "".
    */
   handlingNote?: string;
+  /** The photos a return with "Photo not accepted" names, by id (listing-publish E06-S13, E06S13-P21); absent reads as none. */
+  notAcceptedPhotoIds?: string[];
 };
+
+/** The one reason that names photos: "Photo not accepted." (listing-publish E06-S13, BR-7). */
+export const PHOTO_NOT_ACCEPTED = "PHOTO_NOT_ACCEPTED" satisfies NonNullable<Body["changeReasons"]>[number];
 
 export const EMPTY_DECISION_FORM: DecisionFormValues = { outcome: null, checks: [], changeReasons: [], rejectionGroup: null, note: "" };
 
@@ -40,7 +45,27 @@ export function handlingNoteMissing(values: DecisionFormValues, markCount: numbe
   return markCount > 0 && values.outcome === "APPROVED" && normalizedNote(values.handlingNote ?? "") === null;
 }
 
-/** The note's counter: code points of the note as the server stores it (NFC, CR LF and CR as LF, trimmed). */
+/**
+ * The reviewer's choices as far as the page still shows them (SV-413; listing-publish E06-S13, E06S13-P21): a read again in
+ * place may list fewer checks or photos than were ticked. The ticks are those of the present `checklist`, the photos
+ * those of the present list (`photoIds`) in its order, and "Photo not accepted" stays only while that list has one.
+ */
+export function shownDecision(values: DecisionFormValues, checklist: readonly string[], photoIds: readonly string[]): DecisionFormValues {
+  const { notAcceptedPhotoIds: chosen } = values;
+  const shown: DecisionFormValues = {
+    ...values,
+    checks: checklist.filter((code) => values.checks.includes(code)),
+    changeReasons: values.changeReasons.filter((code) => code !== PHOTO_NOT_ACCEPTED || photoIds.length > 0),
+  };
+  return chosen === undefined ? shown : { ...shown, notAcceptedPhotoIds: photoIds.filter((photoId) => chosen.includes(photoId)) };
+}
+
+/** A return with "Photo not accepted" waits until it names a photo (E06S13-P21). A UX gate only: the server decides again. */
+export function photosMissing(values: DecisionFormValues): boolean {
+  return values.outcome === "NEEDS_CHANGES" && values.changeReasons.includes(PHOTO_NOT_ACCEPTED) && (values.notAcceptedPhotoIds ?? []).length === 0;
+}
+
+/** The note's counter:code points of the note as the server stores it (NFC, CR LF and CR as LF, trimmed). */
 export function noteCount(note: string): number {
   const normalized = normalizedNote(note);
   return normalized === null ? 0 : [...normalized].length;
@@ -51,7 +76,8 @@ export function noteCount(note: string): number {
  * for Approve, the reasons and the note for a return, the group and the note for a rejection. What the reviewer left
  * out is sent as it is, and the server answers `decisionMatchesOutcome`. An approval of a listing with `markCount` open
  * takedown marks also sends the handling reason as typed (E06S9-D11); without a mark the body is exactly today's, with
- * no `handlingNote` key (E06S9-D14, D18), and a return or a rejection never carries it.
+ * no `handlingNote` key (E06S9-D14, D18), and a return or a rejection never carries it. A return with "Photo not
+ * accepted" names its photos; no other body has them, whatever was chosen before (listing-publish E06-S13).
  */
 export function requestBody(values: DecisionFormValues & { outcome: Outcome }, dataVersion: number, markCount = 0): Body {
   switch (values.outcome) {
@@ -60,8 +86,11 @@ export function requestBody(values: DecisionFormValues & { outcome: Outcome }, d
       if (markCount > 0) return { dataVersion, outcome: "APPROVED", checks, handlingNote: values.handlingNote ?? "" };
       return { dataVersion, outcome: "APPROVED", checks };
     }
-    case "NEEDS_CHANGES":
-      return { dataVersion, outcome: "NEEDS_CHANGES", changeReasons: values.changeReasons as NonNullable<Body["changeReasons"]>, note: values.note };
+    case "NEEDS_CHANGES": {
+      const changeReasons = values.changeReasons as NonNullable<Body["changeReasons"]>;
+      const body: Body = { dataVersion, outcome: "NEEDS_CHANGES", changeReasons, note: values.note };
+      return changeReasons.includes(PHOTO_NOT_ACCEPTED) ? { ...body, notAcceptedPhotoIds: values.notAcceptedPhotoIds ?? [] } : body;
+    }
     case "REJECTED":
       return { dataVersion, outcome: "REJECTED", rejectionGroup: values.rejectionGroup as Body["rejectionGroup"], note: values.note };
   }

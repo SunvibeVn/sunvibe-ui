@@ -33,9 +33,18 @@ test("proxy_legacySessionCookie_isExpired @production", async ({ request }) => {
 
   expect(response.status()).toBe(200);
   const setCookies = response.headersArray().filter((header) => header.name.toLowerCase() === "set-cookie");
-  // "Contains", not "equals": on a page that renders, a production server (16.4.2 and 16.4.6 alike) sends the cookie a
-  // second time without Max-Age, which this test does not pin. Reported with SV-323 as a finding of its own.
   expect(setCookies.map((header) => header.value)).toContainEqual(expect.stringMatching(/^sv_at=;.*Max-Age=0/i));
+  // On a page that Next finishes at request time, a production server sends the cookie a second time without Max-Age
+  // (16.4.2 and 16.4.6 alike): every line has to delete it by itself, or the last one puts it back (SV-329).
+  for (const { value } of setCookies) expect(value).toMatch(/^sv_at=;.*Expires=Thu, 01 Jan 1970/i);
   // Next's own carrier of the proxy's cookies to the render never leaves the server.
   expect(response.headers()["x-middleware-set-cookie"]).toBeUndefined();
+});
+
+test("proxy_legacySessionCookie_leavesTheBrowser @production (SV-329)", async ({ context, page, baseURL }) => {
+  await context.addCookies([{ name: "sv_at", value: "throwaway", url: baseURL ?? "http://localhost:3000" }]);
+
+  await page.goto("/", { waitUntil: "commit" });
+
+  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain("sv_at");
 });

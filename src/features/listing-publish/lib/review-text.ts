@@ -25,14 +25,18 @@ const INELIGIBILITY_KEYS: Record<IneligibilityCode, ListingKey> = {
 
 const CHECK_KEYS: Record<CheckCode, ListingKey> = {
   CONTENT_MATCHES_UNIT: "review.checks.CONTENT_MATCHES_UNIT",
+  PHOTOS_FOLLOW_RULES: "review.checks.PHOTOS_FOLLOW_RULES",
   TEXT_FOLLOWS_RULES: "review.checks.TEXT_FOLLOWS_RULES",
   TERMS_MATCH_AGREEMENT: "review.checks.TERMS_MATCH_AGREEMENT",
   NO_FRAUD_SIGNS: "review.checks.NO_FRAUD_SIGNS",
   AGREEMENT_END_AND_RIGHT: "review.checks.AGREEMENT_END_AND_RIGHT",
+  EARLIER_LISTINGS_CHECKED: "review.checks.EARLIER_LISTINGS_CHECKED",
 };
 
 const CHANGE_REASON_KEYS: Record<ChangeReasonCode, ListingKey> = {
   CONTENT_MISMATCH: "review.changeReasons.CONTENT_MISMATCH",
+  PHOTO_NOT_ACCEPTED: "review.changeReasons.PHOTO_NOT_ACCEPTED",
+  PHOTO_OUTSIDE_CONSENT: "review.changeReasons.PHOTO_OUTSIDE_CONSENT",
   TEXT_RULE_VIOLATION: "review.changeReasons.TEXT_RULE_VIOLATION",
   MISSING_INFORMATION: "review.changeReasons.MISSING_INFORMATION",
   TERMS_MISMATCH: "review.changeReasons.TERMS_MISMATCH",
@@ -82,7 +86,7 @@ export function ineligibilityKey(code: string): ListingKey {
   return keyOf(INELIGIBILITY_KEYS, code, "review.ineligible.unknown");
 }
 
-/** One item of the checklist, version 1 (BR-7 items 1, 3, 4, 5, 6). */
+/** One of the seven items of the checklist, version 2 (BR-7). */
 export function checkKey(code: string): ListingKey {
   return keyOf(CHECK_KEYS, code, "review.checks.unknown");
 }

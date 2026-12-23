@@ -95,7 +95,7 @@ export function FieldControl({
   const baseId = useId();
   const unit = (panel.units.get(unitKey) ?? { state: "UNKNOWN", value: null, naReason: null }) as Wrapper;
   const stored = panel.storedUnits.get(unitKey);
-  const rel = problemsUnder(problems, unitPath(panel.group, panel.input as never, unitKey));
+  const rel = problemsUnder(problems, unitPath(panel.group, panel.input, unitKey));
   const error = (path: string, fieldKind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], fieldKind, max);
   const title = label ?? t(`checklist.fields.${field}` as "checklist.fields.area");

@@ -425,11 +425,54 @@
       "previous": "Trang trước",
       "next": "Trang sau",
       "pages": "Các trang tin cho thuê",
-      "pageSummary": "Trang {page}/{total}"
+      "pageSummary": "Trang {page}/{total}",
+      "seeAll": "Xem tất cả và lọc tin"
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
       "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
+    },
+    "search": {
+      "title": "Tin cho thuê dài hạn",
+      "titleProvince": "Tin cho thuê dài hạn tại {province}",
+      "titleWard": "Tin cho thuê dài hạn tại {ward}, {province}",
+      "pageTitle": "{title} | 43space",
+      "trustLink": "43space kiểm tra những gì?",
+      "sortLatest": "Ngày xác nhận gần nhất",
+      "sortRentAsc": "Giá thấp đến cao",
+      "sortRentDesc": "Giá cao đến thấp",
+      "clearAll": "Xóa mọi bộ lọc",
+      "count": "{count, number} tin",
+      "countCapped": "Hơn 1.000 tin",
+      "capNote": "Chỉ xem được 1.000 tin đầu. Hãy thêm bộ lọc để thu hẹp kết quả.",
+      "empty": "Không có tin nào khớp bộ lọc của bạn.",
+      "emptyAll": "Hiện chưa có tin cho thuê nào trên 43space.",
+      "province": "Tỉnh/thành",
+      "wards": "Xã/phường",
+      "previous": "Trang trước",
+      "next": "Trang sau",
+      "filters": "Bộ lọc",
+      "provinceAll": "Mọi tỉnh/thành",
+      "wardsHint": "Chọn tối đa 10 xã/phường.",
+      "wardsNeedProvince": "Chọn tỉnh/thành trước để chọn xã/phường.",
+      "apply": "Áp dụng",
+      "sort": "Xếp theo",
+      "applied": "Bộ lọc đang áp",
+      "remove": "Bỏ bộ lọc {label}",
+      "pages": "Các trang kết quả tìm kiếm",
+      "pageSummary": "Trang {page}/{total}",
+      "pageLabel": "Trang {page}"
+    },
+    "homeForm": {
+      "label": "Tìm tin cho thuê theo nơi",
+      "province": "Tỉnh/thành",
+      "provinceEmpty": "Chọn tỉnh/thành",
+      "ward": "Xã/phường",
+      "wardEmpty": "Chọn xã/phường",
+      "submit": "Tìm kiếm"
+    },
+    "notFound": {
+      "searchLink": "Tìm căn thuê"
     }
   },
   "Home": {

@@ -106,6 +106,15 @@ describe("authProxy", () => {
     }
   });
 
+  it("proxy_legacyCookies_expireByDateToo (SV-329)", () => {
+    // Next copies the proxy's cookies into the answer of a page it renders at request time, and drops `Max-Age=0` on the
+    // way. Without a date that second line would put the cookie back, empty, until the browser closes.
+    const names = LEGACY_FE_COOKIES.map((name) => `${name}=old`).join("; ");
+    const lines = setCookieHeaders(authProxy(request("/", names)));
+    expect(lines).toHaveLength(LEGACY_FE_COOKIES.length);
+    for (const line of lines) expect(line).toMatch(/Expires=Thu, 01 Jan 1970 00:00:00 GMT/);
+  });
+
   it("proxy_noLegacyCookies_setsNoCookie", () => {
     const response = authProxy(request("/account", `${HINT}=abc123; sv_refresh=x`));
     expect(setCookieHeaders(response)).toEqual([]);

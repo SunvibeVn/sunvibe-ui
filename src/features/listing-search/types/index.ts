@@ -1,6 +1,6 @@
 import type { Messages, createTranslator } from "next-intl";
 
-import type { components } from "@/api/generated/schema";
+import type { components, paths } from "@/api/generated/schema";
 
 /** The anonymous list answer (GET /api/v1/public/listings, listPublicListings): one page of cards and the count. */
 export type PublicListingList = components["schemas"]["ListingPublicList"];
@@ -10,6 +10,21 @@ export type PublicListingCard = components["schemas"]["ListingPublicCard"];
 
 /** What the list read gives: a usable answer, or one failure for every other outcome (E07S13-D4, AC-6). */
 export type PublicListingsResult = { kind: "ok"; list: PublicListingList } | { kind: "failed" };
+
+/** The query of the list read: `page`, and the place filters and order of listing-search E07-S8 (spec 4.1). */
+export type PublicListingQuery = NonNullable<paths["/api/v1/public/listings"]["get"]["parameters"]["query"]>;
+
+/**
+ * One province of the public catalog (GET /api/v1/public/provinces), with its code and name: the catalog reads keep
+ * only entries that have both (E07-S8 spec 3.3), so they are typed present.
+ */
+export type PublicProvince = Required<components["schemas"]["ProvinceResponse"]>;
+
+/** One ward of a province (GET /api/v1/public/provinces/{code}/wards), code, name and kind present after the check. */
+export type PublicWard = Required<components["schemas"]["WardResponse"]>;
+
+/** What a catalog read gives: the usable list, in the catalog's order, or one failure for every other outcome. */
+export type CatalogResult<T> = { kind: "ok"; items: T[] } | { kind: "failed" };
 
 /** The translator of the `ListingSearch` messages, as `getTranslations("ListingSearch")` and `createTranslator` give it. */
 export type ListingSearchTranslate = ReturnType<typeof createTranslator<Messages, "ListingSearch">>;

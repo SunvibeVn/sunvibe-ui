@@ -156,7 +156,7 @@ export function previewSections(groups: Partial<ChecklistGroups>, context: Conte
   const sections: PreviewSection[] = [];
   for (const group of CHECKLIST_GROUP_PATHS) {
     if (group === "terms") sections.push({ group: "evidence", asset: [], spaces: [] });
-    sections.push(sectionOf(group, groups[group]?.content as never, ctx, codes, context, t));
+    sections.push(sectionOf(group, groups[group]?.content, ctx, codes, context, t));
   }
   return sections;
 }
