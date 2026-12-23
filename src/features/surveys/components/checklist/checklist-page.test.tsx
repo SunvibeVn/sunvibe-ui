@@ -136,7 +136,7 @@ const block = { status: null as number | null, data: {} as SurveyBlock, asked: 0
 const refusedBlock = (status: number): ApiResult<never> => ({ ok: false, kind: "http", status, fieldErrors: [] });
 const answerOfBlock = async (): Promise<ApiResult<SurveyBlock>> => {
   block.asked += 1;
-  if (block.status === 200) return { ok: true, status: 200, data: block.data };
+  if (block.status === 200) return { ok: true, status: 200, data: block.data, replayed: false };
   return block.status === null ? new Promise<never>(() => undefined) : refusedBlock(block.status);
 };
 const calls = { getLeadSurvey: answerOfBlock, listWards: () => new Promise<never>(() => undefined) };
