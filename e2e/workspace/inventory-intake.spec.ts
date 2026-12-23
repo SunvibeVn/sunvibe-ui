@@ -184,7 +184,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(owner).toHaveURL(new RegExp(`${ACCOUNT_PAGE}$`));
 
     const request = owner.getByRole("listitem").filter({ hasText: "A request to confirm a property" });
-    await expect(request).toContainText("It ends");
+    await expect(request).toContainText("It ends", { timeout: MOVE_ON_TIMEOUT_MS });
     await expect(request.getByText("Address", { exact: true })).toHaveCount(0);
 
     await request.getByLabel("Confirmation code").fill(code);

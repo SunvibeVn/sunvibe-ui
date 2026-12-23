@@ -10,7 +10,7 @@ export type ChainLoad = { state: "loading" } | ({ state: "ready" } & RevisionCha
 /**
  * The revisions before `firstId`, for the earlier decisions of the Review tab (survey-checklist submission spec 6.1).
  * Held by the page, so a switch of tab reads nothing again: each read writes the server's access log. Starts only while
- * `enabled`, stops with its screen, and is forgotten when Next hides the route.
+ * `enabled`, stops with its screen, and is forgotten when Next hides the route or the page no longer shows the checklist.
  */
 export function useRevisionChain({
   userId,
@@ -25,6 +25,8 @@ export function useRevisionChain({
   const key = `${userId}:${firstId}:${attempt}`;
   const [loaded, setLoaded] = useState<{ key: string; chain: RevisionChain } | null>(null);
   const done = loaded !== null && loaded.key === key;
+  // Read for another revision, or for a checklist that left the page (no `firstId` then): it does not wait here.
+  if (loaded !== null && !done) setLoaded(null);
   useEffect(() => {
     if (!enabled || done) return;
     let cancelled = false;

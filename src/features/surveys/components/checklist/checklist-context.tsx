@@ -6,7 +6,7 @@ import type { ChecklistUiError } from "../../lib/checklist-ui-error";
 import type { DroppedEdit } from "../../lib/checklist/checklist-draft";
 import type { GroupContext } from "../../lib/checklist/group-input";
 import type { EarlierChecklist } from "../../lib/checklist/page-notices";
-import type { PageMessage, PanelLocks } from "../../lib/checklist/page-state";
+import type { GoneScope, PageMessage, PanelLocks } from "../../lib/checklist/page-state";
 import type { DecisionResult } from "../../lib/checklist/review-model";
 import type { ChecklistRules } from "../../schemas/checklist";
 import type {
@@ -56,8 +56,12 @@ export type ChecklistController = {
    * (spec 9.5), so the result says what stands.
    */
   decide(input: ChecklistDecisionInput): Promise<DecisionResult>;
-  /** A refusal the page answers itself (404: drafts and data dropped, back to the list); true when it did. */
-  fail(error: ChecklistUiError): Promise<boolean>;
+  /**
+   * A refusal the page answers itself; true when it did. A 404 drops the data and goes back to the list, with everything
+   * typed for the lead when the lead or its checklist is `gone`, with the edits of this checklist and the reason of a
+   * requalification when it may be one photo or snapshot.
+   */
+  fail(error: ChecklistUiError, gone: GoneScope): Promise<boolean>;
   reload(): Promise<unknown>;
   /** Grows with every 403 or 404 of a checklist call: the photos' object URLs are revoked (survey-media spec 6.2). */
   accessLost: number;

@@ -6,10 +6,8 @@ import { useLayoutEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { tabDrafts } from "@/features/lead-shared/client";
 
 import { toChecklistUiError } from "../../lib/checklist-ui-error";
-import { forgetLeadChecklists } from "../../lib/checklist/page-state";
 import { checklistHref } from "../../lib/checklist/routes";
 import { checklistStartFailure, type IntakeField, revisionAction } from "../../lib/checklist/start-flow";
 
@@ -28,7 +26,7 @@ type Failure = { message: string; correlationId?: string } | null;
 export function RevisionAction({ block }: { block: NonNullable<SurveyBlock> }) {
   const t = useTranslations("OwnerLeads");
   const router = useRouter();
-  const { userId, leadId, busy, setBusy, reloadSurvey, leaveToList, applyChecklistStarted } = useSurveyPanel();
+  const { leadId, busy, setBusy, reloadSurvey, leaveToList, applyChecklistStarted } = useSurveyPanel();
   const [pending, setPending] = useState(false);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -62,7 +60,6 @@ export function RevisionAction({ block }: { block: NonNullable<SurveyBlock> }) {
       const step = checklistStartFailure(error);
       switch (step.kind) {
         case "leave":
-          forgetLeadChecklists(tabDrafts, { userId, leadId });
           leaveToList();
           return;
         case "session":

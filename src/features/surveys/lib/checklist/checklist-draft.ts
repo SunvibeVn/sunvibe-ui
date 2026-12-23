@@ -50,7 +50,7 @@ export function checklistCorrectionKey({ userId, leadId, checklistId, group }: C
   return { userId, leadId, form: `checklist:${checklistId}:${group}:correction` };
 }
 
-/** Drops the drafts of every group of one checklist (a 404: the checklist is gone or no longer visible, W16-32). */
+/** Drops the drafts of every group of one checklist (it was submitted, or a photo or snapshot of it is gone, W16-32). */
 export function dropChecklistDrafts(
   store: Pick<DraftStore, "clear">,
   key: Omit<ChecklistDraftKey, "group">,

@@ -176,10 +176,14 @@ describe("3. a 403 locks editing at once; only a successful read that says edita
     expect(applyAnswer(readOnly, lateSameVersions)).toEqual({ view: readOnly, applied: [], needsReload: false });
   });
 
-  it("a 403 on the reload itself locks editing too (spec 6.3: any 403)", () => {
+  it("a 403 on the reload itself takes the checklist off the page, until a read succeeds (spec 6.3, SV-158)", () => {
     const event = readFailureEvent({ kind: "forbidden" });
-    expect(event).toEqual({ type: "forbidden" });
-    expect(viewEvent({ view: editable, locked: false }, event).state.view?.editable).toBe(false);
+    expect(event).toEqual({ type: "readForbidden" });
+    const hidden = viewEvent({ view: editable, locked: false }, event);
+    // It just answered: the page asks nothing more by itself.
+    expect(hidden).toEqual({ state: { view: null, locked: true }, reload: false });
+    expect(viewEvent(hidden.state, { type: "answer", view: editable })).toEqual({ state: hidden.state, reload: true });
+    expect(viewEvent(hidden.state, { type: "read", view: editable }).state).toEqual({ view: editable, locked: false });
     expect(readFailureEvent({ kind: "retry" })).toEqual({ type: "readFailed" });
     expect(readFailureEvent({ kind: "not-found" })).toEqual({ type: "readFailed" });
   });
