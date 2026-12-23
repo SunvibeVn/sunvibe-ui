@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { WarningTriangleIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
@@ -154,6 +155,7 @@ export function IdentificationPanel() {
             id={fieldAnchor("identification", null, "rentalScope")}
             className="md:scroll-mt-2 space-y-2 rounded-lg border border-slate-200 p-3"
             disabled={panel.locked}
+            aria-describedby={refusedPair === null ? undefined : `${scopeId}-refused`}
           >
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.rentalScope")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -177,9 +179,14 @@ export function IdentificationPanel() {
             </div>
             {warning !== null && <Alert tone="info">{t(`checklist.identification.${warning}`)}</Alert>}
             {/* The answers on screen, saved or not (SV-116). A note, not a status, as the photo hint below. */}
-            <p aria-live="polite" className="rounded-card border border-warning-line bg-warning-surface px-4 py-3 text-sm text-warning empty:hidden">
-              {refusedPair}
-            </p>
+            <div aria-live="polite">
+              {refusedPair !== null && (
+                <p id={`${scopeId}-refused`} className="flex gap-3 rounded-card border border-warning-line bg-warning-surface px-4 py-3 text-sm text-warning">
+                  <WarningTriangleIcon size={20} className="shrink-0" />
+                  <span>{refusedPair}</span>
+                </p>
+              )}
+            </div>
             <Provenance unit={{ state: stored.rentalScope ? "VALUE" : "UNKNOWN" }} meta={panel.metas.get(unitKey.field("identification", "rentalScope"))} />
           </fieldset>
 

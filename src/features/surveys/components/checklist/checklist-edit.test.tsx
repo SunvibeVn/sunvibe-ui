@@ -95,12 +95,18 @@ describe("ChecklistEdit: a type and scope the inventory intake refuses (SV-116)"
     const g1 = within(await screen.findByRole("region", { name: /^G1/ }));
     const type = within(g1.getByRole("group", { name: "Property type" }));
     fireEvent.click(type.getByRole("radio", { name: "Recorded" }));
-    const refusal = /It will refuse this survey even after it passes/;
+    const refusal = /It refuses this survey even after a pass/;
+    const scope = g1.getByRole("group", { name: "Rental scope" });
     expect(g1.queryByText(refusal)).toBeNull();
+    expect(scope.getAttribute("aria-describedby")).toBeNull();
+    const live = scope.querySelector("[aria-live]");
 
     // The stored scope is separate parts: the pair stands before anything is saved.
     fireEvent.change(type.getByRole("combobox", { name: "Property type" }), { target: { value: "HOUSE" } });
     expect(g1.getByText(refusal).textContent).toMatch(/^House: .* only as the whole property\./);
+    expect(document.getElementById(scope.getAttribute("aria-describedby") ?? "")?.textContent).toMatch(refusal);
+    // The region that announces it was there before its text, and is the same one.
+    expect(live?.contains(g1.getByText(refusal))).toBe(true);
     expect(g1.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
     expect(g1.getAllByRole("status")).toHaveLength(1);
 
