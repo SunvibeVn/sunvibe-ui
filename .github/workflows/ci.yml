@@ -11,6 +11,8 @@ concurrency:
 
 # Every action is pinned to the commit its release tag names, looked up with gh api (SV-282): a tag can be moved. To
 # update one, look up the new commit and change the version comment with it (scripts/tests/ci-workflows.test.mjs).
+# npm ci runs no install script, of a dependency or of this project (husky), in any job: none is needed here (SV-027).
+# The same test holds this and lists the dependencies that have one.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,7 +26,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -71,7 +73,7 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: sunvibe-ui/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: sunvibe-ui
       - run: npm run check:api-client
         working-directory: sunvibe-ui
@@ -96,7 +98,7 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --grep @production --trace off
         env:
