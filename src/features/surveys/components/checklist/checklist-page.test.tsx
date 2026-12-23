@@ -1168,7 +1168,7 @@ describe("ChecklistPage sends one command at a time (survey-checklist AS-D3)", {
       return request.json().then(
         (body) =>
           new Promise<Response>((resolve, reject) => {
-            const end = (run: () => void) => act(async () => run()).then(settle);
+            const end = (run: () => void) => act(async () => run()).then(settle).then(() => undefined);
             sent.push({
               group: pathname.split("/").at(-1) ?? "",
               body,

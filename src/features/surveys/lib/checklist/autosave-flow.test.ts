@@ -243,7 +243,7 @@ describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {
 
 describe("after a refusal (survey-checklist AS-D7c)", () => {
   const edits = { [NOTE_1]: "Two rooms", [NOTE_2]: "Attic" };
-  const refused = (kind: RefusedEdits["kind"], of: GroupEdits): typeof NOW & { refused: RefusedEdits } => ({ ...NOW, refused: { kind, edits: of } });
+  const refused = (kind: RefusedEdits["kind"], of: GroupEdits): Omit<typeof NOW, "refused"> & { refused: RefusedEdits } => ({ ...NOW, refused: { kind, edits: of } });
 
   it("automatic_refusedPath_waitsUntilItsValueChanges", () => {
     const gate = refused("paths", { [NOTE_1]: "Two rooms" });
@@ -299,7 +299,7 @@ describe("after a refusal (survey-checklist AS-D7c)", () => {
 
   it("refused_noUsablePath_isTheGroup", () => {
     const sent = save("dimensions", edits);
-    for (const fieldErrors of [{}, { "content.spaces": "x" }, { expectedVersion: "x" }]) {
+    for (const fieldErrors of [{}, { "content.spaces": "x" }, { expectedVersion: "x" }] as Record<string, string>[]) {
       expect(refusedEdits(sent, { kind: "validation", fieldErrors }, false)).toEqual({ kind: "group", edits });
     }
     expect(refusedEdits(sent, { kind: "form" }, false)).toEqual({ kind: "group", edits });
