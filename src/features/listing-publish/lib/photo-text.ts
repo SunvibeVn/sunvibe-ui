@@ -3,6 +3,7 @@ import type { ApiResult } from "@/features/auth/client";
 import type { ListingPhotoItem } from "../types";
 
 import type { PhotoProblem, PhotoStatement, SpaceLabel } from "./photo-form";
+import type { PhotoImageState } from "./photo-image-flow";
 import { answerKey, answerOf, type ListingKey } from "./revision-text";
 
 // Codes of a revision's photos (listing-publish E06-S11, spec section 6, E06S11-D17) to the keys of
@@ -122,6 +123,20 @@ export function photoNoteKey(item: ListingPhotoItem): ListingKey | null {
       return keyOf(REJECTION_KEYS, item.rejectionReason ?? "", "photos.rejections.unknown");
     case "FAILED":
       return "photos.notes.failed";
+    default:
+      return null;
+  }
+}
+
+/** Why a photo's image is not shown (listing-publish E06-S13, spec section 6); null while it is read and when it is there. */
+export function photoImageKey(image: PhotoImageState | null): ListingKey | null {
+  switch (image?.kind) {
+    case "budget":
+      return "photos.images.budget";
+    case "unshowable":
+      return "photos.images.unshowable";
+    case "unavailable":
+      return "photos.images.unavailable";
     default:
       return null;
   }

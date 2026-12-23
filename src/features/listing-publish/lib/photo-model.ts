@@ -18,6 +18,13 @@ export type PhotoTile = {
   statusKey: ListingKey;
   /** The sentence under the status: the check that runs, why the file was not accepted, or the way out; null for none. */
   noteKey: ListingKey | null;
+  cover: boolean;
+  /** The agreement does not allow this photo now, by its consent and the photo's space (E06-S13). */
+  notCovered: boolean;
+  /** The photo's file arrived. */
+  hasContent: boolean;
+  /** The photo is READY: only then the API has an image of it. */
+  showable: boolean;
 };
 
 export type PhotosReady = {
@@ -32,6 +39,12 @@ export type PhotosReady = {
   mayUpload: boolean;
   /** Whether a photo's file is still being checked: its status will change by itself. */
   checking: boolean;
+  /** Whether the unit may be advertised now; when not, one sentence stands in place of the consent and of every mark. */
+  advertisingAllowed: boolean;
+  /** Uploads are paused for everybody. */
+  intakePaused: boolean;
+  /** The API serves the photos' images now. */
+  servingEnabled: boolean;
 };
 
 /** `hidden`: a session answer, which the session screens show, or the one 404 of a listing out of the viewer's scope. */
@@ -40,6 +53,11 @@ export type PhotosModel = { kind: "hidden" } | { kind: "error" } | PhotosReady;
 /** "Photographer: {name}", or "a staff member" when the directory names nobody; never an id. */
 function photographerOf(name: string | null): Phrase {
   return { key: "photos.photographer", values: { name: name ?? { key: "photos.staffMember" } } };
+}
+
+/** Whether the agreement's consent allows a photo of this space now: every photo needs the interior one, an exterior photo both. */
+function coveredBy(consent: ListingRevisionPhotos["consent"], spaceLabel: ListingPhotoItem["spaceLabel"]): boolean {
+  return consent.interior && (spaceLabel !== "EXTERIOR" || consent.exterior);
 }
 
 /** The ids of the photos whose file is being checked, joined by a space; "" for none (listing-publish E06-S12). */
@@ -53,7 +71,7 @@ export function checkingIds(photos: readonly ListingPhotoItem[]): string {
 /** The section's model from the photos read (listing-publish E06-S11, spec section 6, S11-AC-13), in the read's order. */
 export function photosModel(result: ApiResult<ListingRevisionPhotos>): PhotosModel {
   if (result.ok) {
-    const { photos, consent, limit, mayUpload } = result.data;
+    const { photos, consent, limit, mayUpload, intakePaused, servingEnabled } = result.data;
     return {
       kind: "ready",
       consentKeys: [
@@ -72,9 +90,16 @@ export function photosModel(result: ApiResult<ListingRevisionPhotos>): PhotosMod
         photographer: photographerOf(photo.photographerName),
         statusKey: photoStatusKey(photo.status),
         noteKey: photoNoteKey(photo),
+        cover: photo.cover,
+        notCovered: consent.advertisingAllowed && !coveredBy(consent, photo.spaceLabel),
+        hasContent: photo.status !== "AWAITING_CONTENT",
+        showable: photo.status === "READY",
       })),
       mayUpload,
       checking: checkingIds(photos) !== "",
+      advertisingAllowed: consent.advertisingAllowed,
+      intakePaused,
+      servingEnabled,
     };
   }
   switch (result.kind) {

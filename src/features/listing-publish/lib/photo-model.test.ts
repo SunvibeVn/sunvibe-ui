@@ -72,6 +72,10 @@ describe("photosModel (listing-publish E06-S11, spec section 6, S11-AC-13)", () 
         photographer: "Photographer: Nguyễn Văn A",
         statusKey: "Received",
         noteKey: "photos.notes.checking",
+        cover: false,
+        notCovered: false,
+        hasContent: true,
+        showable: false,
       },
       {
         photoId: KITCHEN.photoId,
@@ -82,6 +86,10 @@ describe("photosModel (listing-publish E06-S11, spec section 6, S11-AC-13)", () 
         photographer: "Photographer: A staff member",
         statusKey: "Waiting for the file",
         noteKey: null,
+        cover: false,
+        notCovered: false,
+        hasContent: false,
+        showable: false,
       },
     ]);
     expect(ready().checking).toBe(true);
@@ -156,5 +164,42 @@ describe("photosModel and the check of the files (listing-publish E06-S12, spec 
     const photos = Array.from({ length: 20 }, (_, index) => photo(statuses[index % 5], String(index + 10)));
     const { count, limit, mayUpload, tiles } = ready({ photos, mayUpload: false });
     expect({ count, limit, mayUpload, tiles: tiles.length }).toEqual({ count: 20, limit: 20, mayUpload: false, tiles: 20 });
+  });
+});
+
+describe("photosModel and the images, the cover and the consent now (listing-publish E06-S13, spec section 6, S13-AC-9, AC-19)", () => {
+  const photo = (spaceLabel: ListingPhotoItem["spaceLabel"], patch: Partial<ListingPhotoItem> = {}): ListingPhotoItem => ({
+    ...LIVING_ROOM,
+    photoId: `photo-${spaceLabel}`,
+    spaceLabel,
+    ...patch,
+  });
+  const PHOTOS = [photo("LIVING_ROOM"), photo("EXTERIOR"), photo("COMMON_AREA")];
+  const marks = (consent: ListingRevisionPhotos["consent"]) => ready({ photos: PHOTOS, consent }).tiles.map(({ notCovered }) => notCovered);
+
+  it("photoModel_notCovered_byConsentAndLabel: without the interior consent no photo is covered; an exterior photo also needs the exterior consent", () => {
+    expect(marks({ interior: true, exterior: true, advertisingAllowed: true })).toEqual([false, false, false]);
+    expect(marks({ interior: true, exterior: false, advertisingAllowed: true })).toEqual([false, true, false]);
+    expect(marks({ interior: false, exterior: true, advertisingAllowed: true })).toEqual([true, true, true]);
+    expect(marks({ interior: false, exterior: false, advertisingAllowed: true })).toEqual([true, true, true]);
+  });
+
+  it("photoModel_rightOff_noTileNotCovered: a unit that may not be advertised says so once for the section, so no tile carries the mark; the two switches are the server's answer", () => {
+    expect(marks({ interior: false, exterior: false, advertisingAllowed: false })).toEqual([false, false, false]);
+    const flags = ({ advertisingAllowed, intakePaused, servingEnabled }: PhotosReady) => [advertisingAllowed, intakePaused, servingEnabled];
+    expect(flags(ready({ consent: { interior: false, exterior: false, advertisingAllowed: false }, intakePaused: true, servingEnabled: false }))).toEqual([false, true, false]);
+    expect(flags(ready())).toEqual([true, false, true]);
+  });
+
+  it("photoModel_eachStatus_showableOnlyWhenReady: only a READY photo has an image, every photo but one waiting for its file has its file, and the cover is the one the read names", () => {
+    const statuses: ListingPhotoItem["status"][] = ["AWAITING_CONTENT", "RECEIVED", "READY", "REJECTED", "FAILED"];
+    const { tiles } = ready({ photos: statuses.map((status, index) => photo("KITCHEN", { photoId: status, status, cover: index === 2 })) });
+    expect(tiles.map(({ photoId, showable, hasContent, cover }) => [photoId, showable, hasContent, cover])).toEqual([
+      ["AWAITING_CONTENT", false, false, false],
+      ["RECEIVED", false, true, false],
+      ["READY", true, true, true],
+      ["REJECTED", false, true, false],
+      ["FAILED", false, true, false],
+    ]);
   });
 });

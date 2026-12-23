@@ -3114,6 +3114,18 @@
       "add": "Add photo",
       "remove": "Remove",
       "removeLabel": "Remove photo {n}",
+      "name": "{space}, photo {n}",
+      "cover": "Cover",
+      "notCovered": "Not covered by the consent now",
+      "open": "Open photo",
+      "openLabel": "Open photo {n}",
+      "images": {
+        "loading": "Loading the photo…",
+        "close": "Close",
+        "budget": "You have opened many photos this hour. Try again in the next hour.",
+        "unshowable": "This photo cannot be shown.",
+        "unavailable": "Photos are temporarily unavailable."
+      },
       "consent": {
         "interiorOn": "Interior photos: allowed",
         "interiorOff": "Interior photos: not allowed",
