@@ -14,6 +14,7 @@ import {
   signIn,
   TEXT,
 } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 
 // `/verify-phone` exists only in `on`, so case 4 of the browser session (auth-browser-session spec §10.3) lives in this
 // suite. Sign-in budget: 1.
@@ -48,7 +49,7 @@ test("a 401 on verify-phone refreshes once and sends the typed code again (case 
   // The seeded account owes nothing, so the page data is stubbed; the refresh stays real.
   await page.route(apiUrl(ME_PATH), async (route) => {
     if (route.request().method() !== "GET") return route.continue();
-    const response = await route.fetch();
+    const response = await forwardRequest(route);
     const body = { ...(await response.json()), phoneVerified: false, requiredAction: "VERIFY_PHONE" };
     // The body changes, so its length and encoding headers no longer apply.
     const headers = Object.fromEntries(

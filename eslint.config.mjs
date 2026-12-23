@@ -39,6 +39,12 @@ const NOT_SURVEYS = {
   message: "lead-shared sits below surveys and never imports it.",
 };
 
+// Any `.fetch()` call of an E2E file, except one whose error goes at once to a function that takes no error.
+const BARE_FORWARD =
+  'CallExpression:matches([callee.property.name="fetch"], [callee.property.value="fetch"])' +
+  ':not(CallExpression[arguments.0.type="ArrowFunctionExpression"][arguments.0.params.length=0] > ' +
+  'MemberExpression.callee[property.name="catch"] > CallExpression.object)';
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -65,6 +71,18 @@ const eslintConfig = defineConfig([
     files: ["src/features/lead-shared/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", { patterns: [FEATURE_PUBLIC_API, NOT_OWNER_LEADS, NOT_SURVEYS] }],
+    },
+  },
+  {
+    files: ["e2e/**/*.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: BARE_FORWARD,
+          message: "Use forwardRequest(route) of e2e/support/forward-request.ts: its error text is fixed (SV-418).",
+        },
+      ],
     },
   },
   // Override default ignores of eslint-config-next.

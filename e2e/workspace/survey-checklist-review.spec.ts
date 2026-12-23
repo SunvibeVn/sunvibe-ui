@@ -1,6 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   byText,
   DESKTOP,
@@ -343,7 +344,7 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
       }),
     );
     await leader.route(CHECKLIST_READ, async (route) => {
-      const response = await route.fetch();
+      const response = await forwardRequest(route);
       const body = await response.json();
       await route.fulfill({ response, json: { ...body, review: { canReview: false, reason: "LEAD_STATUS", decisionBlockedBy: [] } } });
     });
@@ -477,7 +478,7 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
 
     // Spec 9.5: the decision commits, its answer fails. The page reads first and shows the decision, not an error.
     await leader.route(DECISION_CALL, async (route) => {
-      await route.fetch();
+      await forwardRequest(route);
       await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL_ERROR", message: "x", errors: [] }) });
     });
     await sendDecision(leader, "The lead moves to Qualified.");
