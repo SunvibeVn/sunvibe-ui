@@ -113,9 +113,10 @@ type HistoryEntryFormProps = {
  * cannot be reopened" before sending; DUPLICATE also needs the original (C-21). A choice that cancels a scheduled
  * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). "Call back" sets,
  * changes or ends the lead's call-back with the entry (acquisition-owner-lead-queue-ui DS-D2 to DS-D5); a closing status
- * ends it in any case and hides the field. A note whose answer was lost goes out again exactly as it was. Typed text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status
- * change carries the version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
- * form in the ACTION cell through their `form` attribute, since a form cannot span table cells.
+ * ends it in any case and hides the field. A note whose answer was lost goes out again exactly as it was. Typed text
+ * lives only in the drafts (C-33); only what was sent is cleared on success. A status change carries the version of the
+ * last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the form in the ACTION
+ * cell through their `form` attribute, since a form cannot span table cells.
  */
 export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClosedRefused }: HistoryEntryFormProps) {
   const t = useTranslations("OwnerLeads");
