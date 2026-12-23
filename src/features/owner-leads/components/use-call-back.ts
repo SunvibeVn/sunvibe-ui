@@ -67,6 +67,8 @@ type CallBackOptions = {
   userId: string;
   leadId: string;
   lead: LeadDetail;
+  /** The text the row shows. A kept entry is in effect only under its own text: the row shows what goes out. */
+  activity: string;
   /** STATUS keeps the status: only then is a kept entry in effect. With another status it stays aside, untouched. */
   keeping: boolean;
 };
@@ -75,12 +77,14 @@ type CallBackOptions = {
  * The call-back of the new History entry (acquisition-owner-lead-queue-ui DS-D3 to DS-D5): the rules of
  * `call-back-state.ts` over the drafts of the tab and the clock.
  */
-export function useCallBack({ userId, leadId, lead, keeping }: CallBackOptions): CallBack {
+export function useCallBack({ userId, leadId, lead, activity, keeping }: CallBackOptions): CallBack {
   const [draft, setDraft, clearDraft] = useDraft({ userId, leadId, form: "entryCallBack" });
   // Followed as a draft, so the row is drawn again when the key goes.
   const [keyDraft] = useDraft({ userId, leadId, form: "noteKey" });
   const noteKeys = createNoteKeys(tabDrafts, { userId, leadId });
-  const kept = keeping && keyDraft !== "" ? keptNote(noteKeys) : null;
+  const held = keeping && keyDraft !== "" ? keptNote(noteKeys) : null;
+  // A late answer of a status change can take the text away and leave the key (SV-245).
+  const kept = held !== null && held.note === activity.trim() ? held : null;
 
   const at = lead.nextActionAt ?? undefined;
   const now = useRowClock(at);

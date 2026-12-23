@@ -139,7 +139,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   // A target the lead no longer allows (it was reloaded with another status) falls back to keeping the status.
   const chosen: EntryTarget = targets.find((option) => option === target) ?? KEEP_STATUS;
   const closing = chosen !== KEEP_STATUS && isClosing(chosen);
-  const callBack = useCallBack({ userId, leadId, lead, keeping: chosen === KEEP_STATUS });
+  const callBack = useCallBack({ userId, leadId, lead, activity, keeping: chosen === KEEP_STATUS });
   const callBackInput = useRef<HTMLInputElement>(null);
   // What Save would do to a scheduled survey, said before it is sent (SV-197).
   const stop = chosen === KEEP_STATUS ? null : stopEffect(lead.status, chosen, survey);
@@ -284,7 +284,13 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
     // The fields cannot change while the confirmation is on screen, so these are the texts it was made from.
     const sent: SentDrafts = { activity, duplicate: duplicateText, callBack: callBack.sent() };
     if (prev.step === "confirm" && prev.prepared !== null) {
-      return sendChange(cleared, prev.prepared.request, sent);
+      const { request } = prev.prepared;
+      if (isClosing(request.toStatus)) return sendChange(cleared, request, sent);
+      // The clock went on behind the question: a call-back may have passed since. What the row shows now goes out.
+      const now = checkCallBack();
+      if (now.kind === "refused") return { ...cleared, step: "form", prepared: null, callBack: now.problem };
+      const again = await prepareStatusChange(entryStatusForm(request.toStatus, activity, choice, now), ctx);
+      return again.kind === "send" ? sendChange(cleared, again.request, sent) : { ...cleared, step: "form", prepared: null };
     }
     if (chosen === KEEP_STATUS) return saveNote(cleared, sent);
 
@@ -411,6 +417,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               compact
               value={activity}
               disabled={locked}
+              autoComplete="off"
               placeholder={closing ? t("history.reasonPlaceholder") : t("history.activityPlaceholder")}
               aria-label={closing ? t("history.reasonLabel") : t("history.activityLabel")}
               aria-required={chosen === KEEP_STATUS || closing ? "true" : undefined}

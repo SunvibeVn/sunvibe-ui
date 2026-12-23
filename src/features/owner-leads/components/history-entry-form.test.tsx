@@ -407,6 +407,32 @@ describe("HistoryEntryForm, the call-back (acquisition-owner-lead-queue-ui DS-D2
     expect(tabDrafts.get(CHOICE)).toBeUndefined();
   });
 
+  it("onHold_ownCallBackPassesBehindTheConfirmation_isEnded", async () => {
+    openRow({ status: "SURVEY_SCHEDULED", nextActionAt: T1 }, VISIT);
+    choose("ON_HOLD");
+    type("waiting for the owner");
+    await press("Save");
+    await passes(LATER);
+    expect(describedBy()).toContain(T1_ENDS);
+    await press("Confirm");
+    expect(vi.mocked(changeStatus).mock.calls).toEqual([
+      ["L-1", { toStatus: "ON_HOLD", note: "waiting for the owner", completedNextActionAt: T1, expectedVersion: 4 }],
+    ]);
+  });
+
+  it("onHold_newTimePassesBehindTheConfirmation_isRefused", async () => {
+    openRow({ status: "SURVEY_SCHEDULED" }, VISIT);
+    choose("ON_HOLD");
+    pick(T1_FIELD);
+    await press("Save");
+    await passes(LATER);
+    await press("Confirm");
+    expect(changeStatus).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(describedBy()).toContain(en.OwnerLeads.errors.validation.callBackPast);
+    expect(document.activeElement).toBe(field());
+  });
+
   it("note_untouched_sendsNoTime", async () => {
     openRow({ nextActionAt: T2 });
     expect(field().value).toBe(T2_FIELD);
@@ -630,6 +656,24 @@ describe("HistoryEntryForm, the call-back (acquisition-owner-lead-queue-ui DS-D2
     expect(field().value).toBe(T1_FIELD);
     await press("Save");
     expect(bodies()).toEqual([{ note: "called" }, { note: "called twice" }]);
+  });
+
+  it("answerLost_textGoneMeanwhile_emptyRowSendsNothing", async () => {
+    openRow({ nextActionAt: T1 });
+    type("called");
+    pick(T2_FIELD);
+    vi.mocked(addNote).mockResolvedValueOnce(LOST);
+    await press("Save");
+    // A status change sent earlier with the same text answers now and takes the text it sent.
+    act(() => tabDrafts.clear({ userId: "u-sale", leadId: "L-1", form: "activity" }));
+    await press("Save");
+    expect(addNote).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(en.OwnerLeads.errors.validation.activityRequired)).toBeTruthy();
+  });
+
+  it("activity_browserKeepsNoTypedText", () => {
+    openRow({});
+    expect(screen.getByRole("textbox").getAttribute("autocomplete")).toBe("off");
   });
 
   it("answerLost_callBackEdited_newKey", async () => {
