@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type FocusEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistInpu
 
 import { useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
+import { useAboveSaveBar } from "./use-above-save-bar";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
 
@@ -55,20 +56,8 @@ const SAVE_BAR =
 
 /** On a phone, where a control that takes the focus stops: above the bar, and below the group navigation on the way up. */
 const FOCUS_MARGINS =
-  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-(--save-bar) " +
+  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-[var(--save-bar,8rem)] " +
   "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mt-32";
-
-/**
- * While the bar is at the bottom of the screen, whatever takes the focus is brought above it (SV-089). The browser alone
- * is not enough: for a textarea it scrolls to the caret and skips the field's scroll margin, and the status can take
- * several lines, so the margin is the measured height.
- */
-function showAboveSaveBar({ currentTarget: group, target }: FocusEvent<HTMLElement>): void {
-  const bar = group.querySelector<HTMLElement>("[data-save-bar]");
-  if (bar === null || bar.contains(target) || getComputedStyle(bar).position !== "sticky") return;
-  group.style.setProperty("--save-bar", `${bar.offsetHeight + 8}px`);
-  target.scrollIntoView({ block: "nearest" });
-}
 
 type GroupPanelProps = {
   panel: Panel;
@@ -101,8 +90,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
-  /** Set while the browser answers a mousedown: a focus given meanwhile comes from a tap or a click. */
-  const tapping = useRef(false);
+  const aboveSaveBar = useAboveSaveBar();
   const section = useRef<HTMLElement>(null);
   const focusProblem = useProblemFocus(section, panel.locked);
   // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
@@ -209,14 +197,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       ref={section}
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
-      // The browser gives a tapped control the focus right after mousedown: the page must not move before the click.
-      onMouseDownCapture={() => {
-        tapping.current = true;
-        setTimeout(() => (tapping.current = false));
-      }}
-      onFocus={(event) => {
-        if (!tapping.current) showAboveSaveBar(event);
-      }}
+      {...aboveSaveBar}
       className={`scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGINS}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
