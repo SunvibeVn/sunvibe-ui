@@ -47,7 +47,7 @@ export type SurveyPanelController = {
    * Loads the detail and the survey block again (C-36, A-23: after an assign, a status or requirement change, or a
    * refused survey command). Resolves to true when the detail answer was applied;
    * false for a failure (the page shows it and keeps the old data), an answer made stale by a newer call, a user
-   * change or a hidden page. A 404 or 403 leaves for the list by itself.
+   * change or a hidden page. A 404 leaves for the list and a 403 shows the forbidden notice, both by themselves.
    */
   reload(): Promise<boolean>;
   /**

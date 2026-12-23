@@ -30,9 +30,9 @@ const DRAFT = { userId: USER, leadId: LEAD, form: "surveyRequalify" } as const;
 type Answer = { status: number; body?: unknown } | "never";
 /**
  * `mark` answers the requalification, `survey` whether the block can be read, `allowed` whether it allows a mark. With
- * `older` the History has an older page, which answers that status.
+ * `older` the History has an older page, which answers that status. `leadGate` holds the answer of the lead until it resolves.
  */
-const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null };
+const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
 
 async function answer(request: Request): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
@@ -46,7 +46,8 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith("/survey")) {
     const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
-    return json(server.survey, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
+    if (server.survey !== 200) return json(server.survey, { code: "X", correlationId: "c-survey" });
+    return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
   }
   if (pathname.endsWith("/activities") && server.older !== null) {
     if (searchParams.has("cursor")) return json(server.older);
@@ -54,19 +55,22 @@ async function answer(request: Request): Promise<Response> {
     return json(200, { items: [newest], totalElements: 2, hasMore: true, nextCursor: "2" });
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
+    await server.leadGate;
     return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", activities: [], duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
 
-async function openLead() {
-  const page = render(
+const showLead = () =>
+  render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <RequireSession texts={englishSessionTexts}>
         <LeadDetailView leadId={LEAD} />
       </RequireSession>
     </NextIntlClientProvider>,
   );
+async function openLead() {
+  const page = showLead();
   await screen.findByRole("region", { name: "Survey" });
   return page;
 }
@@ -106,7 +110,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null });
+  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
   localStorage.clear();
@@ -161,6 +165,58 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
     expect(held()).toBeUndefined();
     expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
+  it("requalifyDraft_onlyTheSurveyBlockForbidden_showsTheNotice_isForgotten_andTheChecklistEditsStay", async () => {
+    const edits = { userId: USER, leadId: LEAD, form: "checklist:C1:dimensions" } as const;
+    tabDrafts.set(edits, "typed");
+    await openLead();
+    await fillRequalify();
+    expect(held()).toContain(REASON);
+    Object.assign(server, { mark: { status: 503 }, survey: 403 });
+    await send();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    // The lead was read all the same: nothing of it stays or comes back, as with any 403 of the page.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    expect(held()).toBeUndefined();
+    expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
+  it("requalifyDrafts_surveyBlockForbiddenOnOpening_goForEveryLeadOfTheUser_andNoLeadShows", async () => {
+    // The API says 403 when the account opens no lead at all; a lead it may not see is a 404.
+    const other = { ...DRAFT, leadId: "01JE2EHEAD0000000000000015" };
+    tabDrafts.set(DRAFT, "typed");
+    tabDrafts.set(other, "typed for another lead");
+    let answerLead = (): void => undefined;
+    Object.assign(server, { survey: 403, leadGate: new Promise<void>((resolve) => (answerLead = resolve)) });
+    showLead();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(screen.getByText(/c-survey/)).toBeTruthy();
+    // The lead is answered after that, and stays off the page.
+    await act(async () => answerLead());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    expect([tabDrafts.get(DRAFT), tabDrafts.get(other)]).toEqual([undefined, undefined]);
+  });
+
+  it("requalifyDraft_leadGone_keepsTheReasonOfAnotherLead", async () => {
+    const other = { ...DRAFT, leadId: "01JE2EHEAD0000000000000015" };
+    tabDrafts.set(other, "typed for another lead");
+    server.lead = 404;
+    showLead();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(tabDrafts.get(other)).toBe("typed for another lead");
+  });
+
+  it("requalifyDraft_onlyTheMarkForbidden_staysInTheDialog", async () => {
+    await openLead();
+    await fillRequalify();
+    server.mark = { status: 403 };
+    await send();
+    await within(dialog()).findByRole("alert");
+    expect(within(dialog()).getByDisplayValue(REASON)).toBeTruthy();
+    expect(held()).toContain(REASON);
   });
 
   it("requalifyDraft_onlyAnOlderHistoryPageForbidden_isForgotten", async () => {

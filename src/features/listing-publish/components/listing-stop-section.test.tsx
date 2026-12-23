@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -325,7 +325,11 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
 
       const reasons = await inDialog().findByText(s.notEligible);
       if (from === "button") await waitFor(() => expect(document.activeElement?.contains(reasons) && document.activeElement !== document.body).toBe(true));
-      else expect(document.activeElement).toBe(start);
+      else {
+        // The reasons are on screen before the effect that moves the focus has run: let it run, then look.
+        await act(async () => undefined);
+        expect(document.activeElement).toBe(start);
+      }
       unmount();
     }
   });
