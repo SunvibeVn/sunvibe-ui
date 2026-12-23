@@ -5,24 +5,18 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, ty
 const CONTROLS = "a[href], button, input, select, textarea, summary";
 
 /**
- * Where the focus goes when a dialog closes: its opener. A dialog that closes by itself may leave the opener gone or
- * disabled (SV-422): then the next control after it that takes the focus, else the nearest one before, else the main area.
+ * The place of `opener` among the controls of the page. The function it gives puts a focus that nothing has on the next
+ * control after it that takes one, else on the nearest before (`returnNear`).
  */
-function placeToReturnTo(): () => void {
-  const opener = document.activeElement;
-  if (!(opener instanceof HTMLElement) || opener === document.body) return () => {};
+function placeOf(opener: HTMLElement): () => void {
   const area = opener.closest<HTMLElement>("main") ?? document.body;
   const controls = [...area.querySelectorAll<HTMLElement>(CONTROLS)];
   const at = controls.indexOf(opener);
   return () => {
-    if (opener.isConnected) opener.focus();
-    // Something else took the focus meanwhile: a result that shows, for example.
-    if (document.activeElement !== null && document.activeElement !== document.body) return;
-    const near = at < 0 ? [] : [...controls.slice(at + 1), ...controls.slice(0, at).reverse()];
-    for (const place of [...near, area]) {
-      if (!place.isConnected) continue;
-      place.focus();
-      if (document.activeElement === place) return;
+    if (at < 0) return;
+    for (const control of [...controls.slice(at + 1), ...controls.slice(0, at).reverse()]) {
+      if (document.activeElement !== null && document.activeElement !== document.body) return;
+      if (control.isConnected) control.focus();
     }
   };
 }
@@ -35,28 +29,36 @@ type DialogProps = {
   footer?: ReactNode;
   /** Accessible name of the corner close button; the button is omitted when not given. */
   closeLabel?: string;
+  /**
+   * For a dialog that may close by itself and leave its opener gone or disabled (SV-422): the focus then goes to a control
+   * near the opener. Not for a page that hands the focus on itself in a later read, as the near control would keep it.
+   */
+  returnNear?: boolean;
 };
 
 /**
  * Modal built on the native dialog element: showModal() gives the focus trap, inert page and top layer.
- * Controlled by `open`; Esc and a click on the backdrop call `onClose`. Focus returns to the opener on close, or near it.
+ * Controlled by `open`; Esc and a click on the backdrop call `onClose`. Focus returns to the opener on close.
  * The parent decides: a dialog the browser closed by itself shows again when `onClose` leaves `open` true (SV-158).
  */
-export function Dialog({ open, onClose, title, children, footer, closeLabel }: DialogProps) {
+export function Dialog({ open, onClose, title, children, footer, closeLabel, returnNear = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
+  const returnNearRef = useRef(returnNear);
   /** Counts the times the browser closed the dialog by itself. */
   const [browserCloses, setBrowserCloses] = useState(0);
 
   useEffect(() => {
     onCloseRef.current = onClose;
+    returnNearRef.current = returnNear;
   });
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
-    const giveFocusBack = placeToReturnTo();
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusNear = returnNearRef.current && opener !== null ? placeOf(opener) : null;
     // The browser may close the dialog by itself (Esc without fresh user activation, the third Esc in a row).
     // The listener is removed before our own close() below, so it only fires when the parent still thinks it is open.
     // The close event is queued as a task: the one our own close() below queues in a development double effect (Strict
@@ -71,7 +73,9 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
     return () => {
       dialog.removeEventListener("close", handleNativeClose);
       if (dialog.open) dialog.close();
-      giveFocusBack();
+      if (opener?.isConnected) opener.focus();
+      // After the effects of this change: a title or a result that takes the focus goes first.
+      if (focusNear !== null) queueMicrotask(focusNear);
     };
   }, [open]);
 

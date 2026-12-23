@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "./dialog";
@@ -146,18 +146,18 @@ describe("Dialog closed by the browser", () => {
 describe("Dialog whose opener cannot take the focus back", () => {
   type Row = { name: string; disabled?: boolean };
 
-  function Page({ rows, open, mainTakesFocus = false, children }: { rows: readonly Row[]; open: boolean; mainTakesFocus?: boolean; children?: ReactNode }) {
+  function Page({ rows, open, returnNear = true, children }: { rows: readonly Row[]; open: boolean; returnNear?: boolean; children?: ReactNode }) {
     return (
       <>
         <a href="#top">Header link</a>
-        <main tabIndex={mainTakesFocus ? -1 : undefined}>
+        <main tabIndex={-1}>
           {rows.map((row) => (
             <button key={row.name} type="button" disabled={row.disabled}>
               {row.name}
             </button>
           ))}
           {children}
-          {open && <Dialog open onClose={() => {}} title="Photo">Body</Dialog>}
+          {open && <Dialog open onClose={() => {}} title="Photo" returnNear={returnNear}>Body</Dialog>}
         </main>
       </>
     );
@@ -166,39 +166,59 @@ describe("Dialog whose opener cannot take the focus back", () => {
   const ALL: readonly Row[] = [{ name: "One" }, { name: "Two" }, { name: "Three" }];
 
   /** Opens the dialog from the button `from`, then closes it as `after` says. */
-  function closeWith(from: string, after: Parameters<typeof Page>[0]) {
-    const { rerender } = render(<Page rows={ALL} open={false} mainTakesFocus={after.mainTakesFocus} />);
+  async function closeWith(from: string, after: Parameters<typeof Page>[0]) {
+    const { rerender } = render(<Page rows={ALL} open={false} />);
     screen.getByRole("button", { name: from }).focus();
-    rerender(<Page rows={ALL} open mainTakesFocus={after.mainTakesFocus} />);
+    rerender(<Page rows={ALL} open returnNear={after.returnNear} />);
     // What the browser does in a modal dialog; the stub of showModal does not.
     act(() => (document.activeElement as HTMLElement).blur());
     rerender(<Page {...after} />);
+    await act(async () => undefined);
   }
 
-  it("dialog_openerGone_focusOnTheNextControl", () => {
-    closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false });
+  it("dialog_openerGone_focusOnTheNextControl", async () => {
+    await closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Three" }));
   });
 
-  it("dialog_lastOpenerGone_focusOnTheOneBefore", () => {
-    closeWith("Three", { rows: [{ name: "One" }, { name: "Two" }], open: false });
+  it("dialog_lastOpenerGone_focusOnTheOneBefore", async () => {
+    await closeWith("Three", { rows: [{ name: "One" }, { name: "Two" }], open: false });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Two" }));
   });
 
-  it("dialog_openerDisabled_focusOnTheNextUsableControl", () => {
-    closeWith("One", { rows: [{ name: "One", disabled: true }, { name: "Two", disabled: true }, { name: "Three" }], open: false });
+  it("dialog_openerDisabled_focusOnTheNextUsableControl", async () => {
+    await closeWith("One", { rows: [{ name: "One", disabled: true }, { name: "Two", disabled: true }, { name: "Three" }], open: false });
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Three" }));
   });
 
-  it("dialog_everyControlGone_focusOnTheMainArea", () => {
-    closeWith("Two", { rows: [], open: false, mainTakesFocus: true });
-    expect(document.activeElement).toBe(screen.getByRole("main"));
+  // The page read again is about to say where the focus goes: the main area must not hold it meanwhile.
+  it("dialog_everyControlGone_focusLeftToThePage", async () => {
+    await closeWith("Two", { rows: [], open: false });
+    expect(document.activeElement).toBe(document.body);
   });
 
-  it("dialog_openerGone_focusAlreadyTaken_leftThere", () => {
+  // As survey-section.tsx, status-banner.tsx and agreement-detail-view.tsx do: a title takes the focus nobody has.
+  it("dialog_openerGone_pageTitleTakesTheFocus_wins", async () => {
+    function Title() {
+      const title = useRef<HTMLHeadingElement>(null);
+      useEffect(() => {
+        if (document.activeElement === document.body) title.current?.focus();
+      }, []);
+      return <h1 ref={title} tabIndex={-1}>Saved</h1>;
+    }
+    await closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false, children: <Title /> });
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Saved" }));
+  });
+
+  it("dialog_openerGone_notAsked_focusLeftToThePage", async () => {
+    await closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false, returnNear: false });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("dialog_openerGone_focusAlreadyTaken_leftThere", async () => {
     // As the result of a bulk assignment does: it takes the focus when it shows.
     const Result = () => <section ref={(node) => node?.focus()} tabIndex={-1} aria-label="Result" />;
-    closeWith("Two", { rows: [{ name: "One" }], open: false, children: <Result /> });
+    await closeWith("Two", { rows: [{ name: "One" }], open: false, children: <Result /> });
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "Result" }));
   });
 });
