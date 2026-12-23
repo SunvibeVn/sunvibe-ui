@@ -50,7 +50,7 @@ async function faultsOfTheWalk(page: Page, scope: Locator): Promise<string[]> {
       const focused = document.activeElement;
       if (!(focused instanceof HTMLElement) || focused.closest("main") === null) return null;
       const box = focused.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height, 24) / 2);
+      const inset = Math.min(box.height, 24) / 2;
       const said = (element: Element) => {
         const label = element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement ? element.labels?.[0]?.textContent : null;
         const text = (element.getAttribute("aria-label") ?? label ?? element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
@@ -58,10 +58,12 @@ async function faultsOfTheWalk(page: Page, scope: Locator): Promise<string[]> {
         const classes = [...element.classList].slice(0, 3).map((name) => `.${name}`);
         return `${element.tagName.toLowerCase()}${classes.join("")}${marks.join("")} "${text}"`;
       };
-      /** The fixed or sticky part drawn over the focus, if one is. */
+      /** The fixed or sticky part drawn over the upper or the lower edge of the focus, if one is. */
       let coveredBy: string | null = null;
-      for (let node = hit; node !== null; node = node.parentElement) {
-        if (["fixed", "sticky"].includes(getComputedStyle(node).position) && !node.contains(focused)) coveredBy = said(node);
+      for (const y of [box.top + inset, box.bottom - inset]) {
+        for (let node = document.elementFromPoint(box.left + box.width / 2, y); node !== null; node = node.parentElement) {
+          if (["fixed", "sticky"].includes(getComputedStyle(node).position) && !node.contains(focused)) coveredBy = said(node);
+        }
       }
       return {
         name: said(focused),
