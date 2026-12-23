@@ -267,18 +267,27 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     }
   });
 
-  it("the page stays where it is on a wide screen, for the bar's own button and for a tap on a button (SV-089)", () => {
+  it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {
     openPanel();
     type(0, "Two rooms in a row");
     layBar("static", 40);
     act(() => note(0).focus());
     layBar("sticky", 89);
     act(() => saveButton().focus());
-    const tapped = within(panel()).getAllByRole("textbox").find((field) => field !== note(0)) as HTMLElement;
-    const matches = vi.spyOn(tapped, "matches").mockImplementation((selector) => selector !== ":focus-visible");
-    act(() => tapped.focus());
-    expect(matches).toHaveBeenCalledWith(":focus-visible");
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("a tapped field stays under the finger; the next one reached by the keyboard is brought up (SV-089)", async () => {
+    openPanel();
+    layBar("sticky", 89);
+    // A browser gives the focus right after mousedown, before mouseup and click: a page that moved then would lose the click.
+    fireEvent.mouseDown(note(0));
+    act(() => note(0).focus());
+    expect(scrolled).not.toHaveBeenCalled();
+    await act(async () => new Promise((done) => setTimeout(done)));
+    const next = within(panel()).getAllByRole("textbox").find((field) => field !== note(0)) as HTMLElement;
+    act(() => next.focus());
+    expect(scrolled.mock.contexts).toEqual([next]);
   });
 
   it("on a wide screen the head of the group says it too, as text only", () => {

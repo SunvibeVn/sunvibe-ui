@@ -53,14 +53,19 @@ const SAVE_BAR =
   "sticky bottom-0 z-20 -mx-4 space-y-1 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 " +
   "[html:has([data-test-environment-notice])_&]:bottom-14 md:static md:mx-0 md:border-0 md:p-0";
 
+/** On a phone, where a control that takes the focus stops: above the bar, and below the group navigation on the way up. */
+const FOCUS_MARGINS =
+  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-(--save-bar) " +
+  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mt-32";
+
 /**
  * While the bar is at the bottom of the screen, whatever takes the focus is brought above it (SV-089). The browser alone
  * is not enough: for a textarea it scrolls to the caret and skips the field's scroll margin, and the status can take
- * several lines, so the margin is the measured height. A tapped button stays under the finger.
+ * several lines, so the margin is the measured height.
  */
 function showAboveSaveBar({ currentTarget: group, target }: FocusEvent<HTMLElement>): void {
   const bar = group.querySelector<HTMLElement>("[data-save-bar]");
-  if (bar === null || bar.contains(target) || getComputedStyle(bar).position !== "sticky" || !target.matches(":focus-visible")) return;
+  if (bar === null || bar.contains(target) || getComputedStyle(bar).position !== "sticky") return;
   group.style.setProperty("--save-bar", `${bar.offsetHeight + 8}px`);
   target.scrollIntoView({ block: "nearest" });
 }
@@ -96,6 +101,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
+  /** Set while the browser answers a mousedown: a focus given meanwhile comes from a tap or a click. */
+  const tapping = useRef(false);
   const section = useRef<HTMLElement>(null);
   const focusProblem = useProblemFocus(section, panel.locked);
   // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
@@ -202,8 +209,15 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       ref={section}
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
-      onFocus={showAboveSaveBar}
-      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-(--save-bar) max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mt-32"
+      // The browser gives a tapped control the focus right after mousedown: the page must not move before the click.
+      onMouseDownCapture={() => {
+        tapping.current = true;
+        setTimeout(() => (tapping.current = false));
+      }}
+      onFocus={(event) => {
+        if (!tapping.current) showAboveSaveBar(event);
+      }}
+      className={`scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGINS}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
