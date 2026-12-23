@@ -94,8 +94,10 @@ test("an E2E run of a job records no trace, and its specs sign nobody in", () =>
   assert.deepEqual(e2eRuns.filter(({ command }) => !/ --grep @\S+ --trace off$/.test(command.trim())), []);
   const run = specs.filter(({ titles }) => titles.some((title) => e2eRuns.some(({ grep }) => grep.test(title))));
   assert.ok(run.length >= 14, `only ${run.length} spec files found: the reading of the specs is broken`);
-  const recording = /\btrace:(?!\s*"off")|\b(?:screenshot|video):|\btracing\b|["'][^"']*support\/(?:auth|staff)["']/;
+  const recording = /\btrace:(?!\s*"off")|\b(?:screenshot|video):|\btracing\b|["'][^"']*support\/(?:auth|staff|sign-up)["']/;
   assert.deepEqual(run.filter(({ text }) => recording.test(text)).map(({ name }) => name), []);
+  // --trace off wins over the trace of the config, and nothing on the command line over its screenshot or video.
+  assert.doesNotMatch(readFileSync(join(ROOT, "playwright.config.ts"), "utf8"), /\b(?:screenshot|video):/);
 });
 
 // What each script does (read 2026-12-23): @parcel/watcher compiles only with npm_config_build_from_source. @swc/core
