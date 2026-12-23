@@ -163,7 +163,13 @@ export const T = {
   codeInvalid: "Enter a whole request code, like SV-XXXX-XXXX.",
   possibleDuplicate: "Potential Duplicate",
   noNote: "—",
+  /** The call-back (acquisition-owner-lead-queue-ui day-start spec, section 5). */
+  callBack: "Call back",
+  callBackAt: (time: string) => `Call back ${time}`,
+  callBackSet: (time: string) => `Call back: ${time}`,
+  callBackDone: (time: string) => `Call-back of ${time} done`,
   overdue: "Overdue",
+  overdueCallBack: "Overdue call-back",
   /** C-46 column headers, in order. */
   columns: [
     "CODE",
@@ -533,6 +539,9 @@ export async function openEntry(page: Page): Promise<void> {
 /** The ACTIVITY input of the new row: named "Activity", or the reason when the chosen status closes the lead. */
 export const entryActivity = (page: Page): Locator =>
   historySection(page).getByRole("textbox", { name: new RegExp(`^(${T.activityField}|${T.reasonField})$`) });
+
+/** The "Call back" date and time of the new row; not there with a closing status. */
+export const entryCallBack = (page: Page): Locator => historySection(page).getByLabel(T.callBack, { exact: true });
 
 /** The STATUS select of the new row. */
 export const entryStatus = (page: Page): Locator =>

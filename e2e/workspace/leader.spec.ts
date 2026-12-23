@@ -10,6 +10,7 @@ import {
   dialog,
   detailHeader,
   entryActivity,
+  entryCallBack,
   entryStatus,
   expectLeadDetail,
   expectListPage,
@@ -343,10 +344,14 @@ test.describe("SALE_LEADER in the workspace", () => {
       T.status.WITHDRAWN,
     ]);
 
-    // A closing target turns ACTIVITY into the required reason (1..500); no next action anywhere (D-5).
+    // DS-11: an open target takes a call-back; a closing one hides the field.
+    await pickStatus(page, T.status.CONTACTED);
+    await expect(entryCallBack(page)).toBeVisible();
+
+    // A closing target turns ACTIVITY into the required reason (1..500).
     await pickStatus(page, T.status.REJECTED);
     await expect(historySection(page).getByRole("textbox", { name: T.reasonField, exact: true })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: "Next action" })).toHaveCount(0);
+    await expect(entryCallBack(page)).toHaveCount(0);
     await saveEntry(page);
     await expect(historySection(page).getByText(T.reasonRequired)).toBeVisible();
     await entryActivity(page).fill("x".repeat(501));
