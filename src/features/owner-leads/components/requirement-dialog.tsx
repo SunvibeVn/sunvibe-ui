@@ -108,7 +108,8 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
   const unit = priceUnitOf(form.newIntent);
   const amount = amountToSend(form);
   const intentError = problem.newIntent === undefined ? undefined : problemText(t, problem.newIntent);
-  const amountError = problem.amount === undefined || state.amount !== form.amount ? undefined : problemText(t, problem.amount);
+  const amountError =
+    problem.amount === undefined || form.noPrice || state.amount !== form.amount ? undefined : problemText(t, problem.amount);
   const currentKey = intentLabelKey(lead.intent);
   const today = vietnamDate(new Date().toISOString());
 

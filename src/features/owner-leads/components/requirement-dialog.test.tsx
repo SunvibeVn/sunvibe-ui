@@ -99,5 +99,8 @@ describe("RequirementDialog", () => {
 
     fireEvent.change(amount, { target: { value: "12,5" } });
     expect(amount.getAttribute("aria-invalid")).toBe("true");
+    // Without a price the text is not sent, so nothing is wrong with it.
+    fireEvent.click(screen.getByLabelText("No price until confirmed"));
+    expect(amount.getAttribute("aria-invalid")).not.toBe("true");
   });
 });
