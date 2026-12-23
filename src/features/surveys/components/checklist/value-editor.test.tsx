@@ -233,3 +233,92 @@ describe("ValueEditor text that did not read (survey-checklist SV-247)", () => {
     expect(screen.queryByText(INVALID)).toBeNull();
   });
 });
+
+describe("ValueEditor, the note of a choice (survey-checklist SV-448)", () => {
+  const F = en.OwnerLeads.checklist.fields;
+  const V = en.OwnerLeads.checklist.values;
+
+  /** The editor over `start`, as the field control holds it; `value()` is what the next save sends. */
+  function edit(kind: ValueKind, start: unknown) {
+    let held = start;
+    const ui = () => (
+      <Outside
+        kind={kind}
+        value={held}
+        onChange={(next) => {
+          held = next;
+          rerender(ui());
+        }}
+      />
+    );
+    const { rerender } = render(ui());
+    return { value: () => held };
+  }
+  const choose = (label: string, option: string) => {
+    const select = screen.getByLabelText<HTMLSelectElement>(label);
+    const found = [...select.options].find((item) => item.text === option);
+    fireEvent.change(select, { target: { value: found?.value } });
+  };
+  const note = (label: string) => screen.queryByLabelText<HTMLTextAreaElement>(label)?.value;
+  const NOTHING_CHOSEN = en.OwnerLeads.checklist.panel.choose;
+
+  it("access_partToAll_dropsTheNote", () => {
+    const editor = edit({ kind: "actualAccess" }, { extent: "ENTERED_PART", note: "the back room" });
+    expect(note(F.accessNote)).toBe("the back room");
+    choose("Field", V.extent.ENTERED_ALL);
+    expect(note(F.accessNote)).toBeUndefined();
+    expect(editor.value()).toEqual({ extent: "ENTERED_ALL", note: null });
+    choose("Field", V.extent.ENTERED_PART);
+    expect(note(F.accessNote)).toBe("");
+  });
+
+  it("access_choiceTakenBack_dropsTheNote", () => {
+    const editor = edit({ kind: "actualAccess" }, { extent: "ENTERED_PART", note: "the back room" });
+    choose("Field", NOTHING_CHOSEN);
+    expect(editor.value()).toEqual({ extent: null, note: null });
+  });
+
+  const SEEN = { result: "INSPECTED", noneObserved: false, note: "a stain", notEnteredReason: null };
+
+  it.each([
+    ["nothing seen", F.nothingSeen, true],
+    ["no answer", NOTHING_CHOSEN, null],
+  ])("areaCheck_somethingSeenTo_%s_dropsTheNote", (_, option, noneObserved) => {
+    const editor = edit({ kind: "areaCheck" }, SEEN);
+    expect(note(F.checkNote)).toBe("a stain");
+    choose(F.noneObserved, option);
+    expect(note(F.checkNote)).toBeUndefined();
+    expect(editor.value()).toEqual({ ...SEEN, noneObserved, note: null });
+  });
+
+  it("areaCheck_notEnteredToInspected_dropsTheNote", () => {
+    const editor = edit({ kind: "areaCheck" }, { result: "NOT_ENTERED", noneObserved: null, note: "seen from outside", notEnteredReason: "locked" });
+    choose(F.checkResult, V.areaCheck.INSPECTED);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(editor.value()).toEqual({ result: "INSPECTED", noneObserved: null, note: null, notEnteredReason: null });
+  });
+
+  it("areaCheck_choiceTakenBack_dropsTheNote", () => {
+    const editor = edit({ kind: "areaCheck" }, SEEN);
+    choose(F.checkResult, NOTHING_CHOSEN);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(editor.value()).toEqual({ result: null, noneObserved: null, note: null, notEnteredReason: null });
+  });
+
+  it("areaCheck_somethingSeenToNotEntered_keepsTheNote", () => {
+    const editor = edit({ kind: "areaCheck" }, SEEN);
+    choose(F.checkResult, V.areaCheck.NOT_ENTERED);
+    expect(note(F.notEnteredNote)).toBe("a stain");
+    expect(editor.value()).toEqual({ result: "NOT_ENTERED", noneObserved: null, note: "a stain", notEnteredReason: "" });
+  });
+
+  it.each([
+    ["charge", { kind: "charge" } as const, { basis: "AMOUNT", amount: null, chargeUnit: null, note: "with water" }, V.chargeBasis.INCLUDED, F.chargeNote, "with water"],
+    ["pets", { kind: "pets" } as const, { policy: "CONDITIONAL", note: "small dogs" }, V.pets.ALLOWED, F.petsNote, "small dogs"],
+  ])("%s_anotherChoice_keepsTheNoteItStillShows", (_, kind, start, option, label, text) => {
+    const editor = edit(kind, start);
+    choose("Field", option);
+    expect(note(label)).toBe(text);
+    expect(editor.value()).toMatchObject({ note: text });
+  });
+});

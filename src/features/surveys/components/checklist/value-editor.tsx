@@ -256,7 +256,8 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
             label={label}
             value={(v.extent as string | undefined) ?? null}
             options={(["ENTERED_ALL", "ENTERED_PART"] as const).map((item) => ({ value: item, label: t(`checklist.values.extent.${item}`) }))}
-            onChange={(extent) => set({ extent, note: v.note ?? null })}
+            // The note belongs to "part", as the note of an observation belongs to its answer.
+            onChange={(extent) => set({ extent, note: extent === "ENTERED_PART" ? (v.note ?? null) : null })}
             error={error("extent")}
             disabled={disabled}
             placeholder={choose}
@@ -272,8 +273,14 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
             label={t("checklist.fields.checkResult")}
             value={(v.result as string | undefined) ?? null}
             options={(["INSPECTED", "NOT_ENTERED"] as const).map((item) => ({ value: item, label: t(`checklist.values.areaCheck.${item}`) }))}
+            // Only "Not entered" shows a note at once; "Inspected" asks first whether there is anything to note.
             onChange={(result) =>
-              onChange({ result, noneObserved: null, note: v.note ?? null, notEnteredReason: result === "NOT_ENTERED" ? (v.notEnteredReason ?? "") : null })
+              onChange({
+                result,
+                noneObserved: null,
+                note: result === "NOT_ENTERED" ? (v.note ?? null) : null,
+                notEnteredReason: result === "NOT_ENTERED" ? (v.notEnteredReason ?? "") : null,
+              })
             }
             error={error("result")}
             disabled={disabled}
@@ -289,7 +296,7 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
                   { value: "yes", label: t("checklist.fields.nothingSeen") },
                   { value: "no", label: t("checklist.fields.somethingSeen") },
                 ]}
-                onChange={(next) => set({ noneObserved: next === null ? null : next === "yes" })}
+                onChange={(next) => set({ noneObserved: next === null ? null : next === "yes", note: next === "no" ? (v.note ?? null) : null })}
                 error={error("noneObserved")}
                 disabled={disabled}
                 placeholder={choose}
