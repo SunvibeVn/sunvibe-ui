@@ -191,6 +191,8 @@ function createSaver() {
   /** What the server did not take is still held; what was saved is not. */
   function savedNow(group: ChecklistGroupPath): void {
     againSent.delete(group);
+    const view = page?.commands.view() ?? null;
+    if (view !== null) dropIfStored(group, view);
     const before = refused.get(group);
     if (before === undefined) return;
     const edits = draftOf(group)?.edits ?? {};
