@@ -30,13 +30,23 @@ paths:
   it may serve another worktree.
 - `next dev` hides what only a production server does (e2e/reset-link-address.spec.ts): tag such specs @production and
   run them with E2E_SERVER=production npm run e2e -- --grep @production. They need no API, because a production build
-  refuses a non-https API URL. It is a switch of the main suite, not a suite of its own.
+  refuses a non-https API URL. It is a switch of the main suite, not a suite of its own. One spec has the tag only because
+  CI has a browser in that run: e2e/forward-request.spec.ts.
 - One worker, no retries: the specs send real requests and the API rate limits (login 10/min, refresh 30/min per IP;
   a public send-code 5/h, which only a restart of the API resets) are not raised for tests. Count them in the spec
   header, and stub an answer when the case is about what the page does with it.
 - Traces record request headers, including the Bearer token: every spec that signs in sets
   `test.use({ trace: "off" })` (as e2e/auth-session.spec.ts and e2e/staff-session.spec.ts do; the workspace suite
   keeps trace off in its config). Never commit, upload or share traces of signed-in specs.
+- The HTML and blob reports keep Playwright's own errors in full, request headers included. Never run a signed-in suite
+  (e2e:workspace, e2e:phone, e2e:legacy, and the specs of npm run e2e that sign in) with --reporter=html or
+  --reporter=blob, nor npm run e2e with CI set (its config then writes the HTML report) except for --grep @production;
+  never commit, upload or share such a report. The list and JSON reporters are enough.
+- A `page.route` handler that needs the API's own answer calls forwardRequest(route) (e2e/support/forward-request.ts), never
+  `route.fetch()`: its error text is fixed (ESLint refuses the bare call). A spec types the password of a seed account with
+  fillSeedPassword (e2e/support/auth.ts).
+- After a click that sends a request first, wait for the next address with `{ timeout: MOVE_ON_TIMEOUT_MS }`
+  (e2e/support/auth.ts): the default 5 s is shorter than the app's own deadline for a call.
 - Locate by role, label or text (getByRole, getByLabel, getByText); wait for a state (expect(...).toBeVisible(),
   toHaveURL) instead of a fixed timeout; a fixed wait needs a comment that says why.
 - A spec covers one user flow and names the acceptance criteria it proves (e.g. `W11-24`), like the existing specs.
