@@ -36,7 +36,7 @@ async function expectNothingPastTheEdge(page: Page): Promise<void> {
 async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
   const startsHere = await scope.evaluate((root, controls) => {
     const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
-    // In the middle of the screen, as Tab leaves a control it scrolls to: where the page was does not decide the walk.
+    // A fixed starting point, in the middle of the screen: the scroll a test left behind does not decide the walk.
     const first = [...root.querySelectorAll<HTMLElement>(controls)].find(usable);
     first?.scrollIntoView({ block: "center" });
     first?.focus({ preventScroll: true });
@@ -51,7 +51,8 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
       const box = focused.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height, 24) / 2);
       const said = (element: Element) => {
-        const text = (element.getAttribute("aria-label") ?? element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+        const label = element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement ? element.labels?.[0]?.textContent : null;
+        const text = (element.getAttribute("aria-label") ?? label ?? element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
         const marks = [...element.attributes].filter((mark) => mark.name.startsWith("data-") || mark.name === "id").map((mark) => `[${mark.name}]`);
         const classes = [...element.classList].slice(0, 3).map((name) => `.${name}`);
         return `${element.tagName.toLowerCase()}${classes.join("")}${marks.join("")} "${text}"`;
@@ -80,7 +81,7 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
     await page.keyboard.press("Tab");
     const next = await stop();
     if (next === null) break;
-    expect(next, `${next.name} is on screen, not under ${next.coveredBy}`).toMatchObject({ onScreen: true, coveredBy: null });
+    expect(next, `${next.name}: on screen ${next.onScreen}, under ${next.coveredBy ?? "nothing"}`).toMatchObject({ onScreen: true, coveredBy: null });
     // Up is right only for the next column of a grid.
     const goesUp = !(previous.map && next.map) && next.bottom <= previous.top && next.left <= previous.left;
     expect(goesUp, `${previous.name} → ${next.name} goes back up`).toBe(false);
