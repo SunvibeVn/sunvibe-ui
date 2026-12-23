@@ -1,7 +1,7 @@
 // The supply chain points of the workflows (SV-282): every action is pinned to a full commit, with its version beside
 // it, and no checkout leaves the job's token in .git/config, where the build and the tests could read it. No install
 // script of a dependency runs in CI, and a new one in the lockfile turns this file red (SV-027). Every E2E test that
-// only a build can run is in a job (SV-350).
+// only a build can run is in a job, and no job records what its public report must not hold (SV-350).
 // Run: node --test "scripts/tests/*.test.mjs"
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,22 +63,39 @@ test("CI installs packages without their install scripts", () => {
   assert.deepEqual(loose.map(({ name, command }) => `${name}: ${command}`), []);
 });
 
+/** Each E2E run of a job: its command and the tag it selects. */
+const e2eRuns = workflows.flatMap(({ text }) =>
+  [...text.replace(/^\s*#.*$/gm, "").matchAll(/npm run e2e\b.*/g)].map(([command]) => ({
+    command,
+    grep: new RegExp(/ --grep (\S+)/.exec(command)?.[1] ?? ""),
+  })),
+);
+
+/** Each spec file of the main suite, with the titles of its tests and groups. */
+const specs = readdirSync(join(ROOT, "e2e"))
+  .filter((name) => name.endsWith(".spec.ts"))
+  .map((name) => {
+    const text = readFileSync(join(ROOT, "e2e", name), "utf8");
+    return { name, text, titles: [...text.matchAll(/^\s*test(?:\.describe)?\(\s*(["'`])(.*)\1/gm)].map(([, , title]) => title) };
+  });
+
 // A run on `next dev` leaves the @build-only tests out without counting a skip, so one that no job runs is never missed.
 test("every @build-only E2E test is run by a job", () => {
-  const titles = readdirSync(join(ROOT, "e2e"))
-    .filter((name) => name.endsWith(".spec.ts"))
-    .flatMap((name) =>
-      [...readFileSync(join(ROOT, "e2e", name), "utf8").matchAll(/^\s*test(?:\.describe)?\(\s*(["'`])(.*@build-only.*)\1/gm)].map(
-        ([, , title]) => ({ name, title }),
-      ),
-    );
+  const titles = specs.flatMap(({ name, titles }) => titles.filter((title) => title.includes("@build-only")).map((title) => ({ name, title })));
   assert.ok(titles.length >= 8, `only ${titles.length} @build-only titles found: the reading of the specs is broken`);
-  const greps = workflows.flatMap(({ text }) =>
-    [...text.replace(/^\s*#.*$/gm, "").matchAll(/npm run e2e -- .*--grep (\S+)/g)].map(([, tag]) => new RegExp(tag)),
-  );
-  assert.ok(greps.length >= 1, "no E2E run found: the reading of the workflows is broken");
-  const left = titles.filter(({ title }) => !greps.some((grep) => grep.test(title)));
+  const left = titles.filter(({ title }) => !e2eRuns.some(({ grep }) => grep.test(title)));
   assert.deepEqual(left.map(({ name, title }) => `${name}: ${title}`), []);
+});
+
+// The report of a failed run is public and holds what the page and the trace hold (.cursor/rules/e2e.mdc). A spec's own
+// test.use wins over --trace, so both are read.
+test("an E2E run of a job records no trace, and its specs sign nobody in", () => {
+  assert.ok(e2eRuns.length >= 3, `only ${e2eRuns.length} E2E runs found: the reading of the workflows is broken`);
+  assert.deepEqual(e2eRuns.filter(({ command }) => !/ --grep @\S+ --trace off$/.test(command.trim())), []);
+  const run = specs.filter(({ titles }) => titles.some((title) => e2eRuns.some(({ grep }) => grep.test(title))));
+  assert.ok(run.length >= 14, `only ${run.length} spec files found: the reading of the specs is broken`);
+  const recording = /\btrace:(?!\s*"off")|\b(?:screenshot|video):|\btracing\b|["'][^"']*support\/(?:auth|staff)["']/;
+  assert.deepEqual(run.filter(({ text }) => recording.test(text)).map(({ name }) => name), []);
 });
 
 // What each script does (read 2026-12-23): @parcel/watcher compiles only with npm_config_build_from_source. @swc/core
