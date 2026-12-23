@@ -56,6 +56,16 @@ function showAs(roles: string[], pathname: string, page: ReactNode = <h1>Stub pa
   );
 }
 
+it("workspaceShell_frame_marksTheRootForItsBar: focus scrolled into view stops below the bar, on the pages of the frame only (SV-422)", () => {
+  const marked = () => document.documentElement.hasAttribute("data-workspace-bar");
+  showAs(["CUSTOMER"], "/workspace/owner-leads").unmount();
+  expect(marked()).toBe(false);
+  const { unmount } = showAs(["SALE"], "/workspace/owner-leads");
+  expect(marked()).toBe(true);
+  unmount();
+  expect(marked()).toBe(false);
+});
+
 const menuLinks = () => within(screen.getByRole("navigation", { name: MENU })).getAllByRole("link").map((link) => link.textContent);
 
 describe("WorkspaceShell: the gate, the frame and the page (acquisition-owner-lead-queue-ui; E06S4-D16 pins)", () => {

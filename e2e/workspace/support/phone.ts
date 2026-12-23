@@ -3,7 +3,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { DESKTOP, PHONE } from "./staff";
 
 // What a phone-wide staff page must hold (survey-checklist SV-089 a): nothing past the edge of the screen, and a keyboard
-// focus that goes down the page and is never under a fixed or sticky bar. No wait of its own: call it on a loaded page.
+// focus that follows the page, down with Tab and up with Shift+Tab (SV-422), and is never under a fixed or sticky bar, at
+// desktop width as well. No wait of its own: call it on a loaded page.
 // Every fault of the page is in one message, and the test goes on after it, so one run shows them all.
 
 const CONTROLS = "a[href], button, input, select, textarea, summary";
@@ -33,16 +34,25 @@ async function pastTheEdge(page: Page): Promise<string[]> {
   }, CONTROLS);
 }
 
-/** Tab from the first control of `scope`: each stop that is off screen, covered, or back up the page. */
-async function faultsOfTheWalk(page: Page, scope: Locator): Promise<string[]> {
-  const startsHere = await scope.evaluate((root, controls) => {
-    const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
-    // A fixed starting point, in the middle of the screen: the scroll a test left behind does not decide the walk.
-    const first = [...root.querySelectorAll<HTMLElement>(controls)].find(usable);
-    first?.scrollIntoView({ block: "center" });
-    first?.focus({ preventScroll: true });
-    return root.contains(document.activeElement);
-  }, CONTROLS);
+type Key = "Tab" | "Shift+Tab";
+
+/**
+ * Tab from the first control of `scope`, or Shift+Tab from its last: each stop that is off screen, covered, or against
+ * the direction of the walk.
+ */
+async function faultsOfTheWalk(page: Page, scope: Locator, key: Key): Promise<string[]> {
+  const startsHere = await scope.evaluate(
+    (root, { controls, back }) => {
+      const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
+      // A fixed starting point, in the middle of the screen: the scroll a test left behind does not decide the walk.
+      const all = [...root.querySelectorAll<HTMLElement>(controls)].filter(usable);
+      const start = back ? all.at(-1) : all[0];
+      start?.scrollIntoView({ block: "center" });
+      start?.focus({ preventScroll: true });
+      return root.contains(document.activeElement);
+    },
+    { controls: CONTROLS, back: key === "Shift+Tab" },
+  );
   // Without it a part with no control would be walked from where the last walk ended.
   if (!startsHere) return [`${scope}: no control to start from`];
   const stop = () =>
@@ -81,29 +91,33 @@ async function faultsOfTheWalk(page: Page, scope: Locator): Promise<string[]> {
   let previous = await stop();
   let walked = 0;
   for (; walked < TAB_STEPS && previous !== null; walked += 1) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(key);
     const next = await stop();
     if (next === null) break;
     if (!next.onScreen) faults.push(`${next.name}: off screen`);
     if (next.coveredBy !== null) faults.push(`${next.name}: under ${next.coveredBy}`);
-    // Up is right only for the next column of a grid.
-    const goesUp = !(previous.map && next.map) && next.bottom <= previous.top && next.left <= previous.left;
-    if (goesUp) faults.push(`${previous.name} → ${next.name}: goes back up`);
+    // Against the walk is right only for the next column of a grid.
+    const [upper, lower] = key === "Tab" ? [next, previous] : [previous, next];
+    const turnsBack = !(previous.map && next.map) && upper.bottom <= lower.top && upper.left <= lower.left;
+    if (turnsBack) faults.push(`${previous.name} → ${next.name}: goes back ${key === "Tab" ? "up" : "down"}`);
     previous = next;
   }
-  if (walked === 0) faults.push(`${scope}: Tab leaves the main area at once`);
-  return faults;
+  if (walked === 0) faults.push(`${scope}: ${key} leaves the main area at once`);
+  return faults.map((fault) => `${key}: ${fault}`);
 }
 
 /**
- * Checks the page on screen at phone width, then gives it its desktop size back. The keyboard walks from the top of the
- * main area and from the start of each part in `walkFrom`, `TAB_STEPS` stops each.
+ * Checks the page on screen at phone width, then at its desktop size, which it keeps. At both the keyboard walks down from
+ * the top of the main area and of each part in `walkFrom`, and up from their ends, `TAB_STEPS` stops each.
  */
 export async function expectPhoneReady(page: Page, ...walkFrom: Locator[]): Promise<void> {
-  await page.setViewportSize(PHONE);
-  const faults = await pastTheEdge(page);
-  for (const scope of [page.getByRole("main"), ...walkFrom]) faults.push(...(await faultsOfTheWalk(page, scope)));
-  await page.setViewportSize(DESKTOP);
-  // Two walks may pass the same stop. Soft: what the test looks at next is checked too, and the test still fails.
-  expect.soft([...new Set(faults)], "faults of the page at phone width").toEqual([]);
+  for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
+    await page.setViewportSize(size);
+    const faults = name === "phone" ? await pastTheEdge(page) : [];
+    for (const scope of [page.getByRole("main"), ...walkFrom]) {
+      for (const key of ["Tab", "Shift+Tab"] as const) faults.push(...(await faultsOfTheWalk(page, scope, key)));
+    }
+    // Two walks may pass the same stop. Soft: what the test looks at next is checked too, and the test still fails.
+    expect.soft([...new Set(faults)], `faults of the page at ${name} width`).toEqual([]);
+  }
 }

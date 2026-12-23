@@ -149,7 +149,7 @@ export function IdentificationPanel() {
 
           <fieldset
             id={fieldAnchor("identification", null, "rentalScope")}
-            className="scroll-mt-36 md:scroll-mt-20 space-y-2 rounded-lg border border-slate-200 p-3"
+            className="scroll-mt-4 md:scroll-mt-2 space-y-2 rounded-lg border border-slate-200 p-3"
             disabled={panel.locked}
           >
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.rentalScope")}</legend>
@@ -176,7 +176,7 @@ export function IdentificationPanel() {
             <Provenance unit={{ state: stored.rentalScope ? "VALUE" : "UNKNOWN" }} meta={panel.metas.get(unitKey.field("identification", "rentalScope"))} />
           </fieldset>
 
-          <fieldset id={fieldAnchor("identification", null, "spaces")} className="scroll-mt-36 md:scroll-mt-20 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
+          <fieldset id={fieldAnchor("identification", null, "spaces")} className="scroll-mt-4 md:scroll-mt-2 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.spaces")}</legend>
             {input.spaces.map((space) => (
               <SpaceEditor key={space.spaceId} space={space} isStored={stored.spaces.some((entry) => entry.spaceId === space.spaceId)} panel={panel} problems={problems} />

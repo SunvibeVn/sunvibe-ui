@@ -54,10 +54,9 @@ const SAVE_BAR =
   "sticky bottom-0 z-20 -mx-4 space-y-1 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 " +
   "[html:has([data-test-environment-notice])_&]:bottom-14 md:static md:mx-0 md:border-0 md:p-0";
 
-/** On a phone, where a control that takes the focus stops: above the bar, and below the group navigation on the way up. */
-const FOCUS_MARGINS =
-  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-[var(--save-bar,8rem)] " +
-  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mt-32";
+/** On a phone a control that takes the focus stops above the bar; on the way up the page's scroll padding holds it. */
+const FOCUS_MARGIN =
+  "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-[var(--save-bar,8rem)]";
 
 type GroupPanelProps = {
   panel: Panel;
@@ -198,7 +197,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
       {...aboveSaveBar}
-      className={`scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGINS}`}
+      className={`space-y-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGIN}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">

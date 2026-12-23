@@ -234,6 +234,15 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     expect(text).toMatch(/html:has\(\[data-site-header\]\)\s*\{\s*scroll-padding-top:\s*var\(--site-header-height\);?\s*\}/);
     expect(text).toMatch(/html:has\(\[data-test-environment-notice\]\)\s*\{\s*scroll-padding-bottom:\s*6rem;?\s*\}/);
   });
+
+  it("designTokens_workspaceBarsReserveScrollPadding", () => {
+    // SV-422. After the public rule, whose header a route left behind may still hold: on equal weight the later one wins.
+    const text = css();
+    const bar = text.search(/html\[data-workspace-bar\]\s*\{\s*scroll-padding-top:\s*4\.5rem;?\s*\}/);
+    const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*8rem;?\s*\}\s*\}/);
+    expect(bar).toBeGreaterThan(text.indexOf("html:has([data-site-header])"));
+    expect(groups).toBeGreaterThan(bar);
+  });
 });
 
 const SRC = new URL("../", import.meta.url);
