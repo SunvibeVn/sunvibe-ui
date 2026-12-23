@@ -73,9 +73,7 @@ export function ListingHistorySection({
 
   // The History link's address: after the first commit only, whatever renders follow (E06S16a-D11).
   useEffect(() => {
-    if (arrived.current) return;
     arrived.current = true;
-    if (window.location.hash !== HISTORY_HASH) return;
     sectionRef.current?.scrollIntoView({ block: "start" });
     headingRef.current?.focus({ preventScroll: true });
   });
