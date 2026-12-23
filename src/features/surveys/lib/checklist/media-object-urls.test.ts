@@ -778,6 +778,12 @@ describe("object URL store: another visit's match does not flicker (SV-074 c)", 
     expect(store.get("OTHER", "thumbnail")).toEqual({ state: "waiting", retryAt: 300_000 });
     await vi.advanceTimersByTimeAsync(240_000);
     expect(reads).toHaveLength(1);
+
+    // Its minute starts with that read: the next list does not take the new image away.
+    await answer("OTHER");
+    store.confirmAccess();
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+    expect(reads).toHaveLength(0);
   });
 
   it.each([404, 403])("checkedAgain_%i_theImageGoesAndReadsStop", async (status) => {

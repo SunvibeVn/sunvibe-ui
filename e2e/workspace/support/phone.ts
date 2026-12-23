@@ -34,10 +34,13 @@ async function expectNothingPastTheEdge(page: Page): Promise<void> {
 
 /** Tab from the first control of `scope`: each stop is on screen, not covered, and not back up the page. */
 async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
-  await scope.evaluate((root, controls) => {
+  const startsHere = await scope.evaluate((root, controls) => {
     const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
     [...root.querySelectorAll<HTMLElement>(controls)].find(usable)?.focus();
+    return root.contains(document.activeElement);
   }, CONTROLS);
+  // Without it a part with no control would be walked from where the last walk ended.
+  expect(startsHere, `${scope} has a control to start from`).toBe(true);
   const stop = () =>
     page.evaluate(() => {
       const focused = document.activeElement;

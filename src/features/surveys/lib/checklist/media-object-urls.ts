@@ -234,6 +234,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
         timers.delete(job.key);
         if (disposed || !serving || blocked || entries.get(job.key)?.state !== "waiting") return;
         entries.set(job.key, { state: "loading", mediaId: job.mediaId });
+        if (otherVisit.has(job.mediaId)) otherVisit.set(job.mediaId, deps.now());
         queue.push({ key: job.key, mediaId: job.mediaId, variant: job.variant, download: false });
         changed();
         pump();

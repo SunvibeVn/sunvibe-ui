@@ -373,6 +373,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await leader.setViewportSize(DESKTOP);
 
     // SV-089 (a): the draft and its preview at phone width, with the keyboard.
+    await expect(panel(leader, "G7 Photos").getByRole("combobox").first()).toBeVisible({ timeout: 20_000 });
     await expectPhoneReady(leader, panel(leader, "G3 Size and layout"), panel(leader, "G7 Photos"), panel(leader, "G8 Rental terms"));
     const tabs = mainArea(leader).getByRole("navigation", { name: "Checklist views" });
     await tabs.getByRole("link", { name: "Preview", exact: true }).click();
