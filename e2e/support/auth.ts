@@ -122,9 +122,23 @@ export async function expectSignedInAccount(page: Page): Promise<void> {
 /** The header's "Account" link: shown while the sign-in hint is set (the header reads only the hint). */
 export const headerAccountLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Account" });
 
+/**
+ * The one shared way to type the password of a seed account into its field. The empty `fill` waits until the field takes
+ * text and focuses it; the native value setter and a bubbling `input` event then do what typing does.
+ */
+export async function fillSeedPassword(field: Locator, password: string): Promise<void> {
+  await field.fill("");
+  await field.evaluate((input, value) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!(input instanceof HTMLInputElement) || setter === undefined) throw new Error("The password field is not an input");
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, password);
+}
+
 /** Optional ways of `submitLoginForm` and `signIn`; without them both behave as the auth specs expect. */
 export type LoginFormOptions = {
-  /** Puts the password into its field; default `locator.fill`. */
+  /** Puts the password into its field; default `fillSeedPassword`. */
   setPassword?: (field: Locator, password: string) => Promise<void>;
   /** Waits for the signed-in `/account` after the 200 (default true); false stops at the 200 (the caller checks). */
   expectAccount?: boolean;
@@ -137,9 +151,7 @@ export type LoginFormOptions = {
 export async function submitLoginForm(page: Page, account: E2eAccount, options: LoginFormOptions = {}): Promise<void> {
   if (!account.password) throw new Error(AUTH_E2E_SKIP_REASON);
   await page.getByLabel("Email", { exact: true }).fill(account.email);
-  const password = page.getByLabel("Password", { exact: true });
-  if (options.setPassword) await options.setPassword(password, account.password);
-  else await password.fill(account.password);
+  await (options.setPassword ?? fillSeedPassword)(page.getByLabel("Password", { exact: true }), account.password);
   const login = page.waitForResponse((response) => isApiRequest(response.request(), "POST", LOGIN_PATH));
   await page.getByRole("button", { name: "Log in" }).click();
   // Fail on the answer itself (the body may hold a token: only the status is shown).

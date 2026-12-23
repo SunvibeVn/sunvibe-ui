@@ -5,6 +5,7 @@ import {
   authE2eReady,
   CUSTOMER,
   expectSignedInAccount,
+  fillSeedPassword,
   isApiRequest,
   logOutButton,
   MOVE_ON_TIMEOUT_MS,
@@ -56,7 +57,7 @@ async function signUpByPhone(page: Page, phone: string, password: string): Promi
 async function submitPhoneLogin(page: Page, phone: string, password: string): Promise<void> {
   await page.goto("/login/phone");
   await page.getByLabel("Phone number").fill(phone);
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await fillSeedPassword(page.getByLabel("Password", { exact: true }), password);
   await page.getByRole("button", { name: "Log in" }).click();
 }
 

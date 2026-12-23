@@ -4,6 +4,7 @@ import {
   AUTH_E2E_SKIP_REASON,
   authE2eReady,
   expectSignedInAccount,
+  fillSeedPassword,
   logOutButton,
   MOVE_ON_TIMEOUT_MS,
   PHONE_ONLY,
@@ -42,7 +43,7 @@ test("a phone-only account signs in, is asked to bind, binds, and its phone is r
   const submitPhoneLogin = async () => {
     await page.goto("/login/phone");
     await page.getByLabel("Phone number").fill(PHONE_ONLY.phone);
-    await page.getByLabel("Password", { exact: true }).fill(PHONE_ONLY.password as string);
+    await fillSeedPassword(page.getByLabel("Password", { exact: true }), PHONE_ONLY.password as string);
     await page.getByRole("button", { name: "Log in" }).click();
   };
 
@@ -67,7 +68,7 @@ test("a phone-only account signs in, is asked to bind, binds, and its phone is r
 
   await test.step("the bind", async () => {
     await page.getByLabel("Email", { exact: true }).fill(address);
-    await page.getByLabel("Current password").fill(PHONE_ONLY.password as string);
+    await fillSeedPassword(page.getByLabel("Current password"), PHONE_ONLY.password as string);
     await page.getByRole("button", { name: "Send verification code" }).click();
     await submitCode(page, codeOf(await nextMailTo(address)));
     await expect(page).toHaveURL(/\/account\?email=bound$/, { timeout: MOVE_ON_TIMEOUT_MS });

@@ -1,7 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, request, test } from "@playwright/test";
 
 import { API_URL } from "../support/api";
-import { CUSTOMER, expectSignedInAccount } from "../support/auth";
+import { CUSTOMER, expectSignedInAccount, fillSeedPassword } from "../support/auth";
 import { forwardRequest } from "../support/forward-request";
 import {
   DESKTOP,
@@ -201,7 +201,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(request.getByText("That password isn't right.", { exact: true })).toBeVisible();
     expect(owner.url()).not.toContain("not-the-password");
 
-    await request.getByLabel("Your password").fill(CUSTOMER.password ?? "");
+    await fillSeedPassword(request.getByLabel("Your password"), CUSTOMER.password ?? "");
     await button(request, "Confirm").click();
     await expect(owner.getByText("Thank you. Your confirmation is saved.", { exact: true })).toBeVisible();
     await expect(owner.getByRole("heading", { name: "A property you confirmed", exact: true })).toBeVisible();
