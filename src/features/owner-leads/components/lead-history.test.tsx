@@ -591,7 +591,7 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
   });
 
-  it("keeps the lead off the page when a command answers after a 403 of the lead", async () => {
+  it.each([503, 200])("keeps the forbidden notice when a command answers after a 403 of the lead and its read gets a %s", async (late) => {
     await openLead();
     await waitFor(() => expect(rows()).toHaveLength(3));
     const changeTo = async (status: LeadStatus) => {
@@ -610,11 +610,12 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     server.lead = 403;
     await press(button(en.OwnerLeads.errors.retry));
     await screen.findByText(en.Session.forbiddenNotice);
-    // The change was allowed a moment earlier; the read it makes fails for another reason.
-    Object.assign(server, { lead: 503, reads: [] });
+    // The change was allowed a moment earlier, and reads the lead once more.
+    Object.assign(server, { lead: late, reads: [] });
     await act(async () => answerStatus());
     await waitFor(() => expect(server.reads).toContain("lead"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(line(en.Session.forbiddenNotice)).toBeTruthy();
     expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
   });
 

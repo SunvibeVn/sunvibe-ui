@@ -99,7 +99,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setBusySources((prev) => (busy ? add(prev, source) : remove(prev, source)));
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
-  /** The user and lead the page is showing now; null while the route is hidden. Answers for anything else are dropped. */
+  /** The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else are dropped. */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest load; an older answer is dropped. */
   const newest = useRef(0);
@@ -135,14 +135,13 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reason typed for a requalification cannot be
-   * sent any more, so it is dropped (SV-158). Reads still on their way were allowed a moment earlier: the page forgets
-   * the lead and drops them, so neither they nor a late command put the lead back on screen.
+   * sent any more, so it is dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
+   * or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
    */
   const showForbidden = useCallback(
     (error: LeadUiError) => {
       if (userId === null) return;
-      newest.current += 1;
-      newestSurvey.current += 1;
+      live.current = null;
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
