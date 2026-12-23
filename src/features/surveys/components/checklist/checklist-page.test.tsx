@@ -387,7 +387,9 @@ describe("ChecklistPage of a lead that is gone (SV-158)", { timeout: 20_000 }, (
     };
     await act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
     await waitFor(() => expect(reads).toBe(1));
-    await waitFor(() => expect(tabDrafts.get(draft)).toBe(left));
+    // The read is answered a moment later: a check that waits for "still there" would pass before that.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(tabDrafts.get(draft)).toBe(left);
     const edits = checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "dimensions" });
     expect(tabDrafts.get(edits)).toContain("Two rooms in a row");
     expect(router.replace).not.toHaveBeenCalled();
