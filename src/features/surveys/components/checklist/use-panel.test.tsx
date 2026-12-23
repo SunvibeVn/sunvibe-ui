@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { Activity, createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionSnapshot } from "@/features/auth/client";
@@ -43,12 +43,18 @@ function open(group: "terms" | "safety", key: string) {
   content.safety.hazards = { state: "VALUE", naReason: null, meta, value: [{ ...REPORTED, meta }] } as never;
   const view = viewOf(content);
   const page = pageController({ view, ctx: contextOf(view), locks: NO_LOCKS });
-  const wrapper = ({ children }: { children: ReactNode }) => inChecklist(children, null, page);
-  const { result } = renderHook(() => usePanel(group), { wrapper });
+  let mode: "visible" | "hidden" = "visible";
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(Activity, { mode }, inChecklist(children, null, page));
+  const { result, rerender } = renderHook(() => usePanel(group), { wrapper });
   const unit = () => result.current.units.get(key) as Record<string, unknown>;
   return {
     unit,
     edits: () => result.current.edits,
+    /** A page that is left stays mounted and hidden; Back shows it again. */
+    show: (visible: boolean) => {
+      mode = visible ? "visible" : "hidden";
+      act(() => rerender());
+    },
     edit: (patch: Record<string, unknown>) => act(() => result.current.setUnit(key, { ...unit(), ...patch })),
   };
 }
@@ -70,6 +76,7 @@ afterEach(() => {
 describe("usePanel, how a statement reached the person (survey-checklist A-18)", () => {
   it("relay_typedThroughTheStoredValue_isTheTypedText", () => {
     const panel = open("terms", RULES);
+    focusFields();
     panel.edit({ value: "No smoking in rooms" });
     panel.edit({ relayBasis: "Her message" });
     panel.edit({ value: "No smoking " });
@@ -97,6 +104,27 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     next.focus();
     panel.edit({ description: "Loose rail on the stairs" });
     expect(panel.unit()).toMatchObject({ description: "Loose rail on the stairs", relayBasis: "Told in the office" });
+  });
+
+  it("relay_putBackWithoutAFocusedField_keepsNoText", () => {
+    // A browser may give a clicked select no focus: nothing would say that the person went on.
+    const panel = open("safety", RISK);
+    expect(document.activeElement).toBe(document.body);
+    panel.edit({ severity: "IMPORTANT", relayBasis: "Her message" });
+    panel.edit({ severity: "MINOR" });
+    panel.edit({ description: "Loose rail on the stairs" });
+    expect(panel.unit()).toMatchObject({ description: "Loose rail on the stairs", relayBasis: "Told in the office" });
+  });
+
+  it("relay_panelHiddenWhilePutBack_forgetsTheTypedText", () => {
+    const panel = open("terms", RULES);
+    focusFields();
+    panel.edit({ value: "No smoking in rooms", relayBasis: "Her message" });
+    panel.edit({ value: "No smoking" });
+    panel.show(false);
+    panel.show(true);
+    panel.edit({ value: "No pets" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {

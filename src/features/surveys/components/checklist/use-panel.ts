@@ -76,20 +76,26 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
   const typedRelays = useRef(new Map<string, TypedRelay>());
   useEffect(() => {
+    const held = typedRelays.current;
     const forget = ({ target }: FocusEvent) => {
       // The window lost the focus, not the field: the person goes on where they were.
-      if (document.activeElement !== target) typedRelays.current.clear();
+      if (document.activeElement !== target) held.clear();
     };
     document.addEventListener("focusout", forget);
-    return () => document.removeEventListener("focusout", forget);
+    return () => {
+      document.removeEventListener("focusout", forget);
+      held.clear();
+    };
   }, []);
 
   const setUnits = useCallback(
     (changes: readonly (readonly [string, UnitValue, boolean?])[]) => {
       const ruled = changes.map(([unitKey, raw, isNew]) => {
         const { unit, typed } = settleRelay(raw, storedUnits.get(unitKey), page.userId, typedRelays.current.get(unitKey));
-        if (typed === undefined) typedRelays.current.delete(unitKey);
-        else typedRelays.current.set(unitKey, typed);
+        // Without a focused field nothing would say that it was left (a select clicked in some browsers).
+        const inField = document.activeElement !== null && document.activeElement !== document.body;
+        if (typed !== undefined && inField) typedRelays.current.set(unitKey, typed);
+        else typedRelays.current.delete(unitKey);
         return [unitKey, unit, isNew] as const;
       });
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
