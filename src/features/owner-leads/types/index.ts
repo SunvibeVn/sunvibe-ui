@@ -6,6 +6,8 @@ type Schemas = components["schemas"];
 export type DuplicateCandidate = Schemas["DuplicateCandidateResponse"];
 /** One page of the staff lead list. */
 export type LeadPage = Schemas["LeadPageResponse"];
+/** One page of a lead's History, newest entry first. */
+export type LeadHistoryPage = Schemas["LeadActivityPageResponse"];
 /** Answer to adding a note: the new history entry and the lead after it. */
 export type LeadNoteResult = Schemas["LeadNoteResponse"];
 /** Answer to a bulk assignment: one outcome per lead of the request, in request order (no summary, code or name). */

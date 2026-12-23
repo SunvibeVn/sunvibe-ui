@@ -17,7 +17,13 @@ import { forgetLeadChecklists, SurveyPanelProvider, SurveySection, type SurveySt
 
 import { add, isBusy, remove } from "../lib/command-lock";
 import { detailFailureAction } from "../lib/detail-failure";
-import { applyChecklistStart, applySurveyCommandResult, mergeNoteResult, mergeSummary } from "../lib/detail-merge";
+import {
+  applyChecklistStart,
+  applySurveyCommandResult,
+  mergeNoteResult,
+  mergeSummary,
+  surveyActivity,
+} from "../lib/detail-merge";
 import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
 import { viewerOf } from "../lib/viewer";
 import { getLead, getLeadSurvey } from "../services/owner-leads-api";
@@ -30,6 +36,7 @@ import { type CommandSource, type LeadDetailController, LeadDetailProvider } fro
 import { LeadDuplicates } from "./lead-duplicates";
 import { LeadHistory } from "./lead-history";
 import { LeadSurveyProvider } from "./lead-survey-provider";
+import { useLeadHistory } from "./use-lead-history";
 
 /** A detail answer, for one user and one lead. */
 type Loaded = { userId: string; leadId: string; lead: LeadDetail };
@@ -69,12 +76,12 @@ function LoadProblem({ error, onRetry }: { error: LeadUiError; onRetry: () => vo
 }
 
 /**
- * The staff lead detail (spec 5.4). Read in the browser only, one `GET` per open of the page (C-36): the effect runs
- * again when the route is shown after being hidden (Activity) and an answer for another user, another lead, a hidden
- * page or an older call is dropped. A 404 goes back to the list with a one-shot notice (C-37); a 403 shows the
- * forbidden notice in place, without lead data (spec 5.2). "Back to leads" returns to the list URL this user last
- * saw in this tab (CR-10). The parts below get the lead and the commands through `useLeadDetail()`, the Survey section
- * through `useSurveyPanel()`.
+ * The staff lead detail (spec 5.4). Read in the browser only: one `GET` of the lead, of its survey block and of the
+ * newest page of its History (SV-055) per open of the page (C-36). The effect runs again when the route is shown after
+ * being hidden (Activity), and an answer for another user, another lead, a hidden page or an older call is dropped. A
+ * 404 goes back to the list with a one-shot notice (C-37); a 403 shows the forbidden notice in place, without lead data
+ * (spec 5.2). "Back to leads" returns to the list URL this user last saw in this tab (CR-10). The parts below get the
+ * lead and the commands through `useLeadDetail()`, the Survey section through `useSurveyPanel()`.
  */
 export function LeadDetailView({ leadId }: { leadId: string }) {
   const t = useTranslations("OwnerLeads");
@@ -98,6 +105,14 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   const newest = useRef(0);
   /** Number of the newest survey read; an older answer is dropped. */
   const newestSurvey = useRef(0);
+  const {
+    history,
+    open: openHistory,
+    forget: forgetHistory,
+    refresh: refreshHistory,
+    loadOlder: loadOlderHistory,
+    add: addToHistory,
+  } = useLeadHistory(userId, leadId);
 
   const leaveToList = useCallback(() => {
     if (userId === null) return;
@@ -108,6 +123,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     newestSurvey.current += 1;
     setLoaded(null);
     setSurveyLoaded(null);
+    forgetHistory();
     // What someone told about the survey goes with it (SV-158): nothing of that text can be sent any more.
     tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     // So do the checklist edits and the corrections typed for them (SV-403).
@@ -115,7 +131,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, leadId, router]);
+  }, [userId, leadId, router, forgetHistory]);
 
   const load = useCallback((): Promise<boolean> => {
     if (userId === null) return Promise.resolve(false);
@@ -181,22 +197,50 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return loadSurvey();
   }, [userId, leadId, loadSurvey]);
 
-  /** The detail and the survey block again, in parallel (C-36, A-23); true when the detail answer was applied. */
-  const reload = useCallback((): Promise<boolean> => {
+  /**
+   * Ends a read of the History: a 404 leaves for the list and a 403 shows the forbidden notice, like the detail; any
+   * other failure shows in the History section with a retry, the rest of the page stays.
+   */
+  const endHistoryRead = useCallback(
+    (read: Promise<LeadUiError | null>): Promise<void> =>
+      read.then((error) => {
+        if (error === null || userId === null) return;
+        const action = detailFailureAction(error);
+        if (action === "leave-to-list") leaveToList();
+        else if (action === "forbidden") {
+          // Reads still on their way were allowed a moment earlier: none of them puts the lead back on screen.
+          newest.current += 1;
+          newestSurvey.current += 1;
+          setLoaded(null);
+          setSurveyLoaded(null);
+          forgetHistory();
+          setProblem({ userId, leadId, error });
+        }
+      }),
+    [userId, leadId, leaveToList, forgetHistory],
+  );
+
+  /**
+   * The detail, the survey block and the newest History page again, in parallel (C-36, A-23). It ends when the detail and
+   * the History did, so a command shows its row before it says that it is saved; true when the detail answer was applied.
+   */
+  const reload = useCallback(async (): Promise<boolean> => {
     const detail = load();
     void loadSurvey();
+    await endHistoryRead(refreshHistory());
     return detail;
-  }, [load, loadSurvey]);
+  }, [load, loadSurvey, endHistoryRead, refreshHistory]);
 
   useEffect(() => {
     if (userId === null) return;
     live.current = { userId, leadId };
     void load();
     void loadSurvey();
+    void endHistoryRead(openHistory());
     return () => {
       live.current = null;
     };
-  }, [userId, leadId, load, loadSurvey]);
+  }, [userId, leadId, load, loadSurvey, endHistoryRead, openHistory]);
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a lead reassigned meanwhile never shows its contact or appointment again while the new read runs (BR-1).
@@ -204,8 +248,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     () => () => {
       setLoaded(null);
       setSurveyLoaded(null);
+      forgetHistory();
     },
-    [],
+    [forgetHistory],
   );
 
   const applySurveyResult = useCallback(
@@ -216,6 +261,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           ? { ...prev, lead: applySurveyCommandResult(prev.lead, result) }
           : prev,
       );
+      if (result.historyEntry) void endHistoryRead(addToHistory(surveyActivity(result.historyEntry)));
       const block = result.survey;
       // A command that answers after the route was hidden (Back while saving) leaves nothing in the hidden route.
       if (live.current === null) return;
@@ -223,7 +269,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         setSurveyLoaded({ userId, leadId, survey: { state: "ready", block } });
       }
     },
-    [userId, leadId],
+    [userId, leadId, addToHistory, endHistoryRead],
   );
 
   const applyChecklistStarted = useCallback(
@@ -233,19 +279,21 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           ? { ...prev, lead: applyChecklistStart(prev.lead, result) }
           : prev,
       );
+      if (result.historyEntry) void endHistoryRead(addToHistory(surveyActivity(result.historyEntry)));
     },
-    [userId, leadId],
+    [userId, leadId, addToHistory, endHistoryRead],
   );
 
   const applyNoteResult = useCallback(
-    (result: LeadNoteResult) => {
+    (result: LeadNoteResult, replayed = false) => {
       setLoaded((prev) =>
         prev !== null && prev.userId === userId && prev.leadId === leadId
           ? { ...prev, lead: mergeNoteResult(prev.lead, result) }
           : prev,
       );
+      if (result.activity && !replayed) void endHistoryRead(addToHistory(result.activity));
     },
-    [userId, leadId],
+    [userId, leadId, addToHistory, endHistoryRead],
   );
 
   const applyCommandResult = useCallback(
@@ -269,7 +317,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
   const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
-  const retry = () => void load();
+  const retry = () => {
+    void load();
+    if (history !== null && history.failed !== null) void endHistoryRead(refreshHistory());
+  };
 
   // In-memory, per user (dropped on sign-out or a user change); the plain list when this tab saw none.
   const backHref = lastListUrl.get(userId) ?? LIST_PATH;
@@ -352,7 +403,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         </SurveyPanelProvider>
         <IntakeSection leadId={leadId} refreshKey={current.lead.version} />
         <EligibilitySection leadId={leadId} refreshKey={current.lead.version} />
-        <LeadHistory activities={current.lead.activities ?? NO_ITEMS} />
+        <LeadHistory
+          history={history}
+          onOlder={() => void endHistoryRead(loadOlderHistory())}
+          onRetry={() => endHistoryRead(refreshHistory())}
+        />
       </div>
     </LeadDetailProvider>
   );

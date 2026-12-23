@@ -40,12 +40,15 @@ const FAILED: StopOutcome = { kind: "sentence", sentenceKey: "stops.answers.fail
  * number the read gives (only a reviewer opens this dialog, and only a reviewer reads those pages), a required "Note",
  * "Reinstate" and "Cancel". A native form whose action checks the note before any request, then sends one request with
  * the data version on screen. A 403 `REVIEWER_NOT_INDEPENDENT` lists its reasons here; every answer but a field's
- * problem reaches the section (`onDone`); the note stays as typed on 409 `CONCURRENT_MODIFICATION`.
+ * problem reaches the section (`onDone`); the note stays as typed on 409 `CONCURRENT_MODIFICATION`. When a re-read says
+ * the viewer may no longer reinstate, the dialog stays with the reasons and the note, without "Reinstate" (SV-342).
  */
 export function ReinstatementDialog({
   listingId,
   dataVersion,
   takedown,
+  mayReinstate,
+  notEligibleKeys,
   liveRevisionNo,
   approvedRevisionNo,
   held = false,
@@ -57,6 +60,9 @@ export function ReinstatementDialog({
   dataVersion: number;
   /** The open takedown as the section's model reads it. */
   takedown: { reasonKey: ListingKey; note: string; takenDownAt: string; returnKey: ListingKey };
+  /** The last read's hint, and its reasons when the viewer may not. */
+  mayReinstate: boolean;
+  notEligibleKeys: readonly ListingKey[];
   liveRevisionNo: number | null;
   approvedRevisionNo: number | null;
   /** The section reads again: the data version may be old, so "Reinstate" waits. */
@@ -71,6 +77,7 @@ export function ReinstatementDialog({
   const [values, setValues] = useState<ReinstatementValues>(EMPTY_REINSTATEMENT);
   /** Set when "Reinstate" is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   const [outcome, dispatch, pending] = useActionState<StopOutcome | null, Press>(async (_previous, press) => {
@@ -87,13 +94,20 @@ export function ReinstatementDialog({
 
   const fields = useFieldErrors(reinstatementSchema, values, outcome?.kind === "fields" ? outcome.fieldErrors : undefined);
 
+  // An answer's sentence takes the focus, else the field in error, so a screen reader hears it.
   useEffect(() => {
     if (outcome?.kind === "sentence" || outcome?.kind === "notIndependent") messageRef.current?.focus();
+    else if (outcome?.kind === "fields") formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [outcome]);
+
+  // "Reinstate" goes with the right: the focus it had moves to the reasons, never the focus of someone in the note.
+  useEffect(() => {
+    if (!mayReinstate && (document.activeElement === null || document.activeElement === document.body)) messageRef.current?.focus();
+  }, [mayReinstate]);
 
   // The values and the data version travel with the press (see stop-reason-dialog.tsx).
   const submit = () => {
-    if (sending.current) return;
+    if (sending.current || !mayReinstate) return;
     sending.current = true;
     dispatch({ input: { listingId, values, dataVersion }, onDone });
   };
@@ -103,20 +117,22 @@ export function ReinstatementDialog({
   const noteCode = fields.errorFor("note");
   const noteError = noteCode === undefined ? undefined : t(stopErrorKey(noteCode));
 
-  let message: ListingKey | null = null;
-  if (outcome?.kind === "sentence") message = outcome.sentenceKey;
-  if (outcome?.kind === "notIndependent") message = "stops.answers.notIndependent";
+  // The answer of the last send; without the right, the reasons why not take the place of "send it again".
+  let message: { tone: "error" | "info"; key: ListingKey; reasonKeys: readonly ListingKey[] } | null = null;
+  if (outcome?.kind === "notIndependent") message = { tone: "error", key: "stops.answers.notIndependent", reasonKeys: outcome.reasonKeys };
+  else if (!mayReinstate && notEligibleKeys.length > 0) message = { tone: "info", key: "stops.notEligible", reasonKeys: notEligibleKeys };
+  else if (outcome?.kind === "sentence") message = { tone: "error", key: outcome.sentenceKey, reasonKeys: [] };
 
   return (
     <Dialog open={open} onClose={close} title={t("stops.dialog.reinstateTitle")} closeLabel={t("stops.actions.close")}>
-      <form action={submit} onReset={(event) => event.preventDefault()} noValidate className="min-w-0 space-y-4">
+      <form ref={formRef} action={submit} onReset={(event) => event.preventDefault()} noValidate className="min-w-0 space-y-4">
         {message !== null && (
           <div ref={messageRef} tabIndex={-1} className="focus:outline-none">
-            <Alert tone="error">
-              <p>{t(message)}</p>
-              {outcome?.kind === "notIndependent" && outcome.reasonKeys.length > 0 && (
+            <Alert tone={message.tone}>
+              <p>{t(message.key)}</p>
+              {message.reasonKeys.length > 0 && (
                 <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                  {outcome.reasonKeys.map((key, index) => (
+                  {message.reasonKeys.map((key, index) => (
                     <li key={`${index}:${key}`}>{t(key)}</li>
                   ))}
                 </ul>
@@ -167,9 +183,11 @@ export function ReinstatementDialog({
           <Button variant="secondary" className="px-4 py-2" disabled={pending} onClick={close}>
             {t("stops.actions.cancel")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={pending || held}>
-            {t("stops.actions.reinstate")}
-          </SubmitButton>
+          {mayReinstate && (
+            <SubmitButton fullWidth={false} disabled={pending || held}>
+              {t("stops.actions.reinstate")}
+            </SubmitButton>
+          )}
         </div>
       </form>
     </Dialog>

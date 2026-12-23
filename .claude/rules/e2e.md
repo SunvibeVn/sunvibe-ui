@@ -45,7 +45,7 @@ paths:
   Treat `test-results/` of a signed-in run like its traces: never commit, upload or share it.
 - A `page.route` handler that needs the API's own answer calls forwardRequest(route) (e2e/support/forward-request.ts), never
   `route.fetch()`: its error text is fixed (ESLint refuses the bare call). A spec types the password of a seed account with
-  fillSeedPassword (e2e/support/auth.ts).
+  fillSeedPassword (e2e/support/auth.ts); ESLint refuses another call that types an account's `password`.
 - After a click that sends a request first, wait for the next address with `{ timeout: MOVE_ON_TIMEOUT_MS }`
   (e2e/support/auth.ts), or MAIL_SENT_TIMEOUT_MS when it sends an email: the default 5 s is shorter than the app's own
   deadline for a call (15 s, 30 s for an email).

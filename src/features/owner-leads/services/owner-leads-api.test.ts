@@ -15,14 +15,16 @@ import {
   changeStatus,
   findLeadByRequestCode,
   getLead,
+  getLeadHistory,
   getLeadSurvey,
   listAssignees,
   listLeads,
   listWards,
   type OwnerLeadsDeps,
+  readHistoryPage,
 } from "./owner-leads-api";
 
-type Sent = { method: string; url: URL; body: unknown };
+type Sent = { method: string; url: URL; body: unknown; headers: Headers };
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -35,7 +37,7 @@ function fakeServer(reply: (sent: Sent) => Response | Promise<Response> = () => 
     baseUrl: "http://api.test",
     fetch: async (request) => {
       const text = request.method === "GET" || request.method === "DELETE" ? "" : await request.text();
-      const entry: Sent = { method: request.method, url: new URL(request.url), body: text ? JSON.parse(text) : undefined };
+      const entry: Sent = { method: request.method, url: new URL(request.url), body: text ? JSON.parse(text) : undefined, headers: request.headers };
       sent.push(entry);
       return reply(entry);
     },
@@ -178,10 +180,13 @@ describe("getLead", () => {
 describe("writes", () => {
   it("addNote POSTs note and nextActionAt to activities", async () => {
     const { sent, deps } = fakeServer(() => json({}, 201));
-    await addNote("L1", { note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" }, deps);
+    await addNote("L1", { note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" }, "0b6c1c9e-5a8f-4c43-9d36-8f1f7c1e2a10", deps);
     expect(sent[0].method).toBe("POST");
     expect(sent[0].url.pathname).toBe("/api/v1/staff/owner-leads/L1/activities");
     expect(sent[0].body).toEqual({ note: "Gọi lại", nextActionAt: "2026-10-20T03:00:00Z" });
+    // SV-245: the key goes in its header, never in the body or the URL.
+    expect(sent[0].headers.get("Idempotency-Key")).toBe("0b6c1c9e-5a8f-4c43-9d36-8f1f7c1e2a10");
+    expect(sent[0].url.search).toBe("");
   });
 
   it("changeStatus POSTs the body to status-changes", async () => {
@@ -324,6 +329,42 @@ describe("getLeadSurvey (spec 6.1: loaded with the detail, one GET per open)", (
     ]);
 
     await getLeadSurvey("L1", "U1", deps);
+    expect(sent).toHaveLength(3);
+  });
+});
+
+describe("the History in pages (SV-055)", () => {
+  const PAGE = { items: [], totalElements: 0, hasMore: false, nextCursor: null };
+
+  it("reads the newest page without a cursor, and an older one with the cursor as the server gave it", async () => {
+    const { sent, deps } = fakeServer(() => json(PAGE));
+    await readHistoryPage("L1", undefined, deps);
+    // A cursor has more digits than a JavaScript number holds.
+    await readHistoryPage("L1", "7319304821104640017", deps);
+    expect(sent.map(({ method, url }) => `${method} ${url.pathname}${url.search}`)).toEqual([
+      "GET /api/v1/staff/owner-leads/L1/activities",
+      "GET /api/v1/staff/owner-leads/L1/activities?cursor=7319304821104640017",
+    ]);
+  });
+
+  it("getLeadHistory shares the read of one opening, apart for each user (every read writes an access-log row)", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { sent, deps } = fakeServer(async () => {
+      await gate;
+      return json(PAGE);
+    });
+    const first = getLeadHistory("L1", "U1", deps);
+    expect(getLeadHistory("L1", "U1", deps)).toBe(first);
+    const forOther = getLeadHistory("L1", "U2", deps);
+    expect(forOther).not.toBe(first);
+    await Promise.resolve();
+    release();
+    await Promise.all([first, forOther]);
+    expect(sent).toHaveLength(2);
+    await getLeadHistory("L1", "U1", deps);
     expect(sent).toHaveLength(3);
   });
 });

@@ -12,10 +12,11 @@ import {
 import { API_URL } from "../../support/api";
 import {
   ADMIN,
+  bearerOf,
   CUSTOMER,
   type E2eAccount,
+  isApiRequest,
   LEADER,
-  type LoginFormOptions,
   missingAuthEnvironment,
   SALE,
   signIn,
@@ -45,31 +46,16 @@ export type StaffRole = "SALE" | "SALE_LEADER" | "ADMIN" | "CUSTOMER";
 
 const ACCOUNTS: Record<StaffRole, E2eAccount> = { SALE, SALE_LEADER: LEADER, ADMIN, CUSTOMER };
 
-/**
- * Puts the password into its field without `locator.fill`, whose step title (HTML report, trace, `--reporter=line`
- * with steps) would show the value (SEC-M4): the native value setter, then a bubbling `input` event as typing makes.
- */
-async function setPasswordQuietly(field: Locator, password: string): Promise<void> {
-  await field.evaluate((input, value) => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    if (!(input instanceof HTMLInputElement) || setter === undefined) throw new Error("The password field is not an input");
-    setter.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, password);
-}
-
-const QUIET: LoginFormOptions = { setPassword: setPasswordQuietly };
-
 /** One UI sign-in through `/login` (ends on `/account`). */
 export function signInAs(page: Page, role: StaffRole): Promise<void> {
   if (!ACCOUNTS[role].password) throw new Error(WORKSPACE_E2E_SKIP_REASON);
-  return signIn(page, ACCOUNTS[role], QUIET);
+  return signIn(page, ACCOUNTS[role]);
 }
 
 /** Fills and submits the `/login` form on screen and waits for the 200 answer only (the caller checks where it ends). */
 export function submitLogin(page: Page, role: StaffRole): Promise<void> {
   if (!ACCOUNTS[role].password) throw new Error(WORKSPACE_E2E_SKIP_REASON);
-  return submitLoginForm(page, ACCOUNTS[role], { ...QUIET, expectAccount: false });
+  return submitLoginForm(page, ACCOUNTS[role], { expectAccount: false });
 }
 
 /** A browser context for one role: the project's base URL, Vietnamese locale and a desktop viewport. */
@@ -221,6 +207,10 @@ export const T = {
   entrySaved: "Entry saved.",
   activityRequired: "Enter the activity.",
   activityTooLong: (max: number) => `The activity has at most ${max} characters.`,
+  /** The History read in pages of 50 (SV-055). */
+  historyNewest: (shown: number, total: number) => `Showing the newest ${shown} of ${total} entries.`,
+  historyAll: (total: number) => `All ${total} entries are shown.`,
+  historyOlder: "Show older entries",
   historyRuleNoEdit: "Earlier entries cannot be edited or deleted.",
   copyPhone: "Copy phone number",
   copyEmail: "Copy email",
@@ -288,6 +278,31 @@ export const isDetailCall = (call: ApiCall, leadId?: string): boolean =>
   (leadId === undefined
     ? /^\/api\/v1\/staff\/owner-leads\/[^/]+$/.test(call.url.pathname)
     : call.url.pathname === `${LEADS_PATH}/${leadId}`);
+
+/** The History of a lead: `GET` reads one page, `POST` adds a note. */
+export const historyPath = (lead: FixtureLead): string => `${LEADS_PATH}/${lead.id}/activities`;
+
+/**
+ * Adds notes to a lead over the API as the person signed in on `page`, in this order: a long History typed in the row
+ * would take minutes. The token comes from the page's own read of that lead while `open` runs. It goes out with Node's
+ * `fetch` because the request API of Playwright writes the headers, the token too, into the error of a lost connection.
+ */
+export async function noteWriter(page: Page, lead: FixtureLead, open: () => Promise<void>): Promise<(notes: string[]) => Promise<void>> {
+  const read = page.waitForRequest((request) => isApiRequest(request, "GET", historyPath(lead)));
+  await open();
+  const token = await bearerOf(await read);
+  expect(token.length, "length of the token of the page's own read").toBeGreaterThan(0);
+  return async (notes) => {
+    for (const note of notes) {
+      const answer = await fetch(`${API_URL}${historyPath(lead)}`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      expect(answer.status, "the API saves a note").toBe(201);
+    }
+  };
+}
 
 /** List reads held by holdReads: `count()` of them so far; `release()` lets every one go to the API. */
 export type HeldReads = { count(): number; release(): Promise<void> };

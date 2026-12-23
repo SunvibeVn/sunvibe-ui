@@ -2,14 +2,17 @@
 
 import { useTranslations } from "next-intl";
 
+import { useRootMark } from "@/lib/use-root-mark";
+
 const GROUPS = ["identification", "parts", "dimensions", "condition", "safety", "amenities", "evidence", "terms"] as const;
 
 /**
  * The group navigation G1..G8 of the Edit tab (survey-checklist spec 6.2): sticky at the top on phones, so a group is
- * one tap away while scrolling a long draft (W16-33).
+ * one tap away while scrolling a long draft (W16-33). There the page keeps focus and anchors below it (globals.css).
  */
 export function GroupNav({ idPrefix }: { idPrefix: string }) {
   const t = useTranslations("OwnerLeads");
+  useRootMark("data-checklist-groups");
   return (
     <nav
       aria-label={t("checklist.page.groupNav")}

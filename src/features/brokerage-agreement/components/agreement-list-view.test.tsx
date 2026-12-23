@@ -177,6 +177,26 @@ describe("AgreementListView (brokerage-agreement E05-S7, spec section 6, UL-1, U
     expect((screen.getByRole("combobox", { name: m.state }) as HTMLSelectElement).value).toBe("ACTIVE");
   });
 
+  it("agreementListView_pastTheLastPage_saysSoWithAWayBack: a page after the last one says it holds no agreement, never that there is none, and links to page 1 with the same filters (SV-327)", async () => {
+    for (const [query, href] of [
+      ["page=9", "/workspace/brokerage-agreements"],
+      ["status=ACTIVE&page=9", "/workspace/brokerage-agreements?status=ACTIVE"],
+    ]) {
+      address.query = query;
+      vi.mocked(listAgreements).mockResolvedValue(pageOf([], 45));
+
+      const view = renderView();
+
+      const back = await screen.findByRole("link", { name: "Go to page 1" });
+      expect(back.getAttribute("href")).toBe(href);
+      expect(screen.getByText("There are no agreements on this page.")).toBeTruthy();
+      expect(screen.queryByText(m.empty)).toBeNull();
+      expect(screen.queryByText(m.emptyFiltered)).toBeNull();
+      expect(screen.queryByRole("navigation", { name: m.pagination.label })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("agreementListView_filterChange_replacesTheAddressOnPageOne: a change of state or of the ending filter replaces the address with page 1", async () => {
     address.query = "status=ACTIVE&page=3";
     vi.mocked(listAgreements).mockResolvedValue(pageOf([ITEM], 45));

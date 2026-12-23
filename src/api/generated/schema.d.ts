@@ -1723,11 +1723,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the history of an owner lead in pages (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
+         * @description 50 entries a page, newest first. Entries added while the caller pages on change neither the next pages nor their order. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         */
+        get: operations["getOwnerLeadHistory"];
         put?: never;
         /**
          * Add a note to an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description A note with nextActionAt also updates the lead (new version); without it the lead row is unchanged.
+         * @description A note with nextActionAt also updates the lead (new version); without it the lead row is unchanged. A client that may send a note again sends an Idempotency-Key: the same key and body from the same user within 24 hours save nothing more and return the first entry, with the lead as it is now and the header Idempotent-Replayed: true. Without the key every call saves a note.
          */
         post: operations["addNote"];
         delete?: never;
@@ -6585,6 +6589,20 @@ export interface components {
             location?: string | null;
             unitCode?: string;
             unitId?: string;
+        };
+        /** @description One page of the history of an owner lead, newest first */
+        LeadActivityPageResponse: {
+            /** @description Whether older entries exist */
+            hasMore: boolean;
+            /** @description At most 50 entries, newest first; the detail lists the same entries oldest first */
+            items: components["schemas"]["LeadActivityResponse"][];
+            /** @description Send it as cursor to get the next, older page; null on the last page. Its content has no meaning for a client */
+            nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Entries of the whole history of the lead
+             */
+            totalElements: number;
         };
         /** @description History entry of an owner lead */
         LeadActivityResponse: {
@@ -15987,31 +16005,30 @@ export interface operations {
             };
         };
     };
-    addNote: {
+    getOwnerLeadHistory: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The nextCursor of the page before; leave it out for the newest entries */
+                cursor?: string;
+            };
             header?: never;
             path: {
                 leadId: string;
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AddLeadNoteRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description The new history entry and the lead after it */
-            201: {
+            /** @description One page of the history; empty when the cursor is no entry of this lead */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["LeadNoteResponse"];
+                    "*/*": components["schemas"]["LeadActivityPageResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on note or nextActionAt; MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED on cursor, checked before the lead */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16047,7 +16064,74 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; or CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time */
+        };
+    };
+    addNote: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional; 8 to 64 letters, digits, '-' or '_' (the client sends a UUID) */
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLeadNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The history entry (of a replay the first one) and the lead as it is now */
+            201: {
+                headers: {
+                    /** @description true when the entry of an earlier request is returned */
+                    "Idempotent-Replayed"?: "true";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LeadNoteResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED on note, nextActionAt or Idempotency-Key; MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is not sale staff or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: no such lead, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time, or an earlier sending by the caller with the same key is still running: send it again with the same key, a new key could save the note twice; or IDEMPOTENCY_KEY_REUSED (no field): the caller used the key within 24 hours for another lead, note or nextActionAt */
             409: {
                 headers: {
                     [name: string]: unknown;

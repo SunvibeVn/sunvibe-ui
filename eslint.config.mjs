@@ -14,18 +14,18 @@ const FEATURE_PUBLIC_API = {
     "!@/features/lead-shared/session-sync",
   ],
   message:
-    "Import from the feature's public API (e.g. '@/features/owner-leads'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout and (marketing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
+    "Import from the feature's public API (e.g. '@/features/owner-leads'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout, (marketing) and (public-listing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
 };
 
 // The root layout and the public pages load no auth form, zod or staff screen through a barrel (W33, S-11).
 const PUBLIC_PAGE_BARRELS = [
   {
     name: "@/features/auth",
-    message: "The root layout and (marketing) import '@/features/auth/public': the barrel brings the auth forms and zod.",
+    message: "The root layout, (marketing) and (public-listing) import '@/features/auth/public': the barrel brings the auth forms and zod.",
   },
   {
     name: "@/features/workspace",
-    message: "The root layout and (marketing) import '@/features/workspace/public': the barrel brings the staff screens.",
+    message: "The root layout, (marketing) and (public-listing) import '@/features/workspace/public': the barrel brings the staff screens.",
   },
 ];
 
@@ -45,6 +45,14 @@ const BARE_FORWARD =
   ':not(CallExpression[arguments.0.type="ArrowFunctionExpression"][arguments.0.params.length=0] > ' +
   'MemberExpression.callee[property.name="catch"] > CallExpression.object)';
 
+// A call of an E2E file that types what it reads from a `password` property or a `..._PASSWORD` variable.
+const SEED_CREDENTIAL =
+  ":matches(MemberExpression[property.name=/password$/i], MemberExpression[property.value=/password$/i])";
+const TYPED_SEED_CREDENTIAL =
+  "CallExpression:matches([callee.property.name=/^(fill|type|pressSequentially|insertText)$/], " +
+  "[callee.property.value=/^(fill|type|pressSequentially|insertText)$/])" +
+  `:has(${SEED_CREDENTIAL}.arguments, .arguments ${SEED_CREDENTIAL})`;
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -56,7 +64,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/app/layout.tsx", "src/app/(marketing)/**/*.{ts,tsx}"],
+    files: ["src/app/layout.tsx", "src/app/(marketing)/**/*.{ts,tsx}", "src/app/(public-listing)/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", { paths: PUBLIC_PAGE_BARRELS, patterns: [FEATURE_PUBLIC_API] }],
     },
@@ -81,6 +89,10 @@ const eslintConfig = defineConfig([
         {
           selector: BARE_FORWARD,
           message: "For a routed request, use forwardRequest(route) of e2e/support/forward-request.ts: its error text is fixed (SV-418).",
+        },
+        {
+          selector: TYPED_SEED_CREDENTIAL,
+          message: "One shared way to type seed credentials: fillSeedPassword(field, password) of e2e/support/auth.ts.",
         },
       ],
     },

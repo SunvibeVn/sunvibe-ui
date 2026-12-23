@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useSession } from "@/features/auth/client";
 import { statusLabelKey } from "@/features/lead-shared";
-import { useDraft } from "@/features/lead-shared/client";
+import { tabDrafts, useDraft } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type CommandMessage, failureMessage } from "../lib/command-flow";
@@ -23,6 +23,7 @@ import {
   noteMessage,
 } from "../lib/history-entry";
 import { submitNote } from "../lib/note-flow";
+import { createNoteKeys } from "../lib/note-key-state";
 import { utf16Length } from "../lib/note-length";
 import {
   type OriginalChoice,
@@ -81,8 +82,8 @@ const support = (outcome: { correlationId?: string }) =>
   outcome.correlationId === undefined ? {} : { correlationId: outcome.correlationId };
 
 type HistoryEntryFormProps = {
-  /** Number of the row in the table. */
-  rowNumber: number;
+  /** Number of the row in the table; null while the page does not know how many entries there are. */
+  rowNumber: number | null;
   /**
    * The last message of this row, held by the history so it stays when the row closes (a reload brought a closed
    * lead, M-3). Shown again inside the confirmation while it is open, since the page under it is inert.
@@ -118,6 +119,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const [duplicateText, setDuplicateText, clearDuplicate] = useDraft({ userId, leadId, form: "duplicate" });
   // The chosen status is a draft too, so it comes back with the text (W11-43).
   const [target, setTarget, clearTarget] = useDraft({ userId, leadId, form: "entryStatus" });
+  const noteKeys = createNoteKeys(tabDrafts, { userId, leadId });
   /** "Find" was pressed: the pending action is the lookup ("Finding…" on its button). */
   const [lookupAsked, setLookupAsked] = useState(false);
   const [pick, setPick] = useState<OriginalPick>(() => (duplicateText.trim() !== "" ? { kind: "text" } : null));
@@ -141,10 +143,12 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         : { kind: "none" };
 
   async function saveNote(prev: EntryState, sent: string): Promise<EntryState> {
-    const outcome = await submitNote({ leadId, note: activity, nextAction: "" });
+    const outcome = await submitNote({ leadId, note: activity, nextAction: "" }, { keys: noteKeys });
     switch (outcome.kind) {
       case "saved":
-        controller.applyNoteResult(outcome.result);
+        controller.applyNoteResult(outcome.result, outcome.replayed);
+        // The note was saved by an earlier sending: what happened to the lead since is not on the page.
+        if (outcome.replayed) await controller.reload();
         clearActivity(sent);
         clearTarget();
         onSaved();
@@ -159,6 +163,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         }
         return prev;
       case "stale":
+      case "still-saving":
         await controller.reload();
         break;
       case "gone":
@@ -183,6 +188,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
       onMessage({ kind: "failed" });
       return prev;
     }
+    const leftKey = noteKeys.held();
     const outcome = await sendStatusChange(leadId, request, version);
     switch (outcome.kind) {
       case "saved":
@@ -190,6 +196,8 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         controller.applyCommandResult(outcome.summary);
         await controller.reload();
         clearActivity(sent);
+        // The text went out with the status: a key left from an earlier try to add it as a note is not for the next note.
+        if (leftKey !== undefined) noteKeys.drop(leftKey);
         clearDuplicate(sentDuplicate);
         clearTarget();
         onSaved();
@@ -341,7 +349,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         className="border-t border-slate-200 bg-violet-50/60 max-xl:mt-2 max-xl:block max-xl:rounded-lg max-xl:px-3 max-xl:py-3"
       >
         <td role="cell" data-label={t("history.columns.no")} className={`${HISTORY_CELL} font-semibold text-violet-700`}>
-          {rowNumber}
+          {rowNumber ?? t("history.numberUnknown")}
         </td>
         <td role="cell" data-label={t("history.columns.updated")} className={`${HISTORY_CELL} whitespace-nowrap text-slate-500`}>
           {t("history.now")}
@@ -360,6 +368,8 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               invalid={activityError !== undefined}
               aria-describedby={activityErrorId}
               onChange={(event) => {
+                // Another text is another note (SV-245); blanks around it are not sent.
+                if (event.target.value.trim() !== activity.trim()) noteKeys.drop();
                 setActivity(event.target.value);
                 edited();
               }}

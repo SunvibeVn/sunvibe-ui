@@ -14,6 +14,8 @@ import { createListFlash } from "./list-flash";
 /**
  * `activity`, `entryStatus` (the chosen STATUS) and `duplicate` (pasted link or code of the original): the new history
  * entry (owner 2026-10-23, D-4).
+ * `noteKey`: the Idempotency-Key of the note being written, with the text it belongs to (`note-key-state.ts` in
+ * owner-leads, SV-245).
  * `assignNote`: the assign dialog.
  * `bulkAssignNote`: the note of the bulk assignment of the list, a list draft with `leadId` "" (acquisition-owner-lead-
  * bulk-assign spec 6.2).
@@ -27,6 +29,7 @@ export type DraftForm =
   | "activity"
   | "entryStatus"
   | "duplicate"
+  | "noteKey"
   | "assignNote"
   | "bulkAssignNote"
   | "surveyBook"

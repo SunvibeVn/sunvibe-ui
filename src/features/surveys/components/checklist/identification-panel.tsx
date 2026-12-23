@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { WarningTriangleIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
@@ -11,6 +12,7 @@ import { leadAddressOffer, ownerFormOffer } from "../../lib/checklist/field-offe
 import { photosRemovedByG1Save } from "../../lib/checklist/media-g1-hint";
 import { fieldAnchor } from "../../lib/checklist/readiness-view";
 import { scopeSwitchWarning } from "../../lib/checklist/scope-switch";
+import { typeScopeWarning } from "../../lib/checklist/type-scope-model";
 import { problemsUnder, unitPath } from "../../lib/checklist/unit-path";
 import { unitKey } from "../../lib/checklist/units";
 import type { Place } from "../../lib/survey/appointment-view";
@@ -41,7 +43,8 @@ const asSurveyProblem = (problem: string | undefined): SurveyProblem | undefined
 /**
  * G1 Identification (survey-checklist spec 6.2, W16-30): the address seen with ward and map pin, "Use the lead
  * address" and "Use the owner's form" by the source rule, both difference flags with the note, type, fit, scope with
- * the switch warning, and the spaces (add, rename, remove with the warning). A save that removes a space or switches
+ * the switch warning and the one for a type and scope the inventory intake refuses, and the spaces (add, rename, remove
+ * with the warning). A save that removes a space or switches
  * the scope locks every panel and then rebases every panel's draft on the new content.
  */
 export function IdentificationPanel() {
@@ -62,6 +65,7 @@ export function IdentificationPanel() {
   const lead = leadAddressOffer(visit ?? {}, page.view.ownerForm);
   const form = ownerFormOffer("address", input.rentalScope, page.view.ownerForm);
   const warning = scopeSwitchWarning(stored.rentalScope, input.rentalScope);
+  const refusedPair = typeScopeWarning(input.propertyType, input.rentalScope, t);
   const removed = stored.spaces.filter((space) => !input.spaces.some((entry) => entry.spaceId === space.spaceId));
   // survey-media A-9: the photos on the placements this save ends go with it; say how many before Save.
   const media = useChecklistMedia();
@@ -149,8 +153,9 @@ export function IdentificationPanel() {
 
           <fieldset
             id={fieldAnchor("identification", null, "rentalScope")}
-            className="scroll-mt-36 md:scroll-mt-20 space-y-2 rounded-lg border border-slate-200 p-3"
+            className="md:scroll-mt-2 space-y-2 rounded-lg border border-slate-200 p-3"
             disabled={panel.locked}
+            aria-describedby={refusedPair === null ? undefined : `${scopeId}-refused`}
           >
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.rentalScope")}</legend>
             <div className="flex flex-wrap gap-2">
@@ -173,10 +178,19 @@ export function IdentificationPanel() {
               ))}
             </div>
             {warning !== null && <Alert tone="info">{t(`checklist.identification.${warning}`)}</Alert>}
+            {/* The answers on screen, saved or not (SV-116). A note, not a status, as the photo hint below. */}
+            <div aria-live="polite">
+              {refusedPair !== null && (
+                <p id={`${scopeId}-refused`} className="flex gap-3 rounded-card border border-warning-line bg-warning-surface px-4 py-3 text-sm text-warning">
+                  <WarningTriangleIcon size={20} className="shrink-0" />
+                  <span>{refusedPair}</span>
+                </p>
+              )}
+            </div>
             <Provenance unit={{ state: stored.rentalScope ? "VALUE" : "UNKNOWN" }} meta={panel.metas.get(unitKey.field("identification", "rentalScope"))} />
           </fieldset>
 
-          <fieldset id={fieldAnchor("identification", null, "spaces")} className="scroll-mt-36 md:scroll-mt-20 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
+          <fieldset id={fieldAnchor("identification", null, "spaces")} className="md:scroll-mt-2 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.spaces")}</legend>
             {input.spaces.map((space) => (
               <SpaceEditor key={space.spaceId} space={space} isStored={stored.spaces.some((entry) => entry.spaceId === space.spaceId)} panel={panel} problems={problems} />

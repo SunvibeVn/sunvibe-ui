@@ -58,7 +58,7 @@ export function toCommandOutcome(result: ApiResult<LeadSummary>): CommandOutcome
  * (for example after a reload brought another status). Field problems stay at the inputs of the dialog instead.
  */
 export type CommandMessage =
-  | { kind: "stale" | "ineligible" | "forbidden" | "failed" | "bad-request"; correlationId?: string }
+  | { kind: "stale" | "still-saving" | "ineligible" | "forbidden" | "failed" | "bad-request"; correlationId?: string }
   | { kind: "invalid-transition"; allowed?: LeadStatus[]; correlationId?: string }
   | { kind: "assigned" };
 

@@ -138,6 +138,26 @@ describe("StopReasonDialog (listing-publish US-8 AC-1, AC-3, AC-5, spec section 
     expect(pauseListing).not.toHaveBeenCalled();
   });
 
+  it("stopReasonDialog_fieldRefused_focusOnTheFirstProblem: with no reason the first choice takes the focus, with a reason and no note the note does, and so does a 400 note entry (SV-342)", async () => {
+    renderDialog();
+    fireEvent.click(submit(s.actions.pause));
+    expect(await within(dialog()).findByText(s.errors.reasonGroup)).toBeTruthy();
+    expect(document.activeElement).toBe(radio(s.pauseReasons.OWNER_DEFERRAL));
+
+    fireEvent.click(radio(s.pauseReasons.CONTENT_EDIT));
+    fireEvent.click(submit(s.actions.pause));
+    await waitFor(() => expect(document.activeElement).toBe(noteBox()));
+    expect(within(dialog()).queryByText(s.errors.reasonGroup)).toBeNull();
+    expect(pauseListing).not.toHaveBeenCalled();
+
+    noteBox().blur();
+    vi.mocked(pauseListing).mockResolvedValueOnce(http(400, "VALIDATION_FAILED", ["note"]));
+    fireEvent.change(noteBox(), { target: { value: "Đổi ảnh phòng." } });
+    fireEvent.click(submit(s.actions.pause));
+    expect(await within(dialog()).findByText(s.errors.note)).toBeTruthy();
+    expect(document.activeElement).toBe(noteBox());
+  });
+
   it("stopReasonDialog_send_oneRequestHeldDone: one request with the data version, the group and the note as typed; the submit is held while it runs; a 200 reaches the section as done", async () => {
     const answer = deferred<ApiResult<ListingStateChange>>();
     vi.mocked(pauseListing).mockReturnValueOnce(answer.promise);

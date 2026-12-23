@@ -199,6 +199,19 @@ html:has([data-test-environment-notice]) {
   scroll-padding-bottom: 6rem;
 }
 
+/* The staff workspace (use-root-mark.ts): its bar is 65px high, and on a phone the group navigation of a checklist adds
+   53px under it, 68px with a scrollbar that takes room. The rest is for the focus ring. A scroll-mt-* class in the
+   workspace counts from here. */
+html[data-workspace-bar] {
+  scroll-padding-top: 4.5rem;
+}
+
+@media (width < 48rem) {
+  html[data-checklist-groups] {
+    scroll-padding-top: 9rem;
+  }
+}
+
 body {
   background: var(--color-surface);
   color: var(--color-ink);
