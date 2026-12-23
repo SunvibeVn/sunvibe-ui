@@ -1028,6 +1028,19 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
 
   beforeEach(() => {
     full = [];
+    // The API client copies its request on the way to `fetch`. In Node a copy hears of an abort only while the request it
+    // was made from is in memory, and nothing holds that one once the client waits: a garbage collection, likelier in a
+    // long run, left the signal here silent for good.
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      "Request",
+      class extends Request {
+        constructor(...args: ConstructorParameters<typeof Request>) {
+          super(...args);
+          requests.push(this);
+        }
+      },
+    );
     let made = 0;
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:photo-${++made}`);
     vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
