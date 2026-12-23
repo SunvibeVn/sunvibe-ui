@@ -99,7 +99,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setBusySources((prev) => (busy ? add(prev, source) : remove(prev, source)));
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
-  /** The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else are dropped. */
+  /**
+   * The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else
+   * are dropped.
+   */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest load; an older answer is dropped. */
   const newest = useRef(0);
