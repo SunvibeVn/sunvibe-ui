@@ -608,7 +608,7 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
     await wait(5_000);
     expect(names()).toEqual(["dimensions"]);
     expect([noteSent(0, 0), noteSent(0, 1)]).toEqual([null, "Attic"]);
-    expect(statusOf(3)).toBe("Not saved yet: a text may hold part of a phone number. Change it, or choose Save.");
+    expect(statusOf(3)).toBe("Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is.");
     expect(note().value).toBe("call 0900 000 00");
     await outOfSight();
     await inSight();
@@ -619,6 +619,16 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
     expect(names()).toHaveLength(2);
     expect(storedNote()).toBe("call 0900 000 00");
     expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it.each(["tabChange", "sendReady"])("unfinishedNumber_waitsAt: %s", async (when) => {
+    const { tab } = await open();
+    await typeNote("call 0900 000 00");
+    await typeGeneral("Gate is red");
+    if (when === "tabChange") await tab("preview");
+    else await acted(() => void page().autosave.sendReady());
+    expect(names()).toEqual(["identification"]);
+    expect(Object.keys(draftOf("dimensions")?.edits ?? {})).toEqual([NOTE_1]);
   });
 
   it("unfinishedNumber_takenOut_isSaved5sLater", async () => {

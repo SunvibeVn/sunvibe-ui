@@ -20,6 +20,9 @@ const PHONE =
 /** A valid date d.m.yy or d-m-yy that is no part of a longer run of digits, dots and dashes; masked for `PHONE_START`. */
 const SHORT_DATE =
   /(?<!\d)(?<!\d[\p{Pd}−.])(?:0?[1-9]|[12]\d|3[01])([.\p{Pd}−])(?:0?[1-9]|1[0-2])\1\d{2}(?!\d)(?![\p{Pd}−.]\d)/gu;
+/** A month with its year, mm.yyyy or mm-yyyy (1900-2099), with no other digit beside it; masked for `PHONE_START`. */
+const MONTH =
+  /(?=[01]\d)(?<!\d[\s\p{Z}\p{Pd}−.()]*)(?:0[1-9]|1[0-2])[.\p{Pd}−](?:19|20)\d{2}(?![\s\p{Z}\p{Pd}−.()]*\d)/gu;
 /**
  * 0 or +84, then the first digit of a real prefix, then 4 to 7 digits: fewer than a number has. The separators and the
  * edges are those of `PHONE`.
@@ -40,7 +43,8 @@ export const containsPhoneNumber = (text: string): boolean => PHONE.test(masked(
 
 /**
  * True when `text` holds what may be the beginning of a phone number that is still being typed (survey-checklist
- * AS-D2). Only an automatic save asks; the server and a pressed Save know complete numbers only. Known limits: an
- * amount or a meter reading of that shape is found too, and a number written 84 without its plus is not.
+ * AS-D2). Only an automatic save asks; the server and a pressed Save know complete numbers only. Known limits: other
+ * digits of that shape are found too (an amount, a meter reading, a range of rooms or hours), and a number
+ * written 84 without its plus, or with the 0 glued to +84, is not.
  */
-export const containsPhoneNumberStart = (text: string): boolean => PHONE_START.test(masked(text).replace(SHORT_DATE, MASK));
+export const containsPhoneNumberStart = (text: string): boolean => PHONE_START.test(masked(text).replace(SHORT_DATE, MASK).replace(MONTH, MASK));

@@ -26,7 +26,7 @@ describe("what a group says about its automatic saves (survey-checklist autosave
     ["waiting", held("group"), "Not saved yet: something in this group needs a look. Choose Save to see what."],
     ["waiting", held("invalid", 1), "Not saved yet: 1 entry is not complete. Choose Save to see where."],
     ["waiting", held("invalid", 2), "Not saved yet: 2 entries are not complete. Choose Save to see where."],
-    ["waiting", held("number"), "Not saved yet: a text may hold part of a phone number. Change it, or choose Save."],
+    ["waiting", held("number"), "Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is."],
     ["waiting", held("other"), "Not saved yet: it is saved when you leave this group."],
     ["waiting", null, null],
   ] as const)("text_eachSituation_hasItsKey: %s %o", (state, of, text) => {

@@ -59,7 +59,7 @@ const C = {
   photos: "Photo missing: Asset (whole property) · Exterior and access",
   leaveConfirm: "You have unsaved changes. Leave this page?",
   changedSince: "This group changed since you opened it. Compare and choose.",
-  unfinishedNumber: "Not saved yet: a text may hold part of a phone number. Change it, or choose Save.",
+  unfinishedNumber: "Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is.",
   offline: "Not saved: G1 Identification, G3 Size and layout. Keep this page open: what you typed is only here.",
 } as const;
 
@@ -357,7 +357,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(note).toHaveValue("One room with a loft, stairs in the hall", { timeout: 20_000 });
   });
 
-  test("autosave: an unfinished number waits, the other note goes", async () => {
+  test("autosave: an unfinished number waits, the other note goes (AS-7c)", async () => {
     const bodies: string[] = [];
     const onRequest = (request: Request) => {
       if (request.method() === "PUT") bodies.push(request.postData() ?? "");

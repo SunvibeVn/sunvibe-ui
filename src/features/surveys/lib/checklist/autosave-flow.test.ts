@@ -206,6 +206,14 @@ describe("a number in a text (survey-checklist AS-D2, base spec A-11)", () => {
     expect(plan.held).toEqual({ reason: "number", count: 1 });
   });
 
+  it("automatic_monthWithItsYear_goes_aNumberThatBeginsLikeOne_never", () => {
+    const planFor = (text: string) => automaticPlan(at("dimensions", { [NOTE_1]: text }), NOW);
+    expect(sentKeys(planFor("repainted 08-2025"))).toEqual([NOTE_1]);
+    expect(planFor("09.1990.1")).toEqual({ save: null, held: { reason: "number", count: 1 } });
+    expect(planFor("09.1990.1234")).toEqual({ save: null, held: { reason: "invalid", count: 1 } });
+    expect(pressedPlan(at("dimensions", { [NOTE_1]: "09.1990.1234" }), null).kind).toBe("invalid");
+  });
+
   it("automatic_unfinishedNumberInAWrappedText_waits", () => {
     const plan = automaticPlan(at("safety", { [EGRESS]: plain("VALUE", UNFINISHED) }), NOW);
     expect(plan).toEqual({ save: null, held: { reason: "number", count: 1 } });
