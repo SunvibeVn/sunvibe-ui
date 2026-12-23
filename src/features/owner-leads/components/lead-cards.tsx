@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import type { LeadSummary } from "@/features/lead-shared";
 
 import { isSelected, type RowSelection, selectable } from "../lib/lead-selection-state";
 
-import { LeadStatusBadge } from "./lead-status-badge";
+import { LeadNoteList } from "./lead-note-list";
 import { toLeadRow } from "./lead-row";
+import { LeadStatusBadge } from "./lead-status-badge";
 import { leadDetailHref } from "./list-href";
 
 type LeadCardsProps = {
   leads: readonly LeadSummary[];
+  /** When the answer that brought the leads came; "overdue" is judged with it. */
+  readAt: number;
   /** "All Leads" only: a box in the header of each card that may be selected. Without it the cards are as before. */
   selection?: RowSelection;
 };
@@ -26,12 +28,12 @@ const WRAP = "min-w-0 text-slate-800 [overflow-wrap:anywhere]";
  * with an id and a version has a box before its code, a large tap target named "Select <code>" (acquisition-owner-lead-
  * bulk-assign D-7).
  */
-export function LeadCards({ leads, selection }: LeadCardsProps) {
+export function LeadCards({ leads, readAt, selection }: LeadCardsProps) {
   const t = useTranslations("OwnerLeads");
   return (
     <ul aria-label={t("list.caption")} className="space-y-3 md:hidden">
       {leads.map((lead, index) => {
-        const row = toLeadRow(lead);
+        const row = toLeadRow(lead, readAt);
         const pick = selection === undefined ? null : selectable(lead);
         return (
           <li key={row.id ?? `${row.code}-${index}`} className={CARD}>
@@ -70,11 +72,7 @@ export function LeadCards({ leads, selection }: LeadCardsProps) {
               <dd className={WRAP}>{row.lastUpdate}</dd>
               <dt className="text-slate-500">{t("list.columns.note")}</dt>
               <dd className={WRAP}>
-                {row.possibleDuplicate ? (
-                  <Badge tone="warning">{t("list.possibleDuplicate")}</Badge>
-                ) : (
-                  <span className="text-slate-500">{t("list.noNote")}</span>
-                )}
+                <LeadNoteList callBack={row.callBack} possibleDuplicate={row.possibleDuplicate} />
               </dd>
             </dl>
             {row.id !== undefined && (

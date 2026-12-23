@@ -2,17 +2,19 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
 import type { LeadSummary } from "@/features/lead-shared";
 
 import { isSelected, type RowSelection, selectable } from "../lib/lead-selection-state";
 
-import { LeadStatusBadge } from "./lead-status-badge";
+import { LeadNoteList } from "./lead-note-list";
 import { toLeadRow } from "./lead-row";
+import { LeadStatusBadge } from "./lead-status-badge";
 import { leadDetailHref } from "./list-href";
 
 type LeadTableProps = {
   leads: readonly LeadSummary[];
+  /** When the answer that brought the leads came; "overdue" is judged with it. */
+  readAt: number;
   /** "All Leads" only: a box in the CODE cell of each row that may be selected. Without it the table is as before. */
   selection?: RowSelection;
 };
@@ -26,11 +28,11 @@ const PINNED = "sticky right-0 bg-white shadow-[-1px_0_0_var(--color-slate-200)]
  * The lead list from `md` up (C-46): at least 1200px wide, scrolls sideways when its box is narrower, no sort
  * control. CODE is plain text; the ACTION "View" link opens the detail without prefetch, and its column stays in sight
  * at any width, so opening a lead never needs the sideways scroll (SV-201). No phone, email, address,
- * next action or assignee (BR-7, C-47). With `selection`, each open row with an id and a version has a box before its
+ * or assignee (BR-7, C-47). With `selection`, each open row with an id and a version has a box before its
  * code, named "Select <code>", so the cell's text stays the code and no column is added (acquisition-owner-lead-bulk-
  * assign D-7).
  */
-export function LeadTable({ leads, selection }: LeadTableProps) {
+export function LeadTable({ leads, readAt, selection }: LeadTableProps) {
   const t = useTranslations("OwnerLeads");
   return (
     <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm md:block">
@@ -52,7 +54,7 @@ export function LeadTable({ leads, selection }: LeadTableProps) {
         </thead>
         <tbody>
           {leads.map((lead, index) => {
-            const row = toLeadRow(lead);
+            const row = toLeadRow(lead, readAt);
             const pick = selection === undefined ? null : selectable(lead);
             return (
               <tr key={row.id ?? `${row.code}-${index}`} className="border-b border-slate-100 last:border-0">
@@ -79,11 +81,7 @@ export function LeadTable({ leads, selection }: LeadTableProps) {
                 <td className={`${CELL} whitespace-nowrap`}>{row.created}</td>
                 <td className={`${CELL} whitespace-nowrap`}>{row.lastUpdate}</td>
                 <td className={CELL}>
-                  {row.possibleDuplicate ? (
-                    <Badge tone="warning">{t("list.possibleDuplicate")}</Badge>
-                  ) : (
-                    <span className="text-slate-500">{t("list.noNote")}</span>
-                  )}
+                  <LeadNoteList callBack={row.callBack} possibleDuplicate={row.possibleDuplicate} />
                 </td>
                 <td className={`${CELL} ${PINNED}`}>
                   {row.id !== undefined && (
