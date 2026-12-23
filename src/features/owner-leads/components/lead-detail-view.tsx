@@ -110,7 +110,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
    * are dropped.
    */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
-  /** Number of the newest load; an older answer is dropped. */
+  /**
+   * Number of the newest load; an older answer is dropped. No refusal is lost with it: overlapping loads of one lead
+   * share a request (`getLead`), so the newest gets that answer too. The same holds for the survey block below.
+   */
   const newest = useRef(0);
   /** Number of the newest survey read; an older answer is dropped. */
   const newestSurvey = useRef(0);

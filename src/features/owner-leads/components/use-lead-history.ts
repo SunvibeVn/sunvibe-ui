@@ -27,6 +27,9 @@ type Read = Promise<LeadUiError | null>;
 
 const isSession = (error: LeadUiError): boolean => detailFailureAction(error) === "session";
 
+/** A 403 or a 404: the page no longer shows the lead. */
+const isRefusal = (error: LeadUiError): boolean => ["forbidden", "leave-to-list"].includes(detailFailureAction(error));
+
 /** GET on the path of the notes answers 405 where only the POST exists. */
 const hasNoPages = (result: ApiResult<LeadHistoryPage>): boolean =>
   !result.ok && result.kind === "http" && result.status === 405;
@@ -42,8 +45,13 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const current = useRef<LeadHistoryState | null>(null);
   /** Number of the newest opening; the answers of an earlier one are dropped. */
   const opening = useRef(0);
-  /** Number of the newest read of the first page; an older answer is dropped. */
+  /** Number of the newest read of the first page; an older answer is dropped, unless it is a refusal. */
   const newest = useRef(0);
+  /**
+   * Reads of the first page up to this number no longer say anything: this one, sent after them, has succeeded, or the
+   * page they were for was left (as `settled` of the checklist page).
+   */
+  const settled = useRef(0);
 
   const put = useCallback((next: LeadHistoryState | null) => {
     current.current = next;
@@ -55,16 +63,15 @@ export function useLeadHistory(userId: string | null, leadId: string) {
       const mine = ++newest.current;
       const result = await answer;
       const now = current.current;
-      if (mine !== newest.current || now === null) return null;
-      if (result.ok) {
-        put({ ...now, held: newestPage(now.held, result.data), failed: null });
+      if (mine <= settled.current || now === null) return null;
+      const error = result.ok || hasNoPages(result) ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
+      if (error === null) settled.current = mine;
+      // A refusal counts even while a newer read is on its way, which may never be answered (SV-158).
+      if (mine !== newest.current) return error !== null && isRefusal(error) ? error : null;
+      if (error === null) {
+        put(result.ok ? { ...now, held: newestPage(now.held, result.data), failed: null } : { ...now, whole: true, failed: null });
         return null;
       }
-      if (hasNoPages(result)) {
-        put({ ...now, whole: true, failed: null });
-        return null;
-      }
-      const error = toLeadUiError(result) ?? { kind: "retry" };
       if (!isSession(error)) put({ ...now, failed: error });
       return error;
     },
@@ -74,6 +81,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const open = useCallback((): Read => {
     if (userId === null) return Promise.resolve(null);
     opening.current += 1;
+    settled.current = newest.current;
     // Not shown yet: until the first answer the section loads anyway.
     current.current = { userId, leadId, held: null, whole: false, failed: null, older: "idle" };
     return readNewest(getLeadHistory(leadId, userId));
@@ -82,6 +90,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const forget = useCallback(() => {
     opening.current += 1;
     newest.current += 1;
+    settled.current = newest.current;
     put(null);
   }, [put]);
 

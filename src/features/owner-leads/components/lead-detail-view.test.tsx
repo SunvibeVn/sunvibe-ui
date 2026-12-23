@@ -546,6 +546,22 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       nextCursor: null,
     };
 
+    it("theOlderForbidden_showsTheNotice_andTheNewerBringsNothingBack", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 403);
+      expect(page()).toEqual(NOTICE);
+      await answerRead(1, 200, ENTRIES);
+      expect([page(), shown("called twice")]).toEqual([NOTICE, false]);
+    });
+
+    it("theOlderGone_leavesOnce_andWhatWasTypedGoes", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 404);
+      expect([page().lead, page().left, tabDrafts.get(ACTIVITY)]).toEqual([false, 1, undefined]);
+      await answerRead(1, 404);
+      expect(page().left).toBe(1);
+    });
+
     it("theOlderNotAnswered_theNewerDecides", async () => {
       await openWithTwoReads();
       await answerRead(0, 503, { code: "X", correlationId: "c-older" });
