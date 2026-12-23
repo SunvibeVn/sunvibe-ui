@@ -8,13 +8,14 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { intentLabelKey } from "@/features/lead-shared";
+import { formatVnd, intentLabelKey } from "@/features/lead-shared";
 import { useFormDraft } from "@/features/lead-shared/client";
 import { REASON_MAX, surveyFailure, type SurveyProblem, toSurveyUiError } from "@/features/surveys";
 import { problemText, type SurveyDialogMessage, SurveyMessage, SurveyTextField } from "@/features/surveys/client";
 import { vietnamDate } from "@/lib/format/vietnam-time";
 
 import {
+  amountToSend,
   offeredIntents,
   priceUnitOf,
   REQUIREMENT_DEFAULTS,
@@ -48,9 +49,10 @@ type RequirementDialogProps = { onClose(): void; onSaved(): void };
 
 /**
  * "Change requirement" on the Property card (spec 6.2, US-5, A-18): the rental intents other than the current one
- * (never sale), a price per night or per month or "No price until confirmed", the reason and the owner's agreement
- * (date and text), with the warning that it cancels the scheduled survey and starts a new cycle. After the save the
- * lead and the survey block are read again (A-23); the owner's own submission is not changed.
+ * (never sale), a price per night or per month with the amount it will send under the field (SV-269), or "No price until
+ * confirmed", the reason and the owner's agreement (date and text), with the warning that it cancels the scheduled survey
+ * and starts a new cycle. After the save the lead and the survey block are read again (A-23); the owner's own submission
+ * is not changed.
  */
 export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) {
   const t = useTranslations("OwnerLeads");
@@ -102,6 +104,7 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
   const problem = state.problems;
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const unit = priceUnitOf(form.newIntent);
+  const amount = amountToSend(form);
   const intentError = problem.newIntent === undefined ? undefined : problemText(t, problem.newIntent);
   const amountError = problem.amount === undefined ? undefined : problemText(t, problem.amount);
   const currentKey = intentLabelKey(lead.intent);
@@ -155,28 +158,34 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
               ))}
             </Select>
           </FormField>
-          <FormField
-            id={ids.amount}
-            label={
-              unit === "NIGHT"
-                ? t("requirement.pricePerNight")
-                : unit === "MONTH"
-                  ? t("requirement.pricePerMonth")
-                  : t("requirement.price")
-            }
-            required={!form.noPrice}
-            error={amountError}
-          >
-            <Input
+          <div className="space-y-1.5">
+            <FormField
               id={ids.amount}
-              inputMode="numeric"
-              value={form.amount}
-              disabled={form.noPrice}
-              invalid={amountError !== undefined}
-              aria-describedby={describedBy(ids.amount, amountError)}
-              onChange={(event) => set({ amount: event.target.value })}
-            />
-          </FormField>
+              label={
+                unit === "NIGHT"
+                  ? t("requirement.pricePerNight")
+                  : unit === "MONTH"
+                    ? t("requirement.pricePerMonth")
+                    : t("requirement.price")
+              }
+              required={!form.noPrice}
+              error={amountError}
+            >
+              <Input
+                id={ids.amount}
+                inputMode="numeric"
+                value={form.amount}
+                disabled={form.noPrice}
+                invalid={amountError !== undefined}
+                aria-describedby={describedBy(ids.amount, amountError)}
+                onChange={(event) => set({ amount: event.target.value })}
+              />
+            </FormField>
+            {/* Always in the page, so a screen reader reads each new amount out; its height is kept while it is empty. */}
+            <p aria-live="polite" className="min-h-4 text-xs text-slate-600">
+              {amount === null ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) })}
+            </p>
+          </div>
           <label htmlFor={ids.noPrice} className="flex items-center gap-2 text-sm font-medium text-slate-700">
             <input
               id={ids.noPrice}

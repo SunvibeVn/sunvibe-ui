@@ -19,22 +19,26 @@ beforeAll(() => {
 
 beforeEach(() => tabDrafts.resetFor(null));
 
+function renderDialog() {
+  const controller: Partial<LeadDetailController> = {
+    userId: "u-sale",
+    leadId: "L-1",
+    lead: { id: "L-1", status: "CONTACTED", intent: "LONG_TERM_RENT", createdAt: "2026-12-01T02:00:00Z" },
+    version: 4,
+    setBusy: vi.fn(),
+  };
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <LeadDetailProvider value={controller as LeadDetailController}>
+        <RequirementDialog onClose={vi.fn()} onSaved={vi.fn()} />
+      </LeadDetailProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
 describe("RequirementDialog", () => {
   it("still shows the chosen requirement and the ticked box when the form is refused", async () => {
-    const controller: Partial<LeadDetailController> = {
-      userId: "u-sale",
-      leadId: "L-1",
-      lead: { id: "L-1", status: "CONTACTED", intent: "LONG_TERM_RENT", createdAt: "2026-12-01T02:00:00Z" },
-      version: 4,
-      setBusy: vi.fn(),
-    };
-    render(
-      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-        <LeadDetailProvider value={controller as LeadDetailController}>
-          <RequirementDialog onClose={vi.fn()} onSaved={vi.fn()} />
-        </LeadDetailProvider>
-      </NextIntlClientProvider>,
-    );
+    renderDialog();
     const select = screen.getByRole("combobox") as HTMLSelectElement;
     const noPrice = screen.getByRole("checkbox") as HTMLInputElement;
     fireEvent.change(select, { target: { value: "SHORT_TERM_RENT" } });
@@ -46,5 +50,27 @@ describe("RequirementDialog", () => {
 
     expect(select.value).toBe("SHORT_TERM_RENT");
     expect(noPrice.checked).toBe(true);
+  });
+
+  // SV-269: "12,500" reads as 12500, so the person sees the amount before it goes out.
+  it("shows the amount it will send while the person types, in a line a screen reader reads out politely", () => {
+    renderDialog();
+    const amount = screen.getByLabelText(/^Price/) as HTMLInputElement;
+    // In the page before the first amount: a live region added with its text is not read out.
+    const line = document.querySelector("[aria-live=polite]") as HTMLElement;
+    expect(line.textContent).toBe("");
+
+    fireEvent.change(amount, { target: { value: "12,500" } });
+    expect(line.textContent?.replace(/\s/g, " ")).toBe("Amount to send: 12.500 ₫");
+
+    fireEvent.change(amount, { target: { value: "12,5" } });
+    expect(line.textContent).toBe("");
+
+    fireEvent.change(amount, { target: { value: "12.500.000" } });
+    expect(line.textContent?.replace(/\s/g, " ")).toBe("Amount to send: 12.500.000 ₫");
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(line.textContent).toBe("");
+    expect(document.querySelector("[aria-live=polite]")).toBe(line);
   });
 });

@@ -664,6 +664,7 @@
       "pricePerNight": "Price per night (VND)",
       "pricePerMonth": "Price per month (VND)",
       "price": "Price (VND)",
+      "amountToSend": "Amount to send: {amount}",
       "noPrice": "No price until confirmed",
       "reason": "Reason",
       "basisDate": "Date the owner agreed",

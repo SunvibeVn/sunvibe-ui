@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  amountToSend,
   canChangeRequirement,
   offeredIntents,
   priceUnitOf,
@@ -105,6 +106,25 @@ describe("toIntentBody amount (SV-021, W25 U-3)", () => {
 
   it.each(["12,000,000", "12 000 000"])("toIntentBody_cleanGroups_sendTheSameAmount: %s goes out as 12000000 (SV-176)", (amount) => {
     expect(amountSent(amount)).toBe(12000000);
+  });
+});
+
+describe("amountToSend (SV-269)", () => {
+  it.each(["12,500", "12.500", "12 500", "12500", " 12.500 ", "0012500"])("amountToSend_wholeAmount_isWhatTheBodyCarries: %s", (amount) => {
+    expect(amountToSend(form({ amount }))).toBe(12500);
+    expect(toIntentBody(form({ amount }), { leadVersion: 3 }).askingPrice?.amount).toBe(12500);
+  });
+
+  it.each(["", "  ", "12,5", "0,500", "12a", "0", "1".repeat(16)])("amountToSend_notAnAmount_isNull: %j", (amount) => {
+    expect(amountToSend(form({ amount }))).toBeNull();
+  });
+
+  it("amountToSend_noPriceUntilConfirmed_isNull", () => {
+    expect(amountToSend(form({ amount: "12.500", noPrice: true }))).toBeNull();
+  });
+
+  it("amountToSend_requirementNotChosenYet_isTheAmount", () => {
+    expect(amountToSend(form({ amount: "12.500", newIntent: "" }))).toBe(12500);
   });
 });
 
