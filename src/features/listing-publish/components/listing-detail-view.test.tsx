@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type {
   ListingArchive,
@@ -1194,7 +1195,8 @@ describe("ListingDetailView and the history (listing-publish US-10 AC-1, spec se
         ).toEqual([]),
       );
 
-      await waitFor(() => expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title })));
+      runPendingEffects();
+      expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title }));
     } finally {
       Reflect.deleteProperty(Element.prototype, "scrollIntoView");
       window.history.replaceState(null, "", address);
