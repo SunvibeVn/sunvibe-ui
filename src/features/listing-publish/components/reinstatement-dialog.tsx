@@ -100,6 +100,11 @@ export function ReinstatementDialog({
     else if (outcome?.kind === "fields") formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [outcome]);
 
+  // "Reinstate" goes with the right: the focus it had moves to the reasons, never the focus of someone in the note.
+  useEffect(() => {
+    if (!mayReinstate && (document.activeElement === null || document.activeElement === document.body)) messageRef.current?.focus();
+  }, [mayReinstate]);
+
   // The values and the data version travel with the press (see stop-reason-dialog.tsx).
   const submit = () => {
     if (sending.current || !mayReinstate) return;

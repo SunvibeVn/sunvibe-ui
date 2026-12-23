@@ -312,6 +312,24 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     expect(reinstateListing).not.toHaveBeenCalled();
   });
 
+  it("listingStopSection_rightLostWhileOpen_focusOnTheReasonsOnlyWhenLost: the reasons take the focus the vanished 'Reinstate' had, and never the focus of someone in the note (SV-342)", async () => {
+    for (const from of ["button", "textbox"] as const) {
+      vi.mocked(getListingStops).mockReset();
+      const { rerenderWith, unmount } = await openReinstatement(
+        Promise.resolve(ok({ ...TAKEN_DOWN, dataVersion: 8, viewerMayReinstate: false, reinstateNotEligibleReasons: ["AUTHOR"] })),
+      );
+      const start = inDialog().getByRole(from, { name: from === "button" ? s.actions.reinstate : s.dialog.note });
+      start.focus();
+      expect(document.activeElement).toBe(start);
+      rerenderWith(1);
+
+      const reasons = await inDialog().findByText(s.notEligible);
+      if (from === "button") expect(document.activeElement?.contains(reasons) && document.activeElement !== document.body).toBe(true);
+      else expect(document.activeElement).toBe(start);
+      unmount();
+    }
+  });
+
   it("listingStopSection_dialogRefused_closesAndTheSectionSaysSo: a refusal that cannot be sent again closes either dialog; the section shows its sentence, and the page reads again when the answer asks for it (SV-342)", async () => {
     const rows: [ApiResult<never>, string, number][] = [
       [http(403, "FORBIDDEN"), s.answers.forbidden, 0],
