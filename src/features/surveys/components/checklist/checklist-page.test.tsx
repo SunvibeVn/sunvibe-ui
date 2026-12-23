@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ApiResult, englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
 import { A, B, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
@@ -681,6 +682,48 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     await retry();
     expect(await screen.findByLabelText("Take photo")).toBeTruthy();
     expect(screen.queryByText(en.OwnerLeads.checklist.page.loadFailed)).toBeNull();
+  });
+
+  /** The notice, or the message of a read that failed, with the element that takes the focus around it. */
+  const focusTarget = () => screen.getByText(en.Session.forbiddenNotice).closest('[tabindex="-1"]');
+
+  it("laterRead_theFocusGoesToTheNotice_whenWhatHeldItIsGone", async () => {
+    await openChecklist();
+    note().focus();
+    await saveRefusedWithTheRead();
+    await waitFor(() => expect(document.activeElement).toBe(focusTarget()));
+    expect(focusTarget()).not.toBeNull();
+  });
+
+  it.each([
+    [403, en.Session.forbiddenNotice],
+    [503, en.OwnerLeads.checklist.page.loadFailed],
+  ])("tryAgain_whileItReads_saysSo_andASecond%sIsReadOutAgain", async (status, message) => {
+    const waiting: (() => void)[] = [];
+    server.override = (request) => (isRead(request) ? refuse(status) : null);
+    await openChecklist(() => screen.findByText(message));
+    server.override = (request) => (isRead(request) ? new Promise((resolve) => waiting.push(() => resolve(json(status, { code: "X" })))) : null);
+    const alert = screen.getByRole("alert");
+    const button = screen.getByRole("button", { name: en.OwnerLeads.errors.retry });
+    button.focus();
+    await retry();
+    expect([button.textContent, button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([
+      en.OwnerLeads.checklist.page.loading,
+      "true",
+      "true",
+    ]);
+    // Another press sends nothing, and the button keeps the focus.
+    await act(async () => void fireEvent.click(button));
+    expect(waiting).toHaveLength(1);
+    expect(document.activeElement).toBe(button);
+
+    await act(async () => waiting[0]());
+    await waitFor(() => expect(button.textContent).toBe(en.OwnerLeads.errors.retry));
+    expect([button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([null, null]);
+    expect(screen.getByRole("alert").textContent).toContain(message);
+    expect(screen.getByRole("alert")).not.toBe(alert);
+    runPendingEffects();
+    expect(document.activeElement).toBe(button);
   });
 
   it("laterRead_takesTheChecklistOffThePage_andTryAgainBringsTheEditsBack_withoutTheSentenceOfTheSave", async () => {

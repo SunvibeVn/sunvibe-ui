@@ -5,13 +5,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon } from "@/components/icons";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { ForbiddenNotice, useSession } from "@/features/auth/client";
+import { useSession } from "@/features/auth/client";
 import { EligibilitySection } from "@/features/brokerage-agreement";
 import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, ReadFailureNotice, tabDrafts } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
 import {
   forgetLeadDrafts,
@@ -60,23 +58,6 @@ function DetailSkeleton() {
       {[0, 1, 2].map((block) => (
         <div key={block} aria-hidden className="h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
       ))}
-    </div>
-  );
-}
-
-function LoadProblem({ error, onRetry }: { error: LeadUiError; onRetry: () => void }) {
-  const t = useTranslations("OwnerLeads");
-  return (
-    <div className="space-y-3">
-      <Alert tone="error">
-        <p>{t("errors.loadFailed")}</p>
-        {error.correlationId !== undefined && (
-          <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: error.correlationId })}</p>
-        )}
-      </Alert>
-      <Button variant="secondary" onClick={onRetry}>
-        {t("errors.retry")}
-      </Button>
     </div>
   );
 }
@@ -340,9 +321,12 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
   const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
   const retry = () => {
-    void load();
     if (history !== null && history.failed !== null) void endHistoryRead(refreshHistory());
+    return load();
   };
+  const loadProblem = failure !== null && (
+    <ReadFailureNotice error={failure} failedText={t("errors.loadFailed")} retry={{ run: retry, loadingText: t("detail.loading") }} />
+  );
 
   // In-memory, per user (dropped on sign-out or a user change); the plain list when this tab saw none.
   const backHref = lastListUrl.get(userId) ?? LIST_PATH;
@@ -364,10 +348,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         {back}
-        <ForbiddenNotice />
-        {failure.correlationId !== undefined && (
-          <p className="text-xs text-slate-500">{t("errors.supportCode", { correlationId: failure.correlationId })}</p>
-        )}
+        <ReadFailureNotice error={failure} failedText={t("errors.loadFailed")} />
       </div>
     );
   }
@@ -377,7 +358,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       <div className="space-y-4">
         {back}
         <div aria-live="polite">
-          {failure === null ? <DetailSkeleton /> : <LoadProblem error={failure} onRetry={retry} />}
+          {loadProblem || <DetailSkeleton />}
         </div>
       </div>
     );
@@ -405,7 +386,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     <LeadDetailProvider value={controller}>
       <div className="space-y-4">
         {back}
-        {failure !== null && <LoadProblem error={failure} onRetry={retry} />}
+        {loadProblem}
         {/*
           From `xl` up a 2x2 grid whose rows share one height (owner 2026-10-23, D-1 in the order of D-6): the lead |
           Potential duplicates, then Owner contact | Property. Narrower, the cards stack at full width (a half card of

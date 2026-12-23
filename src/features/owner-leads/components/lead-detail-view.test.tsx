@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
 // lead page, its survey section and the dialog are the real ones.
@@ -599,5 +600,64 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await answerRead(0, 200, ENTRIES);
       expect(shown("called twice")).toBe(true);
     });
+  });
+});
+
+describe("LeadDetailView, the notice of a read that failed (SV-158)", { timeout: 40_000 }, () => {
+  const focusTarget = () => screen.getByText(en.Session.forbiddenNotice).closest('[tabindex="-1"]');
+  /** The mark gets no answer, and the page, which then reads everything again, is refused. */
+  async function refuseTheReads() {
+    Object.assign(server, { mark: { status: 503 }, lead: 403, survey: 403 });
+    await send();
+    await screen.findByText(en.Session.forbiddenNotice);
+  }
+
+  it("forbidden_theFocusGoesToTheNotice_whenWhatHeldItIsGone", async () => {
+    await openLead();
+    await fillRequalify();
+    within(dialog()).getByRole("checkbox").focus();
+    await refuseTheReads();
+    await waitFor(() => expect(document.activeElement).toBe(focusTarget()));
+    expect(focusTarget()).not.toBeNull();
+  });
+
+  it("forbidden_theFocusStaysOnAControlOutsideThePage", async () => {
+    const menu = document.body.appendChild(document.createElement("button"));
+    menu.focus();
+    try {
+      Object.assign(server, { lead: 403, survey: 403 });
+      showLead();
+      await screen.findByText(en.Session.forbiddenNotice);
+      runPendingEffects();
+      expect(document.activeElement).toBe(menu);
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it("tryAgain_whileItReads_saysSo_andASecondFailureIsReadOutAgain", async () => {
+    server.lead = 503;
+    showLead();
+    const failed = en.OwnerLeads.errors.loadFailed;
+    const alert = (await screen.findByText(failed)).closest('[role="alert"]');
+    const button = screen.getByRole("button", { name: en.OwnerLeads.errors.retry });
+    button.focus();
+    let answerLead = (): void => undefined;
+    server.leadGate = new Promise<void>((resolve) => (answerLead = resolve));
+    await act(async () => void fireEvent.click(button));
+    expect([button.textContent, button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([
+      en.OwnerLeads.detail.loading,
+      "true",
+      "true",
+    ]);
+    expect(document.activeElement).toBe(button);
+
+    await act(async () => answerLead());
+    await waitFor(() => expect(button.textContent).toBe(en.OwnerLeads.errors.retry));
+    expect([button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([null, null]);
+    const again = screen.getByText(failed).closest('[role="alert"]');
+    expect([again !== null, again === alert]).toEqual([true, false]);
+    runPendingEffects();
+    expect(document.activeElement).toBe(button);
   });
 });
