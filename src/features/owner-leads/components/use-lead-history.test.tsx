@@ -56,10 +56,7 @@ describe("useLeadHistory", () => {
 
   it("a late 404 of the lead before says nothing about the one opened since (SV-158)", async () => {
     let answerFirst = (value: ReturnType<typeof refused>): void => void value;
-    vi.mocked(getLeadHistory).mockImplementation((leadId) =>
-      leadId === "L1" ? new Promise((resolve) => (answerFirst = resolve)) : Promise.resolve(answer(`of ${leadId}`)),
-    );
-    vi.mocked(readHistoryPage).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getLeadHistory).mockReturnValue(new Promise((resolve) => (answerFirst = resolve)));
     const { result, rerender } = renderHook(({ leadId }) => useLeadHistory("U1", leadId), { initialProps: { leadId: "L1" } });
     let first: ReturnType<typeof result.current.open> = Promise.resolve(null);
     act(() => void (first = result.current.open()));

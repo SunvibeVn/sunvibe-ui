@@ -673,4 +673,17 @@ describe("LeadDetailView, the notice of a read that failed (SV-158)", { timeout:
     const title = await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(document.activeElement).toBe(title));
   });
+
+  it("tryAgain_thatIsForbidden_handsTheFocusToTheNotice", async () => {
+    server.lead = 503;
+    showLead();
+    const button = await screen.findByRole("button", { name: en.OwnerLeads.errors.retry });
+    button.focus();
+    server.lead = 403;
+    await act(async () => void fireEvent.click(button));
+    await screen.findByText(en.Session.forbiddenNotice);
+    await waitFor(() => expect(document.activeElement).toBe(focusTarget()));
+    expect(focusTarget()).not.toBeNull();
+    expect(screen.queryByRole("button", { name: en.OwnerLeads.errors.retry })).toBeNull();
+  });
 });

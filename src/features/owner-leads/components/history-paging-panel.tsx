@@ -8,7 +8,6 @@ import { useFocusHandover } from "@/features/lead-shared/client";
 
 import type { LeadUiError } from "../lib/lead-ui-error";
 
-
 type HistoryPagingPanelProps = {
   /** The entries on the page and those of the lead, as far as the page knows. */
   shown: number;
