@@ -235,7 +235,8 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * re-read reads the marks again. "Earlier listings and takedowns" reads on its own, on each re-read too.
  *
  * The page reads the revision's photo list once for all its sections (listing-publish E06-S13, spec section 6, E06S13-P14):
- * with the first reads and on each re-read in place, for "Photos" and for the added photos of the difference.
+ * with the first reads and on each re-read in place, for "Photos", the added photos of the difference and the photos a
+ * return names.
  */
 export function RevisionReviewView({ listingId, revisionNo }: { listingId: string; revisionNo: string }) {
   const t = useTranslations("ListingPublish");
@@ -402,6 +403,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
           held={rereading}
           onOutcome={decisionAnswered}
           marks={marks}
+          photos={photos}
         />
       </ReviewSection>
     );

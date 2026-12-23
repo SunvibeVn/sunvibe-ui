@@ -13,6 +13,8 @@ type NamedPhotoListProps = {
   listingId: string;
   /** What the photos are: "Added photos:". */
   titleKey: ListingKey;
+  /** A sentence about them, under the title. */
+  noteKey?: ListingKey;
   /** The photos an answer names, by id. */
   photoIds: readonly string[];
   /** The list the photos are in. */
@@ -26,7 +28,7 @@ type NamedPhotoListProps = {
  * E06-S13, spec section 6, E06S13-P20): the added and the removed photos of the live difference and the photos a decision
  * did not accept. Only this part waits or fails with the read of that list. Nothing when no photo is named.
  */
-export function NamedPhotoList({ listingId, titleKey, photoIds, photos, readElsewhere = false }: NamedPhotoListProps) {
+export function NamedPhotoList({ listingId, titleKey, noteKey, photoIds, photos, readElsewhere = false }: NamedPhotoListProps) {
   const t = useTranslations("ListingPublish");
   const titleId = useId();
   const { model, outdated, retry, onRetry } = photos;
@@ -38,6 +40,7 @@ export function NamedPhotoList({ listingId, titleKey, photoIds, photos, readElse
       <h3 id={titleId} className="text-sm font-semibold text-slate-900">
         {t(titleKey)}
       </h3>
+      {noteKey !== undefined && <p className="text-sm text-slate-700">{t(noteKey)}</p>}
       {model === null && (
         <p role={readElsewhere ? undefined : "status"} className="text-sm text-slate-500">
           {t("photos.loading")}

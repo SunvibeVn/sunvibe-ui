@@ -9,7 +9,7 @@ import { type DecisionFormValues, requestBody } from "./review-decision-form";
 import { HANDLING_MISMATCH_KEY, ineligibilityKey } from "./review-text";
 import type { ListingKey } from "./revision-text";
 
-/** The refusals of a decision, each with its one sentence (spec section 6, E06S4-P13; E06-S9's two last). */
+/** The refusals of a decision, each with its one sentence (spec section 6, E06S4-P13; then E06-S9's two and E06-S13's). */
 export type ReviewDecisionAnswer =
   | "decisionIncomplete"
   | "noteInvalid"
@@ -23,7 +23,8 @@ export type ReviewDecisionAnswer =
   | "archived"
   | "failed"
   | "handlingMismatch"
-  | "handlingNoteInvalid";
+  | "handlingNoteInvalid"
+  | "photoNotInRevision";
 
 /**
  * A decision's outcome: `decided`; `invalid` when the schema refuses the values and nothing is sent; `refused` with its
@@ -62,6 +63,7 @@ export const DECISION_ANSWER_KEYS: Record<ReviewDecisionAnswer, ListingKey> = {
   failed: "review.decision.answers.failed",
   handlingMismatch: HANDLING_MISMATCH_KEY,
   handlingNoteInvalid: "review.decision.answers.handlingNoteInvalid",
+  photoNotInRevision: "review.decision.answers.photoNotInRevision",
 };
 
 /**
@@ -104,6 +106,8 @@ function outcomeOfRefusal(result: Exclude<ApiResult<ListingRevisionChange>, { ok
     const answer = Object.hasOwn(REREAD_409, code) ? (REREAD_409[code] as ReviewDecisionAnswer) : "failed";
     return { kind: "reread", answer, reasonKeys: [] };
   }
+  // A named photo is not in the revision (listing-publish E06-S13): the values stay, and nothing is read again.
+  if (result.status === 422 && result.code === "PHOTO_NOT_IN_REVISION") return { kind: "refused", answer: "photoNotInRevision", reasonKeys: [] };
   return { kind: "refused", answer: "failed", reasonKeys: [] };
 }
 

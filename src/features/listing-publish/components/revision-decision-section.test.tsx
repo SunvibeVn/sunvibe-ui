@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,15 +6,19 @@ import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
 import type { RevisionDecisionInput } from "../lib/revision-decision-model";
-import type { ListingRevisionChange, ListingRevisionDecision } from "../types";
+import type { ListingPhotoItem, ListingRevisionChange, ListingRevisionDecision, ListingRevisionPhotos } from "../types";
 
-// The edge only: the decision read and the copy, so no request leaves the test.
+// The edges only: the decision read, the copy, the decided revision's photo list and the images, so no request leaves
+// the test.
 vi.mock("../services/review-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/review-api")>()),
   getListingRevisionDecision: vi.fn(),
   copyListingRevision: vi.fn(),
 }));
+vi.mock("../services/photo-api", () => ({ getListingRevisionPhotos: vi.fn() }));
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn(() => new Promise<never>(() => undefined)) }));
 
+import { getListingRevisionPhotos } from "../services/photo-api";
 import { copyListingRevision, getListingRevisionDecision } from "../services/review-api";
 
 import { RevisionDecisionSection } from "./revision-decision-section";
@@ -160,5 +164,93 @@ describe("RevisionDecisionSection (listing-publish US-4 AC-6, US-2 AC-6, spec se
 
     expect(await within(region()).findByText(note)).toBeTruthy();
     expect(region().querySelector("b, a, img")).toBeNull();
+  });
+});
+
+describe("RevisionDecisionSection and the photos not accepted (listing-publish E06-S13, US-4 AC-6, spec section 6, S13-AC-12)", () => {
+  const TITLE = "Photos not accepted";
+  const NOT_COPIED = "These photos are not copied into a new version.";
+  const PHOTO: ListingPhotoItem = {
+    photoId: "P1",
+    status: "READY",
+    rejectionReason: null,
+    processingDelayed: false,
+    spaceLabel: "LIVING_ROOM",
+    caption: null,
+    capturedOn: "2026-11-20",
+    photographerId: "S1",
+    photographerName: null,
+    addedAt: "2026-11-20T03:00:00Z",
+    uploadDeadline: null,
+    sizeBytes: 4,
+    cover: false,
+  };
+  const LIST = ok<ListingRevisionPhotos>({
+    revisionNo: 2,
+    photos: [PHOTO, { ...PHOTO, photoId: "P2", spaceLabel: "KITCHEN" }, { ...PHOTO, photoId: "P3", spaceLabel: "BEDROOM" }],
+    consent: { interior: true, exterior: true, advertisingAllowed: true },
+    limit: 20,
+    mayUpload: false,
+    intakePaused: false,
+    servingEnabled: true,
+  });
+  const NAMING = ok<ListingRevisionDecision>({ ...RETURNED, changeReasons: ["PHOTO_NOT_ACCEPTED"], notAcceptedPhotoIds: ["P2", "P3"] });
+  /** The named photos, by the name of the button that opens each and its space; null with no such list. */
+  const named = () => {
+    const list = within(region()).queryByRole("list", { name: TITLE });
+    if (list === null) return null;
+    return within(list)
+      .getAllByRole("listitem")
+      .map((tile) => `${within(tile).getByRole("button").getAttribute("aria-label")}, ${tile.querySelector("span")?.textContent}`);
+  };
+
+  beforeEach(() => {
+    vi.mocked(getListingRevisionDecision).mockReset().mockResolvedValue(NAMING);
+    vi.mocked(copyListingRevision).mockReset();
+    vi.mocked(getListingRevisionPhotos).mockReset();
+  });
+
+  it("revisionDecisionSection_namedPhotos_tilesAndNotCopied: the photos the reviewer named show as tiles under the reasons, under their number in the decided revision, with the sentence that they are not copied", async () => {
+    const list = deferred<ApiResult<ListingRevisionPhotos>>();
+    vi.mocked(getListingRevisionPhotos).mockReturnValueOnce(list.promise);
+    renderSection();
+    expect(await within(region()).findByText(TITLE)).toBeTruthy();
+    expect([within(region()).getByRole("status").textContent, named()]).toEqual(["Loading the photos…", null]);
+
+    await act(async () => list.resolve(LIST));
+    expect(named()).toEqual(["Open photo 2, Kitchen", "Open photo 3, Bedroom"]);
+    const reason = within(region()).getByText(v.changeReasons.PHOTO_NOT_ACCEPTED);
+    const sentence = within(region()).getByText(NOT_COPIED);
+    const note = within(region()).getByText(s.note);
+    expect([
+      Boolean(reason.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING),
+      Boolean(sentence.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ]).toEqual([true, true]);
+    expect(vi.mocked(getListingRevisionPhotos).mock.calls).toEqual([[LISTING_ID, 2]]);
+  });
+
+  it("revisionDecisionSection_noNamedPhoto_noListRead: a decision that names no photo reads no list and says nothing of photos", async () => {
+    vi.mocked(getListingRevisionPhotos).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(getListingRevisionDecision).mockResolvedValue(ok({ ...RETURNED, changeReasons: ["PHOTO_OUTSIDE_CONSENT"] }));
+    renderSection();
+    expect(await within(region()).findByText(v.changeReasons.PHOTO_OUTSIDE_CONSENT)).toBeTruthy();
+    await act(async () => undefined);
+    expect([within(region()).queryByText(TITLE), within(region()).queryByText(NOT_COPIED)]).toEqual([null, null]);
+    expect(getListingRevisionPhotos).not.toHaveBeenCalled();
+  });
+
+  it("revisionDecisionSection_photosFail_restShownWithTryAgain: when the list cannot be read its part alone says so, and the reasons, the note and the copy stay; 'Try again' reads the list alone, and the focus stays in the section", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(http(500, "INTERNAL_ERROR")).mockResolvedValueOnce(LIST);
+    renderSection();
+    expect((await within(region()).findByRole("alert")).textContent).toBe("The photos could not be loaded.");
+    for (const text of [v.changeReasons.PHOTO_NOT_ACCEPTED, s.note, NOT_COPIED]) expect(within(region()).getByText(text)).toBeTruthy();
+    expect(within(region()).getByRole("button", { name: s.copy })).toBeTruthy();
+
+    const tryAgain = within(region()).getByRole("button", { name: "Try again" });
+    tryAgain.focus();
+    await act(async () => fireEvent.click(tryAgain));
+    expect([within(region()).queryByRole("alert"), named()]).toEqual([null, ["Open photo 2, Kitchen", "Open photo 3, Bedroom"]]);
+    expect(document.activeElement).toBe(within(region()).getByRole("heading", { name: s.heading }));
+    expect([vi.mocked(getListingRevisionPhotos).mock.calls.length, vi.mocked(getListingRevisionDecision).mock.calls.length]).toEqual([2, 1]);
   });
 });

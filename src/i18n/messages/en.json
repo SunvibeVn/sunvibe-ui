@@ -3355,6 +3355,8 @@
       "reasons": "What needs to change:",
       "groupLine": "Why it was rejected: {group}",
       "note": "Reviewer's note:",
+      "photosNotAccepted": "Photos not accepted",
+      "photosNotCopied": "These photos are not copied into a new version.",
       "copy": "Copy into a new draft",
       "copying": "Copying…",
       "rejected": "This revision was rejected and cannot be copied. You may start a new draft.",
@@ -3522,8 +3524,14 @@
         "handlingNote": "Handling reason",
         "handlingNoteCount": "{count, number} / 1,000",
         "handlingNoteMarks": "The handling reason covers every open takedown mark of this unit:",
+        "photos": {
+          "hint": "If only the label, the day or the caption is wrong, choose \"Information is missing.\" or \"Other\" and say it in the note.",
+          "which": "Which photos are not accepted?",
+          "required": "Choose at least one photo."
+        },
         "submit": "Send decision",
         "answers": {
+          "photoNotInRevision": "A photo you named is not in this revision. Reload the page and choose again.",
           "handlingNoteInvalid": "The handling reason is too long or holds a character that cannot be stored.",
           "decisionIncomplete": "Complete the decision: choose what it needs and write a note.",
           "noteInvalid": "The note is too long or holds a character that cannot be stored.",

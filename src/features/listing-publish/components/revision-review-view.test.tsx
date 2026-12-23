@@ -735,6 +735,19 @@ describe("RevisionReviewView and the photos (listing-publish E06-S13, US-4 AC-2,
     expect(openNames("Photos")).toEqual(["Open photo 1", "Open photo 2"]);
   });
 
+  it("revisionReviewView_photoNotAccepted_namesPhotosOfThatList: the decision form offers the photos of the list the page read, and the return names the chosen one", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(listOf("P1", "P2")).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(decideListingRevision).mockReturnValue(new Promise(() => undefined));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.NEEDS_CHANGES }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: v.changeReasons.PHOTO_NOT_ACCEPTED }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Living room, photo 2" }));
+    fireEvent.click(screen.getByRole("button", { name: v.decision.submit }));
+    await waitFor(() => expect(decideListingRevision).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(decideListingRevision).mock.calls[0]?.[2]).toMatchObject({ changeReasons: ["PHOTO_NOT_ACCEPTED"], notAcceptedPhotoIds: ["P2"] });
+    expect(getListingRevisionPhotos).toHaveBeenCalledTimes(1);
+  });
+
   it("revisionReviewView_photoRetry_onlyTheListRead: 'Try again' of the photos reads the photo list alone; no other read of the page runs again", async () => {
     vi.mocked(getListingRevisionPhotos)
       .mockResolvedValueOnce({ ok: false, kind: "network" })
