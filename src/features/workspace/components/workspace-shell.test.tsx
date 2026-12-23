@@ -79,11 +79,11 @@ describe("WorkspaceShell: the gate, the frame and the page (acquisition-owner-le
     expect(screen.queryByRole("heading", { name: "Stub page" })).toBeNull();
   });
 
-  it("workspaceShell_saleAtOwnerLeads_frameFourItemsAndPage: a SALE gets the header with Sign Out, the menu's four links in order and the page inside main", () => {
+  it("workspaceShell_saleAtOwnerLeads_frameFiveItemsAndPage: a SALE gets the header with Sign Out, the menu's five links in order and the page inside main", () => {
     showAs(["SALE"], "/workspace/owner-leads");
 
     expect(within(screen.getByRole("banner")).getByRole("button", { name: SIGN_OUT })).toBeTruthy();
-    expect(menuLinks()).toEqual(["SUPPLY LEADS", "SURVEYS", "AGREEMENTS", "RECONFIRMATIONS"]);
+    expect(menuLinks()).toEqual(["SUPPLY LEADS", "SURVEYS", "AGREEMENTS", "LISTINGS", "RECONFIRMATIONS"]);
     expect(within(screen.getByRole("main")).getByRole("heading", { level: 1, name: "Stub page" })).toBeTruthy();
     expect(screen.queryByText(FORBIDDEN_TITLE)).toBeNull();
   });
@@ -105,11 +105,11 @@ describe("WorkspaceShell: the gate, the frame and the page (acquisition-owner-le
 });
 
 describe("WorkspaceShell for a user whose only workspace role is LISTING_REVIEWER (listing-publish E06-S4, E06S4-D16)", () => {
-  it("workspaceShell_reviewerOnlyAtOwnerLeads_frameOneItemForbidden: the frame with LISTING REVIEWS alone and the 403 screen inside main, no page", () => {
+  it("workspaceShell_reviewerOnlyAtOwnerLeads_frameTwoItemsForbidden: the frame with LISTINGS and LISTING REVIEWS and the 403 screen inside main, no page", () => {
     showAs(["LISTING_REVIEWER"], "/workspace/owner-leads");
 
     expect(within(screen.getByRole("banner")).getByRole("button", { name: SIGN_OUT })).toBeTruthy();
-    expect(menuLinks()).toEqual(["LISTING REVIEWS"]);
+    expect(menuLinks()).toEqual(["LISTINGS", "LISTING REVIEWS"]);
     expect(within(screen.getByRole("main")).getByText(FORBIDDEN_TITLE)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Stub page" })).toBeNull();
   });
@@ -118,8 +118,52 @@ describe("WorkspaceShell for a user whose only workspace role is LISTING_REVIEWE
     showAs(["LISTING_REVIEWER"], "/workspace/listings/reviews");
 
     expect(within(screen.getByRole("banner")).getByRole("button", { name: SIGN_OUT })).toBeTruthy();
-    expect(menuLinks()).toEqual(["LISTING REVIEWS"]);
+    expect(menuLinks()).toEqual(["LISTINGS", "LISTING REVIEWS"]);
     expect(within(screen.getByRole("main")).getByRole("heading", { level: 1, name: "Stub page" })).toBeTruthy();
     expect(screen.queryByText(FORBIDDEN_TITLE)).toBeNull();
+  });
+});
+
+/** The names of the menu links that carry `aria-current="page"`. */
+const currentMenuLinks = () =>
+  within(screen.getByRole("navigation", { name: MENU }))
+    .getAllByRole("link")
+    .filter((link) => link.getAttribute("aria-current") === "page")
+    .map((link) => link.textContent);
+
+describe("WorkspaceShell: one current menu link on the listing pages (listing-publish E06-S16a, E06S16a-D11 pins)", () => {
+  it("workspaceShell_saleAtReconfirmations_oneCurrentLink: a SALE at the listings to reconfirm has RECONFIRMATIONS as the only current link", () => {
+    showAs(["SALE"], "/workspace/listings/reconfirmations");
+
+    expect(currentMenuLinks()).toEqual(["RECONFIRMATIONS"]);
+  });
+
+  it("workspaceShell_reviewerOnlyAtReviewQueue_oneCurrentLink: a reviewer-only user at the review queue has LISTING REVIEWS as the only current link", () => {
+    showAs(["LISTING_REVIEWER"], "/workspace/listings/reviews");
+
+    expect(currentMenuLinks()).toEqual(["LISTING REVIEWS"]);
+  });
+});
+
+describe("WorkspaceShell: the current link with the LISTINGS item (listing-publish E06-S16a, E06S16a-D11, UT-10)", () => {
+  it("workspaceShell_adminAtListingPages_oneCurrentLink: ADMIN at the list, a listing, the two listing lists of the menu and a review page has exactly one current link, the longest href the address holds", () => {
+    for (const [pathname, current] of [
+      ["/workspace/listings", "LISTINGS"],
+      ["/workspace/listings/01JG000000000000000000000L", "LISTINGS"],
+      ["/workspace/listings/reconfirmations", "RECONFIRMATIONS"],
+      ["/workspace/listings/reviews", "LISTING REVIEWS"],
+      ["/workspace/listings/01JG000000000000000000000L/revisions/2/review", "LISTINGS"],
+    ]) {
+      const { unmount } = showAs(["ADMIN"], pathname);
+
+      expect(currentMenuLinks()).toEqual([current]);
+      unmount();
+    }
+  });
+
+  it("workspaceShell_reviewerOnlyAtReviewPage_listingsCurrent: a reviewer-only user at a revision's review page has LISTINGS as the only current link", () => {
+    showAs(["LISTING_REVIEWER"], "/workspace/listings/01JG000000000000000000000L/revisions/2/review");
+
+    expect(currentMenuLinks()).toEqual(["LISTINGS"]);
   });
 });

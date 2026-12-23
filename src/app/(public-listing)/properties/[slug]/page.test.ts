@@ -4,14 +4,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The route's exports only, nothing rendered (listing-detail E07-S1 spec U-12 and the order of E07S1-D11). The edges are
 // replaced: the web switch, Next's answers, the feature's server code and the server translator.
-const { flag } = vi.hoisted(() => ({ flag: { enabled: true } }));
+const { flag } = vi.hoisted(() => ({ flag: { enabled: true, contact: null as ListingCompanyContact | null } }));
 
 vi.mock("@/config/public-env", () => ({
   publicEnv: {
     get listingPublicReadEnabled() {
       return flag.enabled;
     },
-    listingCompanyContact: null,
+    get listingCompanyContact() {
+      return flag.contact;
+    },
   },
 }));
 vi.mock("next/navigation", () => ({
@@ -35,8 +37,10 @@ vi.mock("@/features/listing-detail", () => ({
 vi.mock("next-intl/server", () => ({ getTranslations: vi.fn() }));
 
 import { notFound, permanentRedirect } from "next/navigation";
+import type { ReactElement } from "react";
 
-import { decideListingPage, lookupListing } from "@/features/listing-detail";
+import type { ListingCompanyContact } from "@/config/public-env";
+import { decideListingPage, ListingContactPanel, lookupListing, type PublicListing } from "@/features/listing-detail";
 
 import ListingPage, { ensureStatic, generateMetadata, generateStaticParams, instant } from "./page";
 
@@ -66,6 +70,7 @@ function props(): ListingPageProps {
 describe("the listing route (listing-detail E07-S1 spec E07S1-D11, E07S1-P4, E07S1-P9)", () => {
   beforeEach(() => {
     flag.enabled = true;
+    flag.contact = null;
     paramsRead = false;
     vi.mocked(notFound).mockClear();
     vi.mocked(permanentRedirect).mockClear();
@@ -127,6 +132,22 @@ describe("the listing route (listing-detail E07-S1 spec E07S1-D11, E07S1-P4, E07
     await expect(generateMetadata(props())).rejects.toThrow("permanentRedirect called");
 
     expect(vi.mocked(permanentRedirect).mock.calls).toEqual([[path], [path]]);
+    expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("listingPage_shown_contactPanelGetsConfiguredContactAndCode: a shown listing gives ListingContactPanel the configured company contact and its code (listing-detail US-4 AC-2, AC-5, SV-371 item 1)", async () => {
+    const listing = { code: "TD-7K3M-Q9TX" } as PublicListing;
+    const contact: ListingCompanyContact = { channel: "0236 3 888 999", hours: "8:00 - 20:00", telOrNull: "02363888999" };
+    flag.contact = contact;
+    vi.mocked(decideListingPage).mockResolvedValue({ kind: "show", listing });
+
+    const page = await ListingPage(props());
+
+    const children = page.props.children as ReactElement<{ code?: string; contact?: ListingCompanyContact | null }>[];
+    const panels = children.filter((child) => child.type === ListingContactPanel);
+    expect(panels).toHaveLength(1);
+    expect(panels[0].props.contact).toBe(contact);
+    expect(panels[0].props.code).toBe(listing.code);
     expect(notFound).not.toHaveBeenCalled();
   });
 });

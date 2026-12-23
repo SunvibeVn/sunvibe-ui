@@ -13,6 +13,9 @@ import type { ListingKey } from "../lib/revision-text";
 import { copyListingRevision, getListingRevisionDecision } from "../services/review-api";
 import type { ListingRevisionDecision } from "../types";
 
+import { NamedPhotoList } from "./named-photo-list";
+import { useRevisionPhotos } from "./use-revision-photos";
+
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
 const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
 
@@ -28,6 +31,9 @@ type CopyState = { kind: "idle" } | { kind: "copying" } | { kind: "copied" } | {
  * note as text only), also while a Draft is open, so the Sale keeps it in sight. "Copy into a new draft" for a return,
  * for the assigned Sale, while no revision is open: sent once, then the page reads the listing again. A rejection says
  * why it cannot be copied. Nothing at all for the one 404. The server decides the copy.
+ *
+ * The photos a return does not accept (listing-publish E06-S13, S13-AC-12) show under the reasons, from the decided
+ * revision's photo list, which is read only when the decision names some; that part alone waits or fails with the read.
  */
 export function RevisionDecisionSection({
   listingId,
@@ -60,6 +66,8 @@ export function RevisionDecisionSection({
 
   const current = read !== null && read.revisionNo === revisionNo && read.attempt === attempt ? read.result : null;
   const model = revisionDecisionModel(current, input);
+  // The decided revision's photos, for the named ones alone.
+  const photos = useRevisionPhotos(listingId, model.kind === "ready" && model.photoIds.length > 0 ? model.revisionNo : null, attempt);
   if (model.kind === "none") return null;
 
   const retry = () => setAttempt((count) => count + 1);
@@ -112,6 +120,13 @@ export function RevisionDecisionSection({
             </ul>
           </div>
         )}
+        <NamedPhotoList
+          listingId={listingId}
+          titleKey="decision.photosNotAccepted"
+          noteKey="decision.photosNotCopied"
+          photoIds={model.photoIds}
+          photos={photos}
+        />
         {model.groupKey !== null && <p>{t("decision.groupLine", { group: t(model.groupKey) })}</p>}
         {model.note !== null && (
           <div className="space-y-0.5">
@@ -136,7 +151,7 @@ export function RevisionDecisionSection({
 
   return (
     <section aria-labelledby={headingId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 id={headingId} className="text-base font-semibold text-slate-900">
+      <h2 id={headingId} tabIndex={-1} className="text-base font-semibold text-slate-900 focus:outline-none">
         {t("decision.heading")}
       </h2>
       {body}

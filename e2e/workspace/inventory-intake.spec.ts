@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { type BrowserContext, expect, type Locator, type Page, request, test } from "@playwright/test";
 
 import { API_URL } from "../support/api";
@@ -1160,6 +1162,19 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     return mainArea(page).getByRole("region", { name: "Current revision", exact: true });
   }
 
+  /**
+   * Ticks every box of "Confirm each check": the seven of checklist version 2 (listing-publish E06-S13, BR-6).
+   * `beforeEachTick` runs before each box.
+   */
+  async function tickEveryCheck(decision: Locator, beforeEachTick?: () => Promise<void>): Promise<void> {
+    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
+    await expect(checks).toHaveCount(7);
+    for (const check of await checks.all()) {
+      await beforeEachTick?.();
+      await check.check();
+    }
+  }
+
   test("revisionDraft_partialSaveAndTerms_keptOnReload (RD-14, RD-1, RD-3, listing-publish US-2 AC-1 to AC-3)", async () => {
     expect(REVISION_TITLE).toHaveLength(20);
     const panel = await openRevisionPanel(sale);
@@ -1192,6 +1207,135 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(snapshot.getByText(/^Rent: /)).toBeVisible();
     await expect(terms.getByText("No terms snapshot yet.", { exact: true })).toHaveCount(0);
     await expect(problems.getByRole("listitem")).toHaveCount(1);
+  });
+
+  // The photos of a Draft (listing-publish E06-S11, E06-S13, spec 9.5), on that Draft and E2E-1's agreement (interior Yes,
+  // exterior No): the Sale uploads an interior photo, which is checked, becomes ready (E06-S12) and shows its image, is
+  // refused an exterior one, makes the first the cover and removes it, then is refused a survey photo, so the submissions
+  // below meet no photo. The listing photos are drawn in the page; the survey photo is the file survey-media.spec.ts uploaded
+  // earlier in the same run. No owner POST, so the header's counts are unchanged. The API of this suite runs with listing
+  // uploads and their processing on; it serves the images unless told otherwise.
+  const COVER_PROBLEM = "Choose a cover photo.";
+  const SURVEY_PHOTO = path.join(__dirname, "..", "fixtures", "media", "gps-exif.jpg");
+
+  type DrawnPhoto = { name: string; mimeType: string; buffer: Buffer };
+
+  /** A JPEG of one colour, drawn in the page. */
+  async function drawnPhoto(page: Page, color: string): Promise<DrawnPhoto> {
+    const dataUrl = await page.evaluate((fill) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 960;
+      canvas.height = 720;
+      const context = canvas.getContext("2d");
+      if (context === null) return "";
+      context.fillStyle = fill;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", 0.9);
+    }, color);
+    expect(dataUrl).toMatch(/^data:image\/jpeg;base64,/);
+    return { name: "drawn.jpg", mimeType: "image/jpeg", buffer: Buffer.from(dataUrl.split(",")[1] ?? "", "base64") };
+  }
+
+  /** Fills the open "Add photo" form with a file, drawn or by its path, taken today by the signed-in Sale, and sends it. */
+  async function uploadPhoto(photos: Locator, space: string, file: DrawnPhoto | string): Promise<void> {
+    await photos.getByLabel("Photo file", { exact: true }).setInputFiles(file);
+    // The caller is the photographer unless they choose someone else.
+    await expect(photos.getByRole("combobox", { name: "Photographer", exact: true })).toHaveValue(fixture.sale.id, { timeout: 20_000 });
+    await photos.getByLabel("Capture date", { exact: true }).fill(vietnamToday());
+    await photos.getByRole("combobox", { name: "Space", exact: true }).selectOption({ label: space });
+    for (const statement of [
+      "The photo was taken at this unit.",
+      "The unit was empty when the photo was taken.",
+      "The photo was taken while the photo permission was on.",
+    ]) {
+      await photos.getByRole("checkbox", { name: statement, exact: true }).check();
+    }
+    await button(photos, "Upload photo").click();
+  }
+
+  /**
+   * Opens the "Add photo" form, the page loaded again until the button shows (SV-413, E06-S13 spec 9.5). A page that shows
+   * it already is not loaded again: a load spends a refresh of the session.
+   */
+  async function openAddPhoto(page: Page, photos: Locator): Promise<void> {
+    const add = button(photos, "Add photo");
+    await expect(async () => {
+      if (!(await add.isVisible())) await page.reload();
+      await expect(add).toBeVisible({ timeout: 10_000 });
+    }).toPass({ intervals: [5_000], timeout: 60_000 });
+    await add.click();
+  }
+
+  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, AC-4, S11-AC-17, E06S11-D17, S13-AC-20)", async () => {
+    // The intake may open only after a minute of reloads and the photo's check may take another: more than the file's limit.
+    test.setTimeout(240_000);
+    const panel = await openRevisionPanel(sale);
+    const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
+    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
+    await expect(photos.getByText("Exterior photos: not allowed", { exact: true })).toBeVisible();
+
+    // An interior photo is received, checked and ready without a reload. The revision's problems follow the end of its check
+    // by themselves: the missing cover beside the missing description, and no longer that a photo is not ready.
+    await openAddPhoto(sale, photos);
+    await uploadPhoto(photos, "Living room", await drawnPhoto(sale, "#336699"));
+    const photo = photos.getByRole("listitem");
+    await expect(photo).toHaveCount(1, { timeout: 20_000 });
+    await expect(photo.getByText("Ready", { exact: true })).toBeVisible({ timeout: 60_000 });
+    await expect(photo.getByText("Living room", { exact: true })).toBeVisible();
+    await expect(photo.getByText(`Photographer: ${fixture.sale.name}`, { exact: true })).toBeVisible();
+    await expect(photos.getByText("1 of 20 photos", { exact: true })).toBeVisible();
+    await expect(problems.getByRole("listitem")).toHaveCount(2, { timeout: 20_000 });
+    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible();
+    await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
+
+    // The tile shows the photo itself, read into the page: a broken or blocked image would have no width of its own.
+    const image = photo.getByRole("img", { name: "Living room, photo 1", exact: true });
+    await expect(image).toBeVisible({ timeout: 20_000 });
+    await expect(image).not.toHaveJSProperty("naturalWidth", 0);
+
+    // An exterior photo is refused with the agreement's reason, and none is added.
+    await openAddPhoto(sale, photos);
+    await uploadPhoto(photos, "Exterior", await drawnPhoto(sale, "#996633"));
+    await expect(photos.getByRole("alert").getByText("The agreement does not allow exterior photos.", { exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
+    await button(photos, "Cancel").click();
+    await expect(button(photos, "Upload photo")).toHaveCount(0);
+    await expect(photo).toHaveCount(1);
+
+    // The photo becomes the cover, so only the description is still missing. The button is back once the form is closed.
+    await button(photos, "Cover and order").click();
+    await photos.getByRole("radio", { name: "Cover: Living room, photo 1", exact: true }).check();
+    await button(photos, "Save").click();
+    await expect(button(photos, "Cover and order")).toBeVisible({ timeout: 20_000 });
+    await expect(photo.getByText("Cover", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+
+    // Removed, not as one that breaks the photo rules: no photo is left, and still only the description is missing.
+    await button(photos, "Remove photo 1").click();
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+  });
+
+  test("revisionPhotos_surveyPhotoFile_refused (listing-publish E06-S12, spec 9.5)", async () => {
+    await openRevisionPanel(sale);
+    const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
+
+    await button(photos, "Add photo").click();
+    await uploadPhoto(photos, "Living room", SURVEY_PHOTO);
+    await expect(
+      photos.getByRole("alert").getByText("This file is a survey photo. Survey photos cannot be used in a listing.", { exact: true }),
+    ).toBeVisible({ timeout: 20_000 });
+
+    // None is added.
+    await button(photos, "Cancel").click();
+    await expect(button(photos, "Upload photo")).toHaveCount(0);
+    await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible();
+    await expect(photos.getByRole("listitem")).toHaveCount(0);
   });
 
   test("revisionSubmit_phoneInDescription_refusedWithItsRule (RD-14, RD-4, RD-5, listing-publish US-2 AC-4, E-4)", async () => {
@@ -1368,10 +1512,45 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(list.getByRole("link", { name: listingCode, exact: true })).toHaveCount(0);
   });
 
+  test("listings_menuFilterAndHistoryLink_historyFocused (listing-publish US-7 AC-5, US-10 AC-1, E06S16a-D11, D13)", async () => {
+    // The menu item leads to the list, the current link; this listing was validly confirmed today, so "Not due" keeps it.
+    expect(listingCode).toMatch(/^TD-/);
+    await sale.goto("/workspace/owner-leads");
+    const menu = sale.getByRole("navigation", { name: T.menuLabel });
+    const item = menu.getByRole("link", { name: T.menuListings, exact: true });
+    await expect(item).toBeVisible({ timeout: 20_000 });
+    await item.click();
+    await expect(sale).toHaveURL(/\/workspace\/listings$/, { timeout: 20_000 });
+    await expect(item).toHaveAttribute("aria-current", "page");
+    const list = mainArea(sale);
+    await expect(list.getByRole("heading", { level: 1, name: "Listings", exact: true })).toBeVisible({ timeout: 20_000 });
+    const code = list.getByRole("link", { name: listingCode, exact: true });
+    await expect(code).toBeVisible({ timeout: 20_000 });
+
+    await list.getByRole("combobox", { name: "Reconfirmation", exact: true }).selectOption({ label: "Not due" });
+    await expect(sale).toHaveURL(/[?&]reconfirmationDue=false(&|$)/, { timeout: 20_000 });
+    await expect(code).toBeVisible({ timeout: 20_000 });
+    const listingHref = await code.getAttribute("href");
+    expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
+    const historyAddress = new RegExp(`${listingHref}#history$`);
+
+    // The History link promises the address and the focus on the History heading, not a place on the screen.
+    await list.getByRole("link", { name: `History of ${listingCode}`, exact: true }).click();
+    await expect(sale).toHaveURL(historyAddress, { timeout: 20_000 });
+    const history = mainArea(sale).getByRole("region", { name: "History", exact: true });
+    const heading = history.getByRole("heading", { level: 2, name: "History", exact: true });
+    await expect(heading).toBeFocused({ timeout: 20_000 });
+    await expect(history.getByText("Listing created", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // Every section above "History" has answered: no loading line is left on the page.
+    await expect(sale.getByRole("status").filter({ hasText: /^Loading/ })).toHaveCount(0, { timeout: 20_000 });
+    await expect(heading).toBeFocused();
+    await expect(sale).toHaveURL(historyAddress);
+  });
+
   // The independent review of a submitted revision (listing-publish E06-S4, RV-18, E06S4-P15), on the listing E2E-2
   // created: the SALE completes and submits the open Draft, E2E Admin (neither an author nor the assigned Sale) returns
   // it from "LISTING REVIEWS" after opening the real location, the SALE copies it into a new Draft and submits the copy,
-  // and the ADMIN approves it with the five checks: nothing goes live. Both are already signed in; no owner POST and no
+  // and the ADMIN approves it with every check: nothing goes live. Both are already signed in; no owner POST and no
   // rate-limited path, so the header's counts are unchanged. The terms snapshot is taken from the version in effect of
   // E2E-1's agreement, in effect from the run date (SV-326 (2) is the chain's only calendar dependency). The texts hold no
   // digits and none of listing BR-11's words.
@@ -1490,18 +1669,13 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await button(panel, "Submit for review").click();
     await expect(panel.getByText(/^Submitted .+; the content is locked\.$/)).toBeVisible({ timeout: 20_000 });
 
-    // The ADMIN approves it: the decision waits until the five checks are ticked.
+    // The ADMIN approves it: the decision waits until every check shown is ticked.
     const review = await openReviewFromQueue(admin);
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
     const send = button(decision, "Send decision");
     await expect(send).toBeDisabled();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) {
-      await expect(send).toBeDisabled();
-      await checks.nth(index).check();
-    }
+    await tickEveryCheck(decision, () => expect(send).toBeDisabled());
     await expect(send).toBeEnabled();
     await send.click();
     await expect(review.getByText("Decision recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -1604,9 +1778,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     // The approval tries the put live: the revision becomes the live one, read again in place.
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) await checks.nth(index).check();
+    await tickEveryCheck(decision);
     await button(decision, "Send decision").click();
     await expect(review.getByText("Decision recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(changes.getByText("This revision is the live revision.", { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -1811,6 +1983,73 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     } finally {
       await visitorContext.close();
     }
+  });
+
+  // The staff lookup by code (listing-detail E07-S15b, E2E-1, US-12 AC-1 to AC-3, AC-6; E07S15b-D19, P4), on `next dev`
+  // with the real API: the SALE, on /workspace/listings, finds W-1's live listing from its code as a caller reads it out
+  // and from its public link, then a well-formed code no listing has and an owner request code. Every locator sits inside
+  // the box's region, so a row or a filter of the list page can neither satisfy nor confuse an assertion. No rate-limited
+  // path and no owner POST; it asserts no position on the screen.
+  test("codeLookup_liveListingAndMisses_resultMarksAndUniformSentence (LK-E2E, listing-detail US-12 AC-1 to AC-3, AC-6)", async () => {
+    await openRevisionPanel(sale);
+    const code = ((await mainArea(sale).getByRole("heading", { level: 1 }).textContent()) ?? "").replace(/^Listing /, "");
+    expect(code).toMatch(/^TD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+    const listingHref = new URL(sale.url()).pathname;
+    expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
+    const { baseURL } = test.info().project.use;
+    /** The two caller lines of spec 5.2, by their English rule (E07S15b-D14). */
+    const READ_BACK =
+      "Use the read-back: read back the code, the type and the ward of this listing, then say only what its public page says. Quote a price only with its fee sentence.";
+    const CHANNEL_LINE =
+      "Use the general channel line: read back only the code you typed. Do not say the type, the ward, the state, a reason, the history, that the listing existed, or the Sale's name or number.";
+
+    await sale.goto("/workspace/listings");
+    await expect(mainArea(sale).getByRole("heading", { level: 1, name: "Listings", exact: true })).toBeVisible({ timeout: 20_000 });
+    const lookup = mainArea(sale).getByRole("region", { name: "Find a listing by code", exact: true });
+    const box = lookup.getByRole("textbox", { name: "Listing code or link", exact: true });
+    const marks = lookup.getByRole("heading", { name: "Which line to use", exact: true });
+    const readBack = lookup.getByText(READ_BACK, { exact: true });
+    const channelLine = lookup.getByText(CHANNEL_LINE, { exact: true });
+    const openListing = lookup.getByRole("link", { name: "Open listing", exact: true });
+
+    /** Types the text and presses Find; Find clears the answer before it, and the running line goes when it answers. */
+    async function find(text: string) {
+      await box.fill(text);
+      await lookup.getByRole("button", { name: "Find", exact: true }).click();
+      await expect(lookup.getByRole("status")).toHaveCount(0, { timeout: 20_000 });
+    }
+
+    // 1. The code as a caller reads it out: lower case, spaces in place of the dashes.
+    await find(code.toLowerCase().replaceAll("-", " "));
+    await expect(lookup.getByText(code, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(lookup.getByText("Shown", { exact: true })).toBeVisible();
+    await expect(lookup.getByText("You are the assigned Sale.", { exact: true })).toBeVisible();
+    await expect(openListing).toHaveAttribute("href", listingHref);
+    await expect(lookup.getByRole("link", { name: "Open history", exact: true })).toHaveAttribute("href", `${listingHref}#history`);
+    await expect(marks).toBeVisible();
+    await expect(readBack).toBeVisible();
+    await expect(channelLine).toHaveCount(0);
+
+    // 2. The listing's canonical public address, pasted: the same listing.
+    await find(`${baseURL}/properties/${LISTING_WORDS}-${code.toLowerCase()}`);
+    await expect(lookup.getByText(code, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(openListing).toHaveAttribute("href", listingHref);
+
+    // 3. A well-formed code no listing has: the uniform sentence and the general channel line, no listing.
+    await find("TD-2222-2222");
+    await expect(lookup.getByText("No listing matches this code.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(marks).toBeVisible();
+    await expect(channelLine).toBeVisible();
+    await expect(readBack).toHaveCount(0);
+    await expect(openListing).toHaveCount(0);
+
+    // 4. An owner request code: the pointer to the owner lead queue, and no caller line.
+    await find("SV-2222-2222");
+    await expect(
+      lookup.getByText("This is an owner request code. Look it up in the owner lead queue.", { exact: true }),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(marks).toHaveCount(0);
+    await expect(openListing).toHaveCount(0);
   });
 
   // The report entry is hidden (listing-detail E07-S3, W-2', E07S3-D1, E07S3-D17; US-8 AC-2): on `next dev` with the real
@@ -2074,12 +2313,10 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(earlierLine.getByText(new RegExp(`^${listingCode} · .+ · Other · archived .+$`))).toBeVisible();
     await expect(earlierLine.getByText(/^Complaint · .+ · Not handled yet$/).first()).toBeVisible();
 
-    // "Approve" waits for the handling reason with the five checks ticked; with it the decision is recorded.
+    // "Approve" waits for the handling reason with every check ticked; with it the decision is recorded.
     const decision = review.getByRole("region", { name: "Your decision", exact: true });
     await decision.getByRole("group", { name: "Decision", exact: true }).getByRole("radio", { name: "Approve", exact: true }).check();
-    const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    await expect(checks).toHaveCount(5);
-    for (let index = 0; index < 5; index += 1) await checks.nth(index).check();
+    await tickEveryCheck(decision);
     const handling = decision.getByLabel("Handling reason", { exact: true });
     await expect(handling).toBeVisible({ timeout: 20_000 });
     const send = button(decision, "Send decision");

@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 
-import type { AgreementListings, ListingCreated, ListingDetail } from "../types";
+import type { AgreementListings, ListingCreated, ListingDetail, ListingList } from "../types";
 
-import { createListing, getAgreementListings, getListing } from "./listing-api";
+import { createListing, getAgreementListings, getListing, getListings } from "./listing-api";
 
 /** A fake `callApi` that runs the request against a client recording each call, and answers `answer` as it is. */
 function recording<T>(answer: ApiResult<T>) {
@@ -61,5 +61,29 @@ describe("listing calls (listing-publish E06-S1, spec section 6)", () => {
         options: { params: { path: { agreementId: AGREEMENT_ID } } },
       },
     ]);
+  });
+});
+
+describe("the listing list call (listing-publish E06-S16a, spec section 4.1, UT-6)", () => {
+  it("listingApi_getListings_pathAndQuery: one GET of the collection whose query holds exactly the set filters and the cursor", async () => {
+    const answer: ApiResult<ListingList> = { ok: true, status: 200, replayed: false, data: { items: [], hasMore: false, nextCursor: null } };
+    const { calls, callApi } = recording(answer);
+
+    const result = await getListings(
+      { state: "PAUSED", visible: undefined, reason: "FRESHNESS", cursor: LISTING_ID },
+      { callApi: callApi as never },
+    );
+
+    expect(result).toBe(answer);
+    expect(callApi).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        path: "/api/v1/staff/listings",
+        options: { params: { query: { state: "PAUSED", reason: "FRESHNESS", cursor: LISTING_ID } } },
+      },
+    ]);
+    const options = calls[0].options as { params: { query: Record<string, unknown> } };
+    expect(Object.keys(options.params.query)).toEqual(["state", "reason", "cursor"]);
   });
 });
