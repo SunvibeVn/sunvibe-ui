@@ -57,7 +57,7 @@ after(() => rmSync(temp, { recursive: true, force: true }));
 test("the line names both commits, the command and the counts; the report holds the commits", () => {
   const { status, line, metadata } = run();
   const ui = git(ROOT, "rev-parse", "HEAD");
-  assert.equal(status, 0);
+  assert.equal(status, 0, line);
   assert.match(line, new RegExp(`UI ${ui}\\b`));
   assert.match(line, new RegExp(`server checkout ${head} \\(clean\\)`));
   assert.match(line, /playwright test -c .*playwright\.config\.ts/);
@@ -69,16 +69,16 @@ test("the line names both commits, the command and the counts; the report holds 
 test("a filtered run shows its filter, and a failed one its failures", () => {
   assert.match(run({}, ["--grep", "passes"]).line, /--grep passes .*1 passed, 0 failed, 0 flaky, 0 skipped/);
   const failed = run({ FIXTURE_FAILS: "1" });
-  assert.equal(failed.status, 1);
+  assert.equal(failed.status, 1, failed.line);
   assert.match(failed.line, /\| FAILED: 1 passed, 1 failed, 0 flaky, 1 skipped$/);
 });
 
 test("a run that failed outside its tests, or ran out of time, does not read as a pass", () => {
   const teardown = run({ FIXTURE_TEARDOWN_FAILS: "1" });
-  assert.equal(teardown.status, 1);
+  assert.equal(teardown.status, 1, teardown.line);
   assert.match(teardown.line, /\| FAILED: 2 passed, 0 failed, 0 flaky, 1 skipped, 1 error outside the tests$/);
   const timedOut = run({}, ["--global-timeout=1"]);
-  assert.equal(timedOut.status, 1);
+  assert.equal(timedOut.status, 1, timedOut.line);
   assert.match(timedOut.line, /\| TIMEDOUT: /);
 });
 
