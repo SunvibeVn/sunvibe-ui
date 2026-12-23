@@ -256,7 +256,7 @@ describe("saveBody", () => {
 
     const body = saveBody("identification", content, { expectedVersion: 3, correction: null }, {} as never);
 
-    expect(body.content.spaces?.map((space) => space.code)[0]).toBe("Phòng 101");
+    expect(body.content?.spaces?.map((space) => space.code)[0]).toBe("Phòng 101");
     expect(body.expectedVersion).toBe(3);
   });
 });
