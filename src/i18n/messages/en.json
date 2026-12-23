@@ -3126,6 +3126,16 @@
         "unshowable": "This photo cannot be shown.",
         "unavailable": "Photos are temporarily unavailable."
       },
+      "arrangement": {
+        "title": "Cover and order",
+        "up": "Move up",
+        "upLabel": "Move up: {space}, photo {n}",
+        "down": "Move down",
+        "downLabel": "Move down: {space}, photo {n}",
+        "coverLabel": "Cover: {space}, photo {n}",
+        "save": "Save",
+        "saving": "Saving…"
+      },
       "consent": {
         "interiorOn": "Interior photos: allowed",
         "interiorOff": "Interior photos: not allowed",
