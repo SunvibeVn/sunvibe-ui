@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { use } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next-intl/server", async () => {
   const { createTranslator } = await import("next-intl");
@@ -15,6 +15,8 @@ import { SearchSection } from "./search-section";
 // The search section (marketing-landing home V9-19 spec 2.2): its title and the visitor's account line; no search form,
 // select or sort control (OP-1 a, AC-B3), no "sunvibe" (AC-B10).
 describe("SearchSection", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("searchSection_titleItalicSerif", async () => {
     render(await SearchSection({}));
 
@@ -47,6 +49,15 @@ describe("SearchSection", () => {
     expect(within(line).getByRole("link", { name: "đăng ký" }).getAttribute("href")).toBe("/sign-up");
     expect(within(line).getByRole("link", { name: "đăng nhập" }).getAttribute("href")).toBe("/login");
     expect(wrapped).toEqual(["account"]);
+  });
+
+  // SV-136: while sign-up is closed the visitor's line offers only the log-in page.
+  it("searchSection_signUpClosed_accountLineOnlyLogsIn", async () => {
+    vi.stubEnv("NEXT_PUBLIC_AUTH_SIGNUP_OPEN", "false");
+    render(await SearchSection({ wrapAccount: (line) => <div data-testid="guest-only">{line}</div> }));
+
+    expect(screen.getByTestId("guest-only").textContent).toBe("Tìm không gian nhanh hơn: đăng nhập");
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/login"]);
   });
 
   it("searchSection_noSunvibeText", async () => {

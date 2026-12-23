@@ -15,6 +15,7 @@ export { LogoutButton } from "./components/logout-button";
 export { NoscriptNotice } from "./components/noscript-notice";
 export { ResetPasswordSection } from "./components/reset-password-section";
 export { SessionProvider } from "./components/session-provider";
+export { SignUpClosedNotice } from "./components/sign-up-closed-notice";
 export { SignUpDetailsSection } from "./components/sign-up-details-section";
 export { SignUpEmailForm } from "./components/sign-up-email-form";
 export { SignUpVerifySection } from "./components/sign-up-verify-section";

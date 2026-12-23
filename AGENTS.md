@@ -45,6 +45,9 @@ Next.js 16.4 (App Router, React 19.3) web app for sunvibe.vn. Package manager: n
   surveys/client.ts, off /workspace/surveys.
 - src/components/{ui,layout,brand,icons}: shared components. src/lib/api: typed fetch client.
   src/config: env.ts (server env), public-env.ts (NEXT_PUBLIC_*), site.ts, navigation.ts.
+  Sign-up is closed in a production build unless NEXT_PUBLIC_AUTH_SIGNUP_OPEN is exactly "true" (publicEnv.signUpOpen,
+  SV-136): every /sign-up page is then one notice and no page links there. src/sign-up-links.test.ts lists every file that
+  names a sign-up address; next dev and tests are open unless it is "false".
   src/proxy.ts: Next 16 proxy (redirects from the sign-in hint cookie only; no refresh, no token, no API call).
 - next.config.ts enables cacheComponents and partialPrefetching. Read the Next 16 docs in
   node_modules/next/dist/docs/ before using caching, proxy or Server Action APIs.

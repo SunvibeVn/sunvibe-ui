@@ -6,7 +6,8 @@ import { expect, test, type Page } from "@playwright/test";
 // of a signed-in page whose session cannot be read. What stands behind a session is left to the suites that sign in.
 //
 // Runs on `next dev` and on a build: E2E_SERVER=production npm run e2e -- --grep @production. It signs nobody in and
-// keeps only the throwaway hint cookie.
+// keeps only the throwaway hint cookie. /sign-up is the closed notice on the build of @production (SV-136) and the form on
+// `next dev` and on the build of @sign-up-open-build.
 
 /** The hint cookie (browser-cookies.ts): `__Host-` only on a production build. Its value is never checked on the server. */
 const HINT_COOKIE = `${process.env.E2E_SERVER === "production" ? "__Host-" : ""}sv_signed_in=throwaway-generation`;
@@ -27,7 +28,7 @@ function watchMissing(page: Page): string[] {
 }
 
 for (const path of ["/", "/list-with-us", "/login", "/sign-up", "/forgot-password", "/khong-co-trang-nay"]) {
-  test(`pageMessages_${path}_noTextIsMissing @production`, async ({ page }) => {
+  test(`pageMessages_${path}_noTextIsMissing @production${path === "/sign-up" ? " @sign-up-open-build" : ""}`, async ({ page }) => {
     const missing = watchMissing(page);
 
     await page.goto(path);
