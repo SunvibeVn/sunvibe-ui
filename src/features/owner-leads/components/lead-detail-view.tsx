@@ -133,14 +133,23 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory]);
 
-  /** The user's role no longer opens leads: the notice, and the reason typed for a requalification, which cannot be sent, goes (SV-158). */
+  /**
+   * Shows the forbidden notice: the user's role no longer opens leads. The reason typed for a requalification cannot be
+   * sent any more, so it is dropped (SV-158). Reads still on their way were allowed a moment earlier: the page forgets
+   * the lead and drops them, so neither they nor a late command put the lead back on screen.
+   */
   const showForbidden = useCallback(
     (error: LeadUiError) => {
       if (userId === null) return;
+      newest.current += 1;
+      newestSurvey.current += 1;
+      setLoaded(null);
+      setSurveyLoaded(null);
+      forgetHistory();
       tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
       setProblem({ userId, leadId, error });
     },
-    [userId, leadId],
+    [userId, leadId, forgetHistory],
   );
 
   const load = useCallback((): Promise<boolean> => {
@@ -215,17 +224,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         if (error === null || userId === null) return;
         const action = detailFailureAction(error);
         if (action === "leave-to-list") leaveToList();
-        else if (action === "forbidden") {
-          // Reads still on their way were allowed a moment earlier: none of them puts the lead back on screen.
-          newest.current += 1;
-          newestSurvey.current += 1;
-          setLoaded(null);
-          setSurveyLoaded(null);
-          forgetHistory();
-          showForbidden(error);
-        }
+        else if (action === "forbidden") showForbidden(error);
       }),
-    [userId, leaveToList, forgetHistory, showForbidden],
+    [userId, leaveToList, showForbidden],
   );
 
   /**

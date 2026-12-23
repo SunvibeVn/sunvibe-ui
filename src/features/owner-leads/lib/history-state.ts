@@ -20,7 +20,7 @@ export type HeldHistory = {
 /** The entries held, oldest first. */
 export const entriesOf = (held: HeldHistory): LeadActivity[] => [...held.read, ...held.added];
 
-/** The number the oldest row held shows: never below 1, also when an entry saved late made the pages longer than counted. */
+/** The number of the oldest row shown: never below 1, also when an entry saved late made the pages longer. */
 export const firstNoOf = (held: HeldHistory): number => Math.max(held.firstNo, 1);
 
 /** How many entries the lead has, as far as the page knows: the number of the newest one held, and never fewer than held. */

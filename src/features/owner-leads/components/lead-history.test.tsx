@@ -54,6 +54,8 @@ const server = {
   refuse: null as number | null,
   /** The next older page is empty, as for a cursor that names no entry, and the read after it fails. */
   unknownCursor: false,
+  /** The next older page holds an entry saved late among the old ones, and the read after it fails. */
+  lateEntry: false,
   /** Holds the reads of the History until it resolves. */
   gate: null as Promise<void> | null,
   /** Holds the reads of the lead until it resolves. */
@@ -103,6 +105,11 @@ async function historyPage(cursor: string | null): Promise<Response> {
   if (server.unknownCursor && cursor !== null) {
     server.refuse = 503;
     return json(200, { items: [], totalElements: server.history.length, hasMore: false, nextCursor: null });
+  }
+  if (server.lateEntry && cursor !== null) {
+    server.refuse = 503;
+    const items = [...server.history.slice(start, end), { ...entry(end), note: "saved late" }].reverse();
+    return json(200, { items, totalElements: server.history.length + 1, hasMore: false, nextCursor: null });
   }
   const answered =
     server.refuse !== null
@@ -209,6 +216,7 @@ beforeEach(() => {
     lead: 200,
     refuse: null,
     unknownCursor: false,
+    lateEntry: false,
     gate: null,
     leadGate: null,
     statusGate: null,
@@ -583,6 +591,33 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
   });
 
+  it("keeps the lead off the page when a command answers after a 403 of the lead", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const changeTo = async (status: LeadStatus) => {
+      await typeEntry("");
+      fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: status } });
+      await save();
+      await waitFor(() => expect(server.status).toBe(status));
+    };
+    // The read after the first change fails: the lead stays, with a retry above it.
+    server.lead = 503;
+    await changeTo("CONTACTED");
+    await screen.findByText(en.OwnerLeads.errors.loadFailed);
+    let answerStatus = (): void => undefined;
+    server.statusGate = new Promise<void>((resolve) => (answerStatus = resolve));
+    await changeTo("ON_HOLD");
+    server.lead = 403;
+    await press(button(en.OwnerLeads.errors.retry));
+    await screen.findByText(en.Session.forbiddenNotice);
+    // The change was allowed a moment earlier; the read it makes fails for another reason.
+    Object.assign(server, { lead: 503, reads: [] });
+    await act(async () => answerStatus());
+    await waitFor(() => expect(server.reads).toContain("lead"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
+  });
+
   const REQUALIFY = { userId: USER, leadId: LEAD, form: "surveyRequalify" } as const;
 
   it("forgets the requalification reason when the 403 of the History comes before the one of the lead (SV-158)", async () => {
@@ -647,6 +682,16 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await waitFor(() => expect(line(H.refreshFailed)).toBeTruthy());
     expect(line(allOf(120))).toBeNull();
     expect(line(newestOf(50, 120))).toBeTruthy();
+  });
+
+  it("numbers the rows from 1 when an entry saved late makes the oldest page longer and the next read fails", async () => {
+    server.history = entries(60);
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.lateEntry = true;
+    await showOlder();
+    await waitFor(() => expect(line(H.refreshFailed)).toBeTruthy());
+    expect(numbers()).toEqual(upTo(1, 61));
   });
 
   it("keeps a run of checklist saves open when older entries make it longer", async () => {
@@ -793,7 +838,10 @@ describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
     await screen.findByText(en.OwnerLeads.errors.generic);
     const newer = keyHeld();
     expect(newer).toContain("called again");
+    server.reads = [];
     await act(async () => answerStatus());
+    // The page that was left reads the lead before it looks at the key.
+    await waitFor(() => expect(server.reads).toContain("lead"));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(keyHeld()).toBe(newer);
   });
