@@ -138,7 +138,7 @@ export async function fillSeedPassword(field: Locator, password: string): Promis
   }, password);
 }
 
-/** Optional ways of `submitLoginForm` and `signIn`; without them both behave as the auth specs expect. */
+/** The option of `submitLoginForm` and `signIn`; without it both behave as the auth specs expect. */
 export type LoginFormOptions = {
   /** Waits for the signed-in `/account` after the 200 (default true); false stops at the 200 (the caller checks). */
   expectAccount?: boolean;
