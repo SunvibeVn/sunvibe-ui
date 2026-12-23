@@ -239,7 +239,7 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     // SV-422. After the public rule, whose header a route left behind may still hold: on equal weight the later one wins.
     const text = css();
     const bar = text.search(/html\[data-workspace-bar\]\s*\{\s*scroll-padding-top:\s*4\.5rem;?\s*\}/);
-    const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*8rem;?\s*\}\s*\}/);
+    const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*9rem;?\s*\}\s*\}/);
     expect(bar).toBeGreaterThan(text.indexOf("html:has([data-site-header])"));
     expect(groups).toBeGreaterThan(bar);
   });

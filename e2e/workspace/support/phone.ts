@@ -8,7 +8,7 @@ import { DESKTOP, PHONE } from "./staff";
 // Every fault of the page is in one message, and the test goes on after it, so one run shows them all.
 
 const CONTROLS = "a[href], button, input, select, textarea, summary";
-/** Enough to walk from the page links into the forms, and well under ten seconds. */
+/** Enough to walk from the page links into the forms. A walk takes a second or two, and a page has several. */
 const TAB_STEPS = 25;
 
 /** The page and each control of its main area stay inside the screen; a strip that scrolls by itself may be longer. */

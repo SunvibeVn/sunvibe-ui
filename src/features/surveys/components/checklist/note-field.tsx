@@ -38,7 +38,7 @@ export function NoteField({
   const rel = problemsUnder(problems, unitPath(panel.group, panel.input, unitKey));
   const stored = panel.storedUnits.get(unitKey);
   return (
-    <div id={fieldAnchor(panel.group, spaceIdOfKey(unitKey), field)} className="scroll-mt-4 md:scroll-mt-2 space-y-1">
+    <div id={fieldAnchor(panel.group, spaceIdOfKey(unitKey), field)} className="md:scroll-mt-2 space-y-1">
       <SurveyTextField
         id={id}
         label={t(`checklist.fields.${field}` as "checklist.fields.generalNote")}

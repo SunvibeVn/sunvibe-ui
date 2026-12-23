@@ -9,7 +9,7 @@ export function EvidencePlaceholder() {
     <section
       id="cl-group-evidence"
       aria-labelledby="cl-group-evidence-title"
-      className="rounded-xl md:scroll-mt-2 border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="rounded-xl max-md:-scroll-mt-4 md:scroll-mt-2 border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
     >
       <h2 id="cl-group-evidence-title" className="text-base font-semibold text-slate-900">
         {t("checklist.panel.groupTitle", { no: 7, name: t("checklist.groups.EVIDENCE") })}

@@ -36,7 +36,7 @@ function Card({ photo, mode, onRemove, onOpen }: CardProps) {
   const holdReason = (reason: string | null) =>
     reason === "SECURITY_INCIDENT" || reason === "CREDENTIAL_EXPOSURE" ? t(`checklist.media.holdReason.${reason}`) : "";
   return (
-    <li id={`photo-${photo.id}`} className="scroll-mt-4 space-y-2 rounded-lg border border-slate-200 bg-white p-2 text-sm md:scroll-mt-2">
+    <li id={`photo-${photo.id}`} className="space-y-2 rounded-lg border border-slate-200 bg-white p-2 text-sm md:scroll-mt-2">
       {photo.canView ? (
         <button
           type="button"

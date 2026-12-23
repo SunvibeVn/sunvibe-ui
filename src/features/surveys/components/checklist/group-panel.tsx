@@ -197,7 +197,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
       {...aboveSaveBar}
-      className={`space-y-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGIN}`}
+      className={`space-y-4 max-md:-scroll-mt-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGIN}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
