@@ -131,7 +131,7 @@ async function command(request: Request, name: string, run: (body: Sent["body"])
   };
   let end: (reply: Reply) => void = () => undefined;
   const held = new Promise<Reply>((resolve) => (end = resolve));
-  server.sent.push({ name, body, at: Math.round(performance.now() - opened), end: (reply = "ok") => act(async () => end(reply)).then(flush) });
+  server.sent.push({ name, body, at: Math.round(performance.now() - opened), end: (reply = "ok") => acted(() => end(reply)) });
   const reply = server.replies.shift() ?? server.always;
   return answered(reply === "hold" ? await held : reply);
 }
@@ -167,6 +167,11 @@ let opened = 0;
 const flush = async () => {
   for (let turn = 0; turn < 8; turn += 1) await act(() => vi.advanceTimersByTimeAsync(0));
 };
+/** Does something to the page and lets what follows from it at this moment happen. */
+async function acted(run: () => void) {
+  await act(async () => run());
+  await flush();
+}
 /** Lets time pass in small steps, so that every answer arrives at the moment it was given. */
 async function wait(ms: number) {
   for (let left = ms; left > 0; left -= 500) {
@@ -199,7 +204,7 @@ async function open() {
   const { rerender } = render(at(mode, id));
   await flush();
   opened = performance.now();
-  const draw = () => act(async () => rerender(at(mode, id))).then(flush);
+  const draw = () => acted(() => rerender(at(mode, id)));
   return {
     leave: () => ((mode = "hidden"), draw()),
     back: () => ((mode = "visible"), draw()),
@@ -218,7 +223,7 @@ const note = (space = 0) => region(3).getAllByRole<HTMLTextAreaElement>("textbox
 const typeNote = (value: string, space = 0) => act(async () => void fireEvent.change(note(space), { target: { value } }));
 const generalNote = () => region(1).getAllByRole<HTMLTextAreaElement>("textbox").at(-1) as HTMLTextAreaElement;
 const typeGeneral = (value: string) => act(async () => void fireEvent.change(generalNote(), { target: { value } }));
-const press = (no: number, name = "Save") => act(async () => void fireEvent.click(region(no).getByRole("button", { name }))).then(flush);
+const press = (no: number, name = "Save") => acted(() => void fireEvent.click(region(no).getByRole("button", { name })));
 const statusOf = (no: number) => region(no).getByRole("status").textContent;
 const conflictOf = (no: number) => region(no).queryByText("This group changed since you opened it. Compare and choose.") !== null;
 const correctionBox = () => region(3).queryByRole("group", { name: "Correction" });
@@ -237,12 +242,12 @@ const edit = (group: ChecklistGroupPath, edits: GroupEdits, created: string[] = 
 let sight: DocumentVisibilityState = "visible";
 const see = (state: DocumentVisibilityState) => {
   sight = state;
-  return act(async () => void document.dispatchEvent(new Event("visibilitychange"))).then(flush);
+  return acted(() => void document.dispatchEvent(new Event("visibilitychange")));
 };
 const outOfSight = () => see("hidden");
 const inSight = () => see("visible");
-const online = () => act(async () => void window.dispatchEvent(new Event("online"))).then(flush);
-const readNow = () => act(async () => void page().reload()).then(flush);
+const online = () => acted(() => void window.dispatchEvent(new Event("online")));
+const readNow = () => acted(() => void page().reload());
 
 /** The checklist with something other than the empty content stored. */
 function storedWith(change: (content: ChecklistContent) => void, overrides: Partial<ChecklistView> = {}): ChecklistView {
