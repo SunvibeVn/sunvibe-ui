@@ -7,7 +7,7 @@ import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
-import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import { checklistDraftKey, checklistUnansweredKey, writeChecklistDraft, writeUnanswered } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { FULL_INPUT, fullContent } from "../../lib/checklist/full-checklist.test-support";
@@ -767,5 +767,39 @@ describe("the error marks of the rows a person ticks or takes back (SV-411)", ()
 
     fireEvent.click(screen.getByRole("button", { name: "Keep P1" }));
     expect(marks()).toEqual(["true", null]);
+  });
+});
+
+describe("while the page's own save has no answer (survey-checklist AS-D4)", () => {
+  /** A G3 draft typed on version 1, the screen on version 2, and, with `out`, a save of `out.group` without an answer. */
+  function openAfterARead(out: { group: "dimensions" | "identification"; cascade: boolean } | null) {
+    const key = { userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "" };
+    const edits = { [unitKey.spaceField("dimensions", P1, "layoutNote")]: "Two rooms" };
+    tabDrafts.set(checklistDraftKey({ ...key, group: "dimensions" }), writeChecklistDraft(1, edits, []));
+    if (out !== null) {
+      const body = { expectedVersion: 1, correction: null, content: FULL_INPUT.dimensions };
+      const save = { id: "S1", ...out, body, pressed: false, sent: { edits, created: [] }, versions: { dimensions: 1 }, notBefore: 0 };
+      tabDrafts.set(checklistUnansweredKey(key), writeUnanswered(save));
+    }
+    openPanel(undefined, { view: viewOf(emptyContent("PARTS"), 2) });
+  }
+  const compareView = () => screen.queryByText("This group changed since you opened it. Compare and choose.");
+
+  it("conflict_ownSaveOut_isNotJudged", () => {
+    openAfterARead({ group: "dimensions", cascade: false });
+    expect(compareView()).toBeNull();
+  });
+
+  it("conflict_cascadeOut_noGroupIsJudged", () => {
+    openAfterARead({ group: "identification", cascade: true });
+    expect(compareView()).toBeNull();
+  });
+
+  it.each([
+    ["no save is out", null],
+    ["the save is of another group", { group: "identification" as const, cascade: false }],
+  ])("conflict_%s_isShown", (_name, out) => {
+    openAfterARead(out);
+    expect(compareView()).not.toBeNull();
   });
 });

@@ -1,8 +1,14 @@
 import type { DraftKey, DraftStore } from "@/features/lead-shared/client";
 
-import { CHECKLIST_GROUP_PATHS, type ChecklistContent, type ChecklistGroupPath, type ChecklistView } from "../../types";
+import {
+  CHECKLIST_GROUP_PATHS,
+  type ChecklistContent,
+  type ChecklistGroupPath,
+  type ChecklistSaveBody,
+  type ChecklistView,
+} from "../../types";
 import { contextOf, type CorrectionReason } from "./correction-rule";
-import { inputOfContent, type GroupContext, type GroupEdits, unitsOfInput } from "./group-input";
+import { inputOfContent, type GroupContext, type GroupEdits, type UnitValue, unitsOfInput } from "./group-input";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
 
@@ -50,6 +56,54 @@ export function checklistCorrectionKey({ userId, leadId, checklistId, group }: C
   return { userId, leadId, form: `checklist:${checklistId}:${group}:correction` };
 }
 
+/** The edits that a save carried, with the entries among them that the user had added. */
+export type SentEdits = { edits: GroupEdits; created: string[] };
+
+/** The group save that left and has no answer yet (survey-checklist AS-D7b): one per checklist, written when it is sent. */
+export type UnansweredSave = {
+  id: string;
+  group: ChecklistGroupPath;
+  body: ChecklistSaveBody[ChecklistGroupPath];
+  /** A G1 save that also changes other groups. */
+  cascade: boolean;
+  /** Sent by the Save button, not by the page. */
+  pressed: boolean;
+  sent: SentEdits;
+  /** The group versions on screen when it was sent. */
+  versions: Partial<Record<ChecklistGroupPath, number>>;
+  /** Not sent again before this time (`performance.now()`), which a 429 named; 0 without one. */
+  notBefore: number;
+};
+
+/** The key of a checklist's unanswered save: in the tab's memory beside the drafts, dropped with them. */
+export function checklistUnansweredKey({ userId, leadId, checklistId }: Omit<ChecklistDraftKey, "group">): DraftKey {
+  return { userId, leadId, form: `checklist:${checklistId}:unanswered` };
+}
+
+export function writeUnanswered(save: UnansweredSave | null): string {
+  return save === null ? "" : JSON.stringify(save);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** The unanswered save of a text, or null for none or an unreadable one. */
+export function readUnanswered(text: string): UnansweredSave | null {
+  if (text === "") return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(parsed) || !isObject(parsed.sent)) return null;
+  const { id, group, body, sent, versions, notBefore } = parsed;
+  if (typeof id !== "string" || typeof notBefore !== "number" || !isObject(body) || !isObject(versions)) return null;
+  if (!isObject(sent.edits) || !Array.isArray(sent.created)) return null;
+  if (!(CHECKLIST_GROUP_PATHS as readonly unknown[]).includes(group)) return null;
+  return parsed as UnansweredSave;
+}
+
 /** Drops the drafts of every group of one checklist (it was submitted, or a photo or snapshot of it is gone, W16-32). */
 export function dropChecklistDrafts(
   store: Pick<DraftStore, "clear">,
@@ -59,6 +113,7 @@ export function dropChecklistDrafts(
     store.clear(checklistDraftKey({ ...key, group }));
     store.clear(checklistCorrectionKey({ ...key, group }));
   }
+  store.clear(checklistUnansweredKey(key));
 }
 
 /** A group's draft: the edits by unit key, the group version they were typed on, and the entries the user created. */
@@ -84,6 +139,39 @@ export function readChecklistDraft(text: string): ChecklistDraft | null {
   if (typeof version !== "number" || typeof edits !== "object" || edits === null || Array.isArray(edits)) return null;
   const keys = Array.isArray(created) ? created.filter((key): key is string => typeof key === "string") : [];
   return { version, edits, created: keys };
+}
+
+/**
+ * The edits after the user changed units: a value equal to the stored one is no edit, nor is a new entry taken away
+ * again. While a save of the group has no answer (`sent`), the server may hold the sent value already, so an edit goes
+ * only when it equals both, and a new entry that was sent stays as a removal (survey-checklist AS-D4).
+ */
+export function applyUnitChanges(
+  draft: SentEdits,
+  changes: readonly (readonly [key: string, value: UnitValue, created?: boolean])[],
+  { storedUnits, sent }: { storedUnits: ReadonlyMap<string, UnitValue>; sent: SentEdits | null },
+): SentEdits {
+  const edits: GroupEdits = { ...draft.edits };
+  let created = [...draft.created];
+  for (const [key, value, isNew] of changes) {
+    const stored = storedUnits.get(key);
+    const wasSent = sent !== null && Object.hasOwn(sent.edits, key);
+    if (storedUnits.has(key) && sameUnit(stored, value) && (!wasSent || sameUnit(sent.edits[key], value))) delete edits[key];
+    else if (!storedUnits.has(key) && value === null && created.includes(key) && !wasSent) {
+      delete edits[key];
+      created = created.filter((entry) => entry !== key);
+    } else edits[key] = value;
+    if (isNew && !created.includes(key)) created.push(key);
+  }
+  return { edits, created };
+}
+
+const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
+
+/** Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). */
+export function dropSettledEdits(draft: SentEdits, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
+  const edits = Object.fromEntries(Object.entries(draft.edits).filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
+  return { edits, created: withEdits(draft.created, edits) };
 }
 
 /** An edit that was not kept, with the space it was typed for: the edit itself is gone when its name is shown. */
@@ -163,6 +251,30 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
     edits[key] = value;
   }
   return { edits, dropped };
+}
+
+/**
+ * A group's draft after the answer to its save (survey-checklist AS-D4): the edits that were sent are stored and go;
+ * what was typed since stays, on the answer's content and version. Null when nothing is left.
+ */
+export function draftAfterAnswer<G extends ChecklistGroupPath>(
+  draft: ChecklistDraft | null,
+  sent: SentEdits,
+  group: G,
+  answer: ChecklistView,
+): { draft: ChecklistDraft | null; dropped: DroppedEdit[] } {
+  if (draft === null) return { draft: null, dropped: [] };
+  const since = Object.fromEntries(
+    Object.entries(draft.edits).filter(([key, value]) => !(Object.hasOwn(sent.edits, key) && sameUnit(sent.edits[key], value))),
+  );
+  const content = answer.groups?.[group]?.content as ChecklistContent[G] | undefined;
+  const ctx = contextOf(answer);
+  const { edits, dropped } = rebaseDraft({ ...draft, edits: since }, group, content, ctx);
+  const names = droppedEdits(dropped, since);
+  if (Object.keys(edits).length === 0) return { draft: null, dropped: names };
+  const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
+  const created = withEdits(draft.created, edits).filter((key) => !stored.has(key));
+  return { draft: { version: answer.groups?.[group]?.version ?? draft.version, edits, created }, dropped: names };
 }
 
 /**

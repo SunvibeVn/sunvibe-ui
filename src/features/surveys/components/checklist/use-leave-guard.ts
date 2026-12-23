@@ -4,18 +4,19 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { tabDrafts } from "@/features/lead-shared/client";
 
-import { checklistDraftKey } from "../../lib/checklist/checklist-draft";
+import { checklistDraftKey, checklistUnansweredKey } from "../../lib/checklist/checklist-draft";
 import { type GuardNavigation, installHistoryGuard } from "../../lib/checklist/history-guard";
 import { hasUnsavedChanges } from "../../lib/checklist/unsaved";
 import { CHECKLIST_GROUP_PATHS } from "../../types";
 
-/** True while a group of the checklist holds edits that were not saved. */
+/** True while a group of the checklist holds edits that were not saved, or a save has no answer yet. */
 export function useUnsavedChanges({ userId, leadId, checklistId }: { userId: string; leadId: string; checklistId: string }): boolean {
   return useSyncExternalStore(
     tabDrafts.subscribe,
     () =>
       hasUnsavedChanges(
         CHECKLIST_GROUP_PATHS.map((group) => tabDrafts.get(checklistDraftKey({ userId, leadId, checklistId, group })) ?? ""),
+        tabDrafts.get(checklistUnansweredKey({ userId, leadId, checklistId })) ?? "",
       ),
     () => false,
   );
