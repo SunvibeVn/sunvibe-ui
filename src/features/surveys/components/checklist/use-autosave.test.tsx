@@ -559,8 +559,8 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
   it("otherName_focusLeavesTheGroup_isSaved5sLater", async () => {
     server.view = visitedByB();
     await open();
-    region(2).getAllByRole("combobox")[0].focus();
     await edit("parts", { [ROUTE]: plain("VALUE", "Front ga") });
+    region(2).getAllByRole("textbox")[0].focus();
     await wait(30_000);
     expect(names()).toEqual([]);
     expect(autosave("parts")).toEqual({ state: "waiting", held: { reason: "other", count: 1 } });
@@ -574,8 +574,8 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
   it("otherNameAndAnIncompleteEntry_focusLeaves_theFinishedOneIsSaved", async () => {
     server.view = visitedByB();
     await open();
-    region(2).getAllByRole("combobox")[0].focus();
     await edit("parts", { [ROUTE]: plain("VALUE", "Front gate"), "parts/totalFloors": sourced("VALUE", null) });
+    region(2).getAllByRole("textbox")[0].focus();
     await wait(10_000);
     // The incomplete entry is the reason shown, and hides that a finished value waits for the focus.
     expect(autosave("parts")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
