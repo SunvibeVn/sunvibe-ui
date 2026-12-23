@@ -14,7 +14,7 @@ const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" 
 describe("formatVnd", () => {
   it("shows a whole amount with dots and the sign, an int64 string exactly", () => {
     expect(formatVnd(12500).replace(/\s/g, " ")).toBe("12.500 ₫");
-    expect(formatVnd("999999999999999").replace(/\s/g, " ")).toBe("999.999.999.999.999 ₫");
+    expect(formatVnd("9007199254740993").replace(/\s/g, " ")).toBe("9.007.199.254.740.993 ₫");
   });
 });
 

@@ -42,7 +42,8 @@ const FIELDS: Readonly<Record<string, RequirementField>> = {
 
 const BOX = "h-4 w-4 accent-violet-600";
 
-type State = { problems: Partial<Record<RequirementField, SurveyProblem>>; message: SurveyDialogMessage | null };
+/** `amount` is the text the problems were found on: its refusal goes when the person changes it. */
+type State = { problems: Partial<Record<RequirementField, SurveyProblem>>; message: SurveyDialogMessage | null; amount?: string };
 const INITIAL: State = { problems: {}, message: null };
 
 type RequirementDialogProps = { onClose(): void; onSaved(): void };
@@ -64,7 +65,7 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
   const [state, dispatch, pending] = useActionState(async (prev: State): Promise<State> => {
     if (saved.current) return prev;
     const problems = validateRequirement(form, { current: lead.intent, leadCreatedAt: lead.createdAt, now: Date.now() });
-    if (Object.keys(problems).length > 0) return { problems, message: null };
+    if (Object.keys(problems).length > 0) return { problems, message: null, amount: form.amount };
     const result = await changeIntent(leadId, toIntentBody(form, { leadVersion: version ?? 0 }));
     if (result.ok) {
       saved.current = true;
@@ -83,7 +84,7 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
       case "session":
         return prev;
       case "fields":
-        return { problems: step.problems, message: null };
+        return { problems: step.problems, message: null, amount: form.amount };
       case "message":
         if (step.reload) await controller.reload();
         return {
@@ -101,12 +102,13 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
 
   const formId = useId();
   const ids = { intent: useId(), amount: useId(), noPrice: useId(), reason: useId(), date: useId(), text: useId() };
+  const sendId = `${ids.amount}-send`;
   const problem = state.problems;
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const unit = priceUnitOf(form.newIntent);
   const amount = amountToSend(form);
   const intentError = problem.newIntent === undefined ? undefined : problemText(t, problem.newIntent);
-  const amountError = problem.amount === undefined ? undefined : problemText(t, problem.amount);
+  const amountError = problem.amount === undefined || state.amount !== form.amount ? undefined : problemText(t, problem.amount);
   const currentKey = intentLabelKey(lead.intent);
   const today = vietnamDate(new Date().toISOString());
 
@@ -177,12 +179,12 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
                 value={form.amount}
                 disabled={form.noPrice}
                 invalid={amountError !== undefined}
-                aria-describedby={describedBy(ids.amount, amountError)}
+                aria-describedby={[describedBy(ids.amount, amountError), amount === null ? undefined : sendId].filter(Boolean).join(" ") || undefined}
                 onChange={(event) => set({ amount: event.target.value })}
               />
             </FormField>
             {/* Always in the page, so a screen reader reads each new amount out; its height is kept while it is empty. */}
-            <p aria-live="polite" className="min-h-4 text-xs text-slate-600">
+            <p id={sendId} aria-live="polite" className="min-h-4 text-xs text-slate-600">
               {amount === null ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) })}
             </p>
           </div>

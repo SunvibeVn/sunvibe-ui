@@ -73,4 +73,31 @@ describe("RequirementDialog", () => {
     expect(line.textContent).toBe("");
     expect(document.querySelector("[aria-live=polite]")).toBe(line);
   });
+
+  it("names the amount it will send as a description of the field, for a person who comes back to it", () => {
+    renderDialog();
+    const amount = screen.getByLabelText(/^Price/) as HTMLInputElement;
+    expect(amount.getAttribute("aria-describedby")).toBeNull();
+
+    fireEvent.change(amount, { target: { value: "12.500" } });
+    const line = document.querySelector("[aria-live=polite]") as HTMLElement;
+    expect(line.id).not.toBe("");
+    expect(amount.getAttribute("aria-describedby")).toBe(line.id);
+  });
+
+  it("drops the refusal of an amount once the person changes it, so it never stands beside the amount to send", async () => {
+    renderDialog();
+    const amount = screen.getByLabelText(/^Price/) as HTMLInputElement;
+    fireEvent.change(amount, { target: { value: "12,5" } });
+    fireEvent.click(document.querySelector("button[type=submit]") as HTMLButtonElement);
+    await vi.waitFor(() => expect(amount.getAttribute("aria-invalid")).toBe("true"));
+
+    fireEvent.change(amount, { target: { value: "12.500" } });
+    expect(amount.getAttribute("aria-invalid")).not.toBe("true");
+    // The other fields keep theirs: nothing about them changed.
+    expect(document.querySelectorAll("[aria-invalid=true]").length).toBeGreaterThan(0);
+
+    fireEvent.change(amount, { target: { value: "12,5" } });
+    expect(amount.getAttribute("aria-invalid")).toBe("true");
+  });
 });
