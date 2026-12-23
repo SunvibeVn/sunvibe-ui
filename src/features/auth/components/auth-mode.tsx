@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { publicEnv } from "@/config/public-env";
 import { AUTH_ROUTES } from "../constants";
 
 const MODES = {
@@ -15,6 +16,11 @@ const MODES = {
   },
 } as const;
 
+/** The panel's copy where there is no mode. */
+const WELCOME = { title: "WELCOME!", text: "Property rentals, for owners and tenants." };
+/** The log-in copy while the build has sign-up closed: it invites nobody to create an account (SV-136). */
+const LOG_IN_ONLY = { title: "WELCOME!", text: "Log in to enjoy a safe, simple experience." };
+
 type Mode = keyof typeof MODES;
 
 /** The mode of the current page; the sign-up steps (`/sign-up/verify`, ...) count as sign-up. */
@@ -23,10 +29,15 @@ function useMode(): Mode | undefined {
   return (Object.keys(MODES) as Mode[]).find((mode) => pathname === mode || pathname.startsWith(`${mode}/`));
 }
 
+function panelCopy(mode: Mode | undefined): { title: string; text: string } {
+  if (!mode) return WELCOME;
+  if (publicEnv.signUpOpen) return MODES[mode];
+  return mode === AUTH_ROUTES.login ? LOG_IN_ONLY : WELCOME;
+}
+
 /** Title and copy in the brand panel. Falls back to a generic welcome on other auth pages. */
 export function AuthPanelCopy() {
-  const mode = useMode();
-  const copy = mode ? MODES[mode] : { title: "WELCOME!", text: "Property rentals, for owners and tenants." };
+  const copy = panelCopy(useMode());
 
   return (
     <div>
@@ -36,10 +47,13 @@ export function AuthPanelCopy() {
   );
 }
 
-/** Log in / Sign up toggle. Renders nothing on auth pages that are not a login or sign-up page. */
+/**
+ * Log in / Sign up toggle. Renders nothing on auth pages that are not a login or sign-up page, nor anywhere while the
+ * build has sign-up closed.
+ */
 export function AuthModeSwitch({ className = "" }: { className?: string }) {
   const mode = useMode();
-  if (!mode) return null;
+  if (!mode || !publicEnv.signUpOpen) return null;
 
   const items = [
     { href: AUTH_ROUTES.login, label: "LOG IN", value: AUTH_ROUTES.login },

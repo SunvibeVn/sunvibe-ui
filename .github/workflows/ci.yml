@@ -115,6 +115,8 @@ jobs:
   # which the build of e2e-production has off. The specs start their own stub of the API on 127.0.0.1:18081
   # (e2e/support/public-listing-stub.ts); the service key below is a made-up word that only the stub reads, not a secret.
   # They sign nobody in. The rules for a public report above hold here too. Not a required check.
+  # The last run is the build with sign-up open (SV-136): e2e-production sets nothing, so its build has it closed, as the
+  # public site has.
   e2e-listing-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -144,6 +146,10 @@ jobs:
           API_BASE_URL: http://127.0.0.1:18081
           LISTING_READ_SERVICE_KEY: e2e-stub-key
           LISTING_READ_VISITOR_IP_HEADER: x-real-ip
+      - run: npm run e2e -- --grep @sign-up-open-build --trace off
+        env:
+          E2E_SERVER: production
+          NEXT_PUBLIC_AUTH_SIGNUP_OPEN: "true"
       - name: Keep the report of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

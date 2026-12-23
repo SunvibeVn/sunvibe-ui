@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { resolveListingCompanyContact, resolveListingPublicRead, resolvePublicApiUrl } from "./public-env";
+import {
+  publicEnv,
+  resolveListingCompanyContact,
+  resolveListingPublicRead,
+  resolvePublicApiUrl,
+  resolveSignUpOpen,
+} from "./public-env";
 
 describe("resolvePublicApiUrl", () => {
   it("falls back to the local API outside production", () => {
@@ -41,6 +47,32 @@ describe("resolveListingPublicRead", () => {
       expect(resolveListingPublicRead(value, false), String(value)).toBe(true);
     }
     expect(resolveListingPublicRead("false", false)).toBe(false);
+  });
+});
+
+// Whether the build offers sign-up (SV-136, SV-140): a public build that nobody configured is closed.
+describe("resolveSignUpOpen", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("resolveSignUpOpen_production_openOnlyOnExactTrue", () => {
+    expect(resolveSignUpOpen("true", true)).toBe(true);
+    for (const value of [undefined, "", "TRUE", " true", "1", "on", "false"]) {
+      expect(resolveSignUpOpen(value, true), String(value)).toBe(false);
+    }
+  });
+
+  it("resolveSignUpOpen_devAndTest_openUnlessExactFalse", () => {
+    for (const value of [undefined, "", "true", "yes"]) {
+      expect(resolveSignUpOpen(value, false), String(value)).toBe(true);
+    }
+    expect(resolveSignUpOpen("false", false)).toBe(false);
+  });
+
+  it("publicEnv_signUpOpen_readsItsVariable", () => {
+    vi.stubEnv("NEXT_PUBLIC_AUTH_SIGNUP_OPEN", undefined);
+    expect(publicEnv.signUpOpen).toBe(true);
+    vi.stubEnv("NEXT_PUBLIC_AUTH_SIGNUP_OPEN", "false");
+    expect(publicEnv.signUpOpen).toBe(false);
   });
 });
 
