@@ -156,7 +156,8 @@ describe("EligibilitySection, the agreement of a unit (brokerage-agreement E05-S
     expect(vi.mocked(getEligibility).mock.calls.map(([leadId]) => leadId)).toEqual(["L1", "L1"]);
     expect(within(region()).getAllByRole("listitem")).toHaveLength(1);
     expect(within(region()).queryByText(m.eligibility.loading)).toBeNull();
-    expect(within(screen.getByRole("dialog")).getByText(m.draft.errors.exists)).toBeTruthy();
+    // The message is drawn after the read has started.
+    expect(await within(screen.getByRole("dialog")).findByText(m.draft.errors.exists)).toBeTruthy();
 
     reread(answered(true, [{ ...free, unfinishedAgreement: true, agreementId: null }]));
     expect(await within(region()).findByText(m.eligibility.inProgress)).toBeTruthy();

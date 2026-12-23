@@ -99,6 +99,25 @@ describe("FeePolicySection (brokerage-agreement E05-S4, BR-7, S4-D14, UF-2)", ()
     expect(screen.queryByText(f.errors.server)).toBeNull();
   });
 
+  it("feePolicySection_tiers_eachAGroupOfItsOwn: every tier is a group named by its place, a renewal's apart, so its fields and its remove button are told from another tier's (SV-314)", () => {
+    const { values } = renderSection();
+    type(field(f.formula), "PERCENT_OF_RENT");
+    fireEvent.click(screen.getByRole("button", { name: f.addTier }));
+    fireEvent.click(screen.getByRole("button", { name: f.addTier }));
+    type(field(f.renewal), "PERCENT_OF_RENT");
+
+    type(within(screen.getByRole("group", { name: "Tier 3" })).getByLabelText(f.tierFrom), "24");
+    type(within(screen.getByRole("group", { name: "Renewal tier 1" })).getByLabelText(f.renewalTierPercent), "20");
+    fireEvent.click(within(screen.getByRole("group", { name: "Tier 2" })).getByRole("button", { name: f.removeTier }));
+
+    expect(values().formula.tiers).toEqual([
+      { fromMonths: "1", percent: "" },
+      { fromMonths: "24", percent: "" },
+    ]);
+    expect(values().renewal.tiers).toEqual([{ fromMonths: "1", percent: "20" }]);
+    expect(screen.queryByRole("group", { name: "Tier 3" })).toBeNull();
+  });
+
   it("feePolicySection_problemsAndServerRefusal_texts: a field's problem shows its text and marks it; a server refusal says to check the fee", () => {
     renderSection({ errors: { dueDays: "dueDays", protectionDays: "protectionDays" }, rejected: true });
 
