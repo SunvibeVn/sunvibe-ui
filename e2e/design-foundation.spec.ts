@@ -11,7 +11,8 @@ import { PATH as LIST_WITH_US, submitButton } from "./support/owner-intake-page"
 // UF-10 (keyboard_focusVisibleAndNotHidden, keyboard_focusFromAboveClearsHeader, focus_forcedColors_outlineStays),
 // UF-11 (controls_phone16px), UF-17 (home_answers200), UF-30 (fonts_vietnameseSubsetLoaded), UF-38
 // (zoom200_noSidewaysScrollNoCutText, zoom200_focusVisibleAndNotHidden), UF-41 (targets_atLeast24pxOrSpaced), V9-19
-// AC-A7 and SV-382 (header_actionsInsetMatchesPrototype).
+// AC-A7 and SV-382 (header_actionsInsetMatchesPrototype), SV-383 (authSwitch_clearOfThePanelCopy), SV-422
+// (zoom400_barsScrollWithThePage).
 // Like every suite it runs as www, so no case sees the test banner (spec R-7).
 //
 // No sign-in, no seed, no POST: it reads rendered pages only. The /list-with-us cases that need the province and ward
@@ -24,6 +25,8 @@ const HINT_COOKIE = `${process.env.E2E_SERVER === "production" ? "__Host-" : ""}
 const NOT_FOUND = "/khong-co-trang-nay";
 const DESKTOP = { width: 1280, height: 720 };
 const ZOOM_200 = { width: 640, height: 360 };
+/** 1280x1024 at 400% zoom. */
+const ZOOM_400 = { width: 320, height: 256 };
 const PHONE = { width: 390, height: 844 };
 const TOLERANCE = 1;
 
@@ -143,6 +146,29 @@ test("header_actionsInsetMatchesPrototype", async ({ page }) => {
       .toBeGreaterThanOrEqual(inset - TOLERANCE);
     const measured = await actions.evaluate((element) => document.documentElement.clientWidth - element.getBoundingClientRect().right);
     expect(Math.abs(measured - inset), `inset ${measured}px at ${width}px (expected ${inset}px)`).toBeLessThanOrEqual(TOLERANCE);
+  }
+});
+
+test("authSwitch_clearOfThePanelCopy", async ({ page }) => {
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ["/login", "/sign-up"]) {
+      await page.goto(path);
+      const floating = page.getByRole("navigation", { name: "Choose log in or sign up" });
+      await expect(floating).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      // The text itself, not its box, which may be wider.
+      const copyRight = await page.locator("aside h2, aside p").evaluateAll((parts) =>
+        Math.max(
+          ...parts.flatMap((part) => {
+            const text = document.createRange();
+            text.selectNodeContents(part);
+            return [...text.getClientRects()].map((line) => line.right);
+          }),
+        ),
+      );
+      expect(((await floating.boundingBox())?.x ?? 0) - copyRight, `${path} at ${width}px`).toBeGreaterThanOrEqual(16);
+    }
   }
 });
 
@@ -399,6 +425,25 @@ test.describe("200% zoom", () => {
     await page.goto(NOT_FOUND);
     await walk(page, (state) => state.description.startsWith("a#") && state.description.includes("Về trang chủ"));
   });
+});
+
+test("zoom400_barsScrollWithThePage", async ({ page }) => {
+  await page.setViewportSize(ZOOM_400);
+  await page.goto("/login");
+  // The suite runs as www, which has no test banner: a bar with its class and mark stands in for it.
+  await page.evaluate(() => {
+    const strip = document.createElement("p");
+    strip.className = "sticky bottom-0";
+    strip.dataset.testEnvironmentNotice = "";
+    strip.textContent = "Strip";
+    document.body.append(strip);
+  });
+  const password = page.getByRole("textbox", { name: "Password" });
+  await password.evaluate((field) => field.scrollIntoView({ block: "center" }));
+  expect((await header(page).boundingBox())?.y ?? 0, "the header is above the window").toBeLessThan(-TOLERANCE);
+  expect((await page.locator("[data-test-environment-notice]").boundingBox())?.y ?? 0, "the strip is below it").toBeGreaterThan(ZOOM_400.height);
+  await password.focus();
+  await walk(page, (state) => state.description.includes("Create an account"));
 });
 
 /** Targets under 24px that are neither inside a line of text nor spaced (WCAG 2.2 SC 2.5.8). */

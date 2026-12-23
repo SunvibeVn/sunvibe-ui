@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Dialog } from "./dialog";
@@ -138,5 +138,67 @@ describe("Dialog closed by the browser", () => {
     expect(dialog.open).toBe(false);
     expect(showModal).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+// SV-422 (b): a dialog that closes by itself often takes its opener along (a photo that left the grid) or finds it
+// disabled (a bulk assignment on its way). The focus stays near that place instead of falling to the top of the page.
+describe("Dialog whose opener cannot take the focus back", () => {
+  type Row = { name: string; disabled?: boolean };
+
+  function Page({ rows, open, mainTakesFocus = false, children }: { rows: readonly Row[]; open: boolean; mainTakesFocus?: boolean; children?: ReactNode }) {
+    return (
+      <>
+        <a href="#top">Header link</a>
+        <main tabIndex={mainTakesFocus ? -1 : undefined}>
+          {rows.map((row) => (
+            <button key={row.name} type="button" disabled={row.disabled}>
+              {row.name}
+            </button>
+          ))}
+          {children}
+          {open && <Dialog open onClose={() => {}} title="Photo">Body</Dialog>}
+        </main>
+      </>
+    );
+  }
+
+  const ALL: readonly Row[] = [{ name: "One" }, { name: "Two" }, { name: "Three" }];
+
+  /** Opens the dialog from the button `from`, then closes it as `after` says. */
+  function closeWith(from: string, after: Parameters<typeof Page>[0]) {
+    const { rerender } = render(<Page rows={ALL} open={false} mainTakesFocus={after.mainTakesFocus} />);
+    screen.getByRole("button", { name: from }).focus();
+    rerender(<Page rows={ALL} open mainTakesFocus={after.mainTakesFocus} />);
+    // What the browser does in a modal dialog; the stub of showModal does not.
+    act(() => (document.activeElement as HTMLElement).blur());
+    rerender(<Page {...after} />);
+  }
+
+  it("dialog_openerGone_focusOnTheNextControl", () => {
+    closeWith("Two", { rows: [{ name: "One" }, { name: "Three" }], open: false });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Three" }));
+  });
+
+  it("dialog_lastOpenerGone_focusOnTheOneBefore", () => {
+    closeWith("Three", { rows: [{ name: "One" }, { name: "Two" }], open: false });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Two" }));
+  });
+
+  it("dialog_openerDisabled_focusOnTheNextUsableControl", () => {
+    closeWith("One", { rows: [{ name: "One", disabled: true }, { name: "Two", disabled: true }, { name: "Three" }], open: false });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Three" }));
+  });
+
+  it("dialog_everyControlGone_focusOnTheMainArea", () => {
+    closeWith("Two", { rows: [], open: false, mainTakesFocus: true });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
+  it("dialog_openerGone_focusAlreadyTaken_leftThere", () => {
+    // As the result of a bulk assignment does: it takes the focus when it shows.
+    const Result = () => <section ref={(node) => node?.focus()} tabIndex={-1} aria-label="Result" />;
+    closeWith("Two", { rows: [{ name: "One" }], open: false, children: <Result /> });
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Result" }));
   });
 });

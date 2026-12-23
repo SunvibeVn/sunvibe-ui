@@ -2,6 +2,31 @@
 
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
+const CONTROLS = "a[href], button, input, select, textarea, summary";
+
+/**
+ * Where the focus goes when a dialog closes: its opener. A dialog that closes by itself may leave the opener gone or
+ * disabled (SV-422): then the next control after it that takes the focus, else the nearest one before, else the main area.
+ */
+function placeToReturnTo(): () => void {
+  const opener = document.activeElement;
+  if (!(opener instanceof HTMLElement) || opener === document.body) return () => {};
+  const area = opener.closest<HTMLElement>("main") ?? document.body;
+  const controls = [...area.querySelectorAll<HTMLElement>(CONTROLS)];
+  const at = controls.indexOf(opener);
+  return () => {
+    if (opener.isConnected) opener.focus();
+    // Something else took the focus meanwhile: a result that shows, for example.
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const near = at < 0 ? [] : [...controls.slice(at + 1), ...controls.slice(0, at).reverse()];
+    for (const place of [...near, area]) {
+      if (!place.isConnected) continue;
+      place.focus();
+      if (document.activeElement === place) return;
+    }
+  };
+}
+
 type DialogProps = {
   open: boolean;
   onClose: () => void;
@@ -14,7 +39,7 @@ type DialogProps = {
 
 /**
  * Modal built on the native dialog element: showModal() gives the focus trap, inert page and top layer.
- * Controlled by `open`; Esc and a click on the backdrop call `onClose`. Focus returns to the opener on close.
+ * Controlled by `open`; Esc and a click on the backdrop call `onClose`. Focus returns to the opener on close, or near it.
  * The parent decides: a dialog the browser closed by itself shows again when `onClose` leaves `open` true (SV-158).
  */
 export function Dialog({ open, onClose, title, children, footer, closeLabel }: DialogProps) {
@@ -31,7 +56,7 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog || !open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const giveFocusBack = placeToReturnTo();
     // The browser may close the dialog by itself (Esc without fresh user activation, the third Esc in a row).
     // The listener is removed before our own close() below, so it only fires when the parent still thinks it is open.
     // The close event is queued as a task: the one our own close() below queues in a development double effect (Strict
@@ -46,7 +71,7 @@ export function Dialog({ open, onClose, title, children, footer, closeLabel }: D
     return () => {
       dialog.removeEventListener("close", handleNativeClose);
       if (dialog.open) dialog.close();
-      if (opener?.isConnected) opener.focus();
+      giveFocusBack();
     };
   }, [open]);
 
