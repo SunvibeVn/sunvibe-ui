@@ -414,7 +414,9 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
 
   it("shows the reason of a closed lead on no other row while its own row is on an older page (SV-007)", async () => {
     const later = (no: number): LeadActivity => ({ ...entry(no), type: "INVENTORY_INTAKE_SUSPENDED", note: null });
-    server.history = [entry(1), closedByHand(2, "WITHDRAWN"), ...Array.from({ length: 50 }, (_, index) => later(index + 3))];
+    // Closing a lead with a survey scheduled names the cancelled appointment too: the reason stands alone, as a note does.
+    const closing = { ...closedByHand(2, "WITHDRAWN"), referenceId: APPOINTMENT, referenceNo: 1 };
+    server.history = [entry(1), closing, ...Array.from({ length: 50 }, (_, index) => later(index + 3))];
     Object.assign(server, { status: "WITHDRAWN", closeReason: "The owner changed their mind" });
     await openLead();
     await waitFor(() => expect(rows()).toHaveLength(50));

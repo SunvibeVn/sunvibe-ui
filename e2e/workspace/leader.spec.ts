@@ -43,12 +43,13 @@ import {
   byText,
 } from "./support/staff";
 
-// The SALE_LEADER in the staff workspace: W11-24, W11-32, W11-33, W11-34, W11-35, W11-36 and the leader's 403 on the
+// The SALE_LEADER in the staff workspace: W11-24, W11-32 (with SV-007), W11-33, W11-34, W11-35, W11-36 and the leader's 403 on the
 // territories URL (W11-38) in English, and W14-25, W14-26, W14-27, W14-28 (Review Focus 1), W14-30 (no assignee column)
 // and the expired session inside the workspace (Review Focus 3); W32 S-10: Back to a filtered list. Spec 5.8 budget:
 // 1 sign-in (the second page of W11-35 and W11-36 is the same user in a new page of the same browser: it restores its
-// session with the refresh cookie, no second sign-in); full loads of protected pages: 7 of 10 (/account, a crafted list
-// URL, its reload, a former-holder URL, the second page twice, the territories URL); intake POSTs: 0.
+// session with the refresh cookie, no second sign-in); full loads of protected pages: 9 of 10 (/account, a crafted list
+// URL, two reloads of the list, a former-holder URL, the reload of the closed L4, the second page twice, the territories
+// URL); intake POSTs: 0.
 //
 // Fixtures changed, in this order (the tests depend on it): L4 closed as REJECTED (W11-32), L8 closed as DUPLICATE of
 // L7 by its request code and L5 closed as DUPLICATE of L7 by a pasted link (W11-33), L1 assigned to E2E Sale
