@@ -363,6 +363,19 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
     expect(draftOf("safety")).toBeNull();
   });
 
+  it("riskChoice_putBack_anotherEditOfTheGroupIsSaved_nothingIsUnsaved", async () => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    // As the choice leaves it: "None seen", then "Not checked" again.
+    await edit("safety", { [unitKey.hazardList]: { state: "UNKNOWN", naReason: null }, "safety/egress": plain("VALUE", "One stair") });
+    await wait(5_000);
+    expect(names()).toEqual(["safety"]);
+    expect(server.view.groups?.safety?.content?.egress?.value).toBe("One stair");
+    expect(draftOf("safety")).toBeNull();
+  });
+
   it("dueDuringAConflict_theViewCatchesUp_isSaved", async () => {
     await open();
     await act(async () => tabDrafts.set(checklistDraftKey({ ...KEY, group: "dimensions" }), writeChecklistDraft(2, { [NOTE_1]: "Two rooms" }, [])));
