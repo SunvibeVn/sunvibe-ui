@@ -272,6 +272,29 @@ describe("PaperRecordDialog (brokerage-agreement E05-S11, US-2 AC-1, AC-4, S11-D
     expect(vi.mocked(recordPaper).mock.calls[0]?.[0].versions).toEqual([{ agreementId: "A1", versionNo: 2, expectedDataVersion: 7 }]);
   });
 
+  it("paperRecordDialog_pickOfAnotherSale_saysWhoRecords: a picked version of a lead assigned to someone else says that only its Sale records it, has no box and holds Record until removed, so the server never refuses the whole record for it (SV-366)", async () => {
+    vi.mocked(listAgreements).mockResolvedValue(ok({ items: [row("A2", "TD-2", 3)] }));
+    vi.mocked(getAgreement).mockResolvedValue(ok({ ...detailOf("A2", "TD-2", 3, 4), viewerIsAssignedSale: false }));
+    vi.mocked(recordPaper).mockResolvedValue(recorded);
+    const { props } = renderDialog();
+    fillDocument();
+    fireEvent.click(box(2));
+
+    await addCandidate("Version 3, unit TD-2");
+    const refused = await waitFor(() => {
+      const block = group("Version 3, unit TD-2");
+      expect(within(block).getByText(p.errors.notAssignee)).toBeTruthy();
+      return block;
+    });
+    expect(within(refused).queryByText(p.candidateFailed)).toBeNull();
+    expect(within(refused).queryByRole("checkbox")).toBeNull();
+    expect(recordButton().disabled).toBe(true);
+
+    fireEvent.click(within(refused).getByRole("button", { name: p.remove }));
+    await recordAccepted(props.onRecorded);
+    expect(vi.mocked(recordPaper).mock.calls[0]?.[0].versions).toEqual([{ agreementId: "A1", versionNo: 2, expectedDataVersion: 7 }]);
+  });
+
   it("paperRecordDialog_candidatesFail_errorThenRetryThenEmpty: the other versions that cannot be read say so without the server's text; Try again reads once more, says it loads, and an empty list says that none awaits; this version can still be recorded", async () => {
     vi.mocked(listAgreements).mockResolvedValueOnce(http(500, "INTERNAL_ERROR"));
     vi.mocked(recordPaper).mockResolvedValue(recorded);
