@@ -50,7 +50,7 @@ export function ChecklistSections({
           key={section.group}
           id={`${idPrefix}-${section.group}`}
           aria-labelledby={`${idPrefix}-${section.group}-title`}
-          className="scroll-mt-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+          className="md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
         >
           <h2 id={`${idPrefix}-${section.group}-title`} className="text-base font-semibold text-slate-900">
             {t(`checklist.groups.${section.group.toUpperCase() as "TERMS"}`)}
