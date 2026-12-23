@@ -23,6 +23,12 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useSearchParams: () => new URLSearchParams("tab=edit"),
 }));
 
+// The saves of these tests are the pressed ones; what the page saves by itself is tested in use-autosave.test.tsx.
+vi.mock("./use-autosave", async () => {
+  const { NO_AUTOSAVE } = await import("./checklist-context");
+  return { useAutosave: () => NO_AUTOSAVE };
+});
+
 import { ChecklistPage } from "./checklist-page";
 import { useChecklist } from "./use-checklist";
 

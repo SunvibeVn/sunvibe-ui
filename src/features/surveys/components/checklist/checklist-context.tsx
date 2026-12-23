@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
+import type { Held } from "../../lib/checklist/autosave-flow";
 import type { ChecklistDraft, DroppedEdit } from "../../lib/checklist/checklist-draft";
 import type { GroupContext } from "../../lib/checklist/group-input";
 import type { EarlierChecklist } from "../../lib/checklist/page-notices";
@@ -18,6 +19,29 @@ import type {
 } from "../../types";
 
 /** What a save or a takeover gave the part that sent it; page-level outcomes (404, read-only) are handled already. */
+/** What the page does with the edits of a group by itself (survey-checklist, autosave spec section 5). */
+export type GroupAutosave = {
+  state: "sending" | "session" | "network" | "refused" | "waiting";
+  /** Why edits wait for the person. */
+  held: Held | null;
+};
+export type Autosave = {
+  /** No entry: nothing to say beyond "unsaved" or "saved". */
+  groups: Partial<Record<ChecklistGroupPath, GroupAutosave>>;
+  /** The groups that cannot be saved for want of a connection or a session, in the order G1 to G8. */
+  offline: readonly ChecklistGroupPath[];
+  /** A leaving moment: what is ready goes now (AS-D1). */
+  leaving(): void;
+  /** Sends what is ready and waits for the answers; `view`: the checklist after the last of them. */
+  sendReady(): Promise<{ kind: "sent"; view: ChecklistView | null } | { kind: "no-answer"; reason: "network" | "session" }>;
+};
+export const NO_AUTOSAVE: Autosave = {
+  groups: {},
+  offline: [],
+  leaving: () => undefined,
+  sendReady: () => Promise.resolve({ kind: "sent", view: null }),
+};
+
 export type CommandOutcome =
   | { kind: "saved" }
   /** `refused`: the server answered and does not take this body, though the class of the error is `retry` (AS-D7c). */
@@ -63,6 +87,8 @@ export type ChecklistController = {
   save<G extends ChecklistGroupPath>(group: G, body: ChecklistSaveBody[G], cascade: boolean): Promise<CommandOutcome>;
   /** The saves of each group that were answered with 200, whoever sent them. */
   answers: Partial<Record<ChecklistGroupPath, number>>;
+  /** The page saves by itself. */
+  autosave: Autosave;
   takeOver(input: ChecklistTakeoverInput): Promise<CommandOutcome>;
   /** Submits the revision on screen with the version read; every panel waits (survey-checklist submission 6.1). */
   submit(): Promise<CommandOutcome>;

@@ -10,8 +10,8 @@ import { Alert } from "@/components/ui/alert";
 import { Tabs } from "@/components/ui/tabs";
 import { SessionOutageNotice } from "@/features/auth/client";
 import { ReadFailureNotice, useFocusHandover } from "@/features/lead-shared/client";
-import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
+import { checklistRulesOf } from "../../lib/checklist/autosave-flow";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import {
   EMPTY_REVIEW_FORM,
@@ -35,6 +35,7 @@ import { ReadOnlyNotice } from "./read-only-notice";
 import { ReviewTab } from "./review-tab";
 import { StatusBanner } from "./status-banner";
 import { TakeoversList } from "./takeovers-list";
+import { useAutosave } from "./use-autosave";
 import { useChecklist } from "./use-checklist";
 import { useRevisionChain } from "./use-revision-chain";
 import { useLeaveGuard } from "./use-leave-guard";
@@ -88,6 +89,12 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     enabled: reviewShown,
   });
   const viewLeadId = view?.leadId;
+  const autosave = useAutosave({
+    key: page.userId === null ? null : { userId: page.userId, leadId: viewLeadId ?? leadId, checklistId },
+    view,
+    tab,
+    commands: page.commands,
+  });
 
   // The URL's lead is not the checklist's: go to the right route (the page uses `ChecklistResponse.leadId`).
   useEffect(() => {
@@ -151,11 +158,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     view: loaded,
     spaceCodes: page.spaceCodes,
     ctx: contextOf(loaded),
-    rules: {
-      today: todayInVietnam(),
-      arrivalDate: loaded.visit?.arrivedAt ? vietnamDate(loaded.visit.arrivedAt) : "",
-      viewerUserId: page.userId,
-    },
+    rules: checklistRulesOf(loaded, page.userId),
     locks: page.locks,
     earlier: page.earlier,
     notKept: page.notKept,
@@ -164,6 +167,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     turn: page.turn,
     save: page.save,
     answers: page.answers,
+    autosave,
     takeOver: page.takeOver,
     submit: page.submit,
     decide: page.decide,

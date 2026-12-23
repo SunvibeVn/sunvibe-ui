@@ -1,3 +1,5 @@
+import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
+
 import { type ChecklistProblems, type ChecklistRules, checkGroupInput } from "../../schemas/checklist";
 import type {
   ChecklistContent,
@@ -26,6 +28,13 @@ export type GroupAtHand<G extends ChecklistGroupPath> = {
   draft: ChecklistDraft | null;
   rules: ChecklistRules;
 };
+
+/** The rules of the checks for this viewer and visit, today. */
+export const checklistRulesOf = (view: ChecklistView, viewerUserId: string): ChecklistRules => ({
+  today: todayInVietnam(),
+  arrivalDate: view.visit?.arrivedAt ? vietnamDate(view.visit.arrivedAt) : "",
+  viewerUserId,
+});
 
 export type SavePlan = {
   group: ChecklistGroupPath;
@@ -84,6 +93,10 @@ const isEmpty = (edits: GroupEdits) => Object.keys(edits).length === 0;
 
 /** True when `edits` holds `key` with this value. */
 const holds = (edits: GroupEdits, key: string, value: UnitValue) => Object.hasOwn(edits, key) && sameUnit(edits[key], value);
+
+/** True when both hold the same units with the same values. */
+export const sameEdits = (a: GroupEdits, b: GroupEdits): boolean =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([key, value]) => holds(b, key, value));
 
 function planOf<G extends ChecklistGroupPath>(
   { group, view, draft }: GroupAtHand<G> & { draft: ChecklistDraft },

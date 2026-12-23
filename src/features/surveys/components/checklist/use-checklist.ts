@@ -74,6 +74,14 @@ const NO_CODES: ReadonlyMap<string, string> = new Map();
 
 export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: ChecklistView } | { state: "error"; error: ChecklistUiError };
 
+/** Who sends a group save: the person with the Save button, the page by itself, or the page once more (AS-D7). */
+export type SaveSender = "person" | "page" | "again";
+/** Told of every save of the page, whoever sends it. */
+type SaveWatcher = {
+  sent(save: UnansweredSave, sender: SaveSender): void;
+  ended(save: UnansweredSave, sender: SaveSender, end: CommandEnd): void;
+};
+
 /** What the page needs to save by itself (`use-autosave.ts`). */
 export type AutosaveCommands = {
   flow: Pick<CommandFlow, "runIfFree" | "busy" | "onFree">;
@@ -83,8 +91,10 @@ export type AutosaveCommands = {
   kept(): UnansweredSave | null;
   /** The tries of the kept save; null without one. */
   retry(): RetryState | null;
-  /** Sends one automatic save, inside `runIfFree` only; `onSent` as the request leaves. */
-  send(save: SavePlan, onSent: () => void): Promise<CommandEnd>;
+  /** Sends one automatic save, inside `runIfFree` only. */
+  send(save: SavePlan): Promise<CommandEnd>;
+  /** Tells `watcher` of every save from now on, also after the page was left. */
+  watch(watcher: SaveWatcher): void;
   /** Sends the kept save once more, with the same body. */
   resend(): Promise<CommandEnd>;
   /** A read showed that the kept save was stored: what its answer would have done. */
@@ -201,6 +211,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const endedRef = useRef(new Set<string>());
   /** The draft texts this page wrote itself, by form: not typed by the person. */
   const writtenRef = useRef(new Map<string, string>());
+  const watcherRef = useRef<SaveWatcher | null>(null);
   /** The end of the save that was sent in the present turn. */
   const turnEnd = useRef<CommandEnd>(ANSWERED);
   /** How many takeovers, submits, decisions and cascading saves hold every panel. */
@@ -504,8 +515,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * The only sender of a group save. The save is kept from before it leaves until its answer (AS-D7b). An answer to a
    * save that is no longer kept writes nothing: the person signed out, the lead is gone, or another page ended it.
    */
-  const sendSave = useCallback(
-    async (save: UnansweredSave, onSent?: () => void): Promise<{ outcome: CommandOutcome; end: CommandEnd }> => {
+  const sendKept = useCallback(
+    async (save: UnansweredSave, sender: SaveSender): Promise<{ outcome: CommandOutcome; end: CommandEnd }> => {
       const failed = (error: ChecklistUiError, end: CommandEnd, refused = false) => ({
         outcome: { kind: "failed" as const, error, ...(refused ? { refused } : {}) },
         end,
@@ -514,7 +525,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const other = kept();
       if (other !== null && other.id !== save.id) return noAnswer({ kind: "retry" });
       setKept(save);
-      onSent?.();
+      watcherRef.current?.sent(save, sender);
       const result = await saveChecklistGroup(checklistId, save.group, save.body);
       const stillKept = kept()?.id === save.id;
       if (result.ok) {
@@ -546,9 +557,18 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [checklistId, kept, setKept, retry, applySaved, draftOf, setDraft, sendView, handlePageFailure],
   );
 
+  const sendSave = useCallback(
+    async (save: UnansweredSave, sender: SaveSender) => {
+      const result = await sendKept(save, sender);
+      watcherRef.current?.ended(save, sender, result.end);
+      return result;
+    },
+    [sendKept],
+  );
+
   const resend = useCallback(async (): Promise<CommandEnd> => {
     const save = kept();
-    return save === null ? ANSWERED : (await sendSave(save)).end;
+    return save === null ? ANSWERED : (await sendSave(save, "again")).end;
   }, [kept, sendSave]);
 
   const [pageFlow, setPageFlow] = useState(() => createPageFlow(userId));
@@ -596,7 +616,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       if (cascade) holdAll();
       try {
         const { edits, created } = draftOf(group) ?? { edits: {}, created: [] };
-        const { outcome, end } = await sendSave(unansweredOf({ group, body, cascade, pressed: true, sent: { edits, created } }));
+        const { outcome, end } = await sendSave(unansweredOf({ group, body, cascade, pressed: true, sent: { edits, created } }), "person");
         turnEnd.current = end;
         return outcome;
       } finally {
@@ -710,7 +730,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       view: sendView,
       kept,
       retry,
-      send: async (plan, onSent) => (await sendSave(unansweredOf({ ...plan, pressed: false }), onSent)).end,
+      send: async (plan) => (await sendSave(unansweredOf({ ...plan, pressed: false }), "page")).end,
+      watch(watcher) {
+        watcherRef.current = watcher;
+      },
       resend,
       answeredBy(answer) {
         const save = kept();

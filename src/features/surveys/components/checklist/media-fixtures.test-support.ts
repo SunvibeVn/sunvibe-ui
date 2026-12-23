@@ -11,7 +11,7 @@ import { mediaPanelModel } from "../../lib/checklist/media-panel-model";
 import type { UploadRow } from "../../lib/checklist/media-upload-queue";
 import type { MediaItem, MediaList } from "../../types";
 
-import { type ChecklistController, ChecklistProvider } from "./checklist-context";
+import { type ChecklistController, ChecklistProvider, NO_AUTOSAVE } from "./checklist-context";
 import { type MediaController, MediaProvider, UploadRowsProvider } from "./media-context";
 
 // The checklist page and its photos around one part under test: spaces P1 and P2, held by A and editable for A, uploads
@@ -66,6 +66,7 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
     turn: turnOf(page),
     save: unused,
     answers: {},
+    autosave: NO_AUTOSAVE,
     takeOver: unused,
     submit: unused,
     decide: unused,

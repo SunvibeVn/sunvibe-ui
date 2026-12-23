@@ -23,7 +23,7 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
   useSession: (): SessionSnapshot => ({ status: session.status, user: { userId: A } }) as SessionSnapshot,
 }));
 
-import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
+import { type ChecklistController, ChecklistProvider, type CommandOutcome, NO_AUTOSAVE } from "./checklist-context";
 import { turnOf } from "./media-fixtures.test-support";
 import { AmenitiesPanel } from "./amenities-panel";
 import { ConditionPanel } from "./condition-panel";
@@ -57,6 +57,7 @@ function controller(overrides: Partial<ChecklistController> = {}): ChecklistCont
     turn: turnOf({ ...key, view }),
     save: unused,
     answers: {},
+    autosave: NO_AUTOSAVE,
     takeOver: unused,
     submit: unused,
     decide: unused,
