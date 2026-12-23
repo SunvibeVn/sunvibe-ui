@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LeadActivity } from "@/features/lead-shared";
 
 import type { LeadHistoryPage } from "../types";
-import { addEntry, countOf, entriesOf, fits, type HeldHistory, newestPage, olderPage } from "./history-state";
+import { addEntry, countOf, entriesOf, firstNoOf, fits, type HeldHistory, newestPage, olderPage } from "./history-state";
 
 const PAGE = 50;
 
@@ -102,6 +102,9 @@ describe("a lead's History read in pages (SV-055)", () => {
     expect(fits(late)).toBe(false);
     // Never fewer than it shows: "the newest 121 of 120" would be wrong until that page is there.
     expect(countOf(late)).toBe(121);
+    // The rows are numbered as they are counted: 1 to 121, never from 0.
+    expect(firstNoOf(late)).toBe(1);
+    expect(firstNoOf(held)).toBe(21);
     // The API answers an empty page for a cursor it does not know.
     const unknown = olderPage(held, held.older as string, { items: [], totalElements: 120, hasMore: false, nextCursor: null });
     expect(fits(unknown)).toBe(false);

@@ -6268,7 +6268,7 @@ export interface components {
         ErrorResponse: {
             code?: string;
             correlationId?: string;
-            errors?: unknown[];
+            errors?: components["schemas"]["ValidationError"][];
             message?: string;
         };
         IntakeAvailabilityItemRequest: {
@@ -8037,7 +8037,7 @@ export interface components {
         /** @description Hold a survey photo for a security reason */
         MediaHoldRequest: {
             /**
-             * @description SECURITY_INCIDENT: a malicious or exploit-suspected file, or one produced under a decoder CVE; CREDENTIAL_EXPOSURE: a Sunvibe system secret in the photo or caption
+             * @description SECURITY_INCIDENT: a malicious or exploit-suspected file, or one produced under a decoder CVE; CREDENTIAL_EXPOSURE: a 43space system secret in the photo or caption
              * @enum {string|null}
              */
             reason: "SECURITY_INCIDENT" | "CREDENTIAL_EXPOSURE" | null;
@@ -8161,7 +8161,7 @@ export interface components {
         OwnerConfirmationWithdrawalRequest: {
             currentPassword: string;
         };
-        /** @description Owner intake form: a property owner asks Sunvibe to call back */
+        /** @description Owner intake form: a property owner asks 43space to call back */
         OwnerIntakeRequest: {
             /** @example 12 Bạch Đằng, căn A-1203 */
             addressDetail: string;
@@ -9014,6 +9014,11 @@ export interface components {
             roles?: string[];
             /** @description The account's user id */
             userId?: string;
+        };
+        ValidationError: {
+            allowedValues?: string[];
+            field?: string;
+            message?: string;
         };
         VerificationConfirmRequest: {
             code: string;

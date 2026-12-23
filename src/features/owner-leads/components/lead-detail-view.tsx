@@ -99,7 +99,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setBusySources((prev) => (busy ? add(prev, source) : remove(prev, source)));
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
-  /** The user and lead the page is showing now; null while the route is hidden. Answers for anything else are dropped. */
+  /** The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else are dropped. */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest load; an older answer is dropped. */
   const newest = useRef(0);
@@ -133,6 +133,24 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory]);
 
+  /**
+   * Shows the forbidden notice: the user's role no longer opens leads. The reason typed for a requalification cannot be
+   * sent any more, so it is dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
+   * or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
+   */
+  const showForbidden = useCallback(
+    (error: LeadUiError) => {
+      if (userId === null) return;
+      live.current = null;
+      setLoaded(null);
+      setSurveyLoaded(null);
+      forgetHistory();
+      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+      setProblem({ userId, leadId, error });
+    },
+    [userId, leadId, forgetHistory],
+  );
+
   const load = useCallback((): Promise<boolean> => {
     if (userId === null) return Promise.resolve(false);
     const mine = ++newest.current;
@@ -152,9 +170,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           leaveToList();
           break;
         case "forbidden":
-          // The user's role no longer opens leads: the reason typed for a requalification cannot be sent (SV-158).
-          tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
-          setProblem({ userId, leadId, error: failure });
+          showForbidden(failure);
           break;
         case "problem":
           setProblem({ userId, leadId, error: failure });
@@ -165,7 +181,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       }
       return false;
     });
-  }, [userId, leadId, leaveToList]);
+  }, [userId, leadId, leaveToList, showForbidden]);
 
   /**
    * Reads the survey block (spec 6.1). A 404 leaves for the list like the detail; the session states are answered by
@@ -207,17 +223,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         if (error === null || userId === null) return;
         const action = detailFailureAction(error);
         if (action === "leave-to-list") leaveToList();
-        else if (action === "forbidden") {
-          // Reads still on their way were allowed a moment earlier: none of them puts the lead back on screen.
-          newest.current += 1;
-          newestSurvey.current += 1;
-          setLoaded(null);
-          setSurveyLoaded(null);
-          forgetHistory();
-          setProblem({ userId, leadId, error });
-        }
+        else if (action === "forbidden") showForbidden(error);
       }),
-    [userId, leadId, leaveToList, forgetHistory],
+    [userId, leaveToList, showForbidden],
   );
 
   /**
