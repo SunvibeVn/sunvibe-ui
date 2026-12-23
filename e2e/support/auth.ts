@@ -107,9 +107,15 @@ export async function sendsRefreshCookie(request: Request): Promise<boolean> {
 /** The "Log out" button: shown only on a signed-in `/account`. */
 export const logOutButton = (page: Page) => page.getByRole("button", { name: "Log out", exact: true });
 
-/** Waits until the page shows the signed-in `/account`. */
+/**
+ * How long a page may take to move on after a click that sends a request first: longer than the app's own deadline for
+ * a call (15 s, `PUBLIC_API_TIMEOUT_MS`), so a slow answer alone does not fail the test (SV-417).
+ */
+export const MOVE_ON_TIMEOUT_MS = 20_000;
+
+/** Waits until the page shows the signed-in `/account`; the failure names the address the page stopped at. */
 export async function expectSignedInAccount(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/account(\?|$)/);
+  await expect(page, "the page moves on to /account").toHaveURL(/\/account(\?|$)/, { timeout: MOVE_ON_TIMEOUT_MS });
   await expect(logOutButton(page)).toBeVisible({ timeout: 20_000 });
 }
 
