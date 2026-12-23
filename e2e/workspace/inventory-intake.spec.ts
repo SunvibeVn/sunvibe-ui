@@ -1272,6 +1272,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const panel = await openRevisionPanel(sale);
     const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
     await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // The description is the only problem: without photos nothing is asked of them (S13-AC-3).
+    await expect(problems.getByRole("listitem")).toHaveCount(1);
     const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
@@ -1527,8 +1529,18 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const code = list.getByRole("link", { name: listingCode, exact: true });
     await expect(code).toBeVisible({ timeout: 20_000 });
 
+    // The row on screen must be the filtered read's, not the one that was there before it.
+    const filtered = sale.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === "GET" &&
+        url.pathname.endsWith("/api/v1/staff/listings") &&
+        url.searchParams.get("reconfirmationDue") === "false"
+      );
+    });
     await list.getByRole("combobox", { name: "Reconfirmation", exact: true }).selectOption({ label: "Not due" });
     await expect(sale).toHaveURL(/[?&]reconfirmationDue=false(&|$)/, { timeout: 20_000 });
+    await filtered;
     await expect(code).toBeVisible({ timeout: 20_000 });
     const listingHref = await code.getAttribute("href");
     expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
