@@ -9,7 +9,8 @@ test("a forwarded request gets no answer", async ({ page }) => {
   });
   await page.goto(process.env.FORWARD_SERVER_URL ?? "");
   await page.evaluate(
-    (token) => fetch("/cut", { headers: { Authorization: `Bearer ${token}` } }).then(() => undefined),
-    process.env.FORWARD_TOKEN,
+    ([token, other]) =>
+      fetch("/cut", { headers: { Authorization: `Bearer ${token}`, "X-Made-Up": `${other}` } }).then(() => undefined),
+    [process.env.FORWARD_TOKEN, process.env.FORWARD_OTHER],
   );
 });

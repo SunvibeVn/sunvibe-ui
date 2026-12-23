@@ -42,6 +42,7 @@ paths:
   (e2e:workspace, e2e:phone, e2e:legacy, and the specs of npm run e2e that sign in) with --reporter=html or
   --reporter=blob, nor npm run e2e with CI set (its config then writes the HTML report) except for --grep @production;
   never commit, upload or share such a report. The list and JSON reporters are enough.
+  Treat `test-results/` of a signed-in run like its traces: never commit, upload or share it.
 - A `page.route` handler that needs the API's own answer calls forwardRequest(route) (e2e/support/forward-request.ts), never
   `route.fetch()`: its error text is fixed (ESLint refuses the bare call). A spec types the password of a seed account with
   fillSeedPassword (e2e/support/auth.ts).
