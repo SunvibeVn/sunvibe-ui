@@ -1,10 +1,10 @@
 // Mirrors the server email rule (acquisition OwnerIntakeRequest.email): Hibernate Validator 9.1 @Email
-// (AbstractEmailValidator + DomainNameUtil) and @Pattern `|[^@]+@[^@.]+(\.[^@.]+)+`. Regexes are copied from
-// Hibernate (case-insensitive); the `u` flag makes `\u0080-￿` match per code point like Java, so astral
+// (AbstractEmailValidator + DomainNameUtil) and @Pattern `|[^@]+@(?![^@]*\.\.)[^@.]+\.[^@]*[^@.]`. Regexes are
+// copied from Hibernate (case-insensitive); the `u` flag makes `\u0080-￿` match per code point like Java, so astral
 // characters such as emoji are refused. Not mirrored: Hibernate's [IPv6:...] domain literal (needs a dot to pass
 // the @Pattern anyway) and Java IDN's alternative label separators (U+3002, U+FF0E, U+FF61).
 
-const SERVER_PATTERN = /^[^@]+@[^@.]+(\.[^@.]+)+$/;
+const SERVER_PATTERN = /^[^@]+@(?![^@]*\.\.)[^@.]+\.[^@]*[^@.]$/;
 
 const LOCAL_ATOM = "[a-z0-9!#$%&'*+/=?^_`{|}~\\u0080-\\uffff-]";
 const LOCAL_QUOTED = '"(?:[a-z0-9!#$%&\'*.(),<>\\[\\]:; @+/=?^_`{|}~\\u0080-\\uffff-]|\\\\\\\\|\\\\")+"';

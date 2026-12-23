@@ -118,7 +118,7 @@ describe("validateOwnerIntake", () => {
       expect(errorsOf({ email: "not-an-email" })).toEqual({ email: "invalid" });
     });
 
-    // Server: Hibernate 9.1 @Email (AbstractEmailValidator, DomainNameUtil) plus @Pattern |[^@]+@[^@.]+(\.[^@.]+)+
+    // Server: Hibernate 9.1 @Email (AbstractEmailValidator, DomainNameUtil) plus @Pattern |[^@]+@(?![^@]*\.\.)[^@.]+\.[^@]*[^@.]
     it.each([
       "a!b@x.vn",
       "Ñ@x.vn",
