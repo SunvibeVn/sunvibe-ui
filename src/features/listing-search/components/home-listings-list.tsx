@@ -10,6 +10,7 @@ import type { ListingDetailTranslate } from "@/features/listing-detail";
 import { decideHomeListings } from "../lib/home-listings-flow";
 import { LAST_HOME_PAGE, homePageHref, homeRetryHref, parseHomePage } from "../lib/home-listings-state";
 import { listingCardModel } from "../lib/listing-card-model";
+import { SEARCH_PATH } from "../lib/search-state";
 import { readPublicListings } from "../services/public-listings-api";
 import type { ListingSearchTranslate, PublicListingCard } from "../types";
 
@@ -42,6 +43,19 @@ function readableCards(cards: PublicListingCard[], t: ListingDetailTranslate, s:
 
 /** The prototype's `.listing-empty` look of the empty, past-end and failed states (marketing-landing home V9-19 spec 2.4). */
 const STATE = "py-[26px] text-body text-ink-muted";
+
+/** The search link's look, the search page's trust link: a 24 px target with the focus outline. */
+const SEE_ALL =
+  "inline-flex min-h-6 items-center text-link underline underline-offset-2 hover:decoration-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
+/** "Xem tất cả và lọc tin": the unfiltered search page, without a prefetch (listing-search E07-S8 spec 3.7). */
+function SeeAll({ s }: { s: ListingSearchTranslate }) {
+  return (
+    <Link href={SEARCH_PATH} prefetch={false} className={SEE_ALL}>
+      {s("home.seeAll")}
+    </Link>
+  );
+}
 
 function Failed({ s, searchParams }: { s: ListingSearchTranslate; searchParams: SearchParams }) {
   return (
@@ -115,9 +129,18 @@ export async function HomeListingsList({ searchParams }: { searchParams: Promise
           />
         </div>
       ) : null}
+      {/* One line under the pager with the search link; on page 50 with the cap, the cap line carries it after the
+          cap sentence, which keeps its own element (listing-search E07-S8 spec 3.7). */}
       {page === LAST_HOME_PAGE && list.countCapped ? (
-        <p className="mt-4 text-small text-ink-muted">{s("home.capNote")}</p>
-      ) : null}
+        <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted">
+          <span>{s("home.capNote")}</span>
+          <SeeAll s={s} />
+        </p>
+      ) : (
+        <p className="mt-4 text-small">
+          <SeeAll s={s} />
+        </p>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { components } from "@/api/generated/schema";
+import type { components, operations } from "@/api/generated/schema";
 
 type Schemas = components["schemas"];
 
@@ -61,14 +61,14 @@ export type ListingReviewQueueItem = Schemas["ListingReviewQueueItem"];
 export type ListingRevisionReview = Schemas["ListingRevisionReview"];
 /** The body of a decision: only the chosen outcome's fields (E06S4-D6, E06S4-P10). */
 export type ListingRevisionDecisionRequest = Schemas["ListingRevisionDecisionRequest"];
-/** A revision's decision with its reasons and private note; no reviewer id (E06S4-D15). */
+/** A revision's decision with its reasons, private note and the photos it names; no reviewer id (E06S4-D15, E06-S13). */
 export type ListingRevisionDecision = Schemas["ListingRevisionDecision"];
 /** The unit's real location, opened by an eligible reviewer and logged by the server (E06S4-D12). */
 export type ListingUnitLocation = Schemas["ListingUnitLocation"];
 
 // Putting an approved revision live (listing-publish E06-S6). Every property is required; only the publication's `live`
-// and `approved` are nullable (both null for a listing read as archived), and the live difference's `live` (null unless
-// another revision is live). Nothing of these answers is public.
+// and `approved` are nullable (both null for a listing read as archived), and the live difference's `live` and `photos`
+// (null unless another revision is live; E06-S13). Nothing of these answers is public.
 
 /** The live revision and the Approved revision waiting, each with its display answer, and what the viewer may do. */
 export type ListingPublication = Schemas["ListingPublication"];
@@ -114,3 +114,40 @@ export type ListingEarlierListings = Schemas["ListingEarlierListings"];
 export type ListingEarlierListing = Schemas["ListingEarlierListing"];
 export type ListingEarlierArchive = Schemas["ListingEarlierArchive"];
 export type ListingEarlierTakedown = Schemas["ListingEarlierTakedown"];
+
+// The internal listing list and the listing history (listing-publish E06-S16a, spec section 4). Every property is
+// required; nullable: the two `nextCursor`, a row's `agreementEndDate`, and a history row's `revisionNo` and
+// `actorName`. No user id, reason or note in either.
+
+/** At most 50 listings of the caller's scope that match every filter, newest first, and the position to load more from. */
+export type ListingList = Schemas["ListingList"];
+export type ListingListItem = Schemas["ListingListItem"];
+/** The seven optional filters of the list and the cursor of the answer before (E06S16a-D5, D4). */
+export type ListingListQuery = NonNullable<operations["getListings"]["parameters"]["query"]>;
+/** At most 50 rows of a listing's history, newest first, and the cursor of the next page (E06S16a-D6). */
+export type ListingHistory = Schemas["ListingHistory"];
+export type ListingHistoryItem = Schemas["ListingHistoryItem"];
+
+// The photos of a revision (listing-publish E06-S11, spec section 4). Every property is required; nullable: a photo's
+// caption, its photographer's name and its upload deadline (null once the bytes were received). No bytes and no URL.
+
+/**
+ * A revision's photos in the Sale's order, the photo permission, the limit and whether the viewer may add one; since
+ * E06-S13 also the cover, whether uploads are paused for everybody and whether the images are served.
+ */
+export type ListingRevisionPhotos = Schemas["ListingRevisionPhotos"];
+export type ListingPhotoItem = Schemas["ListingPhotoItem"];
+/** The order of every photo of a Draft and its cover, or none yet (E06-S13). */
+export type ListingPhotoArrangementRequest = Schemas["ListingPhotoArrangementRequest"];
+/** The record of a photo, sent before its bytes; the same upload key with the same body answers the same photo. */
+export type ListingPhotoCreateRequest = Schemas["ListingPhotoCreateRequest"];
+/** An active staff account a photo may name as its photographer: the user id and the display name only. */
+export type ListingPhotographer = Schemas["ListingPhotographer"];
+
+// The staff lookup by code (listing-detail E07-S15b, spec section 3.2). Every property is required; nullable: `listing`
+// (null unless `outcome` is FOUND), and the found listing's `propertyType`, `wardName`, `wardType`, `provinceName` and
+// `assignedSaleName`. No staff id, real location or line to say.
+
+/** One lookup's answer: FOUND with the listing, NO_MATCH (one answer for every miss) or OWNER_REQUEST_CODE. */
+export type ListingCodeLookup = Schemas["ListingCodeLookup"];
+export type ListingCodeLookupListing = Schemas["ListingCodeLookupListing"];

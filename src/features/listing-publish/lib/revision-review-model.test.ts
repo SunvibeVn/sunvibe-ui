@@ -42,7 +42,15 @@ const REVIEW: ListingRevisionReview = {
   termsMatch: "IN_EFFECT",
   unit: { unitCode: "A-101", availability: "AVAILABLE", availabilityDiffers: true },
   freshness: { confirmedOn: "2026-11-20", validThrough: "2026-12-04", deadlinePassed: false, latestValid: true },
-  checklist: ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"],
+  checklist: [
+    "CONTENT_MATCHES_UNIT",
+    "PHOTOS_FOLLOW_RULES",
+    "TEXT_FOLLOWS_RULES",
+    "TERMS_MATCH_AGREEMENT",
+    "NO_FRAUD_SIGNS",
+    "AGREEMENT_END_AND_RIGHT",
+    "EARLIER_LISTINGS_CHECKED",
+  ],
 };
 
 const REVISION: ListingRevisionDetail = {
@@ -119,7 +127,7 @@ describe("review page model (listing-publish E06-S4, spec section 6, E06S4-D11, 
       unit: { code: "A-101", ward: "Phường Bến Thành", availabilityKey: "review.availabilities.AVAILABLE", availabilityDiffers: true },
       freshness: { confirmedOn: "Nov 20, 2026", validThrough: "Dec 4, 2026", deadlinePassed: false, latestValid: true },
     });
-    expect(model.checklist.map((item) => t(item.key))[0]).toBe("Text, features and terms match the unit (type, rooms, area, features).");
+    expect(model.checklist.map((item) => t(item.key))[0]).toBe("Photos, text, features and terms match the unit (type, rooms, area, features).");
     expect(model.checklist.map((item) => item.code)).toEqual(REVIEW.checklist);
     expect(model.screen.title).toBe("Phòng trọ gần trường đại học");
     expect(model.screen.description).toBe("Phòng rộng.\nGần chợ.");

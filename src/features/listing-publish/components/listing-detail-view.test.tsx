@@ -1,12 +1,27 @@
-// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it.
+// Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it, and those of section
+// 8.3 of E06-S16a's spec (2026-12-18-listing-publish-e06-s16a-internal-list-spec.md), and those of task B5 of E06-S11's
+// plan (2026-12-21-listing-publish-e06-s11-photo-upload-plan.md), and those of section 9.3 of E06-S13's spec
+// (2026-12-22-listing-publish-e06-s13-photo-review-spec.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
-import type { ListingDetail, ListingFreshness, ListingFreshnessRecorded, ListingRevisionDetail } from "../types";
+import type {
+  ListingArchive,
+  ListingDetail,
+  ListingFreshness,
+  ListingFreshnessRecorded,
+  ListingPhotoItem,
+  ListingPublication,
+  ListingRevisionDecision,
+  ListingRevisionDetail,
+  ListingStops,
+  ListingTakedownMarks,
+  ListingTermsSources,
+} from "../types";
 
 // The edge only: the listing read, the revision read, the start and the save, the terms sources, the freshness read
 // and the record, so no request leaves the test. The reads a case does not answer never settle.
@@ -54,13 +69,48 @@ vi.mock("../services/takedown-api", async (importOriginal) => ({
   getListingTakedownMarks: vi.fn(() => new Promise<never>(() => undefined)),
   getListingEarlierListings: vi.fn(() => new Promise<never>(() => undefined)),
 }));
+// The history read of "History" (E06-S16a), which never settles here: the section stays loading under its heading.
+vi.mock("../services/history-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/history-api")>()),
+  getListingHistory: vi.fn(() => new Promise<never>(() => undefined)),
+}));
+// The photos read of "Photos" (E06-S11), which answers an empty list here, and its form's upload, which one case ends.
+vi.mock("../services/photo-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../services/photo-api")>()),
+  getListingRevisionPhotos: vi.fn(async (_listingId: string, revisionNo: number) => ({
+    ok: true,
+    status: 200,
+    replayed: false,
+    data: {
+      revisionNo,
+      photos: [],
+      consent: { interior: true, exterior: false, advertisingAllowed: true },
+      limit: 20,
+      mayUpload: false,
+      intakePaused: false,
+      servingEnabled: true,
+    },
+  })),
+  getListingPhotographers: vi.fn(() => new Promise<never>(() => undefined)),
+  removeListingPhoto: vi.fn(),
+}));
+// The image of a READY photo (E06-S13), which never settles here.
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn(() => new Promise<never>(() => undefined)) }));
+vi.mock("../lib/photo-upload-flow", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/photo-upload-flow")>()),
+  uploadPhoto: vi.fn(),
+}));
 
+import { captureWindow } from "../lib/photo-form";
+import { uploadPhoto } from "../lib/photo-upload-flow";
 import { getListingArchive } from "../services/archive-api";
 import { getListingFreshness, recordListingFreshness } from "../services/freshness-api";
+import { getListingHistory } from "../services/history-api";
+import { getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "../services/photo-api";
 import { getListingPublication, getListingRevisionPublicPreview } from "../services/publication-api";
 import { getListingRevisionDecision } from "../services/review-api";
 import { getListing } from "../services/listing-api";
-import { getListingRevision, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
+import { getListingRevision, getListingTermsSources, saveListingRevisionContent, startListingRevision } from "../services/revision-api";
 import { getListingStops } from "../services/stop-api";
 import { getListingEarlierListings, getListingTakedownMarks } from "../services/takedown-api";
 
@@ -229,7 +279,7 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
       }),
     );
     expect(await within(current).findByText(r.loading)).toBeTruthy();
-    expect(getListingRevision).toHaveBeenCalledWith(LISTING_ID, 2);
+    await waitFor(() => expect(getListingRevision).toHaveBeenCalledWith(LISTING_ID, 2));
     expect(within(current).queryByRole("button")).toBeNull();
     expect(startListingRevision).toHaveBeenCalledTimes(1);
   });
@@ -404,8 +454,8 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
         Boolean(panel.compareDocumentPosition(publication) & Node.DOCUMENT_POSITION_FOLLOWING),
         Boolean(publication.compareDocumentPosition(revision) & Node.DOCUMENT_POSITION_FOLLOWING),
       ]).toEqual([true, true]);
-      expect(getListingPublication).toHaveBeenCalledWith(LISTING_ID);
-      expect(getListingPublication).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(getListingPublication).toHaveBeenCalledWith(LISTING_ID));
+      await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(1));
       // The freshness read's 404 reads the listing again: the section reads its publication again, still in place.
       freshnessAnswer.resolve(refusedWith(404, "NOT_FOUND"));
       await waitFor(() => expect(getListing).toHaveBeenCalledTimes(2));
@@ -633,6 +683,161 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
       resetEdge();
     }
   });
+
+  it("listingDetailView_photoChange_revisionReadAgain: 'Photos' sits after 'Current revision'; a received photo and a removed one each read the open revision again, so its problems are the new read's, and a typed title stays (E06S11-P14)", async () => {
+    const ph = en.ListingPublish.photos;
+    const cover = r.problems.PHOTO_COVER.REQUIRED;
+    const sale = { userId: "01JS000000000000000000000S", displayName: "Nguyễn Văn A" };
+    const photoCalls = [getListingRevisionPhotos, getListingPhotographers, removeListingPhoto, uploadPhoto];
+    resetEdge();
+    try {
+      vi.mocked(getListing).mockResolvedValue(answered({ ...DETAIL, dataVersion: 4 }));
+      vi.mocked(getListingFreshness).mockReturnValue(never());
+      vi.mocked(getListingRevision)
+        .mockResolvedValueOnce(revisionRead(DRAFT))
+        .mockResolvedValueOnce(revisionRead({ ...DRAFT, problems: [{ part: "PHOTO_COVER", rule: "REQUIRED", position: null }] }))
+        .mockResolvedValueOnce(revisionRead(DRAFT));
+      vi.mocked(getListingRevisionPhotos).mockClear().mockResolvedValue({
+        ok: true,
+        status: 200,
+        replayed: false,
+        data: {
+          revisionNo: 1,
+          photos: [
+            {
+              photoId: "01JP000000000000000000000P",
+              status: "RECEIVED",
+              rejectionReason: null,
+              processingDelayed: false,
+              spaceLabel: "LIVING_ROOM",
+              caption: null,
+              capturedOn: "2026-12-21",
+              photographerId: sale.userId,
+              photographerName: sale.displayName,
+              addedAt: "2026-12-21T03:00:00Z",
+              uploadDeadline: null,
+              sizeBytes: 4,
+              cover: false,
+            },
+          ],
+          consent: { interior: true, exterior: false, advertisingAllowed: true },
+          limit: 20,
+          mayUpload: true,
+          intakePaused: false,
+          servingEnabled: true,
+        },
+      });
+      vi.mocked(getListingPhotographers).mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [sale] } });
+      vi.mocked(removeListingPhoto).mockResolvedValueOnce({ ok: true, status: 204, replayed: false, data: undefined });
+      vi.mocked(uploadPhoto).mockImplementationOnce(async (_input, deps) => {
+        deps.readAgain();
+        return { kind: "received" };
+      });
+      renderView();
+
+      const typed = "Phòng trọ của tôi gần chợ";
+      fireEvent.change(await within(await screen.findByRole("region", { name: r.heading })).findByRole("textbox", { name: r.title }), {
+        target: { value: typed },
+      });
+      const photos = await screen.findByRole("region", { name: ph.heading });
+      expect(current().nextElementSibling).toBe(photos);
+      expect(getListingRevisionPhotos).toHaveBeenCalledWith(LISTING_ID, 1);
+      expect(within(current()).queryByText(cover)).toBeNull();
+
+      // (1) An upload that ends as received.
+      fireEvent.click(await within(photos).findByRole("button", { name: ph.add }));
+      await settle();
+      const change = (label: string, value: string) => fireEvent.change(within(photos).getByLabelText(label), { target: { value } });
+      fireEvent.change(within(photos).getByLabelText(ph.form.file), { target: { files: [new File(["abc"], "bep.jpg", { type: "image/jpeg" })] } });
+      change(ph.form.photographer, sale.userId);
+      change(ph.form.capturedOn, captureWindow().latest);
+      change(ph.form.spaceLabel, "KITCHEN");
+      for (const name of [ph.form.takenAtUnit, ph.form.unitUnoccupied, ph.form.takenWhilePermitted]) {
+        fireEvent.click(within(photos).getByRole("checkbox", { name }));
+      }
+      fireEvent.click(within(photos).getByRole("button", { name: ph.form.submit }));
+      await settle();
+      expect(uploadPhoto).toHaveBeenCalledTimes(1);
+      expect(getListingRevision).toHaveBeenCalledTimes(2);
+      expect(within(current()).queryByText(cover)).not.toBeNull();
+      expect(titleValue()).toBe(typed);
+      // One read of the photos for the section's own step and the page's counter together.
+      expect(getListingRevisionPhotos).toHaveBeenCalledTimes(2);
+
+      // (2) A removal.
+      fireEvent.click(within(photos).getByRole("button", { name: "Remove photo 1" }));
+      await settle();
+      expect(getListingRevision).toHaveBeenCalledTimes(3);
+      expect(within(current()).queryByText(cover)).toBeNull();
+      expect(titleValue()).toBe(typed);
+      expect(getListingRevisionPhotos).toHaveBeenCalledTimes(3);
+    } finally {
+      resetEdge();
+      for (const call of photoCalls) vi.mocked(call).mockReset();
+    }
+  });
+
+  it("listingDetailView_photoReady_problemReadOnceNotDisabled: when the check of a photo ends by itself, only the open revision is read again, once: its problems no longer ask for ready photos, a typed title stays, and no field or button waits (E06S13-D15, S13-AC-20)", async () => {
+    const notReady = r.problems.PHOTO_FILE.NOT_READY;
+    const checking: ListingRevisionDetail = { ...DRAFT, problems: [{ part: "PHOTO_FILE", rule: "NOT_READY", position: null }] };
+    const photo: ListingPhotoItem = {
+      photoId: "01JP000000000000000000000P",
+      status: "RECEIVED",
+      rejectionReason: null,
+      processingDelayed: false,
+      spaceLabel: "LIVING_ROOM",
+      caption: null,
+      capturedOn: "2026-12-21",
+      photographerId: "01JS000000000000000000000S",
+      photographerName: "Nguyễn Văn A",
+      addedAt: "2026-12-21T03:00:00Z",
+      uploadDeadline: null,
+      sizeBytes: 4,
+      cover: true,
+    };
+    const photosRead = (status: ListingPhotoItem["status"]) => ({
+      ok: true as const,
+      status: 200,
+      replayed: false,
+      data: {
+        revisionNo: 1,
+        photos: [{ ...photo, status }],
+        consent: { interior: true, exterior: false, advertisingAllowed: true },
+        limit: 20,
+        mayUpload: true,
+        intakePaused: false,
+        servingEnabled: true,
+      },
+    });
+    const pass = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1_000)));
+    resetEdge();
+    vi.useFakeTimers();
+    try {
+      const quiet = deferred<ApiResult<ListingRevisionDetail>>();
+      vi.mocked(getListing).mockResolvedValue(answered({ ...DETAIL, dataVersion: 4 }));
+      vi.mocked(getListingFreshness).mockReturnValue(never());
+      vi.mocked(getListingRevision).mockResolvedValueOnce(revisionRead(checking)).mockReturnValueOnce(quiet.promise);
+      vi.mocked(getListingRevisionPhotos).mockReset().mockResolvedValueOnce(photosRead("RECEIVED")).mockResolvedValue(photosRead("READY"));
+      renderView();
+      await pass(0);
+      const typed = "Phòng trọ của tôi gần chợ";
+      const title = within(current()).getByRole("textbox", { name: r.title }) as HTMLInputElement;
+      fireEvent.change(title, { target: { value: typed } });
+      expect([vi.mocked(getListingRevision).mock.calls.length, within(current()).queryByText(notReady) !== null]).toEqual([1, true]);
+
+      await pass(3);
+      expect([vi.mocked(getListingRevision).mock.calls.length, title.matches(":read-only, :disabled"), held(current(), r.saveDraft)]).toEqual([2, false, false]);
+      quiet.resolve(revisionRead(DRAFT));
+      await pass(0);
+      expect([within(current()).queryByText(notReady), titleValue()]).toEqual([null, typed]);
+      await pass(600);
+      expect([getListingRevision, getListing, getListingRevisionPhotos].map((call) => vi.mocked(call).mock.calls.length)).toEqual([2, 1, 2]);
+    } finally {
+      vi.useRealTimers();
+      resetEdge();
+      vi.mocked(getListingRevisionPhotos).mockReset();
+    }
+  });
 });
 
 describe("ListingDetailView and the latest review (listing-publish E06-S4, spec section 6, E06S4-D17, P12)", () => {
@@ -666,6 +871,7 @@ describe("ListingDetailView and the latest review (listing-publish E06-S4, spec 
         decidedAt: "2026-11-22T03:00:00Z",
         checklistVersion: null,
         changeReasons: ["MISSING_INFORMATION"],
+        notAcceptedPhotoIds: [],
         rejectionGroup: null,
         note: "Thiếu diện tích.",
       },
@@ -677,7 +883,7 @@ describe("ListingDetailView and the latest review (listing-publish E06-S4, spec 
     const revisions = screen.getByRole("region", { name: p.revisions });
     expect(current.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(section.compareDocumentPosition(revisions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(getListingRevisionDecision).toHaveBeenCalledWith(LISTING_ID, 2);
+    await waitFor(() => expect(getListingRevisionDecision).toHaveBeenCalledWith(LISTING_ID, 2));
     expect(await within(section).findByText("Thiếu diện tích.")).toBeTruthy();
     expect(within(section).queryByRole("button", { name: en.ListingPublish.decision.copy })).toBeNull();
   });
@@ -777,8 +983,8 @@ describe("ListingDetailView and the stop section (listing-publish US-8, spec sec
       publication.nextElementSibling === stops,
     ]).toEqual([true, true, true]);
     expect(within(stops).getByRole("status").textContent).toBe(en.ListingPublish.stops.loading);
-    expect(getListingStops).toHaveBeenCalledTimes(1);
-    expect(getListingStops).toHaveBeenCalledWith(LISTING_ID);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledWith(LISTING_ID));
   });
 });
 
@@ -804,8 +1010,194 @@ describe("ListingDetailView and the archive (listing-publish E06-S9, spec sectio
     ]).toEqual([true, true, true]);
     expect(within(mark).getByRole("status").textContent).toBe(en.ListingPublish.takedownMarks.loading);
     expect(within(archive).getByRole("status").textContent).toBe(en.ListingPublish.archive.loading);
-    expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID);
-    expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID);
+    await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledWith(LISTING_ID));
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledWith(LISTING_ID));
     expect(getListingEarlierListings).not.toHaveBeenCalled();
+  });
+});
+
+describe("ListingDetailView and the history (listing-publish US-10 AC-1, spec section 6, E06S16a-D11, UT-8)", () => {
+  const h = en.ListingPublish.history;
+  /** A listing whose revision 2 was returned and whose revision 3 is the open Draft: every section of the page mounts. */
+  const OPEN: ListingDetail = {
+    ...DETAIL,
+    openRevisionNo: 3,
+    revisions: [
+      { revisionNo: 3, status: "DRAFT", createdAt: "2026-11-22T04:00:00Z" },
+      { revisionNo: 2, status: "NEEDS_CHANGES", createdAt: "2026-11-21T03:15:00Z" },
+    ],
+  };
+  const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, replayed: false, data });
+  // Each section's ready answer, in the form of its own test (freshness-panel, publication-section, listing-stop-section,
+  // listing-archive-section, takedown-mark-section, revision-panel and revision-decision-section .test.tsx).
+  const FRESHNESS: ListingFreshness = {
+    listingId: LISTING_ID,
+    confirmedOn: "2027-03-01",
+    reconfirmFrom: "2027-03-11",
+    validThrough: "2027-03-15",
+    reconfirmationDue: true,
+    deadlinePassed: true,
+    latest: {
+      contactDate: "2027-03-01",
+      recordedAt: "2027-03-01T02:10:00Z",
+      channel: "CALL",
+      outcome: "AVAILABLE",
+      termsStillApply: true,
+      unitUnchanged: true,
+      valid: true,
+      note: null,
+    },
+  };
+  const PUBLICATION: ListingPublication = {
+    listingId: LISTING_ID,
+    state: "PUBLISHED",
+    dataVersion: 9,
+    live: { revisionNo: 2, wentLiveAt: "2026-11-22T03:00:00Z", display: { holds: true, reasons: [], reasonGroups: [] } },
+    approved: { revisionNo: 3, termsSource: "IN_EFFECT", display: { holds: false, reasons: ["FRESHNESS"], reasonGroups: [] } },
+    viewerMayPutLive: true,
+    viewerMayCopy: false,
+  };
+  const STOPS: ListingStops = {
+    listingId: LISTING_ID,
+    state: "PUBLISHED",
+    dataVersion: 7,
+    pause: null,
+    takedown: null,
+    liveRevisionNo: 1,
+    approvedRevisionNo: null,
+    viewerMayPause: true,
+    viewerMayResume: false,
+    viewerMayTakeDown: true,
+    viewerMayReinstate: false,
+    reinstateNotEligibleReasons: [],
+  };
+  const ARCHIVE: ListingArchive = {
+    archived: false,
+    reasonGroup: null,
+    note: null,
+    archivedAt: null,
+    bySystem: null,
+    stateBefore: null,
+    viewerMayArchive: true,
+  };
+  const MARKS: ListingTakedownMarks = { count: 1, detailsShown: false, marks: [] };
+  const REVISION: ListingRevisionDetail = {
+    listingId: LISTING_ID,
+    revisionNo: 3,
+    status: "DRAFT",
+    createdAt: "2026-11-22T04:00:00Z",
+    updatedAt: "2026-11-22T05:00:00Z",
+    title: "Phòng trọ",
+    description: null,
+    features: {
+      furnishing: null,
+      airConditioner: true,
+      waterHeater: false,
+      fridge: false,
+      washingMachine: null,
+      kitchen: null,
+      balcony: false,
+      elevator: false,
+      motorbikeParking: false,
+      carParking: false,
+      internet: false,
+      pets: null,
+      noSharedLandlord: false,
+    },
+    termsSnapshot: null,
+    unitSnapshot: null,
+    submittedAt: null,
+    dataVersion: 4,
+    problems: [{ part: "TITLE", rule: "TOO_SHORT", position: null }],
+  };
+  const SOURCES: ListingTermsSources = {
+    ended: false,
+    inEffect: {
+      monthlyRent: { amount: 4500000, currency: "VND", unit: "MONTH" },
+      deposit: { basis: "MONTHS", months: 2, amount: null, currency: null },
+      minimumTermMonths: 6,
+      paymentPeriodMonths: 1,
+      mandatoryFees: [],
+    },
+    pending: null,
+  };
+  const DECISION: ListingRevisionDecision = {
+    outcome: "NEEDS_CHANGES",
+    decidedAt: "2026-11-22T03:00:00Z",
+    checklistVersion: null,
+    changeReasons: ["MISSING_INFORMATION", "OTHER"],
+    notAcceptedPhotoIds: [],
+    rejectionGroup: null,
+    note: "Thiếu diện tích.",
+  };
+  /** Every read of the sections above "History"; each never settles unless a case answers it. */
+  const sectionReads = [
+    getListingTakedownMarks,
+    getListingFreshness,
+    getListingPublication,
+    getListingStops,
+    getListingArchive,
+    getListingRevision,
+    getListingTermsSources,
+    getListingRevisionDecision,
+  ];
+
+  beforeEach(() => {
+    vi.mocked(getListing).mockReset();
+    vi.mocked(getListingHistory).mockClear();
+    for (const call of sectionReads) vi.mocked(call).mockReset();
+  });
+
+  afterEach(() => {
+    // The factory's reads that never settle come back for the cases after this one.
+    for (const call of sectionReads) vi.mocked(call).mockReset();
+  });
+
+  it("listingDetailView_history_afterRevisionsReadOnce: 'History' sits right after 'Revisions', at the id the History link names, and reads the first page once", async () => {
+    vi.mocked(getListing).mockResolvedValueOnce(answered(DETAIL));
+    renderView();
+
+    const history = await screen.findByRole("region", { name: h.title });
+    const revisions = screen.getByRole("region", { name: p.revisions });
+    expect(revisions.nextElementSibling).toBe(history);
+    expect(history.id).toBe("history");
+    expect(within(history).getByRole("heading", { level: 2, name: h.title })).toBeTruthy();
+    await waitFor(() => expect(getListingHistory).toHaveBeenCalledTimes(1));
+    expect(getListingHistory).toHaveBeenCalledWith(LISTING_ID, null);
+  });
+
+  it("listingDetailView_atHistoryHash_focusStaysAfterSectionsAnswer: at #history the History heading holds the focus after every section above it has answered", async () => {
+    const address = window.location.href;
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+    try {
+      vi.mocked(getListing).mockResolvedValueOnce(answered(OPEN));
+      vi.mocked(getListingTakedownMarks).mockResolvedValue(ok(MARKS));
+      vi.mocked(getListingFreshness).mockResolvedValue(ok(FRESHNESS));
+      vi.mocked(getListingPublication).mockResolvedValue(ok(PUBLICATION));
+      vi.mocked(getListingStops).mockResolvedValue(ok(STOPS));
+      vi.mocked(getListingArchive).mockResolvedValue(ok(ARCHIVE));
+      vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+      vi.mocked(getListingTermsSources).mockResolvedValue(ok(SOURCES));
+      vi.mocked(getListingRevisionDecision).mockResolvedValue(ok(DECISION));
+      window.location.hash = "#history";
+      renderView();
+
+      const history = await screen.findByRole("region", { name: h.title });
+      for (const call of sectionReads) await waitFor(() => expect(call).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(
+          screen
+            .queryAllByRole("status")
+            .filter((node) => !history.contains(node) && (node.textContent ?? "").startsWith("Loading"))
+            .map((node) => node.textContent),
+        ).toEqual([]),
+      );
+
+      expect(document.activeElement).toBe(within(history).getByRole("heading", { level: 2, name: h.title }));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      window.history.replaceState(null, "", address);
+    }
   });
 });

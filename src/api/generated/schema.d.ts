@@ -587,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the shown listings, newest confirmation first */
+        /** One page of the shown listings, filtered by place, in one of three orders */
         get: operations["listPublicListings"];
         put?: never;
         post?: never;
@@ -972,7 +972,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The listings the caller may read, newest first, 50 a page, with their display conditions
+         * @description One answer reads at most the 1,000 newest listings that pass the filters applied in SQL. Those window-narrowing filters are: state other than ARCHIVED, visible=true, reason other than LISTING_STATE, reconfirmationDue=true, and takedownMarked (true or false). The other filters (state=ARCHIVED, visible=false, reason=LISTING_STATE, reconfirmationDue=false, agreementEndFrom, agreementEndTo) read the agreement's data and are applied only to the rows read. hasMore with no nextCursor: none of a SALE's own listings lies among the listings read; narrow with one of the window-narrowing filters. A SALE reads only the listings of their own agreements.
+         */
+        get: operations["getListings"];
         put?: never;
         /** Create a listing under an agreement whose advertising answer allows it, for its assigned Sale */
         post: operations["createListing"];
@@ -991,6 +995,26 @@ export interface paths {
         };
         /** The listings of an agreement and whether the caller may create one now */
         get: operations["getAgreementListings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/code-lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finds one listing of the caller's scope by the code a caller reads out or the public link they send; nothing of it is public
+         * @description The code is read in any case, with or without TD, dashes or spaces; a link is read by the code at the end of its last segment. A code no listing holds, a text that is no listing code and a listing outside the caller's scope give the same NO_MATCH answer; an owner request code (SV-) gives OWNER_REQUEST_CODE. A SALE finds only the listings of their own agreements.
+         */
+        get: operations["getListingCodeLookup"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1119,6 +1143,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/listings/{listingId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What happened to a listing, newest first, 50 a page, with who acted */
+        get: operations["getListingHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/listings/{listingId}/pause": {
         parameters: {
             query?: never;
@@ -1130,6 +1171,63 @@ export interface paths {
         put?: never;
         /** Pause a Published listing with a reason group and a note */
         post: operations["pauseListing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/photographers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active staff a photo of the listing may name as its photographer */
+        get: operations["getListingPhotographers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/photos/{photoId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send the bytes of a recorded photo (its uploader, while the revision is a Draft)
+         * @description The raw file, exactly the recorded size and SHA-256. An answer decided from the headers or the photo's state, and a 401 or 403, comes at once and closes the connection. A network error means the state is unknown: read the photos before sending again.
+         */
+        put: operations["uploadListingPhotoContent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/photos/{photoId}/content/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one image of a listing photo (whoever may read the listing)
+         * @description The whole JPEG; Range is ignored. A read counts in the caller's hourly budget of that image unless it is refused before the store is asked. After concurrency, MEDIA_SERVER_BUSY or MEDIA_STORE_UNAVAILABLE the same request may be sent again after Retry-After; after budget not before the next hour.
+         */
+        get: operations["readListingPhotoContent"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1247,7 +1345,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Copy a Live, Approved or Needs changes revision into a new Draft with its content and terms snapshot */
+        /** Copy a Live, Approved or Needs changes revision into a new Draft with its content, its terms snapshot and its photos that may be used again */
         post: operations["copyListingRevision"];
         delete?: never;
         options?: never;
@@ -1280,11 +1378,72 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What a revision changes against the live revision: its title, description, features and terms by value */
+        /** What a revision changes against the live revision: its title, description, features and terms by value, and its photos */
         get: operations["getListingRevisionLiveDifference"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A revision's photos, what the photo permission allows and whether the caller may add one now */
+        get: operations["getListingRevisionPhotos"];
+        put?: never;
+        /**
+         * Record a photo of a Draft before its bytes are sent, while the unit's photo permission allows it
+         * @description At most 16 KiB of JSON. The photo waits for its bytes (uploadListingPhotoContent) until uploadDeadline. After a lost answer send the same request again: the same uploadKey with the same body answers the same photo with 200.
+         */
+        post: operations["createListingPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos/arrangement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the order and the cover of a Draft's photos
+         * @description The list names every photo the Draft holds now, each once. The same request again writes nothing. A cover outside the list is answered as field coverListed.
+         */
+        put: operations["arrangeListingPhotos"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a photo out of a Draft; its record is kept
+         * @description With breaksRules=true a photo whose bytes arrived is also marked: no copy of a revision takes it over, and its bytes are refused in every listing.
+         */
+        delete: operations["removeListingPhoto"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6588,6 +6747,52 @@ export interface components {
             /** @enum {string} */
             reasonGroup: "UNIT_LET" | "CREATED_IN_ERROR" | "ADVERTISING_ENDED" | "OTHER";
         };
+        ListingCodeLookup: {
+            /** @description The found listing; null unless outcome is FOUND */
+            listing: components["schemas"]["ListingCodeLookupListing"] | null;
+            /**
+             * @description FOUND exactly when listing is not null
+             * @enum {string}
+             */
+            outcome: "FOUND" | "NO_MATCH" | "OWNER_REQUEST_CODE";
+        };
+        ListingCodeLookupListing: {
+            /** @description The current Sale's display name; null when the listing has none or the directory does not know it */
+            assignedSaleName: string | null;
+            /** @description The caller is the current Sale */
+            assignedToViewer: boolean;
+            /** @description The listing code, TD-XXXX-XXXX */
+            code: string;
+            /** @description As the internal list's: false only when a fact of a listing not ARCHIVED could not be read */
+            conditionsRead: boolean;
+            /** @description The listing's id, for the workspace links */
+            listingId: string;
+            /**
+             * @description From the publication, else the unit; null when neither gives one
+             * @enum {string|null}
+             */
+            propertyType: "HOUSE" | "WHOLE_BUILDING" | "VILLA" | "HOMESTAY" | "CONDOTEL" | "APARTMENT" | null;
+            /** @description The catalog's province name; null exactly when wardName is */
+            provinceName: string | null;
+            /** @description E05's reason groups, as the internal list's; empty unless reasons holds ADVERTISING_RIGHT */
+            reasonGroups: ("NO_AGREEMENT" | "NOT_IN_EFFECT" | "NOT_STARTED" | "SUSPENDED" | "ENDED" | "BASIS" | "PROPERTY" | "UNIT" | "OWNER")[];
+            /** @description What stops the live revision from being shown, as the internal list's */
+            reasons: ("LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS")[];
+            /**
+             * @description The effective state, as the internal list's: ARCHIVED also once the agreement has ended
+             * @enum {string}
+             */
+            state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+            /** @description The internal list's verdict: the listing meets every display condition now and has public data. It reads neither the API's switch app.listing.public-read.enabled nor the web app's switch */
+            visible: boolean;
+            /** @description The catalog's ward name; null when the catalog does not hold the ward in its province */
+            wardName: string | null;
+            /**
+             * @description The catalog's ward kind; null exactly when wardName is
+             * @enum {string|null}
+             */
+            wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
+        };
         ListingCreateRequest: {
             /** @description The agreement the listing is bound to for life; its unit and transaction type come from it */
             agreementId: string;
@@ -6874,6 +7079,32 @@ export interface components {
             /** @description Still available with both answers yes (listing-publish BR-9) */
             valid: boolean;
         };
+        ListingHistory: {
+            /** @description More rows follow the last one */
+            hasMore: boolean;
+            /** @description At most 50 rows, newest first, then by row */
+            items: components["schemas"]["ListingHistoryItem"][];
+            /** @description The cursor of the next page; null when hasMore is false */
+            nextCursor: string | null;
+        };
+        ListingHistoryItem: {
+            /** @enum {string} */
+            action: "CREATED" | "REVISION_STARTED" | "REVISION_SAVED" | "TERMS_CAPTURED" | "REVISION_SUBMITTED" | "REVISION_WITHDRAWN" | "FRESHNESS_RECORDED" | "REVISION_APPROVED" | "REVISION_RETURNED" | "REVISION_REJECTED" | "APPROVAL_CANCELLED" | "REVISION_COPIED" | "REVISION_PUT_LIVE" | "REVISION_PUT_LIVE_ON_APPROVAL" | "REVISION_PUT_LIVE_ON_CONFIRMATION" | "REVISION_REPLACED" | "LISTING_PAUSED" | "LISTING_RESUMED" | "LISTING_TAKEN_DOWN" | "LISTING_REINSTATED" | "REVISION_PUT_LIVE_ON_RESUME" | "REVISION_PUT_LIVE_ON_REINSTATEMENT" | "LISTING_ARCHIVED" | "REVISION_CANCELLED_ON_ARCHIVE" | "TAKEDOWN_MARKS_HANDLED" | "PHOTO_ADDED" | "PHOTO_REMOVED" | "PHOTOS_ARRANGED";
+            /** @description The staff actor's display name; null for SYSTEM, for an account the directory does not know, and on LISTING_TAKEN_DOWN for a caller who is not SALE_LEADER, SALES_MANAGER, ADMIN or LISTING_REVIEWER */
+            actorName: string | null;
+            /**
+             * @description SYSTEM for an automatic try or the system's archive
+             * @enum {string}
+             */
+            actorType: "STAFF" | "SYSTEM";
+            /** Format: date-time */
+            occurredAt: string;
+            /**
+             * Format: int32
+             * @description The revision the event acts on; null on FRESHNESS_RECORDED, LISTING_PAUSED, LISTING_RESUMED, LISTING_TAKEN_DOWN, LISTING_REINSTATED and LISTING_ARCHIVED
+             */
+            revisionNo: number | null;
+        };
         ListingItem: {
             /** @description The public code */
             code: string;
@@ -6886,9 +7117,46 @@ export interface components {
              */
             state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
         };
+        ListingList: {
+            /** @description More rows may match after the last one this answer read */
+            hasMore: boolean;
+            /** @description At most 50 rows of the caller's scope that match every filter, newest listing id first */
+            items: components["schemas"]["ListingListItem"][];
+            /** @description The cursor of the next answer: the 50th row's id when a 51st matched; null when the listings ended. When 1,000 listings were read first: the last listing read for a caller who reads every listing, the last row's id for any other caller, or null when this answer has no row, so hasMore without nextCursor asks for narrower filters */
+            nextCursor: string | null;
+        };
+        ListingListItem: {
+            /**
+             * Format: date
+             * @description E05's end date of the agreement, as its review answer gives it; null without one
+             */
+            agreementEndDate: string | null;
+            /** @description The listing's public code */
+            code: string;
+            /** @description False only for a row not ARCHIVED whose facts could not be read: its reasons then hold LISTING_STATE alone, or nothing when PUBLISHED */
+            conditionsRead: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            listingId: string;
+            /** @description E05's reason groups, in E05's order; empty unless reasons holds ADVERTISING_RIGHT */
+            reasonGroups: ("NO_AGREEMENT" | "NOT_IN_EFFECT" | "NOT_STARTED" | "SUSPENDED" | "ENDED" | "BASIS" | "PROPERTY" | "UNIT" | "OWNER")[];
+            /** @description What stops the live revision from being shown, in this order, as in ListingDisplayAnswer; LISTING_STATE alone for an ARCHIVED row */
+            reasons: ("LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS")[];
+            /** @description Reconfirmation is due (listing-publish BR-10). Always false for an ARCHIVED row, which Listings to reconfirm leaves out, unlike ListingFreshness.reconfirmationDue */
+            reconfirmationDue: boolean;
+            /**
+             * @description The effective state: ARCHIVED also once the agreement has ended
+             * @enum {string}
+             */
+            state: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+            /** @description An earlier listing of the unit and mode left an urgent unpublish no approval has handled, as in ListingReviewQueueItem */
+            takedownMarked: boolean;
+            /** @description True when the listing meets every display condition now and has public data. It does not read the API's switch app.listing.public-read.enabled nor the web app's switch: while either is off, the public read answers 404 for a listing that reads true here */
+            visible: boolean;
+        };
         ListingLiveDifference: {
-            /** @description The parts of the asked revision that differ from the live one by value, in this order; TERMS when the values of the two snapshots differ, not their source or capture time; empty unless comparison is COMPARED */
-            changedParts: ("TITLE" | "DESCRIPTION" | "FEATURES" | "TERMS")[];
+            /** @description The parts of the asked revision that differ from the live one by value, in this order; TERMS when the values of the two snapshots differ, not their source or capture time; PHOTOS when a photo was added or taken out, or the cover or the order changed; empty unless comparison is COMPARED */
+            changedParts: ("TITLE" | "DESCRIPTION" | "FEATURES" | "TERMS" | "PHOTOS")[];
             /**
              * @description COMPARED when another revision is live
              * @enum {string}
@@ -6896,6 +7164,8 @@ export interface components {
             comparison: "COMPARED" | "NO_LIVE_REVISION" | "IS_LIVE_REVISION";
             /** @description The live revision; null unless comparison is COMPARED */
             live: components["schemas"]["ListingLiveRevision"] | null;
+            /** @description What differs in the photos the two revisions show; empty lists and false when nothing does; null unless comparison is COMPARED */
+            photos: components["schemas"]["ListingPhotoDifference"] | null;
             /**
              * Format: int32
              * @description The revision asked
@@ -6927,6 +7197,107 @@ export interface components {
             /** Format: date */
             startDate: string;
             terms: components["schemas"]["ListingTerms"];
+        };
+        ListingPhotoArrangementRequest: {
+            /** @description The cover, one of photoIds; null for no cover yet */
+            coverPhotoId: string | null;
+            /** @description Every photo the Draft holds now, each once, in the order they are shown */
+            photoIds: string[];
+        };
+        ListingPhotoConsent: {
+            /** @description The unit may be advertised now at all; when false, interior and exterior are false too, whatever the photo consent says */
+            advertisingAllowed: boolean;
+            /** @description Photos of the outside are allowed too */
+            exterior: boolean;
+            /** @description Listing photos of the unit are allowed */
+            interior: boolean;
+        };
+        ListingPhotoCreateRequest: {
+            /** @description At most 100 characters (code points after NFC, trimmed) on one line, no control or format character; null or blank is none */
+            caption: string | null;
+            /**
+             * Format: date
+             * @description The day the photo was taken, Vietnam time: today or at most 60 days before
+             */
+            capturedOn: string;
+            /** @description The SHA-256 of that file, 64 lower-case hexadecimal characters */
+            contentSha256: string;
+            /** @description The staff member who took the photo, one of getListingPhotographers */
+            photographerId: string;
+            /**
+             * Format: int64
+             * @description The size of the file that will be sent, at most 20 MiB
+             */
+            sizeBytes: number;
+            /**
+             * @description The space the photo shows; EXTERIOR needs the exterior photo permission
+             * @enum {string}
+             */
+            spaceLabel: "LIVING_ROOM" | "BEDROOM" | "KITCHEN" | "BATHROOM" | "BALCONY" | "COMMON_AREA" | "EXTERIOR" | "OTHER";
+            /** @description Stated by the caller: the photo was taken at this unit; must be true */
+            takenAtUnit: boolean;
+            /** @description Stated by the caller: the photo permission was in force when the photo was taken; must be true */
+            takenWhilePermitted: boolean;
+            /** @description Stated by the caller: nobody lived in the unit when the photo was taken; must be true */
+            unitUnoccupied: boolean;
+            /** @description A ULID the client makes once per photo: the same key with the same body answers the same photo (200) */
+            uploadKey: string;
+        };
+        ListingPhotoDifference: {
+            /** @description The photos of the asked revision that the live one does not have, in the asked revision's order */
+            addedPhotoIds: string[];
+            /** @description Another cover, or a cover on one side only */
+            coverChanged: boolean;
+            /** @description The photos both revisions have stand in another order */
+            orderChanged: boolean;
+            /** @description The photos of the live revision that the asked one does not have, in the live revision's order */
+            removedPhotoIds: string[];
+        };
+        ListingPhotoItem: {
+            /** Format: date-time */
+            addedAt: string;
+            /** @description Null for none */
+            caption: string | null;
+            /**
+             * Format: date
+             * @description The day the photo was taken, Vietnam time
+             */
+            capturedOn: string;
+            /** @description The photo is this revision's cover */
+            cover: boolean;
+            photoId: string;
+            photographerId: string;
+            /** @description The photographer's display name; null for an account the directory does not know */
+            photographerName: string | null;
+            /** @description True exactly when status is RECEIVED and the bytes arrived 3 minutes ago or more */
+            processingDelayed: boolean;
+            /**
+             * @description Why the file was not accepted; set exactly when status is REJECTED
+             * @enum {string|null}
+             */
+            rejectionReason: "UNSUPPORTED_FORMAT" | "UNREADABLE" | "ANIMATED" | "MOTION_PHOTO" | "COMPOSITE_FILE" | "TOO_MANY_PIXELS" | "MALWARE_DETECTED" | "SCAN_LIMIT_EXCEEDED" | null;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** @enum {string} */
+            spaceLabel: "LIVING_ROOM" | "BEDROOM" | "KITCHEN" | "BATHROOM" | "BALCONY" | "COMMON_AREA" | "EXTERIOR" | "OTHER";
+            /**
+             * @description AWAITING_CONTENT until the bytes were received; RECEIVED while they are checked; then READY, REJECTED with its reason, or FAILED
+             * @enum {string}
+             */
+            status: "AWAITING_CONTENT" | "RECEIVED" | "READY" | "REJECTED" | "FAILED";
+            /**
+             * Format: date-time
+             * @description Until when the upload of the bytes may start; null once they were received
+             */
+            uploadDeadline: string | null;
+        };
+        ListingPhotographer: {
+            displayName: string;
+            userId: string;
+        };
+        ListingPhotographers: {
+            /** @description In name order, at most 500 */
+            items: components["schemas"]["ListingPhotographer"][];
         };
         ListingPublic: {
             /** Format: double */
@@ -7271,14 +7642,16 @@ export interface components {
         };
         ListingRevisionDecision: {
             /** @description Empty unless NEEDS_CHANGES */
-            changeReasons: ("CONTENT_MISMATCH" | "TEXT_RULE_VIOLATION" | "MISSING_INFORMATION" | "TERMS_MISMATCH" | "OTHER")[];
+            changeReasons: ("CONTENT_MISMATCH" | "PHOTO_NOT_ACCEPTED" | "PHOTO_OUTSIDE_CONSENT" | "TEXT_RULE_VIOLATION" | "MISSING_INFORMATION" | "TERMS_MISMATCH" | "OTHER")[];
             /**
              * Format: int32
-             * @description The checklist version; set for APPROVED
+             * @description The checklist version the approval confirmed, 1 or 2; set for APPROVED
              */
             checklistVersion: number | null;
             /** Format: date-time */
             decidedAt: string;
+            /** @description The photos the return named as not accepted, in the revision's photo order; empty unless PHOTO_NOT_ACCEPTED */
+            notAcceptedPhotoIds: string[];
             /** @description Private; set for NEEDS_CHANGES and REJECTED */
             note: string | null;
             /** @enum {string} */
@@ -7290,10 +7663,10 @@ export interface components {
             rejectionGroup: "SUSPECTED_FRAUD" | "WRONG_UNIT" | "SERIOUS_VIOLATION" | "OTHER" | null;
         };
         ListingRevisionDecisionRequest: {
-            /** @description NEEDS_CHANGES: 1 to 5 distinct reasons; otherwise absent */
-            changeReasons?: ("CONTENT_MISMATCH" | "TEXT_RULE_VIOLATION" | "MISSING_INFORMATION" | "TERMS_MISMATCH" | "OTHER")[] | null;
-            /** @description APPROVED: each of the five checklist codes once, in any order; otherwise absent */
-            checks?: ("CONTENT_MATCHES_UNIT" | "TEXT_FOLLOWS_RULES" | "TERMS_MATCH_AGREEMENT" | "NO_FRAUD_SIGNS" | "AGREEMENT_END_AND_RIGHT")[] | null;
+            /** @description NEEDS_CHANGES: 1 to 7 distinct reasons; otherwise absent */
+            changeReasons?: ("CONTENT_MISMATCH" | "PHOTO_NOT_ACCEPTED" | "PHOTO_OUTSIDE_CONSENT" | "TEXT_RULE_VIOLATION" | "MISSING_INFORMATION" | "TERMS_MISMATCH" | "OTHER")[] | null;
+            /** @description APPROVED: each of the seven checklist codes once, in any order; otherwise absent */
+            checks?: ("CONTENT_MATCHES_UNIT" | "PHOTOS_FOLLOW_RULES" | "TEXT_FOLLOWS_RULES" | "TERMS_MATCH_AGREEMENT" | "NO_FRAUD_SIGNS" | "AGREEMENT_END_AND_RIGHT" | "EARLIER_LISTINGS_CHECKED")[] | null;
             /**
              * Format: int64
              * @description The listing's data version the reviewer read (listing BR-3)
@@ -7301,6 +7674,8 @@ export interface components {
             dataVersion: number;
             /** @description Private. APPROVED of a listing whose unit and mode hold an open takedown mark: 1 to 1,000 characters (code points after NFC, trimmed), line feeds allowed; otherwise absent; blank is none */
             handlingNote?: string | null;
+            /** @description NEEDS_CHANGES with PHOTO_NOT_ACCEPTED: 1 to 20 distinct ids of the revision's photos, each then not used again; otherwise absent */
+            notAcceptedPhotoIds?: string[] | null;
             /** @description Private. NEEDS_CHANGES and REJECTED: 1 to 1,000 characters (code points after NFC, trimmed), line feeds allowed, no other control or format character; APPROVED: absent; blank is none */
             note?: string | null;
             /** @enum {string} */
@@ -7354,22 +7729,40 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "PENDING_REVIEW" | "NEEDS_CHANGES" | "REJECTED" | "APPROVED" | "LIVE" | "REPLACED" | "CANCELLED";
         };
+        ListingRevisionPhotos: {
+            consent: components["schemas"]["ListingPhotoConsent"];
+            /** @description Uploads are switched on and paused for everybody now; then mayUpload is false */
+            intakePaused: boolean;
+            /**
+             * Format: int32
+             * @description The most photos a revision takes
+             */
+            limit: number;
+            /** @description The caller is the assigned Sale, the revision is a Draft below the limit, uploads are switched on and not paused, and the permission allows photos; the create decides again */
+            mayUpload: boolean;
+            /** @description Of a Draft, the photos it holds now, the ones still waiting for their bytes included; of any other revision, the received ones; at most 20, in the Sale's order: a photo without a place comes last, by the time it was added */
+            photos: components["schemas"]["ListingPhotoItem"][];
+            /** Format: int32 */
+            revisionNo: number;
+            /** @description Whether the images of the photos are served now (readListingPhotoContent); while false ask for none */
+            servingEnabled: boolean;
+        };
         ListingRevisionProblem: {
             /** @enum {string} */
-            part: "TITLE" | "DESCRIPTION" | "TERMS" | "FEE_NAME";
+            part: "TITLE" | "DESCRIPTION" | "TERMS" | "FEE_NAME" | "PHOTO_COVER" | "PHOTO_FILE" | "PHOTO_CAPTION";
             /**
              * Format: int32
              * @description The fee's position in the terms snapshot, 1 to 20, for FEE_NAME; null otherwise
              */
             position: number | null;
             /** @enum {string} */
-            rule: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "PHONE_NUMBER" | "EMAIL" | "LINK" | "SOCIAL_HANDLE" | "FORBIDDEN_WORD";
+            rule: "REQUIRED" | "TOO_SHORT" | "TOO_LONG" | "PHONE_NUMBER" | "EMAIL" | "LINK" | "SOCIAL_HANDLE" | "FORBIDDEN_WORD" | "NOT_READY";
         };
         ListingRevisionReview: {
             /** @description E05's answer for the listing's unit and agreement; null when E05 answers nothing */
             advertising: components["schemas"]["ListingReviewAdvertising"] | null;
-            /** @description The checklist, version 1, in this order */
-            checklist: ("CONTENT_MATCHES_UNIT" | "TEXT_FOLLOWS_RULES" | "TERMS_MATCH_AGREEMENT" | "NO_FRAUD_SIGNS" | "AGREEMENT_END_AND_RIGHT")[];
+            /** @description The checklist, version 2, in this order */
+            checklist: ("CONTENT_MATCHES_UNIT" | "PHOTOS_FOLLOW_RULES" | "TEXT_FOLLOWS_RULES" | "TERMS_MATCH_AGREEMENT" | "NO_FRAUD_SIGNS" | "AGREEMENT_END_AND_RIGHT" | "EARLIER_LISTINGS_CHECKED")[];
             /** @description The listing's public code, TD-XXXX-XXXX */
             code: string;
             /**
@@ -10816,6 +11209,12 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
+                /** @description Only the listings published in the province of this catalog code */
+                province?: string;
+                /** @description Only the listings published in one of these catalog ward codes, sent as ward=a&ward=b; a code given twice counts once */
+                ward?: string[];
+                /** @description LATEST_CONFIRMED: the latest confirmation first, then the latest put live; RENT_ASC and RENT_DESC: the monthly rent ascending or descending, then as LATEST_CONFIRMED */
+                sort?: "LATEST_CONFIRMED" | "RENT_ASC" | "RENT_DESC";
             };
             header?: {
                 /** @description The web server's key for the list; a caller without it is limited per address */
@@ -10828,7 +11227,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 20 cards of shown listings, newest confirmation first, with the count of shown listings up to 1,000 and whether a next page exists */
+            /** @description Up to 20 cards of the shown listings in the province and the wards asked, when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists */
             200: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -10839,7 +11238,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingPublicList"];
                 };
             };
-            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50; one entry names page, never the value */
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward or sort), never the value */
             400: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -12430,6 +12829,71 @@ export interface operations {
             };
         };
     };
+    getListings: {
+        parameters: {
+            query?: {
+                state?: "UNPUBLISHED" | "PUBLISHED" | "PAUSED" | "URGENTLY_UNPUBLISHED" | "ARCHIVED";
+                visible?: boolean;
+                reason?: "LISTING_STATE" | "ADVERTISING_RIGHT" | "TERMS_NOT_IN_EFFECT" | "UNIT_NOT_AVAILABLE" | "FRESHNESS";
+                reconfirmationDue?: boolean;
+                takedownMarked?: boolean;
+                agreementEndFrom?: string;
+                agreementEndTo?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 50 listings, newest first, and the position to load more from */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingList"];
+                };
+            };
+            /** @description VALIDATION_FAILED: one entry naming the parameter whose value is unreadable, never the value; also for a cursor that names no listing of a SALE's own (read the first answer again) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     createListing: {
         parameters: {
             query?: never;
@@ -12556,6 +13020,64 @@ export interface operations {
                 };
             };
             /** @description INTERNAL_ERROR, also for a reason group of the advertising answer this server does not know */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getListingCodeLookup: {
+        parameters: {
+            query: {
+                code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lookup ran: FOUND with the listing, NO_MATCH, or OWNER_REQUEST_CODE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingCodeLookup"];
+                };
+            };
+            /** @description VALIDATION_FAILED: code is missing, blank or longer than 300 characters; one entry naming code, never the value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13043,6 +13565,75 @@ export interface operations {
             };
         };
     };
+    getListingHistory: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description At most 50 rows, newest first, and the position to load more from; a cursor that names no row of this listing gives an empty page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingHistory"];
+                };
+            };
+            /** @description VALIDATION_FAILED: one entry, cursor, when it is not 26 characters of 0-9 and A-Z; never the value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, the id is malformed, or the caller may not read it: one answer for all three */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     pauseListing: {
         parameters: {
             query?: never;
@@ -13119,6 +13710,272 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getListingPhotographers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description In name order, at most 500: the user id and the display name only */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPhotographers"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds neither SALE nor SALE_LEADER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, the id is malformed, or the caller does not hold the agreement's basis lead now: one answer for all three */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    uploadListingPhotoContent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Equal to the recorded sizeBytes, at most 20971520 */
+                "Content-Length": number;
+                /** @description RFC 9530: sha-256=:<base64>:, equal to the recorded contentSha256 */
+                "Content-Digest": string;
+            };
+            path: {
+                listingId: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The bytes were received; the photo is RECEIVED */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPhotoItem"];
+                };
+            };
+            /** @description MALFORMED_REQUEST: field Content-Length (missing or not the recorded size), Content-Digest (missing, malformed, not the recorded hash or not the body's) or body (it ended early, stopped or came too slowly) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds neither SALE nor SALE_LEADER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing or its photo does not exist, an id is malformed, the caller does not hold the agreement's basis lead now or did not record the photo, or the photo was removed: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, MEDIA_CONTENT_ALREADY_RECEIVED, MEDIA_UPLOAD_EXPIRED (record the photo again), MEDIA_UPLOAD_IN_PROGRESS, ADVERTISING_RIGHT_OFF (the unit may not be advertised now at all), PHOTO_PERMISSION_OFF (its photo consent is off), EXTERIOR_PERMISSION_OFF, PHOTO_SAME_AS_SURVEY (the file is a survey photo), PHOTO_SAME_AS_OTHER_PROPERTY (a listing of another property has received the file) or PHOTO_NOT_REUSABLE (the file is a photo that may not be used again) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: Content-Length above 20 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MALFORMED_REQUEST (field Content-Type): only application/octet-stream */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PHOTO_DETAILS_REFUSED: capturedOn.TOO_EARLY or capturedOn.IN_FUTURE on the day the bytes were received */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: field bodies (3 uploads of the caller at once) */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_SERVER_BUSY, MEDIA_INTAKE_PAUSED (listing takes no photo for the moment) or MEDIA_STORE_UNAVAILABLE: send the same request again later */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readListingPhotoContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+                photoId: string;
+                variant: "thumbnail" | "preview" | "full";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description VALIDATION_FAILED: field variant (not thumbnail, preview or full) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: an id is malformed, the listing does not exist, the caller may not read it, or no revision of it holds the photo now: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_NOT_AVAILABLE: the photo is not READY, or its image is missing */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: field concurrency (6 reads of the caller at once) or budget (the caller's reads of this image in the hour are used up) */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_SERVING_DISABLED (no image is served for now), MEDIA_SERVER_BUSY or MEDIA_STORE_UNAVAILABLE */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -13690,7 +14547,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingRevisionChange"];
                 };
             };
-            /** @description VALIDATION_FAILED (one entry per broken rule: dataVersion, outcome, checks or changeReasons alone for a list above five elements, checks[i], changeReasons[i], rejectionGroup, note, or decisionMatchesOutcome when the fields are not exactly those of the outcome) or MALFORMED_REQUEST (the body cannot be read); answered before the role */
+            /** @description VALIDATION_FAILED (one entry per broken rule: dataVersion, outcome, checks or changeReasons alone for a list above seven elements or notAcceptedPhotoIds alone for one above twenty, checks[i], changeReasons[i], rejectionGroup, note, notAcceptedPhotoIds for a malformed or repeated id, or decisionMatchesOutcome when the fields are not exactly those of the outcome, photos named without PHOTO_NOT_ACCEPTED or missing with it included) or MALFORMED_REQUEST (the body cannot be read); answered before the role */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13735,6 +14592,15 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description PHOTO_NOT_IN_REVISION: a photo named as not accepted is not one of the revision's photos (listing-publish BR-7); after the caller's independence, nothing is written */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description INTERNAL_ERROR: the agreement's terms break the contract, or the put live meets an E05 group or availability code listing does not know; nothing is written */
             500: {
                 headers: {
@@ -13758,7 +14624,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description COMPARED with the live revision and the parts that differ, NO_LIVE_REVISION or IS_LIVE_REVISION */
+            /** @description COMPARED with the live revision, the parts that differ and what differs in the photos (added, taken out, another cover, another order), NO_LIVE_REVISION or IS_LIVE_REVISION */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13796,6 +14662,326 @@ export interface operations {
             };
             /** @description INTERNAL_ERROR (also for a live revision read without its terms snapshot) */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getListingRevisionPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+                revisionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photos in the Sale's order, without their images, which readListingPhotoContent serves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingRevisionPhotos"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds none of SALE, SALE_LEADER, SALES_MANAGER, ADMIN, LISTING_REVIEWER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, an id or the revision number is malformed, the caller may not read the listing, or it has no such revision: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createListingPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+                revisionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingPhotoCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The same request was made before: the photo it recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPhotoItem"];
+                };
+            };
+            /** @description Recorded; the photo is AWAITING_CONTENT */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPhotoItem"];
+                };
+            };
+            /** @description MALFORMED_REQUEST (the body cannot be read or a property is missing) or VALIDATION_FAILED (one entry per property that breaks its rule); answered before the role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds neither SALE nor SALE_LEADER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, an id or the revision number is malformed, the caller does not hold the agreement's basis lead now, or the listing has no such revision: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_UPLOAD_DISABLED, LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT, IDEMPOTENCY_KEY_REUSED (the uploadKey was used for another photo), ADVERTISING_RIGHT_OFF (the unit may not be advertised now at all), PHOTO_PERMISSION_OFF (its photo consent is off), EXTERIOR_PERMISSION_OFF, PHOTO_LIMIT_REACHED (20 photos), PHOTO_SAME_AS_SURVEY (the file is a survey photo), PHOTO_SAME_AS_OTHER_PROPERTY (a listing of another property has the file) or PHOTO_NOT_REUSABLE (the file is a photo that may not be used again) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the JSON body is larger than 16 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MALFORMED_REQUEST: the body is not JSON */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PHOTO_DETAILS_REFUSED, one entry per broken rule: capturedOn.IN_FUTURE, capturedOn.TOO_EARLY (more than 60 days ago), photographerId.NOT_ACTIVE_STAFF, caption.<RULE> (PHONE_NUMBER, EMAIL, LINK, SOCIAL_HANDLE, FORBIDDEN_WORD) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: field records (60 photos recorded in the last hour) */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description MEDIA_INTAKE_PAUSED: listing takes no new photo for the moment; send the same request again later */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    arrangeListingPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: string;
+                revisionNo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingPhotoArrangementRequest"];
+            };
+        };
+        responses: {
+            /** @description The Draft has this order and this cover */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MALFORMED_REQUEST (the body cannot be read or a property is missing) or VALIDATION_FAILED (photoIds, coverPhotoId, coverListed); answered before the role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds neither SALE nor SALE_LEADER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing does not exist, its id or the revision number is malformed, the caller does not hold the agreement's basis lead now, or the listing has no such revision: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT or PHOTO_LIST_CHANGED (the list is not exactly the photos the Draft holds now; nothing was changed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    removeListingPhoto: {
+        parameters: {
+            query?: {
+                /** @description Whether the photo breaks the photo rules, so it is never used again */
+                breaksRules?: boolean;
+            };
+            header?: never;
+            path: {
+                listingId: string;
+                revisionNo: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo is no longer in the revision */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED: field breaksRules (neither true nor false); answered before the role */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller holds neither SALE nor SALE_LEADER; the same for every id */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the listing or the photo does not exist, an id or the revision number is malformed, the caller does not hold the agreement's basis lead now, or the revision does not hold the photo now: one answer for all */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT or MEDIA_UPLOAD_IN_PROGRESS (the photo's bytes are arriving) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

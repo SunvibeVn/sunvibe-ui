@@ -66,12 +66,45 @@ test("homeV9_photoButtonsAndLiveRegion", async ({ page }) => {
   await expect(hero.getByRole("img")).toHaveAttribute("alt", "Căn hộ với cửa kính và ban công");
 });
 
-test("homeV9_noSearchFormOrSort", async ({ page }) => {
+test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
+  // HOME-V9 AC-B3 as replaced for the place form (listing-search E07-S8 spec 3.6, S8-AC-36): at most one form in main,
+  // inside #home-search, with at most the two place selects and "Tìm kiếm", no other control, no search role or
+  // combobox role, no sort. The form streams into its hole, and React may show it only after the load event, so the
+  // test waits until the hole has settled (the form or nothing, in place of its empty box) before it looks for forms.
   await page.goto("/");
+  await expect(page.locator("#home-search > [aria-hidden]"), "the form's hole has settled").toHaveCount(0, { timeout: 20_000 });
 
   const main = page.locator("main");
-  await expect(main.locator("form, select, [role=search], [role=combobox]")).toHaveCount(0);
-  expect(await mainText(page)).not.toMatch(/Sắp xếp:|Tìm kiếm/);
+  const forms = await main.locator("form").evaluateAll((elements) =>
+    elements.map((form) => ({
+      inSearchSection: form.closest("#home-search") !== null,
+      selects: Array.from(form.querySelectorAll("select")).map((select) =>
+        Array.from(select.labels ?? []).map((label) => label.textContent?.trim() ?? "").join(" "),
+      ),
+      buttons: Array.from(form.querySelectorAll("button")).map((button) => button.textContent?.trim() ?? ""),
+      otherControls: form.querySelectorAll("input:not([type=hidden]), textarea, [contenteditable]").length,
+      method: form.getAttribute("method"),
+      action: form.getAttribute("action"),
+    })),
+  );
+  expect(forms.length, "forms in main").toBeLessThanOrEqual(1);
+  for (const form of forms) {
+    expect(form.inSearchSection, "the form sits in #home-search").toBe(true);
+    expect(form.selects.length, "at most two selects").toBeLessThanOrEqual(2);
+    for (const name of form.selects) expect(["Tỉnh/thành", "Xã/phường"], name).toContain(name);
+    expect(form.buttons, "the one button").toEqual(["Tìm kiếm"]);
+    expect(form.otherControls, "no other control").toBe(0);
+    // The form posts nowhere: its action is a function in the browser, for which React writes a `javascript:` placeholder.
+    expect.soft(form.method?.toLowerCase(), "the form does not post").not.toBe("post");
+    expect.soft(form.action ?? "javascript:", "the form has no address of its own").toMatch(/^javascript:/);
+  }
+  await expect.soft(page.locator("#home-search a[href^='/rentals']"), "no link to the search page in #home-search").toHaveCount(0);
+  const strays = await main
+    .locator("select")
+    .evaluateAll((selects) => selects.filter((select) => !select.closest("#home-search form")).length);
+  expect(strays, "no select outside the form").toBe(0);
+  await expect(main.locator("[role=search], [role=combobox]")).toHaveCount(0);
+  expect(await mainText(page)).not.toMatch(/Sắp xếp:/);
   await expect(main.locator("a[href^='/search'], a[href*='/tim-kiem']")).toHaveCount(0);
 });
 

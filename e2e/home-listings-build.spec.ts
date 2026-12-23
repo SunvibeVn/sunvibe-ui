@@ -133,6 +133,7 @@ const ALLOWED = [
   /^\/#home-listings$/,
   /^\/\?page=([2-9]|[1-4][0-9]|50)#home-listings$/,
   /^\/trust-policy$/,
+  /^\/rentals\/long-term$/,
 ];
 
 test.use({ trace: "off" });
