@@ -3049,7 +3049,10 @@
           "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
         },
         "PHOTO_COVER": {
-          "REQUIRED": "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it."
+          "REQUIRED": "Choose a cover photo."
+        },
+        "PHOTO_FILE": {
+          "NOT_READY": "Every photo must be ready. Wait for the check, or remove the photos that were not accepted."
         },
         "PHOTO_CAPTION": {
           "PHONE_NUMBER": "A photo caption holds what reads as a phone number.",
@@ -3189,6 +3192,10 @@
         "MEDIA_UPLOAD_EXPIRED": "The upload took too long. Add the photo again.",
         "PHOTO_SAME_AS_SURVEY": "This file is a survey photo. Survey photos cannot be used in a listing.",
         "PHOTO_SAME_AS_OTHER_PROPERTY": "This file was already added to a listing of another property.",
+        "MEDIA_INTAKE_PAUSED": "Photo upload is paused. Reload this page later.",
+        "ADVERTISING_RIGHT_OFF": "This unit may not be advertised now, so no photo can be added. Check the brokerage agreement.",
+        "PHOTO_NOT_REUSABLE": "This photo was not accepted earlier and cannot be used again. Choose another photo.",
+        "PHOTO_LIST_CHANGED": "The photos changed meanwhile. Check the list and set the cover and order again.",
         "capturedOn": {
           "TOO_EARLY": "The photo was taken more than 60 days ago.",
           "IN_FUTURE": "The capture date is in the future."
@@ -3370,6 +3377,7 @@
         "DESCRIPTION": "Description",
         "FEATURES": "Features",
         "TERMS": "Terms",
+        "PHOTOS": "Photos",
         "OTHER": "Another part"
       }
     },
@@ -3500,10 +3508,10 @@
         "unknown": "Another reason stops it."
       },
       "checks": {
-        "CONTENT_MATCHES_UNIT": "Text, features and terms match the unit (type, rooms, area, features).",
+        "CONTENT_MATCHES_UNIT": "Photos, text, features and terms match the unit (type, rooms, area, features).",
         "TEXT_FOLLOWS_RULES": "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
         "TERMS_MATCH_AGREEMENT": "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
-        "NO_FRAUD_SIGNS": "No sign of a fake listing or of content taken from elsewhere.",
+        "NO_FRAUD_SIGNS": "No sign of a fake listing, or of photos or content taken from elsewhere.",
         "AGREEMENT_END_AND_RIGHT": "The agreement's end and the current advertising right were checked.",
         "PHOTOS_FOLLOW_RULES": "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
         "EARLIER_LISTINGS_CHECKED": "The unit's earlier listings and their takedowns were checked.",
@@ -3511,6 +3519,8 @@
       },
       "changeReasons": {
         "CONTENT_MISMATCH": "The content does not match the unit.",
+        "PHOTO_NOT_ACCEPTED": "Photo not accepted.",
+        "PHOTO_OUTSIDE_CONSENT": "Photo outside the consent.",
         "TEXT_RULE_VIOLATION": "The text breaks the listing rules.",
         "MISSING_INFORMATION": "Information is missing.",
         "TERMS_MISMATCH": "The rental terms do not match the agreement version.",
@@ -3823,6 +3833,7 @@
         "TAKEDOWN_MARKS_HANDLED": "Takedown marks handled",
         "PHOTO_ADDED": "Photo added",
         "PHOTO_REMOVED": "Photo removed",
+        "PHOTOS_ARRANGED": "Photo order and cover set",
         "OTHER": "Other event"
       }
     }

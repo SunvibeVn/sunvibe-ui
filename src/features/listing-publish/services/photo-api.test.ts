@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 
-import type { ListingPhotoCreateRequest, ListingPhotoItem, ListingRevisionPhotos } from "../types";
+import type { ListingPhotoArrangementRequest, ListingPhotoCreateRequest, ListingPhotoItem, ListingRevisionPhotos } from "../types";
 
-import { createListingPhoto, getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "./photo-api";
+import { arrangeListingPhotos, createListingPhoto, getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "./photo-api";
 
 /** A fake `callApi` that runs the request against a client recording each call, and answers `answer` as it is. */
 function recording<T>(answer: ApiResult<T>) {
@@ -113,6 +113,40 @@ describe("photo calls (listing-publish E06-S11, spec sections 4 and 6)", () => {
         options: { params: { path: { listingId: LISTING_ID } } },
       },
     ]);
+  });
+
+  it("photoApi_arrange_putsOrderAndCover: one PUT on the arrangement's path with the whole list in its order and the cover, or null for none, and the answer as it came (listing-publish E06-S13, S13-AC-1)", async () => {
+    const other = "01JP000000000000000000000Q";
+    const bodies: ListingPhotoArrangementRequest[] = [
+      { photoIds: [other, PHOTO_ID], coverPhotoId: PHOTO_ID },
+      { photoIds: [PHOTO_ID, other], coverPhotoId: null },
+    ];
+    for (const body of bodies) {
+      const saved = answered(undefined, 204);
+      const arrange = recording(saved);
+      expect(await arrangeListingPhotos(LISTING_ID, 2, body, arrange.deps)).toBe(saved);
+      expect(arrange.callApi).toHaveBeenCalledTimes(1);
+      expect(arrange.calls).toStrictEqual([
+        {
+          method: "PUT",
+          path: "/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos/arrangement",
+          options: { params: { path: { listingId: LISTING_ID, revisionNo: "2" } }, body },
+        },
+      ]);
+    }
+  });
+
+  it("photoApi_remove_breaksRulesOnlyWhenTrue: a removal sends breaksRules only when the photo breaks the photo rules; any other one is the request it always was (listing-publish E06-S13, S13-AC-6)", async () => {
+    const path = { listingId: LISTING_ID, revisionNo: "2", photoId: PHOTO_ID };
+    const paramsOf = async (options?: { breaksRules?: boolean }) => {
+      const remove = recording(answered(undefined, 204));
+      await removeListingPhoto(LISTING_ID, 2, PHOTO_ID, remove.deps, options);
+      return remove.calls.map((call) => call.options);
+    };
+    expect(await paramsOf({ breaksRules: true })).toStrictEqual([{ params: { path, query: { breaksRules: true } } }]);
+    for (const options of [undefined, {}, { breaksRules: false }]) {
+      expect(await paramsOf(options)).toStrictEqual([{ params: { path } }]);
+    }
   });
 
   it("photoApi_errorAnswer_codeAndFields: a refusal keeps its code and its entries, and a lost answer stays a network failure", async () => {

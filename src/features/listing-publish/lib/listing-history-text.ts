@@ -37,6 +37,7 @@ const ACTION_KEYS: Record<HistoryActionCode, HistoryActionKey> = {
   TAKEDOWN_MARKS_HANDLED: "history.actions.TAKEDOWN_MARKS_HANDLED",
   PHOTO_ADDED: "history.actions.PHOTO_ADDED",
   PHOTO_REMOVED: "history.actions.PHOTO_REMOVED",
+  PHOTOS_ARRANGED: "history.actions.PHOTOS_ARRANGED",
 };
 
 /** The key of an event's label; "Other event" for an action this UI does not know (an own property only). */

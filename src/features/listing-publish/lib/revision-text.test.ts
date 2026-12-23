@@ -271,18 +271,20 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
     );
   });
 
-  it("problemsOf_photoEntries_photoParts: the photo entries of the 422 read as the parts PHOTO_COVER and PHOTO_CAPTION, in order, without a position (E06S11-D17, D7)", () => {
-    const fieldErrors = ["photoCover.REQUIRED", "photoCaption.LINK"].map((field) => ({ field, message: "Fixed server message." }));
+  it("problemsOf_photoEntries_photoParts: the photo entries of the 422 read as the parts PHOTO_COVER, PHOTO_FILE and PHOTO_CAPTION, in order, without a position (E06S11-D17, D7, E06-S13)", () => {
+    const fieldErrors = ["photoCover.REQUIRED", "photoFile.NOT_READY", "photoCaption.LINK"].map((field) => ({ field, message: "Fixed server message." }));
 
     expect(problemsOf(fieldErrors)).toEqual([
       { part: "PHOTO_COVER", rule: "REQUIRED" },
+      { part: "PHOTO_FILE", rule: "NOT_READY" },
       { part: "PHOTO_CAPTION", rule: "LINK" },
     ]);
   });
 
-  it("problemSentence_photoCover_coverSentence: a revision that holds photos reads why it cannot be submitted and what to do, word for word", () => {
-    expect(phraseText(t, problemSentence({ part: "PHOTO_COVER", rule: "REQUIRED" }))).toBe(
-      "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it.",
+  it("problemSentence_photoCover_coverSentence: a revision that holds photos reads what still stops it, the cover to choose and the photos that are not ready, word for word (E06-S13, S13-AC-3)", () => {
+    expect(phraseText(t, problemSentence({ part: "PHOTO_COVER", rule: "REQUIRED" }))).toBe("Choose a cover photo.");
+    expect(phraseText(t, problemSentence({ part: "PHOTO_FILE", rule: "NOT_READY" }))).toBe(
+      "Every photo must be ready. Wait for the check, or remove the photos that were not accepted.",
     );
   });
 

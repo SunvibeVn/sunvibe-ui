@@ -244,6 +244,7 @@ const PART_CODES: Readonly<Record<string, string>> = {
   description: "DESCRIPTION",
   terms: "TERMS",
   photoCover: "PHOTO_COVER",
+  photoFile: "PHOTO_FILE",
   photoCaption: "PHOTO_CAPTION",
 };
 
@@ -266,8 +267,8 @@ export function problemsOf(fieldErrors: readonly { field: string }[]): RevisionP
 }
 
 /**
- * The length and presence rules (listing-publish BR-2, BR-4): one sentence per part and rule. PHOTO_COVER has only
- * REQUIRED, which a revision with photos always breaks until a cover can be chosen (E06S11-D17).
+ * The length and presence rules (listing-publish BR-2, BR-4): one sentence per part and rule. A revision with photos
+ * needs a cover (PHOTO_COVER REQUIRED) and every photo ready (PHOTO_FILE NOT_READY, once for all of them; E06-S13).
  */
 const PART_RULES: Readonly<Record<string, Readonly<Record<string, ListingKey>>>> = {
   TITLE: {
@@ -282,6 +283,7 @@ const PART_RULES: Readonly<Record<string, Readonly<Record<string, ListingKey>>>>
   },
   TERMS: { REQUIRED: "revision.problems.TERMS.REQUIRED" },
   PHOTO_COVER: { REQUIRED: "revision.problems.PHOTO_COVER.REQUIRED" },
+  PHOTO_FILE: { NOT_READY: "revision.problems.PHOTO_FILE.NOT_READY" },
 };
 
 /** The machine check of the title and the description (listing BR-11, E06S2-D8): the part is the value `part`. */

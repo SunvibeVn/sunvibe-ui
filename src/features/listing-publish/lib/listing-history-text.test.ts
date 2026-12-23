@@ -37,6 +37,7 @@ const CONTRACT_ACTIONS: Record<ListingHistoryItem["action"], true> = {
   TAKEDOWN_MARKS_HANDLED: true,
   PHOTO_ADDED: true,
   PHOTO_REMOVED: true,
+  PHOTOS_ARRANGED: true,
 };
 const ACTIONS = Object.keys(CONTRACT_ACTIONS);
 
@@ -79,6 +80,7 @@ describe("history action texts (listing-publish E06-S16a, spec section 6, E06S16
       "Takedown marks handled",
       "Photo added",
       "Photo removed",
+      "Photo order and cover set",
     ]);
   });
 

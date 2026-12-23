@@ -13,6 +13,7 @@ const PART_KEYS: Record<ComparedPart, ListingKey> = {
   DESCRIPTION: "liveDifference.parts.DESCRIPTION",
   FEATURES: "liveDifference.parts.FEATURES",
   TERMS: "liveDifference.parts.TERMS",
+  PHOTOS: "liveDifference.parts.PHOTOS",
 };
 
 /** The live revision's value of one changed part, as text and lines only (the live content is the Sale's content). */

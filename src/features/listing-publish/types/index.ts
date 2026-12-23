@@ -61,14 +61,14 @@ export type ListingReviewQueueItem = Schemas["ListingReviewQueueItem"];
 export type ListingRevisionReview = Schemas["ListingRevisionReview"];
 /** The body of a decision: only the chosen outcome's fields (E06S4-D6, E06S4-P10). */
 export type ListingRevisionDecisionRequest = Schemas["ListingRevisionDecisionRequest"];
-/** A revision's decision with its reasons and private note; no reviewer id (E06S4-D15). */
+/** A revision's decision with its reasons, private note and the photos it names; no reviewer id (E06S4-D15, E06-S13). */
 export type ListingRevisionDecision = Schemas["ListingRevisionDecision"];
 /** The unit's real location, opened by an eligible reviewer and logged by the server (E06S4-D12). */
 export type ListingUnitLocation = Schemas["ListingUnitLocation"];
 
 // Putting an approved revision live (listing-publish E06-S6). Every property is required; only the publication's `live`
-// and `approved` are nullable (both null for a listing read as archived), and the live difference's `live` (null unless
-// another revision is live). Nothing of these answers is public.
+// and `approved` are nullable (both null for a listing read as archived), and the live difference's `live` and `photos`
+// (null unless another revision is live; E06-S13). Nothing of these answers is public.
 
 /** The live revision and the Approved revision waiting, each with its display answer, and what the viewer may do. */
 export type ListingPublication = Schemas["ListingPublication"];
@@ -131,9 +131,14 @@ export type ListingHistoryItem = Schemas["ListingHistoryItem"];
 // The photos of a revision (listing-publish E06-S11, spec section 4). Every property is required; nullable: a photo's
 // caption, its photographer's name and its upload deadline (null once the bytes were received). No bytes and no URL.
 
-/** A revision's photos in the order they were added, the photo permission, the limit and whether the viewer may add one. */
+/**
+ * A revision's photos in the Sale's order, the photo permission, the limit and whether the viewer may add one; since
+ * E06-S13 also the cover, whether uploads are paused for everybody and whether the images are served.
+ */
 export type ListingRevisionPhotos = Schemas["ListingRevisionPhotos"];
 export type ListingPhotoItem = Schemas["ListingPhotoItem"];
+/** The order of every photo of a Draft and its cover, or none yet (E06-S13). */
+export type ListingPhotoArrangementRequest = Schemas["ListingPhotoArrangementRequest"];
 /** The record of a photo, sent before its bytes; the same upload key with the same body answers the same photo. */
 export type ListingPhotoCreateRequest = Schemas["ListingPhotoCreateRequest"];
 /** An active staff account a photo may name as its photographer: the user id and the display name only. */
