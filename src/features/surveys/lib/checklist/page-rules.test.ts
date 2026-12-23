@@ -177,6 +177,22 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     expect(withRelayRule({ ...edited, value: 3 }, stored, B)).toBe(stored);
   });
 
+  it("relay_someoneElseHeard_putBack_givesTheStoredUnit", () => {
+    const stored = sourced("VALUE", 3, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "A call note" });
+    const typed = { ...withRelayRule({ ...stored, value: 4 }, stored, A), relayBasis: "Her message" };
+    expect(withRelayRule(typed, stored, A)).toBe(typed);
+    expect(withRelayRule({ ...typed, value: 3 }, stored, A)).toBe(stored);
+
+    const report = { hazardId: "H1", status: "OWNER_REPORTED_FIXED", ownerReportedOn: "2026-10-24", receivedByUserId: B, relayBasis: "A call note", statusNote: "Fixed" };
+    expect(withRelayRule({ ...report, relayBasis: "Her message" }, report, A)).toBe(report);
+  });
+
+  it("relay_newStatementSomeoneElseHeard_keepsWhatWasTyped", () => {
+    const typed = sourced("VALUE", 3, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Her message" });
+    expect(withRelayRule(typed, sourced(), A)).toBe(typed);
+    expect(withRelayRule(typed, undefined, A)).toBe(typed);
+  });
+
   it("keeps an unchanged unit and a statement someone else heard as they are", () => {
     const stored = sourced("VALUE", 3, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "A call note" });
     expect(withRelayRule(stored, stored, B)).toBe(stored);

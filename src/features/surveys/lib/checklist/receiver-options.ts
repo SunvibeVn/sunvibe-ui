@@ -48,15 +48,14 @@ export function needsRelayBasis(stored: unknown, next: unknown, viewerUserId: st
 
 /**
  * A created or changed owner statement or fix report heard by the viewer keeps no relay basis (A-18: null when the
- * receiver is the caller); an unchanged unit keeps what it stores, as does a statement someone else heard.
+ * receiver is the caller). One put back to the stored statement is no edit, whoever heard it: the stored unit comes
+ * back with its relay basis. A changed one that someone else heard keeps what was typed.
  */
 export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string): U {
   if (statementOf(next) === null) return next;
   const unit = next as Statement;
-  if (unit.receivedByUserId !== viewerUserId) return next;
-  // An edit put back to the stored statement is no edit: the stored unit, with its relay basis, comes back.
   const storedRelay = statementOf(stored) === null ? undefined : ((stored as Statement).relayBasis ?? null);
   if (storedRelay !== undefined && sameUnit(stored, { ...unit, relayBasis: storedRelay })) return stored as U;
-  if (!unit.relayBasis) return next;
+  if (unit.receivedByUserId !== viewerUserId || !unit.relayBasis) return next;
   return { ...unit, relayBasis: null } as U;
 }
