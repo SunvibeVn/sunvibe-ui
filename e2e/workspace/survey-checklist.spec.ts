@@ -1,4 +1,4 @@
-import { type BrowserContext, type Dialog, expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, type Dialog, expect, type Locator, type Page, type Request, test } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
 import { forwardRequest } from "../support/forward-request";
@@ -59,6 +59,7 @@ const C = {
   photos: "Photo missing: Asset (whole property) · Exterior and access",
   leaveConfirm: "You have unsaved changes. Leave this page?",
   changedSince: "This group changed since you opened it. Compare and choose.",
+  unfinishedNumber: "Not saved yet: a text may hold part of a phone number. Change it, or choose Save.",
   offline: "Not saved: G1 Identification, G3 Size and layout. Keep this page open: what you typed is only here.",
 } as const;
 
@@ -354,6 +355,33 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(g3.getByText(C.changedSince)).toHaveCount(0);
     await sale.reload();
     await expect(note).toHaveValue("One room with a loft, stairs in the hall", { timeout: 20_000 });
+  });
+
+  test("autosave: an unfinished number waits, the other note goes", async () => {
+    const bodies: string[] = [];
+    const onRequest = (request: Request) => {
+      if (request.method() === "PUT") bodies.push(request.postData() ?? "");
+    };
+    sale.on("request", onRequest);
+    const g3 = panel(sale, "G3 Size and layout");
+    const note = layoutNote(g3, "P1");
+    await note.fill("Ask first: call 0900 000 00");
+    await layoutNote(g3, "P2").fill("Two small rooms, one window");
+    await expect.poll(() => bodies.length, { timeout: NEXT_SAVE_MS }).toBe(1);
+    await expect(g3.getByRole("status")).toContainText(C.unfinishedNumber, { timeout: 20_000 });
+    // A leaving moment does not send it either.
+    const views = mainArea(sale).getByRole("navigation", { name: "Checklist views" });
+    await views.getByRole("link", { name: "Preview" }).click();
+    await expect(sale).toHaveURL(/\?tab=preview$/);
+    await views.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(note).toHaveValue("Ask first: call 0900 000 00");
+    expect(bodies).toHaveLength(1);
+
+    await note.fill("One room with a loft, ask first");
+    await expectSaved(g3, fixture.sale.name, NEXT_SAVE_MS);
+    expect(bodies).toHaveLength(2);
+    expect(bodies.join()).not.toContain("0900 000 00");
+    sale.off("request", onRequest);
   });
 
   test("W16-32, W16-28: the leader reads it read-only, takes L13 over, the SALE loses it, the leader takes the draft over", async () => {
