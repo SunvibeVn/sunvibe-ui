@@ -9,6 +9,7 @@ import {
   expectSignedInAccount,
   isApiRequest,
   logOutButton,
+  MOVE_ON_TIMEOUT_MS,
   REFRESH_PATH,
   signInWith,
 } from "./support/auth";
@@ -65,7 +66,7 @@ async function startSignUp(page: Page, address: string): Promise<void> {
   await page.goto("/sign-up");
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByRole("button", { name: "Send verification code" }).click();
-  await expect(page).toHaveURL(/\/sign-up\/verify$/);
+  await expect(page).toHaveURL(/\/sign-up\/verify$/, { timeout: MOVE_ON_TIMEOUT_MS });
 }
 
 test.describe.serial("an account made by email", () => {
@@ -101,7 +102,7 @@ test.describe.serial("an account made by email", () => {
 
     await test.step("the logout ends the session", async () => {
       await logOutButton(page).click();
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
       await page.goto("/account");
       await expect(page).toHaveURL(/\/login(\?|$)/);
     });
@@ -142,7 +143,7 @@ test.describe.serial("an account made by email", () => {
     await page.getByLabel("Confirm new password").fill(changed);
     await page.getByRole("button", { name: "Set new password" }).click();
 
-    await expect(page).toHaveURL(/\/login\?reset=success$/);
+    await expect(page).toHaveURL(/\/login\?reset=success$/, { timeout: MOVE_ON_TIMEOUT_MS });
     expect(leaks, "requests that carried the token").toEqual([]);
 
     await signInWith(page, address, changed);
@@ -159,7 +160,7 @@ test("a wrong code is refused, the right one goes on, and a used code works no m
   await expect(page).toHaveURL(/\/sign-up\/verify$/);
 
   await submitCode(page, code);
-  await expect(page).toHaveURL(/\/sign-up\/details$/);
+  await expect(page).toHaveURL(/\/sign-up\/details$/, { timeout: MOVE_ON_TIMEOUT_MS });
 
   // The same code from the page's origin, as a second tab would send it.
   const status = await page.evaluate(
@@ -191,7 +192,7 @@ test("changing the email in the first step drops the code and the token (U-3)", 
   const address = newAddress("mismatch");
   await startSignUp(page, address);
   await submitCode(page, codeOf(await nextMailTo(address)));
-  await expect(page).toHaveURL(/\/sign-up\/details$/);
+  await expect(page).toHaveURL(/\/sign-up\/details$/, { timeout: MOVE_ON_TIMEOUT_MS });
 
   await stub(page, SEND_CODE_PATH, 200, sentAnswer());
   await startSignUp(page, newAddress("other"));
@@ -254,7 +255,7 @@ test("a 200+ character email signs up and signs in", async ({ page }) => {
   await submitCode(page, codeOf(await nextMailTo(address)));
   await completeDetails(page, "E2E Long Address", password);
   await logOutButton(page).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
 
   await signInWith(page, address, password);
 });

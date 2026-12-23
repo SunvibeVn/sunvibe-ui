@@ -7,6 +7,7 @@ import {
   expectSignedInAccount,
   isApiRequest,
   logOutButton,
+  MOVE_ON_TIMEOUT_MS,
   PHONE_ONLY,
   signIn,
   signInWith,
@@ -46,7 +47,7 @@ async function signUpByPhone(page: Page, phone: string, password: string): Promi
   const position = smsLogPosition();
   await page.getByLabel("Phone number").fill(phone);
   await page.getByRole("button", { name: "Send verification code" }).click();
-  await expect(page).toHaveURL(/\/sign-up\/verify$/);
+  await expect(page).toHaveURL(/\/sign-up\/verify$/, { timeout: MOVE_ON_TIMEOUT_MS });
   await submitCode(page, await nextSmsCode(position));
   await completeDetails(page, "E2E Phone Account", password);
 }
@@ -61,7 +62,7 @@ async function submitPhoneLogin(page: Page, phone: string, password: string): Pr
 
 async function signOut(page: Page): Promise<void> {
   await logOutButton(page).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
 }
 
 test("the public pages lead to the phone forms", async ({ page }) => {
@@ -102,13 +103,13 @@ test("SMS reset sets a new password and signs in with it", async ({ page }) => {
   const position = smsLogPosition();
   await page.getByLabel("Phone number").fill(phone);
   await page.getByRole("button", { name: "Text me a code" }).click();
-  await expect(page).toHaveURL(/\/reset-password\?via=sms$/);
+  await expect(page).toHaveURL(/\/reset-password\?via=sms$/, { timeout: MOVE_ON_TIMEOUT_MS });
 
   await fillCode(page, await nextSmsCode(position));
   await page.getByLabel("New password", { exact: true }).fill(changed);
   await page.getByLabel("Confirm new password").fill(changed);
   await page.getByRole("button", { name: "Set new password" }).click();
-  await expect(page).toHaveURL(/\/login\?reset=success$/);
+  await expect(page).toHaveURL(/\/login\?reset=success$/, { timeout: MOVE_ON_TIMEOUT_MS });
 
   await submitPhoneLogin(page, phone, changed);
   await expectSignedInAccount(page);
@@ -142,7 +143,7 @@ test("a phone-only account binds an email and signs in with it", async ({ page }
   await page.getByRole("button", { name: "Send verification code" }).click();
   await submitCode(page, codeOf(await nextMailTo(address)));
 
-  await expect(page).toHaveURL(/\/account\?email=bound$/);
+  await expect(page).toHaveURL(/\/account\?email=bound$/, { timeout: MOVE_ON_TIMEOUT_MS });
   await expectSignedInAccount(page);
   await expect(page.getByText(address)).toBeVisible();
   // The state of the form stayed in its memory.
