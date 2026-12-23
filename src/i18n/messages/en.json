@@ -2691,6 +2691,8 @@
       "loading": "Loading agreements…",
       "empty": "No agreements yet.",
       "emptyFiltered": "No agreements match these filters.",
+      "pastEnd": "There are no agreements on this page.",
+      "firstPage": "Go to page 1",
       "loadFailed": "The agreements could not be loaded.",
       "supportCode": "Support code: {correlationId}",
       "retry": "Try again",
