@@ -90,7 +90,7 @@ test("phone sign-up, then phone and password", async ({ page }) => {
 
 test("a wrong password on the phone form keeps its own text", async ({ page }) => {
   await submitPhoneLogin(page, PHONE_ONLY.phone, "Not-the-password-1");
-  await expect(page.getByText("Phone number or password is incorrect.")).toBeVisible();
+  await expect(page.getByText("Phone number or password is incorrect.")).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
 });
 
 test("SMS reset sets a new password and signs in with it", async ({ page }) => {

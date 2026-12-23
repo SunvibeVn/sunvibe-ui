@@ -13,6 +13,7 @@ import { earlierChecklist, type EarlierChecklist } from "../../lib/checklist/pag
 import {
   createAnswerGate,
   forgetChecklist,
+  forgetRequalifications,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -133,6 +134,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "forbidden" || failure.kind === "not-found") setAccessLost((count) => count + 1);
+      // This read decides; the 403 of a command may be about that command alone. The edits of the checklist stay.
+      if (failure.kind === "forbidden") forgetRequalifications(tabDrafts, userId);
       // A 403 here locks editing as well; the read it asks for is not repeated (it just answered).
       dispatchView(readFailureEvent(failure));
       const step = pageFailureStep(failure);
@@ -181,13 +184,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     let cancelled = false;
     void getLeadSurvey(viewLeadId, userId).then((result) => {
       const current = viewRef.current;
-      if (cancelled || !result.ok || current === null) return;
+      if (cancelled || current === null) return;
+      // A 403 here is for the read of the checklist to answer, as the 403 of a command (SV-158).
+      if (toChecklistUiError(result)?.kind === "forbidden") void read();
+      if (!result.ok) return;
       setEarlier(earlierChecklist(result.data ?? {}, current));
     });
     return () => {
       cancelled = true;
     };
-  }, [getLeadSurvey, userId, viewLeadId]);
+  }, [getLeadSurvey, userId, viewLeadId, read]);
 
   /** A save or takeover answer: merged, read-only while a 403 lock holds, and read again when needed. */
   const merge = useCallback(

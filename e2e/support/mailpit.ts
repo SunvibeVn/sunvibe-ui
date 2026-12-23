@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 
+import { MAIL_SENT_TIMEOUT_MS } from "./auth";
 import { requireEnvironment } from "./environment";
 
 // The local inbox of the auth E2E runs (sunvibe-server scripts/dev/run-e2e-auth-api, auth-email-access spec A-21): Mailpit
@@ -43,7 +44,7 @@ export async function nextMailTo(address: string, after = 0): Promise<Message> {
         ids = await messageIdsTo(address);
         return ids.length;
       },
-      { message: "a new mail arrived", timeout: 20_000 },
+      { message: "a new mail arrived", timeout: MAIL_SENT_TIMEOUT_MS },
     )
     .toBeGreaterThan(after);
   const response = await fetch(`${MAILPIT_URL}/api/v1/message/${ids[0]}`);

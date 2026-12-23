@@ -13,7 +13,13 @@ import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
 import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
-import { forgetLeadChecklists, SurveyPanelProvider, SurveySection, type SurveyState } from "@/features/surveys/client";
+import {
+  forgetLeadChecklists,
+  forgetRequalifications,
+  SurveyPanelProvider,
+  SurveySection,
+  type SurveyState,
+} from "@/features/surveys/client";
 
 import { add, isBusy, remove } from "../lib/command-lock";
 import { detailFailureAction } from "../lib/detail-failure";
@@ -24,7 +30,7 @@ import {
   mergeSummary,
   surveyActivity,
 } from "../lib/detail-merge";
-import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
+import { type LeadUiError, toLeadUiError, withCorrelation } from "../lib/lead-ui-error";
 import { viewerOf } from "../lib/viewer";
 import { getLead, getLeadSurvey } from "../services/owner-leads-api";
 import type { LeadNoteResult } from "../types";
@@ -99,7 +105,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setBusySources((prev) => (busy ? add(prev, source) : remove(prev, source)));
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
-  /** The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else are dropped. */
+  /**
+   * The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else
+   * are dropped.
+   */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest load; an older answer is dropped. */
   const newest = useRef(0);
@@ -134,9 +143,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, router, forgetHistory]);
 
   /**
-   * Shows the forbidden notice: the user's role no longer opens leads. The reason typed for a requalification cannot be
-   * sent any more, so it is dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
-   * or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
+   * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
+   * be sent any more, so they are dropped (SV-158). The page forgets the lead and shows none until it is opened again: a
+   * read or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
    */
   const showForbidden = useCallback(
     (error: LeadUiError) => {
@@ -145,7 +154,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
-      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+      forgetRequalifications(tabDrafts, userId);
       setProblem({ userId, leadId, error });
     },
     [userId, leadId, forgetHistory],
@@ -184,8 +193,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, leaveToList, showForbidden]);
 
   /**
-   * Reads the survey block (spec 6.1). A 404 leaves for the list like the detail; the session states are answered by
-   * the session screens; any other failure shows in the Survey section with a retry, the rest of the page stays.
+   * Reads the survey block (spec 6.1). A 404 leaves for the list and a 403 shows the forbidden notice, like the detail
+   * (survey-schedule spec 6.7); the session states are answered by the session screens; any other failure shows in the
+   * Survey section with a retry, the rest of the page stays.
    */
   const loadSurvey = useCallback((): Promise<void> => {
     if (userId === null) return Promise.resolve();
@@ -199,12 +209,15 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         return;
       }
       const failure = error ?? { kind: "retry" as const };
-      if (failure.kind === "not-found") leaveToList();
-      else if (failure.kind !== "signed-out" && failure.kind !== "unavailable") {
+      if (failure.kind === "not-found") {
+        leaveToList();
+      } else if (failure.kind === "forbidden") {
+        showForbidden(withCorrelation<LeadUiError>({ kind: "forbidden" }, failure.correlationId));
+      } else if (failure.kind !== "signed-out" && failure.kind !== "unavailable") {
         setSurveyLoaded({ userId, leadId, survey: { state: "error", error: failure } });
       }
     });
-  }, [userId, leadId, leaveToList]);
+  }, [userId, leadId, leaveToList, showForbidden]);
 
   const reloadSurvey = useCallback((): Promise<void> => {
     setSurveyLoaded((prev) =>

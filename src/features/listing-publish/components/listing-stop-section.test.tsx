@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingStateChange, ListingStops } from "../types";
 
@@ -325,7 +326,11 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
 
       const reasons = await inDialog().findByText(s.notEligible);
       if (from === "button") await waitFor(() => expect(document.activeElement?.contains(reasons) && document.activeElement !== document.body).toBe(true));
-      else expect(document.activeElement).toBe(start);
+      else {
+        // The reasons are on screen before the effect that moves the focus has run: let it run, then look.
+        runPendingEffects();
+        expect(document.activeElement).toBe(start);
+      }
       unmount();
     }
   });
