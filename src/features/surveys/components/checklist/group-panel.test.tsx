@@ -244,6 +244,13 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
   });
 
+  it("on a phone a link or a map control that takes the focus stops above the bar too (SV-089)", () => {
+    openPanel();
+    const rule = panel().className.split(" ").find((name) => name.endsWith(":scroll-mb-32")) ?? "";
+    // The credit links of the map are links: with only the form controls named, Tab left them under the bar.
+    expect(rule).toContain(":is(a,button,input,select,textarea,[tabindex])");
+  });
+
   it("on a wide screen the head of the group says it too, as text only", () => {
     openPanel();
     type(0, "Two rooms in a row");

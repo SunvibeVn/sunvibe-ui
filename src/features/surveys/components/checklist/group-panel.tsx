@@ -190,8 +190,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       ref={section}
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
-      // On a phone a control that takes the focus stops above the bar of Save.
-      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(button,input,select,textarea):not([data-save-bar]_*)]:scroll-mb-32"
+      // On a phone whatever takes the focus stops above the bar of Save: a link of the map as well as a field.
+      className="scroll-mt-32 space-y-4 md:scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-32"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
