@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import type { ComponentProps } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -47,7 +48,10 @@ const http = (status: number, code: string, fields: string[] = []): ApiResult<Li
   fieldErrors: fields.map((field) => ({ field, message: "The caller may not decide this revision." })),
 });
 
-function renderDialog(numbers: { liveRevisionNo: number | null; approvedRevisionNo: number | null } = { liveRevisionNo: 1, approvedRevisionNo: 2 }) {
+function renderDialog(
+  numbers: { liveRevisionNo: number | null; approvedRevisionNo: number | null } = { liveRevisionNo: 1, approvedRevisionNo: 2 },
+  takedown: ComponentProps<typeof ReinstatementDialog>["takedown"] = TAKEDOWN,
+) {
   const onClose = vi.fn<() => void>();
   const onDone = vi.fn();
   const view = render(
@@ -55,7 +59,9 @@ function renderDialog(numbers: { liveRevisionNo: number | null; approvedRevision
       <ReinstatementDialog
         listingId={LISTING_ID}
         dataVersion={10}
-        takedown={TAKEDOWN}
+        takedown={takedown}
+        mayReinstate
+        notEligibleKeys={[]}
         liveRevisionNo={numbers.liveRevisionNo}
         approvedRevisionNo={numbers.approvedRevisionNo}
         held={false}
@@ -83,6 +89,28 @@ describe("ReinstatementDialog (listing-publish US-8 AC-4, E-14, spec section 6, 
     expect(within(dialog()).getByText(/^Urgently unpublished since Nov 29, 2026, 10:00\sAM: Complaint\.$/)).toBeTruthy();
     expect(within(dialog()).getByText("Khách báo sai giá.")).toBeTruthy();
     expect(within(dialog()).getByText(s.returnTo.PUBLISHED)).toBeTruthy();
+  });
+
+  it("reinstatementDialog_noteAsText_noElementOrLink: a takedown note holding markup and an address is shown exactly as typed, with no element or link of its own (SV-342)", () => {
+    const note = '<b>x</b> <a href="https://example.test">y</a> https://example.test';
+    renderDialog({ liveRevisionNo: null, approvedRevisionNo: null }, { ...TAKEDOWN, note });
+    // The element checks come first, so markup rendered as HTML is refused by them and not by the text query.
+    expect(dialog().querySelector("b, a")).toBeNull();
+    expect(within(dialog()).getByText(note)).toBeTruthy();
+  });
+
+  it("reinstatementDialog_noteRefused_focusOnTheNote: a note the form's check or a 400 entry refuses takes the focus (SV-342)", async () => {
+    renderDialog();
+    fireEvent.click(submit());
+    expect(await within(dialog()).findByText(s.errors.noteRequired)).toBeTruthy();
+    expect(document.activeElement).toBe(noteBox());
+
+    noteBox().blur();
+    vi.mocked(reinstateListing).mockResolvedValueOnce(http(400, "VALIDATION_FAILED", ["note"]));
+    fireEvent.change(noteBox(), { target: { value: "Đã kiểm tra." } });
+    fireEvent.click(submit());
+    expect(await within(dialog()).findByText(s.errors.note)).toBeTruthy();
+    expect(document.activeElement).toBe(noteBox());
   });
 
   it("reinstatementDialog_revisionLinks_onlyForTheNumbersGiven: 'Open the live revision' and 'Open the approved revision' link to their review pages, each only when the read names its revision", () => {

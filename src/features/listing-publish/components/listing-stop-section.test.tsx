@@ -257,6 +257,90 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     expect(within(dialog).getByRole("link", { name: s.dialog.openApproved }).getAttribute("href")).toBe(`/workspace/listings/${LISTING_ID}/revisions/2/review`);
   });
 
+  /** The section with the reinstatement dialog open and its note typed; the next controls read answers `reread`. */
+  async function openReinstatement(reread: Promise<ApiResult<ListingStops>>) {
+    vi.mocked(getListingStops).mockResolvedValueOnce(ok(TAKEN_DOWN)).mockReturnValueOnce(reread);
+    const view = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.reinstate }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByRole("textbox", { name: s.dialog.note }), { target: { value: "Đã kiểm tra." } });
+    return view;
+  }
+  const inDialog = () => within(screen.getByRole("dialog"));
+  const NOT_INDEPENDENT: ApiResult<never> = {
+    ok: false,
+    kind: "http",
+    status: 403,
+    code: "REVIEWER_NOT_INDEPENDENT",
+    fieldErrors: [{ field: "reasons.ASSIGNED_SALE", message: "Fixed server message." }],
+  };
+
+  it("listingStopSection_reinstateNotIndependent_rereadTakesTheButtonAway: a 403 REVIEWER_NOT_INDEPENDENT keeps the dialog with its reasons and asks for one re-read; 'Reinstate' waits for it and is gone once it says the viewer may not (SV-342)", async () => {
+    const reread = deferred<ApiResult<ListingStops>>();
+    const { onListingChanged, rerenderWith } = await openReinstatement(reread.promise);
+    vi.mocked(reinstateListing).mockResolvedValueOnce(NOT_INDEPENDENT);
+    fireEvent.click(inDialog().getByRole("button", { name: s.actions.reinstate }));
+
+    expect((await inDialog().findByRole("alert")).textContent).toBe(s.answers.notIndependent + s.notEligibleReasons.ASSIGNED_SALE);
+    expect(onListingChanged).toHaveBeenCalledTimes(1);
+    rerenderWith(1);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(2));
+    expect((inDialog().getByRole("button", { name: s.actions.reinstate }) as HTMLButtonElement).disabled).toBe(true);
+
+    reread.resolve(ok({ ...TAKEN_DOWN, dataVersion: 8, viewerMayReinstate: false, reinstateNotEligibleReasons: ["ASSIGNED_SALE"] }));
+    await waitFor(() => expect(inDialog().queryByRole("button", { name: s.actions.reinstate })).toBeNull());
+    // The answer stays, said once; the note is still there to copy; the dialog closes as before.
+    expect(inDialog().getByRole("alert").textContent).toBe(s.answers.notIndependent + s.notEligibleReasons.ASSIGNED_SALE);
+    expect(inDialog().getAllByText(s.notEligibleReasons.ASSIGNED_SALE).length).toBe(1);
+    expect((inDialog().getByRole("textbox", { name: s.dialog.note }) as HTMLTextAreaElement).value).toBe("Đã kiểm tra.");
+    fireEvent.click(inDialog().getByRole("button", { name: s.actions.cancel }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reinstateListing).toHaveBeenCalledTimes(1);
+  });
+
+  it("listingStopSection_rightLostWhileOpen_dialogSaysWhy: a re-read nobody pressed for that takes the right away leaves the open dialog without 'Reinstate' and with the reasons (SV-342)", async () => {
+    const { rerenderWith } = await openReinstatement(
+      Promise.resolve(ok({ ...TAKEN_DOWN, dataVersion: 8, viewerMayReinstate: false, reinstateNotEligibleReasons: ["AUTHOR", "ASSIGNED_SALE"] })),
+    );
+    rerenderWith(1);
+
+    await waitFor(() => expect(inDialog().queryByRole("button", { name: s.actions.reinstate })).toBeNull());
+    expect(inDialog().getByText(s.notEligible)).toBeTruthy();
+    expect(inDialog().getAllByRole("listitem").map((item) => item.textContent)).toEqual([s.notEligibleReasons.AUTHOR, s.notEligibleReasons.ASSIGNED_SALE]);
+    // Enter in a field submits a form with no button of its own: nothing is sent.
+    fireEvent.submit(inDialog().getByRole("textbox", { name: s.dialog.note }).closest("form") as HTMLFormElement);
+    await Promise.resolve();
+    expect(reinstateListing).not.toHaveBeenCalled();
+  });
+
+  it("listingStopSection_dialogRefused_closesAndTheSectionSaysSo: a refusal that cannot be sent again closes either dialog; the section shows its sentence, and the page reads again when the answer asks for it (SV-342)", async () => {
+    const rows: [ApiResult<never>, string, number][] = [
+      [http(403, "FORBIDDEN"), s.answers.forbidden, 0],
+      [http(409, "LISTING_STATE_CONFLICT"), s.answers.stateConflict, 1],
+    ];
+    for (const [refusal, sentence, rereads] of rows) {
+      vi.mocked(getListingStops).mockReset();
+      const { onListingChanged, unmount } = await openReinstatement(new Promise(() => undefined));
+      vi.mocked(reinstateListing).mockResolvedValueOnce(refusal);
+      fireEvent.click(inDialog().getByRole("button", { name: s.actions.reinstate }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(within(region()).getByRole("alert").textContent).toBe(sentence);
+      expect(onListingChanged).toHaveBeenCalledTimes(rereads);
+      unmount();
+    }
+
+    vi.mocked(getListingStops).mockReset().mockResolvedValueOnce(ok(PUBLISHED));
+    vi.mocked(pauseListing).mockResolvedValueOnce(http(409, "LISTING_STATE_CONFLICT"));
+    const { onListingChanged } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.pause }));
+    fireEvent.click(inDialog().getByRole("radio", { name: s.pauseReasons.OTHER }));
+    fireEvent.change(inDialog().getByRole("textbox", { name: s.dialog.note }), { target: { value: "x" } });
+    fireEvent.click(inDialog().getByRole("button", { name: s.actions.pause }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(region()).getByRole("alert").textContent).toBe(s.answers.stateConflict);
+    expect(onListingChanged).toHaveBeenCalledTimes(1);
+  });
+
   it("listingStopSection_noteAsText_noElementOrLink: a note holding markup and an address is shown exactly as typed, with no element or link of its own", async () => {
     const note = "<b>x</b> https://example.test";
     vi.mocked(getListingStops).mockResolvedValueOnce(ok({ ...TAKEN_DOWN, pause: { ...PAUSE, note }, takedown: { ...TAKEDOWN, note } }));
