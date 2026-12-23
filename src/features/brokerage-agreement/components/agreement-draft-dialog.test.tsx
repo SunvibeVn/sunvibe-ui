@@ -283,6 +283,21 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
     }
   });
 
+  it("agreementDraftDialog_createThrows_messageNotAnOldDateError: a create that throws after a corrected date shows the failure and focuses it, not the date error of the press before (SV-312)", async () => {
+    vi.mocked(createAgreement).mockRejectedValueOnce(new Error("offline"));
+    renderDialog();
+    enter("2027-01-02", "2027-01-01");
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(m.draft.errors.endBeforeStart)).toBeTruthy();
+
+    enter("2027-01-01", "2027-12-31");
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    fireEvent.click(submitButton());
+    expect(await screen.findByText(m.draft.errors.failed)).toBeTruthy();
+    expect(screen.queryByText(m.draft.errors.endBeforeStart)).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.draft.errors.failed));
+  });
+
   it("agreementDraftDialog_idle_everyWayCloses: while nothing runs, Esc, the backdrop and the corner button each close the dialog", () => {
     const props = renderDialog();
     const dialog = screen.getByRole("dialog", { name: m.draft.title });

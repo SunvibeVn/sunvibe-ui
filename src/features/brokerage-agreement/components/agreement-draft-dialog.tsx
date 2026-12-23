@@ -74,7 +74,7 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
       else if (outcome.kind === "refused") onRefused();
       return { problems: {}, outcome, round };
     } catch {
-      return { ...prev, outcome: { kind: "failed" }, round };
+      return { problems: {}, outcome: { kind: "failed" }, round };
     } finally {
       sending.current = false;
     }
