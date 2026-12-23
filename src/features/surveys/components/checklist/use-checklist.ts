@@ -140,7 +140,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   /**
    * Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. A refusal
-   * counts even while a newer read is on its way, which may never be answered; one that succeeds shows the checklist.
+   * counts even while a newer read is on its way, which may never be answered: after a 403 the newer one can still show
+   * the checklist, after a 404 the page has left and no read on its way counts.
    */
   const read = useCallback((): Promise<ChecklistView | null> => {
     if (userId === null) return Promise.resolve(null);

@@ -827,12 +827,13 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
       expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
     });
 
-    it("theOlderGone_theNewerNotAnswered_leaves_andWhatWasTypedGoes", async () => {
+    it("theOlderGone_leavesOnce_andWhatWasTypedGoes", async () => {
       tabDrafts.set({ userId: A, leadId: VIEW.leadId ?? "", form: "activity" }, "typed");
       await openWithTwoReads();
       await answerRead(0, 404);
       expect(router.replace).toHaveBeenCalledTimes(1);
-      await answerRead(1, 503);
+      await answerRead(1, 404);
+      expect(router.replace).toHaveBeenCalledTimes(1);
       expect(tabDrafts.get({ userId: A, leadId: VIEW.leadId ?? "", form: "activity" })).toBeUndefined();
     });
 
@@ -854,13 +855,21 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
       expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
     });
 
-    it("aReadOfAPageThatWasLeft_refusedAfterwards_changesNothing", async () => {
+    it.each([
+      ["whileHidden", false],
+      ["onceShownAgain", true],
+    ])("aReadOfAPageThatWasLeft_refused_%s_changesNothing", async (_name, back) => {
       await openWithTwoReads();
       const reason = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
       tabDrafts.set(reason, "typed");
       await showAgain("hidden");
+      if (back) {
+        await showAgain("visible");
+        await waitFor(() => expect(answers.length).toBe(3));
+      }
       await answerRead(0, 404);
       await answerRead(1, 403);
+      expect(screen.queryByText(en.Session.forbiddenNotice)).toBeNull();
       expect(tabDrafts.get(reason)).toBe("typed");
       expect(router.replace).not.toHaveBeenCalled();
     });
