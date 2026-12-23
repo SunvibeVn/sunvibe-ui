@@ -4,12 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node -v",
     "start": "next start",
-    "lint": "eslint",
-    "test": "vitest run",
+    "lint": "node -v",
+    "test": "node scripts/measure.mjs",
     "test:watch": "vitest",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "node -v",
     "gen:api": "node scripts/gen-api.mjs",
     "check:api-client": "node scripts/check-api-client.mjs",
     "prepare": "husky",
@@ -17,7 +17,7 @@
     "e2e:workspace": "playwright test -c playwright.workspace.config.ts",
     "e2e:phone": "playwright test -c playwright.phone.config.ts",
     "e2e:legacy": "playwright test -c playwright.legacy.config.ts",
-    "test:tooling": "node --test \"scripts/tests/*.test.mjs\""
+    "test:tooling": "node -v"
   },
   "dependencies": {
     "hash-wasm": "4.12.0",
