@@ -46,7 +46,7 @@ type Json = Record<string, unknown>;
 /** Collects the first problem per path. */
 class Checker {
   readonly problems: ChecklistProblems = {};
-  /** The texts in which a number is being typed: no problem, but an automatic save waits for them. */
+  /** The texts without a problem in which a number is being typed: an automatic save waits for them. */
   readonly startedNumbers: string[] = [];
   constructor(readonly rules: ChecklistRules) {}
 
@@ -59,9 +59,9 @@ class Checker {
       if (required) this.add(path, "required");
       return;
     }
-    if (containsPhoneNumberStart(String(value))) this.startedNumbers.push(path);
     const result = (required ? requiredText(max) : optionalText(max)).safeParse(String(value));
     if (!result.success) this.add(path, result.error.issues[0].message as ChecklistProblem);
+    else if (containsPhoneNumberStart(result.data)) this.startedNumbers.push(path);
   }
 
   integer(path: string, value: unknown, min: number, max: number): void {
@@ -341,7 +341,7 @@ export function checkGroupInput<G extends ChecklistGroupPath>(
   return checker.problems;
 }
 
-/** The paths of the texts that `checkGroupInput` checks for a phone number and that hold the start of one (AS-D2). */
+/** The paths of the texts in which `checkGroupInput` finds nothing wrong and that hold the start of a phone number (AS-D2). */
 export function startedNumberPaths<G extends ChecklistGroupPath>(group: G, input: ChecklistInput[G], rules: ChecklistRules): string[] {
   const checker = new Checker(rules);
   CHECKS[group](checker, input as unknown as Json);

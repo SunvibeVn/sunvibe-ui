@@ -45,6 +45,6 @@ export const containsPhoneNumber = (text: string): boolean => PHONE.test(masked(
  * True when `text` holds what may be the beginning of a phone number that is still being typed (survey-checklist
  * AS-D2). Only an automatic save asks; the server and a pressed Save know complete numbers only. Known limits: other
  * digits of that shape are found too (an amount, a meter reading, a range of rooms or hours), and a number
- * written 84 without its plus, or with the 0 glued to +84, is not.
+ * written 84 without its plus, or with the 0 joined to +84, is not.
  */
 export const containsPhoneNumberStart = (text: string): boolean => PHONE_START.test(masked(text).replace(SHORT_DATE, MASK).replace(MONTH, MASK));

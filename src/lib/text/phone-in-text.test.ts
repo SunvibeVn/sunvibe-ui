@@ -175,6 +175,8 @@ describe("containsPhoneNumberStart (survey-checklist AS-D2)", () => {
     ["from 09 2026", true],
     ["painted 100 m2 (08-2025)", true],
     ["+840900 000 0", false],
+    ["+84-0900 000 00", false],
+    ["09.05.12 345", false],
     ["84 900 000 00", false],
     ["0900 0", false],
   ])("known limit %j: %s", (text, found) => {
