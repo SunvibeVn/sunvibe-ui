@@ -103,14 +103,14 @@ describe("ReinstatementDialog (listing-publish US-8 AC-4, E-14, spec section 6, 
     renderDialog();
     fireEvent.click(submit());
     expect(await within(dialog()).findByText(s.errors.noteRequired)).toBeTruthy();
-    expect(document.activeElement).toBe(noteBox());
+    await waitFor(() => expect(document.activeElement).toBe(noteBox()));
 
     noteBox().blur();
     vi.mocked(reinstateListing).mockResolvedValueOnce(http(400, "VALIDATION_FAILED", ["note"]));
     fireEvent.change(noteBox(), { target: { value: "Đã kiểm tra." } });
     fireEvent.click(submit());
     expect(await within(dialog()).findByText(s.errors.note)).toBeTruthy();
-    expect(document.activeElement).toBe(noteBox());
+    await waitFor(() => expect(document.activeElement).toBe(noteBox()));
   });
 
   it("reinstatementDialog_revisionLinks_onlyForTheNumbersGiven: 'Open the live revision' and 'Open the approved revision' link to their review pages, each only when the read names its revision", () => {

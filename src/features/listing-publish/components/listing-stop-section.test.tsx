@@ -324,7 +324,7 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
       rerenderWith(1);
 
       const reasons = await inDialog().findByText(s.notEligible);
-      if (from === "button") expect(document.activeElement?.contains(reasons) && document.activeElement !== document.body).toBe(true);
+      if (from === "button") await waitFor(() => expect(document.activeElement?.contains(reasons) && document.activeElement !== document.body).toBe(true));
       else expect(document.activeElement).toBe(start);
       unmount();
     }

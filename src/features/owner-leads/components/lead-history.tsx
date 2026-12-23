@@ -13,7 +13,7 @@ import type { CommandMessage } from "../lib/command-flow";
 import { HISTORY_ACTOR_KEY, historyActor } from "../lib/history-actor";
 import { entryDraftOpen, entryTargets } from "../lib/history-entry";
 import { collapseChecklistSaves, collapsedSavesText, type HistoryRow as HistoryRowModel } from "../lib/history-collapse";
-import { countOf, entriesOf } from "../lib/history-state";
+import { countOf, entriesOf, firstNoOf } from "../lib/history-state";
 import { historyStatus } from "../lib/history-status";
 import { createNoteKeys } from "../lib/note-key-state";
 
@@ -162,7 +162,8 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
   const failed = history?.failed ?? null;
   const total = held === null ? activities.length : countOf(held);
   const hasOlder = held !== null && held.older !== null;
-  const rows = useMemo(() => collapseChecklistSaves(activities, held?.firstNo), [activities, held?.firstNo]);
+  const firstNo = held === null ? undefined : firstNoOf(held);
+  const rows = useMemo(() => collapseChecklistSaves(activities, firstNo), [activities, firstNo]);
   const title = useRef<HTMLHeadingElement>(null);
   const retryFocus = useFocusHandover(failed !== null, title);
   const closed = isClosedLeadStatus(lead.status);

@@ -142,7 +142,7 @@ describe("StopReasonDialog (listing-publish US-8 AC-1, AC-3, AC-5, spec section 
     renderDialog();
     fireEvent.click(submit(s.actions.pause));
     expect(await within(dialog()).findByText(s.errors.reasonGroup)).toBeTruthy();
-    expect(document.activeElement).toBe(radio(s.pauseReasons.OWNER_DEFERRAL));
+    await waitFor(() => expect(document.activeElement).toBe(radio(s.pauseReasons.OWNER_DEFERRAL)));
 
     fireEvent.click(radio(s.pauseReasons.CONTENT_EDIT));
     fireEvent.click(submit(s.actions.pause));
@@ -155,7 +155,7 @@ describe("StopReasonDialog (listing-publish US-8 AC-1, AC-3, AC-5, spec section 
     fireEvent.change(noteBox(), { target: { value: "Đổi ảnh phòng." } });
     fireEvent.click(submit(s.actions.pause));
     expect(await within(dialog()).findByText(s.errors.note)).toBeTruthy();
-    expect(document.activeElement).toBe(noteBox());
+    await waitFor(() => expect(document.activeElement).toBe(noteBox()));
   });
 
   it("stopReasonDialog_send_oneRequestHeldDone: one request with the data version, the group and the note as typed; the submit is held while it runs; a 200 reaches the section as done", async () => {
