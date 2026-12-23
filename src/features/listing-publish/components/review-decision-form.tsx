@@ -86,7 +86,7 @@ function toggled(list: readonly string[], code: string, order: readonly string[]
  * outcome's fields; each answer shows its one sentence. The server decides the decision.
  * With open takedown marks (listing-publish E06-S9, US-4 AC-7, E06S9-D11, D14), Approve also shows the marks' lines and
  * "Handling reason" under them, which it waits for and sends; the other outcomes never show or send it.
- * "Photo not accepted" names photos (listing-publish E06-S13, S13-AC-11): it is offered while the page's list has some, waits
+ * "Photo not accepted" names photos (listing-publish E06-S13, S13-AC-12): it is offered while the page's list has some, waits
  * disabled until that list answers, and once ticked the return waits for at least one photo. Only what is on screen is
  * sent (`shownDecision`).
  */
@@ -154,7 +154,8 @@ export function ReviewDecisionForm({
     onValues({ ...values, ...patch });
   };
 
-  // A problem of a field the form does not show (a closed list) means the page is out of date: one sentence for it.
+  // A problem of any other field (a closed list, the checks, the photos) has no place beside its control: one sentence for
+  // it, since what the page shows is out of date.
   const otherProblem = Object.keys(state.fieldErrors ?? {}).some((field) => field !== "note" && field !== "handlingNote");
   const noteId = idOf("note");
   const noteError = fields.errorFor("note") === undefined ? undefined : t(DECISION_ANSWER_KEYS.noteInvalid);

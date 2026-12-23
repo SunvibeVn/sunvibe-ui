@@ -5,13 +5,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftIcon } from "@/components/icons";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { ForbiddenNotice, useSession } from "@/features/auth/client";
+import { useSession } from "@/features/auth/client";
 import { EligibilitySection } from "@/features/brokerage-agreement";
 import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, ReadFailureNotice, tabDrafts, useFocusHandover } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
 import {
   forgetLeadDrafts,
@@ -64,23 +62,6 @@ function DetailSkeleton() {
   );
 }
 
-function LoadProblem({ error, onRetry }: { error: LeadUiError; onRetry: () => void }) {
-  const t = useTranslations("OwnerLeads");
-  return (
-    <div className="space-y-3">
-      <Alert tone="error">
-        <p>{t("errors.loadFailed")}</p>
-        {error.correlationId !== undefined && (
-          <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: error.correlationId })}</p>
-        )}
-      </Alert>
-      <Button variant="secondary" onClick={onRetry}>
-        {t("errors.retry")}
-      </Button>
-    </div>
-  );
-}
-
 /**
  * The staff lead detail (spec 5.4). Read in the browser only: one `GET` of the lead, of its survey block and of the
  * newest page of its History (SV-055) per open of the page (C-36). The effect runs again when the route is shown after
@@ -110,7 +91,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
    * are dropped.
    */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
-  /** Number of the newest load; an older answer is dropped. */
+  /**
+   * Number of the newest load; an older answer is dropped. No refusal is lost with it: overlapping loads of one lead
+   * share a request (`getLead`), so the newest gets that answer too. The same holds for the survey block below.
+   */
   const newest = useRef(0);
   /** Number of the newest survey read; an older answer is dropped. */
   const newestSurvey = useRef(0);
@@ -326,6 +310,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     [userId, leadId],
   );
 
+  const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
+  const title = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useFocusHandover(failure !== null && failure.kind !== "forbidden", title);
+
   if (userId === null) return null;
 
   const busy = isBusy(busySources);
@@ -335,11 +323,17 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       : { state: "loading" };
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
-  const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
   const retry = () => {
-    void load();
     if (history !== null && history.failed !== null) void endHistoryRead(refreshHistory());
+    return load();
   };
+  const loadProblem = failure !== null && (
+    <ReadFailureNotice
+      error={failure}
+      failedText={t("errors.loadFailed")}
+      retry={{ run: retry, loadingText: t("detail.loading"), focus: retryFocus }}
+    />
+  );
 
   // In-memory, per user (dropped on sign-out or a user change); the plain list when this tab saw none.
   const backHref = lastListUrl.get(userId) ?? LIST_PATH;
@@ -361,10 +355,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         {back}
-        <ForbiddenNotice />
-        {failure.correlationId !== undefined && (
-          <p className="text-xs text-slate-500">{t("errors.supportCode", { correlationId: failure.correlationId })}</p>
-        )}
+        <ReadFailureNotice error={failure} failedText={t("errors.loadFailed")} />
       </div>
     );
   }
@@ -373,9 +364,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         {back}
-        <div aria-live="polite">
-          {failure === null ? <DetailSkeleton /> : <LoadProblem error={failure} onRetry={retry} />}
-        </div>
+        {loadProblem || <DetailSkeleton />}
       </div>
     );
   }
@@ -402,7 +391,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     <LeadDetailProvider value={controller}>
       <div className="space-y-4">
         {back}
-        {failure !== null && <LoadProblem error={failure} onRetry={retry} />}
+        {loadProblem}
         {/*
           From `xl` up a 2x2 grid whose rows share one height (owner 2026-10-23, D-1 in the order of D-6): the lead |
           Potential duplicates, then Owner contact | Property. Narrower, the cards stack at full width (a half card of
@@ -410,7 +399,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           do too, and the lead block with the page h1 comes first.
         */}
         <div className="grid gap-4 xl:grid-cols-2">
-          <LeadDetailHeader />
+          <LeadDetailHeader titleRef={title} />
           <LeadDuplicates candidates={current.lead.duplicateCandidates ?? NO_ITEMS} />
           <LeadContact lead={current.lead} />
           <LeadAsset lead={current.lead} />

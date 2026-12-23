@@ -94,6 +94,33 @@ describe("PhotoTileList (listing-publish E06-S13, spec section 6, E06S13-P20, P2
     expect([within(screen.getByRole("dialog")).queryAllByRole("img").length, asked().length]).toEqual([1, 3]);
   });
 
+  it("photoTileList_closedOrGone_previewNotReadOnReturn: a preview that was closed, or whose photo left the list, is not read again when the browser brings the page back; an open one is (SV-425)", async () => {
+    const { rerenderWith } = show(READY_PHOTOS);
+    await settle();
+    const comeBack = async () => {
+      vi.mocked(getListingPhotoImage).mockClear();
+      act(() => void window.dispatchEvent(new Event("pagehide")));
+      act(() => void window.dispatchEvent(new Event("pageshow")));
+      await settle();
+      return asked();
+    };
+    fireEvent.click(button("Open photo 2") as HTMLButtonElement);
+    await settle();
+    expect(await comeBack()).toEqual(["P1 thumbnail", "P2 thumbnail", "P2 preview"]);
+
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    expect(await comeBack()).toEqual(["P1 thumbnail", "P2 thumbnail"]);
+
+    fireEvent.click(button("Open photo 2") as HTMLButtonElement);
+    await settle();
+    rerenderWith([tileOf(1)]);
+    await settle();
+    rerenderWith(READY_PHOTOS);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await comeBack()).toEqual(["P1 thumbnail", "P2 thumbnail"]);
+  });
+
   it("photoTileList_onlyReadyPhotos_askedAndOpenable: only a ready photo is read and can be opened; its button comes before the commands of the tile, and the list carries its name", async () => {
     show([...READY_PHOTOS, CHECKED], (tile) => <button type="button">{`Remove ${tile.number}`}</button>);
     await settle();

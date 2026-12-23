@@ -46,10 +46,11 @@ type PaperRecordDialogProps = {
   onReload: () => void;
 };
 
-/** A version picked from the candidates: being read, read and shown in full, or not readable here. */
+/** A version picked from the candidates: being read, read and shown in full, not readable here, or another Sale's. */
 type PickedVersion =
   | { candidate: PaperCandidate; status: "loading" }
   | { candidate: PaperCandidate; status: "failed" }
+  | { candidate: PaperCandidate; status: "notAssigned" }
   | { candidate: PaperCandidate; status: "ready"; part: PaperRecordPart };
 
 /** The candidates of "Add another version of the same owner" (A-1): not asked yet, being read, failed or read. */
@@ -108,8 +109,9 @@ const itemOf = (part: PaperRecordPart): PaperRecordItem => ({
  * number, signing date and both signatories as written on it; this version in full (its terms and fee policy) with the
  * server's statement and its own box; "Add another version of the same owner" lists the other agreements whose latest
  * version awaits its signed agreement (A-1), and each one picked is read and shown in full with its own statement and box.
- * A picked version that cannot be read, or no longer awaits its record, shows why, has no box and holds "Record" until it
- * is removed. "Record" waits for every box and sends one request for every version in the order shown, once per click.
+ * A picked version that cannot be read, no longer awaits its record, or belongs to a lead assigned to someone else (the
+ * server would refuse the whole record, S11-D4) shows why, has no box and holds "Record" until it is removed. "Record"
+ * waits for every box and sends one request for every version in the order shown, once per click.
  * The browser checks each value's presence and bound; every refusal is shown by its code, never the server's text
  * (UF-8). The typed values are private (BR-17): they live in this form and its one request.
  */
@@ -204,16 +206,18 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
     );
   };
 
-  /** Adds a candidate and reads its detail; a failed read, or a detail no longer awaiting its record, cannot be recorded. */
+  /**
+   * Adds a candidate and reads its detail; a failed read, a detail no longer awaiting its record, or one the viewer is not
+   * the assigned Sale of (the list does not say) cannot be recorded.
+   */
   const pick = (candidate: PaperCandidate) => {
-    const settle = (read: PaperRecordPart | null) => {
+    const settle = (read: PaperRecordPart | null, assigned = false) => {
       if (!mounted.current) return;
       setPicks((current) =>
         current.map((picked): PickedVersion => {
           if (picked.candidate.agreementId !== candidate.agreementId || picked.status !== "loading") return picked;
-          return read === null || read.agreementId !== candidate.agreementId
-            ? { candidate, status: "failed" }
-            : { candidate, status: "ready", part: read };
+          if (read === null || read.agreementId !== candidate.agreementId) return { candidate, status: "failed" };
+          return assigned ? { candidate, status: "ready", part: read } : { candidate, status: "notAssigned" };
         }),
       );
     };
@@ -223,7 +227,10 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
         : [...current, { candidate, status: "loading" }],
     );
     void getAgreement(candidate.agreementId).then(
-      (result) => settle(result.ok ? paperRecordPart(result.data) : null),
+      (result) => {
+        if (result.ok) settle(paperRecordPart(result.data), result.data.viewerIsAssignedSale === true);
+        else settle(null);
+      },
       () => settle(null),
     );
   };
@@ -455,7 +462,9 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
                 </p>
               ) : (
                 <>
-                  <p className="text-small text-error">{t("paperRecord.candidateFailed")}</p>
+                  <p className="text-small text-error">
+                    {t(entry.status === "failed" ? "paperRecord.candidateFailed" : "paperRecord.errors.notAssignee")}
+                  </p>
                   <Button
                     variant="secondary"
                     className="px-3 py-1"

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import type { Ref } from "react";
 import { Alert } from "@/components/ui/alert";
 import { formatDateTime, isClosedLeadStatus } from "@/features/lead-shared";
 
@@ -17,9 +18,9 @@ const LINK =
  * The lead block of the detail (US-4, US-7), the region "Lead": request code (the page h1), status, assignee, created
  * time and the assign button on one row, and the closed banner. No next action and no status button: the status
  * changes in the history (owner 2026-10-23, D-2). A `<section>`, not a `<header>`: inside `main` a header is no
- * landmark, while the labelled section is the "Lead" region.
+ * landmark, while the labelled section is the "Lead" region. `titleRef`: the h1, which takes the focus of a retry.
  */
-export function LeadDetailHeader() {
+export function LeadDetailHeader({ titleRef }: { titleRef: Ref<HTMLHeadingElement> }) {
   const t = useTranslations("OwnerLeads");
   const { lead, viewer } = useLeadDetail();
   const status = lead.status;
@@ -43,7 +44,9 @@ export function LeadDetailHeader() {
       <div>
         <p className="text-sm text-slate-500">{t("detail.title")}</p>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold text-slate-900">{lead.requestCode ?? ""}</h1>
+          <h1 ref={titleRef} tabIndex={-1} className="text-2xl font-bold text-slate-900 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600">
+            {lead.requestCode ?? ""}
+          </h1>
           <LeadStatusBadge status={status} />
         </div>
       </div>

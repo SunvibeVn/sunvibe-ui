@@ -495,8 +495,9 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       calls.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/draft/submission"));
 
     // Locking a version without its fee policy is refused with the five missing parts, in order; it stays a draft.
-    await button(agreement, "Lock for signing").click({ timeout: 20_000 });
-    await expect(sendDialog).toBeVisible();
+    await expect(button(agreement, "Lock for signing")).toBeVisible({ timeout: 20_000 });
+    await button(agreement, "Lock for signing").click();
+    await expect(button(sendDialog, "Lock")).toBeVisible();
     await button(sendDialog, "Lock").click();
     await expect(sendDialog.getByText("This version cannot be locked yet. Missing:", { exact: true })).toBeVisible({
       timeout: 20_000,
@@ -545,10 +546,12 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
 
     // A double click on Lock sends one request, with the data version of the read after the save (Review Focus 4).
     const sends = recordApiCalls(sale);
+    await expect(button(agreement, "Lock for signing")).toBeVisible();
     await button(agreement, "Lock for signing").click();
     await expect(sendDialog).toContainText(
       "Version 1 is locked to be signed on paper with the owner of this unit. After locking, it can no longer be edited. Record the signed agreement within 7 days. Sunvibe sends the owner nothing.",
     );
+    await expect(button(sendDialog, "Lock")).toBeVisible();
     await button(sendDialog, "Lock").dblclick();
     await expect(sendDialog).toHaveCount(0, { timeout: 20_000 });
     const sentPage = [
@@ -810,6 +813,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(event("Signed agreement recorded").getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(event("Agreement drafted")).toHaveCount(1);
     await expect(history.getByText("The rent is too low.")).toHaveCount(0);
+    // The owner's signatory on the paper is not named either (BR-17).
+    await expect(history.getByText("E2E Owner")).toHaveCount(0);
     await expect(button(history, "Hide history")).toBeVisible();
 
     // A manager (the leader account) sees the same row.
@@ -1272,6 +1277,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const panel = await openRevisionPanel(sale);
     const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
     await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // The description is the only problem: without photos nothing is asked of them (S13-AC-3).
+    await expect(problems.getByRole("listitem")).toHaveCount(1);
     const photos = mainArea(sale).getByRole("region", { name: "Photos", exact: true });
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
@@ -1527,8 +1534,18 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const code = list.getByRole("link", { name: listingCode, exact: true });
     await expect(code).toBeVisible({ timeout: 20_000 });
 
+    // The row on screen must be the filtered read's, not the one that was there before it.
+    const filtered = sale.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return (
+        response.request().method() === "GET" &&
+        url.pathname.endsWith("/api/v1/staff/listings") &&
+        url.searchParams.get("reconfirmationDue") === "false"
+      );
+    });
     await list.getByRole("combobox", { name: "Reconfirmation", exact: true }).selectOption({ label: "Not due" });
     await expect(sale).toHaveURL(/[?&]reconfirmationDue=false(&|$)/, { timeout: 20_000 });
+    await filtered;
     await expect(code).toBeVisible({ timeout: 20_000 });
     const listingHref = await code.getAttribute("href");
     expect(listingHref).toMatch(/^\/workspace\/listings\/[0-9A-Z]{26}$/);
