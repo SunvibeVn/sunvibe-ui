@@ -9,7 +9,7 @@ import { useSession } from "@/features/auth/client";
 import { EligibilitySection } from "@/features/brokerage-agreement";
 import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, ReadFailureNotice, tabDrafts } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, ReadFailureNotice, tabDrafts, useFocusHandover } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
 import {
   forgetLeadDrafts,
@@ -310,6 +310,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     [userId, leadId],
   );
 
+  const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
+  const title = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useFocusHandover(failure !== null && failure.kind !== "forbidden", title);
+
   if (userId === null) return null;
 
   const busy = isBusy(busySources);
@@ -319,13 +323,16 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       : { state: "loading" };
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
-  const failure = problem !== null && problem.userId === userId && problem.leadId === leadId ? problem.error : null;
   const retry = () => {
     if (history !== null && history.failed !== null) void endHistoryRead(refreshHistory());
     return load();
   };
   const loadProblem = failure !== null && (
-    <ReadFailureNotice error={failure} failedText={t("errors.loadFailed")} retry={{ run: retry, loadingText: t("detail.loading") }} />
+    <ReadFailureNotice
+      error={failure}
+      failedText={t("errors.loadFailed")}
+      retry={{ run: retry, loadingText: t("detail.loading"), focus: retryFocus }}
+    />
   );
 
   // In-memory, per user (dropped on sign-out or a user change); the plain list when this tab saw none.
@@ -357,9 +364,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         {back}
-        <div aria-live="polite">
-          {loadProblem || <DetailSkeleton />}
-        </div>
+        {loadProblem || <DetailSkeleton />}
       </div>
     );
   }
@@ -394,7 +399,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           do too, and the lead block with the page h1 comes first.
         */}
         <div className="grid gap-4 xl:grid-cols-2">
-          <LeadDetailHeader />
+          <LeadDetailHeader titleRef={title} />
           <LeadDuplicates candidates={current.lead.duplicateCandidates ?? NO_ITEMS} />
           <LeadContact lead={current.lead} />
           <LeadAsset lead={current.lead} />

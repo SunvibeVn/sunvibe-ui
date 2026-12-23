@@ -7,18 +7,25 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ForbiddenNotice } from "@/features/auth/client";
 
+import type { useFocusHandover } from "../lib/use-focus-handover";
+
 type ReadFailureNoticeProps = {
   error: { kind: string; correlationId?: string };
   /** What any failure but a 403 says. */
   failedText: string;
   /** `run` settles when the read ended; the notice goes away when it worked. Left out: the page offers no retry. */
-  retry?: { run(): Promise<unknown>; loadingText: string };
+  retry?: {
+    run(): Promise<unknown>;
+    loadingText: string;
+    /** Of `useFocusHandover`: the page's title takes the focus when the read worked and the button goes. */
+    focus: ReturnType<typeof useFocusHandover>;
+  };
 };
 
 /**
  * A page of a lead could not be read: the forbidden notice after a 403, `failedText` after anything else, the support
- * code and a retry. The forbidden notice takes the place of what was on the page, so it takes the focus when that went
- * with it; the focus stays on a control that is still there.
+ * code and a retry. The forbidden notice takes the place of what was on the page, so it takes the focus when nothing has
+ * it, as after the control that held it went with the page; the focus stays on a control that is still there.
  */
 export function ReadFailureNotice({ error, failedText, retry }: ReadFailureNoticeProps) {
   const t = useTranslations("OwnerLeads");
@@ -65,6 +72,7 @@ export function ReadFailureNotice({ error, failedText, retry }: ReadFailureNotic
           aria-disabled={running || undefined}
           aria-busy={running || undefined}
           onClick={() => void again()}
+          {...retry.focus}
         >
           {running ? retry.loadingText : t("errors.retry")}
         </Button>

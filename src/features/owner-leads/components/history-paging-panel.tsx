@@ -4,10 +4,10 @@ import { useTranslations } from "next-intl";
 import { useRef } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { useFocusHandover } from "@/features/lead-shared/client";
 
 import type { LeadUiError } from "../lib/lead-ui-error";
 
-import { useFocusHandover } from "./use-focus-handover";
 
 type HistoryPagingPanelProps = {
   /** The entries on the page and those of the lead, as far as the page knows. */

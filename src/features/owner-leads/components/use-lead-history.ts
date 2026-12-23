@@ -49,7 +49,8 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const newest = useRef(0);
   /**
    * Reads of the first page up to this number no longer say anything: this one, sent after them, has succeeded, or the
-   * page they were for was left (as `settled` of the checklist page).
+   * page they were for was left (as `settled` of the checklist page). An older page of the History is not counted here: a
+   * refusal of it always counts.
    */
   const settled = useRef(0);
 

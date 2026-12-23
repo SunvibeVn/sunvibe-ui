@@ -660,4 +660,17 @@ describe("LeadDetailView, the notice of a read that failed (SV-158)", { timeout:
     runPendingEffects();
     expect(document.activeElement).toBe(button);
   });
+
+  it("tryAgain_thatWorks_handsTheFocusToTheTitle", async () => {
+    server.lead = 503;
+    showLead();
+    const button = await screen.findByRole("button", { name: en.OwnerLeads.errors.retry });
+    // One alert, in no other live region: it is read out once.
+    expect(button.closest("[aria-live]")).toBeNull();
+    button.focus();
+    server.lead = 200;
+    await act(async () => void fireEvent.click(button));
+    const title = await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
 });

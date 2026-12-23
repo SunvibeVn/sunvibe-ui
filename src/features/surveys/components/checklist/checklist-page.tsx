@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { ArrowLeftIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Tabs } from "@/components/ui/tabs";
 import { SessionOutageNotice } from "@/features/auth/client";
-import { ReadFailureNotice } from "@/features/lead-shared/client";
+import { ReadFailureNotice, useFocusHandover } from "@/features/lead-shared/client";
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
 import { contextOf } from "../../lib/checklist/correction-rule";
@@ -100,6 +100,9 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
   // Next keeps this route hidden (Activity) after navigating away: nothing typed for the review stays behind it.
   useLayoutEffect(() => () => setReview((held) => ({ ...held, form: EMPTY_REVIEW_FORM })), []);
 
+  const title = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useFocusHandover(page.load.state === "error", title);
+
   const back = (
     <Link href={`/workspace/owner-leads/${encodeURIComponent(viewLeadId ?? leadId)}`} prefetch={false} className={BACK}>
       <ArrowLeftIcon size={16} />
@@ -131,7 +134,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
         <ReadFailureNotice
           error={page.load.error}
           failedText={t("checklist.page.loadFailed")}
-          retry={{ run: page.reload, loadingText: t("checklist.page.loading") }}
+          retry={{ run: page.reload, loadingText: t("checklist.page.loading"), focus: retryFocus }}
         />
       </div>
     );
@@ -175,7 +178,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
           {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
           <SessionOutageNotice className="sticky top-16 z-[35] md:top-20" />
           {back}
-          <ChecklistHeader />
+          <ChecklistHeader titleRef={title} />
           {snapshot !== null ? (
             <CheckpointView takeoverNo={snapshot} onClose={() => setSnapshot(null)} />
           ) : (

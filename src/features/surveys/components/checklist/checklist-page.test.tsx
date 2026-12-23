@@ -726,6 +726,16 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     expect(document.activeElement).toBe(button);
   });
 
+  it.each([403, 503])("tryAgain_thatWorksAfterA%s_handsTheFocusToTheTitle", async (status) => {
+    server.override = (request) => (isRead(request) ? refuse(status) : null);
+    await openChecklist(() => screen.findByRole("button", { name: en.OwnerLeads.errors.retry }));
+    screen.getByRole("button", { name: en.OwnerLeads.errors.retry }).focus();
+    server.override = null;
+    await retry();
+    const title = await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
   it("laterRead_takesTheChecklistOffThePage_andTryAgainBringsTheEditsBack_withoutTheSentenceOfTheSave", async () => {
     await openChecklist();
     await saveRefusedWithTheRead();
@@ -1028,9 +1038,9 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
 
   beforeEach(() => {
     full = [];
-    // The API client copies its request on the way to `fetch`. In Node a copy hears of an abort only while the request it
-    // was made from is in memory, and nothing holds that one once the client waits: a garbage collection, likelier in a
-    // long run, left the signal here silent for good.
+    // The API client copies its request on the way to `fetch`. In Node a copy's signal hears of an abort only while both
+    // the copy and the request it was made from are in memory, and nothing holds them once the client waits: a garbage
+    // collection, likelier in a long run, left the signal here silent for good.
     const requests: Request[] = [];
     vi.stubGlobal(
       "Request",
