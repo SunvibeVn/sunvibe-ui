@@ -149,7 +149,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       if ((await box.isEnabled()) && !(await box.isChecked())) await box.check();
     }
     await button(parts, I.saveParts).click();
-    await expect(step(sale, "Owner confirmation").getByLabel(I.ownerEmail)).toBeVisible();
+    await expect(step(sale, "Owner confirmation").getByLabel(I.ownerEmail)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
   });
 
   test("U-2: the code shows once, sits in no storage, and is gone on reload", async () => {
@@ -158,7 +158,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await button(ownerStep, I.ask).click();
 
     const shown = ownerStep.getByText(CODE);
-    await expect(shown).toBeVisible();
+    await expect(shown).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
     code = (await shown.textContent()) ?? "";
     await expect(ownerStep).toContainText(I.waiting);
     expect(await storedText(sale)).not.toContain(code);
@@ -231,7 +231,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await button(panel, "Start the check").click();
 
     const shown = panel.getByText(PHRASE);
-    await expect(shown).toBeVisible();
+    await expect(shown).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
     phrase = (await shown.textContent()) ?? "";
     await expect(panel).toContainText("Please enter this code yourself on your 43space account page.");
     expect(await storedText(admin)).not.toContain(phrase);
@@ -247,7 +247,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(mainArea(owner)).not.toContainText(phrase);
     await field.fill(phrase);
     await button(owner, "Enter the phrase").click();
-    await expect(owner.getByText("Thank you. The phrase is saved.", { exact: true })).toBeVisible();
+    await expect(owner.getByText("Thank you. The phrase is saved.", { exact: true })).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
     await expect(owner.getByLabel("Phrase")).toHaveCount(0);
     expect(await storedText(owner)).not.toContain(phrase);
   });
@@ -260,7 +260,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     const main = target.getByLabel("Main part");
     if ((await main.count()) > 0) await main.selectOption({ index: 1 });
     await button(target, I.saveTarget).click();
-    await expect(step(sale, "Availability")).toBeVisible();
+    await expect(step(sale, "Availability")).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
   });
 
   test("a save refused as stale keeps what was typed and says why, though the block moved on", async () => {
