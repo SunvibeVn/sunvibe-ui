@@ -1,8 +1,9 @@
 // ESLint rule for render tests (SV-428). `findBy...` and `waitFor` wait for a commit outside `act`: what they wait for is on
 // the page before the effects of that commit run. A check of the focus right after one passes or fails by the load of the
 // machine. The rule reads backwards from the check, out through `if`, `for` and `try`, over other checks and queries only. Any
-// other statement ends the search, so the rule misses some cases and reports few that are right: it does not follow helpers
-// that wait, and it does not see a test that moves the focus itself before a late effect does.
+// other statement ends the search, so the rule misses some cases, and a report is rarely a false alarm. It does not follow
+// helpers that wait, and it does not see a test that moves the focus itself before a late effect does. A helper called inside
+// `expect(...)` is taken for a query, except `press`.
 
 const POLLED = /\bawait\b[^]*\b(?:find(?:All)?By\w+|waitFor(?:ElementToBeRemoved)?)\s*\(/;
 const RUNS_EFFECTS = /\b(?:act|fireEvent(?:\.\w+)?|render|rerender\w*|press)\s*\(/;
@@ -16,6 +17,8 @@ const definesFunction = (node) => isFunction(node) || (node.declarations ?? []).
 /** The statements that ran before `node`, the nearest first, up to the start of its function. */
 function* statementsBefore(node) {
   for (let at = node; at.parent && !isFunction(at); at = at.parent) {
+    // What a `catch` or `finally` follows is the body of its `try`, wherever that stopped: the search ends.
+    if (at.parent.type === "TryStatement" && at !== at.parent.block) return;
     const block = at.parent.body;
     if (Array.isArray(block)) yield* block.slice(0, block.indexOf(at)).reverse();
   }
