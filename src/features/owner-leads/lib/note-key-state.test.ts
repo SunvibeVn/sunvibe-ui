@@ -65,3 +65,38 @@ describe("the Idempotency-Key of a note (SV-245)", () => {
     expect(createNoteKeys(createTabMemory().drafts, OWNER).keyFor("called")).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   });
 });
+
+describe("the entry that went out, kept with its key (acquisition-owner-lead-queue-ui DS-D4b)", () => {
+  const BODY = JSON.stringify({ note: "called", completedNextActionAt: "2026-12-24T02:00:00.123456Z" });
+
+  it("sent_afterASending_givesTheSameTextBack", () => {
+    const { of } = keysIn();
+    expect(of().sent()).toBeUndefined();
+    of().keyFor(BODY);
+    expect(of().sent()).toBe(BODY);
+    expect(of({ ...OWNER, leadId: "L2" }).sent()).toBeUndefined();
+  });
+
+  it("sent_afterDrop_isGone", () => {
+    const { of } = keysIn();
+    of().keyFor(BODY);
+    of().drop();
+    expect(of().sent()).toBeUndefined();
+  });
+
+  it("sent_afterALateDropOfAnotherKey_stays", () => {
+    const { of } = keysIn();
+    const first = of().keyFor("called");
+    of().keyFor(BODY);
+    of().drop(first);
+    expect(of().sent()).toBe(BODY);
+  });
+
+  it("sent_signOut_isGone", () => {
+    const { memory, of } = keysIn();
+    memory.guard.observe({ status: "signed-in", user: { userId: "U1" } });
+    of().keyFor(BODY);
+    memory.guard.observe({ status: "signed-out", user: null });
+    expect(of().sent()).toBeUndefined();
+  });
+});
