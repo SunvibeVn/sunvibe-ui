@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
-import type { DroppedEdit } from "../../lib/checklist/checklist-draft";
+import type { ChecklistDraft, DroppedEdit } from "../../lib/checklist/checklist-draft";
 import type { GroupContext } from "../../lib/checklist/group-input";
 import type { EarlierChecklist } from "../../lib/checklist/page-notices";
 import type { GoneScope, PageMessage, PanelLocks } from "../../lib/checklist/page-state";
@@ -18,7 +18,10 @@ import type {
 } from "../../types";
 
 /** What a save or a takeover gave the part that sent it; page-level outcomes (404, read-only) are handled already. */
-export type CommandOutcome = { kind: "saved" } | { kind: "failed"; error: ChecklistUiError };
+export type CommandOutcome =
+  | { kind: "saved" }
+  /** `refused`: the server answered and does not take this body, though the class of the error is `retry` (AS-D7c). */
+  | { kind: "failed"; error: ChecklistUiError; refused?: true };
 
 /** A message the page shows above the tabs. */
 export type ChecklistPageMessage =
@@ -46,8 +49,20 @@ export type ChecklistController = {
   notKept: Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
   clearNotKept(group: ChecklistGroupPath): void;
   message: ChecklistPageMessage | null;
-  /** Saves a group; `cascade` for a G1 save that removes a space or switches the scope (every panel locks, A-12). */
+  /**
+   * The turn of a group's Save among the commands of the page (survey-checklist AS-D3): the panel is locked from the
+   * press, and `run` gets the view and the draft as they are when the turn comes. `giveUp`: the answer when the command
+   * before it ended so that this one must not run.
+   */
+  turn<T>(
+    group: ChecklistGroupPath,
+    run: (at: { view: ChecklistView; draft: ChecklistDraft | null }) => Promise<T>,
+    giveUp: (error: ChecklistUiError) => T,
+  ): Promise<T>;
+  /** Called inside `turn`. Saves a group; `cascade` for a G1 save that removes a space or switches the scope (every panel locks, A-12). */
   save<G extends ChecklistGroupPath>(group: G, body: ChecklistSaveBody[G], cascade: boolean): Promise<CommandOutcome>;
+  /** The saves of each group that were answered with 200, whoever sent them. */
+  answers: Partial<Record<ChecklistGroupPath, number>>;
   takeOver(input: ChecklistTakeoverInput): Promise<CommandOutcome>;
   /** Submits the revision on screen with the version read; every panel waits (survey-checklist submission 6.1). */
   submit(): Promise<CommandOutcome>;

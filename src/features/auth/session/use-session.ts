@@ -15,3 +15,12 @@ const getServerSnapshot = (): SessionSnapshot => SERVER_SNAPSHOT;
 export function useSession(): SessionSnapshot {
   return useSyncExternalStore(sessionStore.subscribe, sessionStore.getSnapshot, getServerSnapshot);
 }
+
+/**
+ * The user who is signed in at this moment, or null: read from the store when it is called, for a check right before a
+ * call (survey-checklist AS-16). What a component drew may be older: another tab can have signed in as someone else.
+ */
+export function signedInUserId(): string | null {
+  const { status, user } = sessionStore.getSnapshot();
+  return status === "signed-in" ? (user?.userId ?? null) : null;
+}

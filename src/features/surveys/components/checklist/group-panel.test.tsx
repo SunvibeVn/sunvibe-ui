@@ -24,6 +24,7 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
 }));
 
 import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
+import { turnOf } from "./media-fixtures.test-support";
 import { AmenitiesPanel } from "./amenities-panel";
 import { ConditionPanel } from "./condition-panel";
 import { DimensionsPanel } from "./dimensions-panel";
@@ -39,6 +40,7 @@ const unused = () => Promise.reject(new Error("not part of this test"));
 /** The checklist page around one group panel (G3: per space P1 and P2, each with a layout note). */
 function controller(overrides: Partial<ChecklistController> = {}): ChecklistController {
   const view = overrides.view ?? VIEW;
+  const key = { userId: A, leadId: view.leadId ?? "", checklistId: view.id ?? "" };
   return {
     userId: A,
     leadId: view.leadId ?? "",
@@ -52,7 +54,9 @@ function controller(overrides: Partial<ChecklistController> = {}): ChecklistCont
     notKept: {},
     clearNotKept: noop,
     message: null,
+    turn: turnOf({ ...key, view }),
     save: unused,
+    answers: {},
     takeOver: unused,
     submit: unused,
     decide: unused,
@@ -174,7 +178,7 @@ describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
     type(0, "Two rooms in a row");
     await press(saveButton());
 
-    expect(status()).toBe("Not saved. Check your connection and save again.");
+    expect(status()).toBe(en.OwnerLeads.checklist.panel.notSavedNetwork);
     expect(note(0).value).toBe("Two rooms in a row");
     expect(saveButton().disabled).toBe(false);
   });
@@ -373,7 +377,7 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(note(1).getAttribute("aria-invalid")).toBe("true");
     type(1, "Attic room");
     await press(saveButton());
-    expect(status()).toBe("Not saved. Check your connection and save again.");
+    expect(status()).toBe(en.OwnerLeads.checklist.panel.notSavedNetwork);
     expect(note(1).hasAttribute("aria-invalid")).toBe(false);
   });
 

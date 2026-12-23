@@ -3,6 +3,9 @@ import { type ComponentProps, createElement, type FunctionComponent, type ReactN
 
 import en from "@/i18n/messages/en.json";
 
+import { tabDrafts } from "@/features/lead-shared/client";
+
+import { checklistDraftKey, readChecklistDraft } from "../../lib/checklist/checklist-draft";
 import { A, emptyContent, P1, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { mediaPanelModel } from "../../lib/checklist/media-panel-model";
 import type { UploadRow } from "../../lib/checklist/media-upload-queue";
@@ -41,7 +44,12 @@ export function photoList(overrides: Partial<MediaList> = {}): MediaList {
   };
 }
 
+/** `turn` of a page on which nothing else runs: at once, on the view on screen and the stored draft. */
+export const turnOf = (page: Pick<ChecklistController, "userId" | "leadId" | "checklistId" | "view">): ChecklistController["turn"] =>
+  (group, run) => run({ view: page.view, draft: readChecklistDraft(tabDrafts.get(checklistDraftKey({ ...page, group })) ?? "") });
+
 export function pageController(overrides: Partial<ChecklistController> = {}): ChecklistController {
+  const page = { userId: A, leadId: PHOTO_VIEW.leadId ?? "", checklistId: PHOTO_VIEW.id ?? "", view: PHOTO_VIEW, ...overrides };
   return {
     userId: A,
     leadId: PHOTO_VIEW.leadId ?? "",
@@ -55,7 +63,9 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
     notKept: {},
     clearNotKept: noop,
     message: null,
+    turn: turnOf(page),
     save: unused,
+    answers: {},
     takeOver: unused,
     submit: unused,
     decide: unused,
