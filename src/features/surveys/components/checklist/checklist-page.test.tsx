@@ -772,6 +772,29 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     expectNoticeOnly();
   });
 
+  it("aSaveRefusedAfterTheNotice_andAReadThatIsNotAnswered_leaveNoSentenceForTheReturn", async () => {
+    await openChecklist();
+    fireEvent.change(group(1).getAllByRole("textbox").at(-1) as HTMLElement, { target: { value: "Seen by daylight" } });
+    let answerSave = (): void => undefined;
+    let readStatus = 403;
+    server.override = (request) => {
+      if (pathOf(request).endsWith("/identification")) return new Promise((resolve) => (answerSave = () => resolve(json(403, { code: "X" }))));
+      if (isRead(request)) return refuse(readStatus);
+      return request.method === "PUT" ? refuse(403) : null;
+    };
+    await click(group(1), "Save");
+    fireEvent.change(note(), { target: { value: "x" } });
+    await click(g3(), "Save");
+    await refused();
+    readStatus = 503;
+    await act(async () => answerSave());
+    await screen.findByText(en.OwnerLeads.checklist.page.loadFailed);
+    server.override = null;
+    await retry();
+    await screen.findByLabelText("Take photo");
+    expect(screen.queryByText(assigneeOnly)).toBeNull();
+  });
+
   it("closingTheTab_stillAsksForTheKeptEdits_andOnlyForThem", async () => {
     const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     server.override = (request) => (isRead(request) ? refuse(403) : null);

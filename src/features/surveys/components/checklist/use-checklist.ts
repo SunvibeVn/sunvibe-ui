@@ -72,7 +72,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, DroppedEdit[]>>>({});
   /**
    * The codes of the spaces shown so far, for the edits of a space that was removed. They stay while the route is
-   * hidden, as `notKept` and the drafts they name do, and show only beside those; a checklist that is gone takes them.
+   * hidden or its read is refused, as `notKept` and the drafts they name do, and show only beside those; a checklist
+   * that is gone takes them.
    */
   const [spaceCodes, setSpaceCodes] = useState(NO_CODES);
   /** The view on screen, for merging answers that arrive later. */
@@ -83,6 +84,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [gate] = useState(createAnswerGate);
   /** Set by a 403 until a successful read says what the viewer may do (spec 6.3). */
   const lockedRef = useRef(false);
+  /** Set while the read of the page is refused; the message of a command does not outlive it (SV-158). */
+  const refusedRef = useRef(false);
   /** Counts the 403 and 404 answers of checklist calls: the photos' object URLs are revoked on each (survey-media 6.2). */
   const [accessLost, setAccessLost] = useState(0);
   /** `read` itself, for a read that asks for another one (SV-004: newer in some versions, older in others). */
@@ -138,16 +141,19 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       if (mine !== newest.current || !live.current) return answer;
       const error = toChecklistUiError(result);
       if (error === null && result.ok) {
+        // Also the message of a command that was still on its way when the read was refused.
+        if (refusedRef.current) setMessage(null);
+        refusedRef.current = false;
         if (dispatchView({ type: "read", view: result.data })) rereadRef.current();
         return answer;
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "forbidden" || failure.kind === "not-found") setAccessLost((count) => count + 1);
-      // This read decides; the 403 of a command may be about that command alone. It takes the checklist off the page, with
-      // the message of the command or photo list that led here. The edits stay for when a read succeeds (SV-158).
+      // This read decides; the 403 of a command may be about that command alone. It takes the checklist off the page; the
+      // edits stay for when a read succeeds (SV-158).
       if (failure.kind === "forbidden") {
         forgetRequalifications(tabDrafts, userId);
-        setMessage(null);
+        refusedRef.current = true;
         setEarlier(null);
       }
       dispatchView(readFailureEvent(failure));

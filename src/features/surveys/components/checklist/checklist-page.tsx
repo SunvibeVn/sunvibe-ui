@@ -95,7 +95,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
   }, [viewLeadId, leadId, checklistId, tab, router]);
 
   // The snapshot leaves with the checklist, which then opens on the edits that were kept.
-  if (page.load.state === "error" && snapshot !== null) setSnapshot(null);
+  if (page.load.state === "error" && page.load.error.kind === "forbidden" && snapshot !== null) setSnapshot(null);
 
   // Next keeps this route hidden (Activity) after navigating away: nothing typed for the review stays behind it.
   useLayoutEffect(() => () => setReview((held) => ({ ...held, form: EMPTY_REVIEW_FORM })), []);
