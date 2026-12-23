@@ -3,15 +3,16 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { DESKTOP, PHONE } from "./staff";
 
 // What a phone-wide staff page must hold (survey-checklist SV-089 a): nothing past the edge of the screen, and a keyboard
-// focus that goes down the page and is never under the fixed header. No wait of its own: call it on a loaded page.
+// focus that goes down the page and is never under a fixed or sticky bar. No wait of its own: call it on a loaded page.
+// Every fault of the page is in one message, and the test goes on after it, so one run shows them all.
 
 const CONTROLS = "a[href], button, input, select, textarea, summary";
 /** Enough to walk from the page links into the forms, and well under ten seconds. */
 const TAB_STEPS = 25;
 
 /** The page and each control of its main area stay inside the screen; a strip that scrolls by itself may be longer. */
-async function expectNothingPastTheEdge(page: Page): Promise<void> {
-  const past = await page.evaluate((controls) => {
+async function pastTheEdge(page: Page): Promise<string[]> {
+  return page.evaluate((controls) => {
     const width = document.documentElement.clientWidth;
     const scrollsItself = (start: Element | null) => {
       for (let node = start; node !== null && node.tagName !== "MAIN"; node = node.parentElement) {
@@ -27,13 +28,13 @@ async function expectNothingPastTheEdge(page: Page): Promise<void> {
         return (box.left < -1 || box.right > width + 1) && !scrollsItself(control.parentElement);
       })
       .map((control) => `${control.tagName} ${control.getAttribute("aria-label") ?? control.textContent?.trim() ?? ""}`);
-    return document.documentElement.scrollWidth > width + 1 ? [`the page: ${document.documentElement.scrollWidth} px`, ...names] : names;
+    const past = document.documentElement.scrollWidth > width + 1 ? [`the page: ${document.documentElement.scrollWidth} px`, ...names] : names;
+    return past.map((name) => `${name}: past the edge of the screen`);
   }, CONTROLS);
-  expect(past).toEqual([]);
 }
 
-/** Tab from the first control of `scope`: each stop is on screen, not covered, and not back up the page. */
-async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
+/** Tab from the first control of `scope`: each stop that is off screen, covered, or back up the page. */
+async function faultsOfTheWalk(page: Page, scope: Locator): Promise<string[]> {
   const startsHere = await scope.evaluate((root, controls) => {
     const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
     // A fixed starting point, in the middle of the screen: the scroll a test left behind does not decide the walk.
@@ -43,7 +44,7 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
     return root.contains(document.activeElement);
   }, CONTROLS);
   // Without it a part with no control would be walked from where the last walk ended.
-  expect(startsHere, `${scope} has a control to start from`).toBe(true);
+  if (!startsHere) return [`${scope}: no control to start from`];
   const stop = () =>
     page.evaluate(() => {
       const focused = document.activeElement;
@@ -74,20 +75,22 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
       };
     });
 
+  const faults: string[] = [];
   let previous = await stop();
-  expect(previous, "a control of the main area takes focus").not.toBeNull();
   let walked = 0;
   for (; walked < TAB_STEPS && previous !== null; walked += 1) {
     await page.keyboard.press("Tab");
     const next = await stop();
     if (next === null) break;
-    expect(next, `${next.name}: on screen ${next.onScreen}, under ${next.coveredBy ?? "nothing"}`).toMatchObject({ onScreen: true, coveredBy: null });
+    if (!next.onScreen) faults.push(`${next.name}: off screen`);
+    if (next.coveredBy !== null) faults.push(`${next.name}: under ${next.coveredBy}`);
     // Up is right only for the next column of a grid.
     const goesUp = !(previous.map && next.map) && next.bottom <= previous.top && next.left <= previous.left;
-    expect(goesUp, `${previous.name} → ${next.name} goes back up`).toBe(false);
+    if (goesUp) faults.push(`${previous.name} → ${next.name}: goes back up`);
     previous = next;
   }
-  expect(walked).toBeGreaterThan(0);
+  if (walked === 0) faults.push(`${scope}: Tab leaves the main area at once`);
+  return faults;
 }
 
 /**
@@ -96,7 +99,9 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
  */
 export async function expectPhoneReady(page: Page, ...walkFrom: Locator[]): Promise<void> {
   await page.setViewportSize(PHONE);
-  await expectNothingPastTheEdge(page);
-  for (const scope of [page.getByRole("main"), ...walkFrom]) await expectFocusGoesDown(page, scope);
+  const faults = await pastTheEdge(page);
+  for (const scope of [page.getByRole("main"), ...walkFrom]) faults.push(...(await faultsOfTheWalk(page, scope)));
   await page.setViewportSize(DESKTOP);
+  // Two walks may pass the same stop. Soft: what the test looks at next is checked too, and the test still fails.
+  expect.soft([...new Set(faults)], "faults of the page at phone width").toEqual([]);
 }
