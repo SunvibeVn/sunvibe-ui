@@ -629,6 +629,37 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
     expect(vi.mocked(decideListingRevision).mock.calls[0]?.[2]).toStrictEqual({ dataVersion: 9, outcome: "APPROVED", checks: REVIEW.checklist });
   });
 
+  it("decisionForm_handlingMismatch_waitsForTheMarks: after a 409 TAKEDOWN_HANDLING_MISMATCH 'Send decision' waits until the marks answered too, not only the review and the revision; a failed marks read lets it go again (SV-347)", async () => {
+    for (const [answer, enabled] of [
+      [MARKS, false],
+      [http(500, "INTERNAL_ERROR"), true],
+    ] as const) {
+      const marks = deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>();
+      vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockReturnValueOnce(marks.promise);
+      vi.mocked(getListingRevisionReview).mockReset();
+      vi.mocked(getListingRevision).mockReset();
+      const view = await readyWithApproval();
+      vi.mocked(decideListingRevision).mockResolvedValueOnce(
+        { ok: false, kind: "http", status: 409, code: "TAKEDOWN_HANDLING_MISMATCH", fieldErrors: [{ field: "handlingNote.REQUIRED", message: "Fixed server message." }] } as never,
+      );
+      vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok({ ...REVIEW, code: "TD-REREAD" }));
+      vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+      fireEvent.click(submit());
+
+      // Both reads of the page answered and are on screen; the marks have not.
+      expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
+      expect(submit().disabled).toBe(true);
+      expect(handlingBox()).toBeNull();
+
+      marks.resolve(answer);
+      // With a mark the form now waits for its reason; with no answer it sends as before, and the server decides.
+      if (enabled) await waitFor(() => expect(submit().disabled).toBe(false));
+      else await waitFor(() => expect(handlingBox()).not.toBeNull());
+      view.unmount();
+    }
+  });
+
   it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, the ticks stay, and the approval sends the typed reason", async () => {
     vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockResolvedValueOnce(MARKS);
     await readyWithApproval();

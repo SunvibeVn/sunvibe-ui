@@ -93,6 +93,11 @@ describe("noteMessage", () => {
     expect(noteMessage({ kind: "rejected", correlationId: "c-3" })).toEqual({ kind: "bad-request", correlationId: "c-3" });
   });
 
+  it("says that the first sending is still being saved, and asks to try again when the server refused the key (SV-245)", () => {
+    expect(noteMessage({ kind: "still-saving", correlationId: "c-4" })).toEqual({ kind: "still-saving", correlationId: "c-4" });
+    expect(noteMessage({ kind: "key-refused", correlationId: "c-5" })).toEqual({ kind: "failed", correlationId: "c-5" });
+  });
+
   it("has no message where the entry shows the problem itself or the page moves on", () => {
     expect(noteMessage({ kind: "rejected", note: true })).toBeNull();
     expect(noteMessage({ kind: "invalid", note: "required" })).toBeNull();

@@ -117,7 +117,7 @@ export function FieldControl({
   const options = receiverOptions(view.leadStaff ?? [], userId);
 
   return (
-    <fieldset id={anchor} className="scroll-mt-36 md:scroll-mt-20 space-y-3 rounded-lg border border-slate-200 p-3" disabled={disabled}>
+    <fieldset id={anchor} className="md:scroll-mt-2 space-y-3 rounded-lg border border-slate-200 p-3" disabled={disabled}>
       <legend className="px-1 text-sm font-semibold text-slate-800">{title}</legend>
       <div role="radiogroup" aria-label={`${title}: ${t("checklist.states.label")}`} className={valueOnly ? "hidden" : "flex flex-wrap gap-2"}>
         {states.map((state) => (

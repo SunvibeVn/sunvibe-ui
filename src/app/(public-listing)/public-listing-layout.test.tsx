@@ -56,8 +56,8 @@ describe("the public listing route group's frame (listing-detail E07-S1 spec E07
   });
 
   it("publicListingLayout_groupUsesOnlyNarrowEntries", () => {
-    // Carry-over C-2: the ESLint ban of the two barrels does not cover this group, so the test holds it. The folder is
-    // taken from this file's path: Vite turns a literal `new URL(".", import.meta.url)` into an http asset URL.
+    // ESLint bans the two barrels here too (SV-351); the request reads and the two session parts only this test holds.
+    // The folder is taken from this file's path: Vite turns a literal `new URL(".", import.meta.url)` into an http asset URL.
     const folder = path.dirname(fileURLToPath(import.meta.url));
     const files = readdirSync(folder, { recursive: true, encoding: "utf8" })
       .map((file) => file.replaceAll("\\", "/"))

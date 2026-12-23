@@ -8,8 +8,9 @@ import { statusLabelKey } from "@/features/lead-shared";
 import type { CommandMessage } from "../lib/command-flow";
 
 /**
- * Shows a command message (spec 5.2): stale, refused transition with the allowed statuses, ineligible assignee, 400
- * without a known field, retry cases, the forbidden notice, or the success line; the support code in small text.
+ * Shows a command message (spec 5.2): stale, a note still being saved, refused transition with the allowed statuses,
+ * ineligible assignee, 400 without a known field, retry cases, the forbidden notice, or the success line; the support
+ * code in small text.
  */
 export function CommandMessageView({ message }: { message: CommandMessage }) {
   const t = useTranslations("OwnerLeads");
@@ -35,6 +36,9 @@ export function CommandMessageView({ message }: { message: CommandMessage }) {
   switch (message.kind) {
     case "stale":
       text = t("errors.concurrent");
+      break;
+    case "still-saving":
+      text = t("errors.noteStillSaving");
       break;
     case "invalid-transition":
       text = t("errors.invalidTransition");

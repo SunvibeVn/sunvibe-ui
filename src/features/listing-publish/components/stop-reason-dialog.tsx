@@ -90,6 +90,7 @@ export function StopReasonDialog({
   const [values, setValues] = useState<StopReasonValues>(EMPTY_STOP_REASON);
   /** Set when the submit is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   // The action reads nothing of a render: what it sends comes with the press (see `submit`).
@@ -107,9 +108,13 @@ export function StopReasonDialog({
 
   const fields = useFieldErrors(config.schema, values, outcome?.kind === "fields" ? outcome.fieldErrors : undefined);
 
-  // An answer's sentence takes the focus, so a screen reader hears it.
+  // An answer's sentence takes the focus, else the first field in error, so a screen reader hears it (a radio of the
+  // reason carries `data-invalid`, since a radio takes no `aria-invalid`).
   useEffect(() => {
     if (outcome?.kind === "sentence") messageRef.current?.focus();
+    else if (outcome?.kind === "fields") {
+      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus();
+    }
   }, [outcome]);
 
   // A press sends the values and the data version of the render on screen: `dispatch` runs the action React stored in
@@ -138,6 +143,7 @@ export function StopReasonDialog({
   return (
     <Dialog open={open} onClose={close} title={t(config.title)} closeLabel={t("stops.actions.close")}>
       <form
+        ref={formRef}
         action={submit}
         // Every field is controlled: the reset React makes after a form action would clear the choice on screen.
         onReset={(event) => event.preventDefault()}
@@ -162,6 +168,7 @@ export function StopReasonDialog({
                   value={code}
                   checked={values.reasonGroup === code}
                   disabled={pending}
+                  data-invalid={reasonError !== undefined || undefined}
                   onChange={() => set("reasonGroup", { reasonGroup: code })}
                   className={CHOICE_CLASS}
                 />

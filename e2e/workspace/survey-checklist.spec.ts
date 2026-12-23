@@ -248,6 +248,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(mainArea(sale).getByRole("link", { name: C.kitchenGap })).toBeVisible();
     await expect(mainArea(sale).getByRole("link", { name: C.photos })).toBeVisible();
     await expect(byText(sale, C.legal)).toBeVisible();
+    // SV-116: L13 is a house in separate parts, which the inventory intake refuses later; the saves above went through.
+    await expect(mainArea(sale)).toContainText("House: the inventory intake takes this type only as the whole property.");
     await expect(mainArea(sale).getByRole("button", { name: /submit/i })).toHaveCount(0);
     await expect(mainArea(sale)).toContainText("Terms as offered or seen; not agreed lease terms.");
 
@@ -389,6 +391,11 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     // L13 has a visit and nothing scheduled, so On Hold is sent at once; while the survey still loads it would be asked
     // about first (SV-197).
     await expect(surveySection(leader).getByRole("link", { name: C.open })).toBeVisible({ timeout: 20_000 });
+    // SV-422: the lead page as well, whose only sticky part is the workspace bar. Its other sections have loaded first, so
+    // that nothing moves between two stops.
+    await expect(mainArea(leader).getByRole("region", { name: "Inventory intake", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(mainArea(leader).getByText("Loading the agreement eligibility…")).toHaveCount(0, { timeout: 20_000 });
+    await expectPhoneReady(leader, surveySection(leader));
     await openEntry(leader);
     await entryStatus(leader).selectOption({ label: T.status.ON_HOLD });
     await entryActivity(leader).fill(uniqueText("owner travels"));

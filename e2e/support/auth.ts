@@ -140,8 +140,6 @@ export async function fillSeedPassword(field: Locator, password: string): Promis
 
 /** Optional ways of `submitLoginForm` and `signIn`; without them both behave as the auth specs expect. */
 export type LoginFormOptions = {
-  /** Puts the password into its field; default `fillSeedPassword`. */
-  setPassword?: (field: Locator, password: string) => Promise<void>;
   /** Waits for the signed-in `/account` after the 200 (default true); false stops at the 200 (the caller checks). */
   expectAccount?: boolean;
 };
@@ -153,7 +151,7 @@ export type LoginFormOptions = {
 export async function submitLoginForm(page: Page, account: E2eAccount, options: LoginFormOptions = {}): Promise<void> {
   if (!account.password) throw new Error(AUTH_E2E_SKIP_REASON);
   await page.getByLabel("Email", { exact: true }).fill(account.email);
-  await (options.setPassword ?? fillSeedPassword)(page.getByLabel("Password", { exact: true }), account.password);
+  await fillSeedPassword(page.getByLabel("Password", { exact: true }), account.password);
   const login = page.waitForResponse((response) => isApiRequest(response.request(), "POST", LOGIN_PATH));
   await page.getByRole("button", { name: "Log in" }).click();
   // Fail on the answer itself (the body may hold a token: only the status is shown).
