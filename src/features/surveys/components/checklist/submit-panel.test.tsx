@@ -12,7 +12,7 @@ import { NO_LOCKS } from "../../lib/checklist/page-state";
 import { spaceCodes } from "../../lib/checklist/readiness-view";
 import { unitKey } from "../../lib/checklist/units";
 
-import { type ChecklistController, ChecklistProvider, type CommandOutcome } from "./checklist-context";
+import { type Autosave, type ChecklistController, ChecklistProvider, type CommandOutcome, NO_AUTOSAVE } from "./checklist-context";
 import { pageController } from "./media-fixtures.test-support";
 import { SubmitPanel } from "./submit-panel";
 
@@ -76,6 +76,83 @@ describe("SubmitPanel, the warning and the send (survey-checklist submission 6.1
       fireEvent.click(confirm);
     });
     await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () => {
+  type Ready = Awaited<ReturnType<Autosave["sendReady"]>>;
+  /** The page whose sends end when `end` is called; the draft goes with a send that saves it. */
+  function openWith(overrides: Partial<ChecklistController> = {}) {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = vi.fn(() => new Promise<Ready>((resolve) => (end = resolve)));
+    const controller = page({ autosave: { ...NO_AUTOSAVE, sendReady }, ...overrides });
+    typeNote(controller);
+    render(inPage(controller));
+    return { controller, sendReady, end: (ready: Ready) => act(async () => end(ready)) };
+  }
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name: texts.button });
+  const dialog = () => screen.queryByRole("dialog");
+  const saved = () => act(async () => tabDrafts.resetFor(null));
+
+  it("submitPressed_readyEdits_areSentBeforeTheDialog", async () => {
+    const { sendReady, end } = openWith();
+    await pressSubmit();
+    expect(sendReady).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    await pressSubmit();
+    expect(sendReady).toHaveBeenCalledTimes(1);
+    await end({ kind: "sent", view: VIEW });
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("submitPressed_allSaved_noWarning", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    await saved();
+    await end({ kind: "sent", view: VIEW });
+    expect(within(dialog() as HTMLElement).queryByText(texts.dialog.unsaved)).toBeNull();
+  });
+
+  it("submitPressed_anEntryLeft_warns", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    await end({ kind: "sent", view: null });
+    expect(within(dialog() as HTMLElement).queryByText(texts.dialog.unsaved)).not.toBeNull();
+  });
+
+  it.each([
+    ["network", "Not saved yet. We keep trying while this page is on screen."],
+    ["session", en.OwnerLeads.checklist.panel.notSavedSession],
+  ] as const)("submitPressed_noAnswer_noDialog_saysWhy: %s", async (reason, text) => {
+    const { end } = openWith();
+    await pressSubmit();
+    await end({ kind: "no-answer", reason });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement?.textContent).toBe(text);
+    expect(button().getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("submitPressed_answerClosedTheGate_noDialog", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    const closed = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: false, submissionUnavailableReason: "MISSING_ITEMS" } } as typeof VIEW;
+    await end({ kind: "sent", view: closed });
+    expect(dialog()).toBeNull();
+    expect(button().getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("submitConfirmed_noNetwork_isGivenUp_andNotSentLater", async () => {
+    const submit = vi.fn(() => Promise.resolve<CommandOutcome>({ kind: "failed", error: { kind: "retry" } }));
+    const { end } = openWith({ submit });
+    await pressSubmit();
+    await saved();
+    await end({ kind: "sent", view: VIEW });
+    await act(async () => void fireEvent.click(within(dialog() as HTMLElement).getByRole("button", { name: texts.dialog.confirm })));
+    expect(dialog()).toBeNull();
+    expect(document.activeElement?.textContent).not.toBe("");
+    await act(async () => void window.dispatchEvent(new Event("online")));
     expect(submit).toHaveBeenCalledTimes(1);
   });
 });
