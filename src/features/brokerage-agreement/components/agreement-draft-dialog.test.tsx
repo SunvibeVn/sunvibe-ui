@@ -233,4 +233,17 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
     expect(props.onClose).toHaveBeenCalledTimes(1);
     expect(createAgreement).not.toHaveBeenCalled();
   });
+
+  it("agreementDraftDialog_idle_everyWayCloses: while nothing runs, Esc, the backdrop and the corner button each close the dialog", () => {
+    const props = renderDialog();
+    const dialog = screen.getByRole("dialog", { name: m.draft.title });
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog);
+    expect(props.onClose).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByLabelText(m.draft.cancel));
+    expect(props.onClose).toHaveBeenCalledTimes(3);
+    expect(createAgreement).not.toHaveBeenCalled();
+  });
 });

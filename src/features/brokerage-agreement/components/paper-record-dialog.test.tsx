@@ -272,6 +272,38 @@ describe("PaperRecordDialog (brokerage-agreement E05-S11, US-2 AC-1, AC-4, S11-D
     expect(vi.mocked(recordPaper).mock.calls[0]?.[0].versions).toEqual([{ agreementId: "A1", versionNo: 2, expectedDataVersion: 7 }]);
   });
 
+  it("paperRecordDialog_candidatesFail_errorThenRetryThenEmpty: the other versions that cannot be read say so without the server's text; Try again reads once more, says it loads, and an empty list says that none awaits; this version can still be recorded", async () => {
+    vi.mocked(listAgreements).mockResolvedValueOnce(http(500, "INTERNAL_ERROR"));
+    vi.mocked(recordPaper).mockResolvedValue(recorded);
+    const { props } = renderDialog();
+    fillDocument();
+    fireEvent.click(box(2));
+
+    fireEvent.click(within(dialog()).getByRole("button", { name: p.addAnother }));
+    expect(await within(dialog()).findByText(p.candidatesFailed)).toBeTruthy();
+    expect(within(dialog()).queryByText(SERVER_TEXT)).toBeNull();
+    expect(within(dialog()).queryByText(p.candidatesEmpty)).toBeNull();
+    expect(recordButton().disabled).toBe(false);
+
+    // A read that throws ends like one that is refused.
+    vi.mocked(listAgreements).mockRejectedValueOnce(new Error("offline"));
+    fireEvent.click(within(dialog()).getByRole("button", { name: p.retry }));
+    expect(within(dialog()).getByRole("status").textContent).toBe(p.candidatesLoading);
+    expect(within(dialog()).queryByText(p.candidatesFailed)).toBeNull();
+    expect(await within(dialog()).findByText(p.candidatesFailed)).toBeTruthy();
+
+    // Only this agreement awaits its record: nothing else is offered.
+    vi.mocked(listAgreements).mockResolvedValueOnce(ok({ items: [row("A1", "TD-1", 2)] }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: p.retry }));
+    expect(await within(dialog()).findByText(p.candidatesEmpty)).toBeTruthy();
+    expect(within(dialog()).queryByRole("list", { name: p.addAnother })).toBeNull();
+    expect(within(dialog()).queryByRole("button", { name: p.retry })).toBeNull();
+    expect(listAgreements).toHaveBeenCalledTimes(3);
+
+    await recordAccepted(props.onRecorded);
+    expect(vi.mocked(recordPaper).mock.calls[0]?.[0].versions).toEqual([{ agreementId: "A1", versionNo: 2, expectedDataVersion: 7 }]);
+  });
+
   it("paperRecordDialog_annexWithVersionOne_notOffered: an annex is not offered while a version 1 is recorded; chosen before one was added, it is refused in the dialog", async () => {
     const first = renderDialog(partOf(detailOf("A1", "TD-1", 1, 7)));
     expect(radio(p.CONTRACT).checked).toBe(true);

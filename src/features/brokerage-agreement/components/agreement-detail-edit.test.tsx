@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
@@ -92,6 +92,16 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     expect(screen.queryByText(m.terms.proposed)).toBeNull();
     await waitFor(() => expect(getSurveyTerms).toHaveBeenCalledWith(AGREEMENT_ID));
     expect(getAgreement).toHaveBeenCalledTimes(1);
+  });
+
+  it("agreementDetailEdit_firstRead_focusStays: the first read of the page moves no focus", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
+    renderView();
+
+    await screen.findByRole("button", { name: m.edit.open });
+    // The effects of the render that shows the agreement have run.
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("agreementDetailEdit_managerOrNotDraft_noEditButton: a manager, a version past its draft and a cancelled agreement offer no edit", async () => {

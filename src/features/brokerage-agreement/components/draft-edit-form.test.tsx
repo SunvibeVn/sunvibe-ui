@@ -243,6 +243,35 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
     expect(screen.getAllByText("From the survey: Seen on site, 9 Nov 2026")).toHaveLength(1);
   });
 
+  it("draftEditForm_typedValues_neverInStorageOrAddress: the rent, the deposit, a fee, the brokerage fee and the survey values stay in the form: typing, copying and a refused save write no storage and leave the address as it was (BR-17)", async () => {
+    vi.mocked(getSurveyTerms).mockResolvedValue({ ok: true, status: 200, replayed: false, data: PROPOSAL });
+    vi.mocked(updateDraft).mockResolvedValue(http(500, "INTERNAL_ERROR"));
+    const writes = vi.spyOn(Storage.prototype, "setItem");
+    const pushes = vi.spyOn(window.history, "pushState");
+    const replaces = vi.spyOn(window.history, "replaceState");
+    const address = window.location.href;
+    try {
+      renderForm();
+      fireEvent.click(await screen.findByRole("button", { name: m.survey.use }));
+      type(field(e.monthlyRent), "8500000");
+      type(field(e.deposit), "AMOUNT");
+      type(field(e.depositValue), "5000000");
+      type(field(e.feeName), "Water");
+      type(field(e.feePolicy.formula), "FIXED_AMOUNT");
+      type(field(e.feePolicy.fixedAmount), "2000000");
+      await saveOnce();
+
+      expect(sent().terms.monthlyRent?.amount).toBe(8500000);
+      expect(writes).not.toHaveBeenCalled();
+      expect({ local: localStorage.length, session: sessionStorage.length }).toEqual({ local: 0, session: 0 });
+      expect(pushes).not.toHaveBeenCalled();
+      expect(replaces).not.toHaveBeenCalled();
+      expect(window.location.href).toBe(address);
+    } finally {
+      for (const spy of [writes, pushes, replaces]) spy.mockRestore();
+    }
+  });
+
   it("draftEditForm_save_onePutWithDataVersion: a double click sends one PUT with the page's data version, and a 204 hands back", async () => {
     let answer: (result: ApiResult<undefined>) => void = () => undefined;
     vi.mocked(updateDraft).mockReturnValue(new Promise((resolve) => (answer = resolve)));
