@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { type ReactNode, Suspense } from "react";
+import { publicEnv } from "@/config/public-env";
 
 const LINK =
   "whitespace-nowrap underline underline-offset-2 hover:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -21,13 +22,14 @@ type SearchSectionProps = {
 /**
  * The home search section (marketing-landing home V9-19 spec 2.2): the serif italic title, the place form when the page
  * gives one (listing-search E07-S8 spec 3.6: no sort control) in its own Suspense hole, whose fallback is an empty box
- * of the form's height hidden from assistive technology, and, for a visitor, the account line with its two links.
+ * of the form's height hidden from assistive technology, and, for a visitor, the account line with its two links, or only the log-in one while
+ * the build has sign-up closed (SV-136).
  */
 export async function SearchSection({ wrapAccount = (line) => line, form }: SearchSectionProps) {
   const t = await getTranslations("Home");
   const line = (
     <p className="mx-auto mt-5 max-w-[900px] text-center text-meta font-medium text-balance text-ink sm:text-small">
-      {t.rich("search.account", {
+      {t.rich(publicEnv.signUpOpen ? "search.account" : "search.accountSignUpClosed", {
         signUp: (chunks) => (
           <Link href="/sign-up" className={LINK}>
             {chunks}

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { AuthHeader, FormSkeleton, SignUpVerifySection } from "@/features/auth";
+import { publicEnv } from "@/config/public-env";
+import { AuthHeader, FormSkeleton, SignUpClosedNotice, SignUpVerifySection } from "@/features/auth";
 
-export const metadata: Metadata = { title: "Enter your code" };
+export const metadata: Metadata = { title: publicEnv.signUpOpen ? "Enter your code" : "Sign up" };
 
 export default function SignUpVerifyPage() {
+  if (!publicEnv.signUpOpen) return <SignUpClosedNotice />;
   return (
     <>
       <AuthHeader title="Enter your code" centered />

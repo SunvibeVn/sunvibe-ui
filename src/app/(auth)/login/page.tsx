@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { publicEnv } from "@/config/public-env";
 import {
   AUTH_ROUTES,
   AuthHeader,
@@ -31,12 +32,14 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           </Link>
         </p>
       )}
-      <p className="mt-6 text-center text-sm text-ink-muted">
-        New to 43space?{" "}
-        <Link href={AUTH_ROUTES.signUp} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
-          Create an account
-        </Link>
-      </p>
+      {publicEnv.signUpOpen && (
+        <p className="mt-6 text-center text-sm text-ink-muted">
+          New to 43space?{" "}
+          <Link href={AUTH_ROUTES.signUp} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
+            Create an account
+          </Link>
+        </p>
+      )}
     </>
   );
 }

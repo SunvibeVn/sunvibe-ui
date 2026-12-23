@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const route = vi.hoisted(() => ({ pathname: "/login" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
@@ -49,5 +49,29 @@ describe("AuthModeSwitch", () => {
   it("authModeSwitch_otherAuthPage_nothing", () => {
     route.pathname = "/forgot-password";
     expect(render(<AuthModeSwitch />).container.innerHTML).toBe("");
+  });
+});
+
+// SV-136: while sign-up is closed the auth pages offer only the log in.
+describe("the auth panel while sign-up is closed", () => {
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_AUTH_SIGNUP_OPEN", "false"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["/login", "/login/phone", "/sign-up", "/sign-up/verify", "/forgot-password"])("authModeSwitch_closed_nothing: %s", (pathname) => {
+    route.pathname = pathname;
+    expect(render(<AuthModeSwitch />).container.innerHTML).toBe("");
+  });
+
+  it.each([
+    ["/login", "Log in to enjoy a safe, simple experience."],
+    ["/sign-up", "Property rentals, for owners and tenants."],
+    ["/sign-up/details", "Property rentals, for owners and tenants."],
+    ["/forgot-password", "Property rentals, for owners and tenants."],
+  ])("authPanelCopy_closed_invitesNobodyToSignUp: %s", (pathname, text) => {
+    route.pathname = pathname;
+    const { container } = render(<AuthPanelCopy />);
+
+    expect(screen.getByRole("heading", { level: 2, name: "WELCOME!" })).toBeTruthy();
+    expect(container.querySelector("p")?.textContent).toBe(text);
   });
 });

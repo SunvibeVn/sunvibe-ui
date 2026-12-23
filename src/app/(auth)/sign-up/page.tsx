@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AUTH_ROUTES, AuthHeader, AuthNotice, parsePhoneMode, SignUpEmailForm } from "@/features/auth";
+import { publicEnv } from "@/config/public-env";
+import { AUTH_ROUTES, AuthHeader, AuthNotice, parsePhoneMode, SignUpClosedNotice, SignUpEmailForm } from "@/features/auth";
 
-export const metadata: Metadata = { title: "Create an account" };
+export const metadata: Metadata = { title: publicEnv.signUpOpen ? "Create an account" : "Sign up" };
 
 // Written out literally so Next inlines the value at build time.
 const mode = parsePhoneMode(process.env.NEXT_PUBLIC_AUTH_PHONE_MODE);
 
 export default function SignUpPage({ searchParams }: PageProps<"/sign-up">) {
+  if (!publicEnv.signUpOpen) return <SignUpClosedNotice />;
   return (
     <>
       <AuthHeader title="Sign Up" centered />
