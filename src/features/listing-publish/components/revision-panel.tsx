@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 
+import { asksForReady, withNewProblems } from "../lib/problem-refresh-model";
 import { formValues, sameValues } from "../lib/revision-form";
 import { type RevisionPanelInput, revisionPanelModel, type RevisionRun } from "../lib/revision-model";
 import { runRevisionStart } from "../lib/revision-start-flow";
@@ -48,6 +49,8 @@ function RefusalAlert({ refusal }: { refusal: RevisionRefusal }) {
  * new empty Draft. One command runs at a time; after each the listing and the revision read again without returning to
  * "loading", every command waiting until both answered (the new data version), and the answer's sentence shows in one
  * alert. The commands are a hint: the server decides each. The panel repeats none of the page's texts.
+ * When the check of a photo ended (listing-publish E06-S13, E06S13-D15) and the problems shown ask for ready photos, it
+ * reads them again beside all that: nothing waits, nothing typed changes, and only the problems are taken over.
  */
 export function RevisionPanel({
   listingId,
@@ -56,6 +59,7 @@ export function RevisionPanel({
   onListingChanged,
   outsideChange = 0,
   outsideRereading = false,
+  photosChecked = 0,
 }: {
   listingId: string;
   panel: RevisionPanelInput;
@@ -66,6 +70,8 @@ export function RevisionPanel({
   outsideChange?: number;
   /** The page's read of the listing asked for by a record has not answered yet: the body waits for it. */
   outsideRereading?: boolean;
+  /** Moves when the check of a photo ended: the Draft's problems may no longer ask for ready photos (E06S13-D15). */
+  photosChecked?: number;
 }) {
   const t = useTranslations("ListingPublish");
   const headingId = useId();
@@ -79,6 +85,10 @@ export function RevisionPanel({
   const [outside, setOutside] = useState<OutsideRead>({ seen: outsideChange, attempt: null, failed: false });
   /** An outside read found the stored revision changed and replaced what was shown (E06S3-D12 (ii)). */
   const [changedMeanwhile, setChangedMeanwhile] = useState(false);
+  /** The last `photosChecked` the panel decided on: another one waits while a read of the panel runs. */
+  const decidedCheck = useRef(photosChecked);
+  /** The number of the last quiet read of the problems: the answer of any other is dropped. */
+  const quietRead = useRef(0);
   const keepId = useId();
   const revisionNo = panel.openRevisionNo;
 
@@ -110,8 +120,12 @@ export function RevisionPanel({
       if (command === "withdraw") setConfirming(false);
     },
   });
-  /** A command of the panel starts: the "changed meanwhile" sentence is cleared, as the refusal alert is. */
+  /**
+   * A command of the panel starts: the "changed meanwhile" sentence is cleared, as the refusal alert is, and a quiet read
+   * under way ends, since the read after the command brings the problems.
+   */
   const runCommand: RevisionRun = (command, send) => {
+    quietRead.current += 1;
     setChangedMeanwhile(false);
     return run(command, send);
   };
@@ -159,6 +173,34 @@ export function RevisionPanel({
       dropped = true;
     };
   }, [listingId, revisionNo, attempt]);
+
+  // The quiet read of the problems after the check of a photo ended (E06S13-D15). It has a number of its own and touches
+  // none of the panel's other reads: no attempt, no token, nothing held. A read of the panel that runs, or whose failure
+  // waits for "Try again", is waited for, and its answer decided on. Only a Draft has problems (RD-15), so no other
+  // revision is read.
+  useEffect(() => {
+    if (photosChecked === decidedCheck.current) return;
+    if (revisionNo !== null && (read === null || read.revisionNo !== revisionNo || read.attempt !== attempt)) return;
+    decidedCheck.current = photosChecked;
+    if (revisionNo === null || read === null || !read.result.ok || !asksForReady(read.result.data.problems)) return;
+    quietRead.current += 1;
+    const number = quietRead.current;
+    void getListingRevision(listingId, revisionNo).then((answer) => {
+      if (number !== quietRead.current || !answer.ok) return;
+      setRead((current) => {
+        if (current === null || !current.result.ok) return current;
+        const data = withNewProblems(current.result.data, answer.data);
+        return data === null ? current : { ...current, result: { ...current.result, data } };
+      });
+    });
+  }, [listingId, revisionNo, photosChecked, attempt, read]);
+  // Another read of the panel starts, or the panel goes: a quiet read under way ends.
+  useEffect(
+    () => () => {
+      quietRead.current += 1;
+    },
+    [listingId, revisionNo, attempt],
+  );
 
   // The question opens on its safe answer: "Keep it" takes the focus (A-7).
   useEffect(() => {

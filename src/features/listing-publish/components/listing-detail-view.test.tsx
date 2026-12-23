@@ -1,6 +1,7 @@
 // Pinned before listing-publish E06-S9 (spec section 8.2); only its section 8.3 edits change it, and those of section
 // 8.3 of E06-S16a's spec (2026-12-18-listing-publish-e06-s16a-internal-list-spec.md), and those of task B5 of E06-S11's
-// plan (2026-12-21-listing-publish-e06-s11-photo-upload-plan.md).
+// plan (2026-12-21-listing-publish-e06-s11-photo-upload-plan.md), and those of section 9.3 of E06-S13's spec
+// (2026-12-22-listing-publish-e06-s13-photo-review-spec.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ import type {
   ListingDetail,
   ListingFreshness,
   ListingFreshnessRecorded,
+  ListingPhotoItem,
   ListingPublication,
   ListingRevisionDecision,
   ListingRevisionDetail,
@@ -92,6 +94,8 @@ vi.mock("../services/photo-api", async (importOriginal) => ({
   getListingPhotographers: vi.fn(() => new Promise<never>(() => undefined)),
   removeListingPhoto: vi.fn(),
 }));
+// The image of a READY photo (E06-S13), which never settles here.
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn(() => new Promise<never>(() => undefined)) }));
 vi.mock("../lib/photo-upload-flow", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/photo-upload-flow")>()),
   uploadPhoto: vi.fn(),
@@ -770,6 +774,68 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
     } finally {
       resetEdge();
       for (const call of photoCalls) vi.mocked(call).mockReset();
+    }
+  });
+
+  it("listingDetailView_photoReady_problemReadOnceNotDisabled: when the check of a photo ends by itself, only the open revision is read again, once: its problems no longer ask for ready photos, a typed title stays, and no field or button waits (E06S13-D15, S13-AC-20)", async () => {
+    const notReady = r.problems.PHOTO_FILE.NOT_READY;
+    const checking: ListingRevisionDetail = { ...DRAFT, problems: [{ part: "PHOTO_FILE", rule: "NOT_READY", position: null }] };
+    const photo: ListingPhotoItem = {
+      photoId: "01JP000000000000000000000P",
+      status: "RECEIVED",
+      rejectionReason: null,
+      processingDelayed: false,
+      spaceLabel: "LIVING_ROOM",
+      caption: null,
+      capturedOn: "2026-12-21",
+      photographerId: "01JS000000000000000000000S",
+      photographerName: "Nguyễn Văn A",
+      addedAt: "2026-12-21T03:00:00Z",
+      uploadDeadline: null,
+      sizeBytes: 4,
+      cover: true,
+    };
+    const photosRead = (status: ListingPhotoItem["status"]) => ({
+      ok: true as const,
+      status: 200,
+      replayed: false,
+      data: {
+        revisionNo: 1,
+        photos: [{ ...photo, status }],
+        consent: { interior: true, exterior: false, advertisingAllowed: true },
+        limit: 20,
+        mayUpload: true,
+        intakePaused: false,
+        servingEnabled: true,
+      },
+    });
+    const pass = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1_000)));
+    resetEdge();
+    vi.useFakeTimers();
+    try {
+      const quiet = deferred<ApiResult<ListingRevisionDetail>>();
+      vi.mocked(getListing).mockResolvedValue(answered({ ...DETAIL, dataVersion: 4 }));
+      vi.mocked(getListingFreshness).mockReturnValue(never());
+      vi.mocked(getListingRevision).mockResolvedValueOnce(revisionRead(checking)).mockReturnValueOnce(quiet.promise);
+      vi.mocked(getListingRevisionPhotos).mockReset().mockResolvedValueOnce(photosRead("RECEIVED")).mockResolvedValue(photosRead("READY"));
+      renderView();
+      await pass(0);
+      const typed = "Phòng trọ của tôi gần chợ";
+      const title = within(current()).getByRole("textbox", { name: r.title }) as HTMLInputElement;
+      fireEvent.change(title, { target: { value: typed } });
+      expect([vi.mocked(getListingRevision).mock.calls.length, within(current()).queryByText(notReady) !== null]).toEqual([1, true]);
+
+      await pass(3);
+      expect([vi.mocked(getListingRevision).mock.calls.length, title.matches(":read-only, :disabled"), held(current(), r.saveDraft)]).toEqual([2, false, false]);
+      quiet.resolve(revisionRead(DRAFT));
+      await pass(0);
+      expect([within(current()).queryByText(notReady), titleValue()]).toEqual([null, typed]);
+      await pass(600);
+      expect([getListingRevision, getListing, getListingRevisionPhotos].map((call) => vi.mocked(call).mock.calls.length)).toEqual([2, 1, 2]);
+    } finally {
+      vi.useRealTimers();
+      resetEdge();
+      vi.mocked(getListingRevisionPhotos).mockReset();
     }
   });
 });
