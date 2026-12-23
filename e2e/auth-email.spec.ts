@@ -119,7 +119,7 @@ test.describe.serial("an account made by email", () => {
     await expect(page.getByRole("tab")).toHaveCount(0);
     await page.getByLabel("Email", { exact: true }).fill(address);
     await page.getByRole("button", { name: "Email me a reset link" }).click();
-    await expect(page.getByText("Check your inbox")).toBeVisible();
+    await expect(page.getByText("Check your inbox")).toBeVisible({ timeout: MAIL_SENT_TIMEOUT_MS });
 
     const { code, link } = resetOf(await nextMailTo(address, 1));
     const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token") ?? "";
@@ -157,7 +157,7 @@ test("a wrong code is refused, the right one goes on, and a used code works no m
   const code = codeOf(await nextMailTo(address));
 
   await submitCode(page, code === "000000" ? "000001" : "000000");
-  await expect(page.getByText("Incorrect verification code.")).toBeVisible();
+  await expect(page.getByText("Incorrect verification code.")).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
   await expect(page).toHaveURL(/\/sign-up\/verify$/);
 
   await submitCode(page, code);

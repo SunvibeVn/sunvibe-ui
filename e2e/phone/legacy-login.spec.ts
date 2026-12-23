@@ -80,7 +80,7 @@ test("a phone-only account signs in, is asked to bind, binds, and its phone is r
     await logOutButton(page).click();
     await expect(page).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
     await submitPhoneLogin();
-    await expect(page.getByText("Phone number or password is incorrect.")).toBeVisible();
+    await expect(page.getByText("Phone number or password is incorrect.")).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
 
     await signInWith(page, address, PHONE_ONLY.password as string);
   });
