@@ -294,6 +294,8 @@ export function ListingStopSection({
               listingId={listingId}
               dataVersion={dataVersion}
               takedown={takedown}
+              mayReinstate={model.mayReinstate}
+              notEligibleKeys={model.notEligibleKeys}
               liveRevisionNo={model.liveRevisionNo}
               approvedRevisionNo={model.approvedRevisionNo}
               held={rereading}

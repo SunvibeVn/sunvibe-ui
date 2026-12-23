@@ -14,18 +14,18 @@ const FEATURE_PUBLIC_API = {
     "!@/features/lead-shared/session-sync",
   ],
   message:
-    "Import from the feature's public API (e.g. '@/features/owner-leads'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout and (marketing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
+    "Import from the feature's public API (e.g. '@/features/owner-leads'), not its internals. src/proxy.ts may use '@/features/<name>/proxy'; Client Components may use '@/features/<name>/client'; only phone routes may use '@/features/auth/phone'; only the root layout, (marketing) and (public-listing) may use '@/features/auth/public' and '@/features/workspace/public'; only the root layout may use '@/features/lead-shared/session-sync'.",
 };
 
 // The root layout and the public pages load no auth form, zod or staff screen through a barrel (W33, S-11).
 const PUBLIC_PAGE_BARRELS = [
   {
     name: "@/features/auth",
-    message: "The root layout and (marketing) import '@/features/auth/public': the barrel brings the auth forms and zod.",
+    message: "The root layout, (marketing) and (public-listing) import '@/features/auth/public': the barrel brings the auth forms and zod.",
   },
   {
     name: "@/features/workspace",
-    message: "The root layout and (marketing) import '@/features/workspace/public': the barrel brings the staff screens.",
+    message: "The root layout, (marketing) and (public-listing) import '@/features/workspace/public': the barrel brings the staff screens.",
   },
 ];
 
@@ -64,7 +64,7 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/app/layout.tsx", "src/app/(marketing)/**/*.{ts,tsx}"],
+    files: ["src/app/layout.tsx", "src/app/(marketing)/**/*.{ts,tsx}", "src/app/(public-listing)/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", { paths: PUBLIC_PAGE_BARRELS, patterns: [FEATURE_PUBLIC_API] }],
     },

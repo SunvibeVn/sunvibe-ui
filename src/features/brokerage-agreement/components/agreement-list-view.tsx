@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import { Alert } from "@/components/ui/alert";
@@ -88,6 +89,22 @@ export function AgreementListView() {
 function AgreementResults({ page, state }: { page: BrokerageAgreementPage; state: AgreementListState }) {
   const t = useTranslations("BrokerageAgreement");
   const rows = agreementListRows(page);
+  const range = paginationRange(state.page, AGREEMENT_LIST_PAGE_SIZE, page.totalElements ?? 0);
+
+  if (range.outOfRange) {
+    return (
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+        <p className="text-slate-700">{t("list.pastEnd")}</p>
+        <Link
+          href={hrefOf({ ...state, page: 1 })}
+          prefetch={false}
+          className="inline-flex min-h-10 items-center font-semibold text-violet-700 underline-offset-2 hover:underline"
+        >
+          {t("list.firstPage")}
+        </Link>
+      </div>
+    );
+  }
 
   if (rows.length === 0) {
     const filtered = state.status !== undefined || state.ending;
@@ -98,7 +115,6 @@ function AgreementResults({ page, state }: { page: BrokerageAgreementPage; state
     );
   }
 
-  const range = paginationRange(state.page, AGREEMENT_LIST_PAGE_SIZE, page.totalElements ?? 0);
   return (
     <div className="space-y-4">
       <AgreementList rows={rows} />
