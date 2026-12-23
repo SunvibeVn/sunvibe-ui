@@ -1,12 +1,25 @@
 // ESLint rule for render tests (SV-428). `findBy...` and `waitFor` wait for a commit outside `act`: what they wait for is on
 // the page before the effects of that commit run. A check of the focus right after one passes or fails by the load of the
-// machine. The rule reads the statements of one block backwards from the check, over plain checks and queries only; anything
-// that can run the effects (`fireEvent`, `act`, `render`, a helper) ends the search, so what it reports is such a check.
+// machine. The rule reads backwards from the check, out through `if`, `for` and `try`, over other checks and queries only. Any
+// other statement ends the search, so the rule misses some cases and reports few that are right: it does not follow helpers
+// that wait, and it does not see a test that moves the focus itself before a late effect does.
 
 const POLLED = /\bawait\b[^]*\b(?:find(?:All)?By\w+|waitFor(?:ElementToBeRemoved)?)\s*\(/;
-const RUNS_EFFECTS = /\b(?:act|fireEvent(?:\.\w+)?|render|rerender\w*)\s*\(/;
-/** A check, or a query kept under a name: neither runs an effect. */
+const RUNS_EFFECTS = /\b(?:act|fireEvent(?:\.\w+)?|render|rerender\w*|press)\s*\(/;
+/** A check, or a query kept under a name. */
 const PASSED_OVER = /^(?:expect\s*\(|const\s[^]*?=\s*(?:within\s*\([^]*\)\s*\.|screen\s*\.)\s*(?:get|query)(?:All)?By)/;
+
+const isFunction = (node) => /Function/.test(node?.type ?? "");
+/** `const open = async () => ...`: what is inside runs later, if at all. */
+const definesFunction = (node) => isFunction(node) || (node.declarations ?? []).some(({ init }) => isFunction(init));
+
+/** The statements that ran before `node`, the nearest first, up to the start of its function. */
+function* statementsBefore(node) {
+  for (let at = node; at.parent && !isFunction(at); at = at.parent) {
+    const block = at.parent.body;
+    if (Array.isArray(block)) yield* block.slice(0, block.indexOf(at)).reverse();
+  }
+}
 
 const focusReadWaits = {
   meta: {
@@ -24,11 +37,11 @@ const focusReadWaits = {
       ExpressionStatement(node) {
         const check = text(node);
         if (!check.startsWith("expect(") || !check.includes("document.activeElement")) return;
-        const block = node.parent.body;
-        if (!Array.isArray(block)) return;
-        for (const before of block.slice(0, block.indexOf(node)).reverse()) {
+        for (const before of statementsBefore(node)) {
+          if (definesFunction(before)) continue;
           const statement = text(before);
-          if (RUNS_EFFECTS.test(statement)) return;
+          // A wait for the focus itself: its effect has run.
+          if (RUNS_EFFECTS.test(statement) || (POLLED.test(statement) && statement.includes("document.activeElement"))) return;
           if (POLLED.test(statement)) return void context.report({ node, messageId: "wait" });
           if (!PASSED_OVER.test(statement)) return;
         }

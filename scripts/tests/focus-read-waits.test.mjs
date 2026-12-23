@@ -30,6 +30,7 @@ test("a check of the focus right after a wait is refused, also behind other chec
     assert.equal(await refusals([...before, CHECK]), 1, before.join(" "));
   }
   assert.equal(await refusals(['await screen.findByText("Late");', "expect([rows(), document.activeElement === box]).toEqual([5, true]);"]), 1);
+  assert.equal(await refusals(['await screen.findByText("Late");', `if (moved) box.click();\nelse ${CHECK}`]), 1, "in an else");
 });
 
 test("a check that waits, or follows the helper, an event, act or a render, is accepted", async () => {
@@ -45,6 +46,9 @@ test("a check that waits, or follows the helper, an event, act or a render, is a
     assert.equal(await refusals(['await screen.findByText("Late");', between, CHECK]), 0, between);
   }
   assert.equal(await refusals([CHECK]), 0);
+  // The wait was for the focus itself, or belongs to a helper that has not run.
+  assert.equal(await refusals(["await waitFor(() => expect(document.activeElement).toBe(box));", "expect(document.activeElement?.textContent).toBe('');"]), 0);
+  assert.equal(await refusals(['const open = async () => { await screen.findByText("Late"); };', CHECK]), 0);
 });
 
 test("only render tests are read", async () => {
