@@ -143,9 +143,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, router, forgetHistory]);
 
   /**
-   * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot be
-   * sent any more, so they are dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
-   * or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
+   * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
+   * be sent any more, so they are dropped (SV-158). The page forgets the lead and shows none until it is opened again: a
+   * read or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
    */
   const showForbidden = useCallback(
     (error: LeadUiError) => {

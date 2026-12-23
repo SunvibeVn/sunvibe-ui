@@ -184,10 +184,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     let cancelled = false;
     void getLeadSurvey(viewLeadId, userId).then((result) => {
       const current = viewRef.current;
-      if (cancelled) return;
+      if (cancelled || current === null) return;
       // A 403 here is for the read of the checklist to answer, as the 403 of a command (SV-158).
       if (toChecklistUiError(result)?.kind === "forbidden") void read();
-      if (!result.ok || current === null) return;
+      if (!result.ok) return;
       setEarlier(earlierChecklist(result.data ?? {}, current));
     });
     return () => {

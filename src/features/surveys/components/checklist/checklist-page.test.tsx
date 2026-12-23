@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
+import { type ApiResult, englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
@@ -124,7 +124,7 @@ class SilentXhr {
 
 /** The survey block of the lead: never answered, or refused with a 403. */
 const block = { forbidden: false };
-const FORBIDDEN = { ok: false, kind: "http", status: 403, fieldErrors: [] } as const;
+const FORBIDDEN: ApiResult<never> = { ok: false, kind: "http", status: 403, fieldErrors: [] };
 const calls = { getLeadSurvey: () => (block.forbidden ? Promise.resolve(FORBIDDEN) : new Promise<never>(() => undefined)), listWards: () => new Promise<never>(() => undefined) };
 
 /**
