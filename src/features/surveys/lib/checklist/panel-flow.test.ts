@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { OwnerLeadsKey } from "@/features/lead-shared";
 import en from "@/i18n/messages/en.json";
 
-import { compareRows, unitLabel } from "./compare-view";
+import { compareRows, notKeptText, unitLabel } from "./compare-view";
 import { emptyContent, P1, P2, siteMeta, sourced } from "./fixtures.test-support";
 import { inputOfContent, unitsOfInput } from "./group-input";
 import { saveFailureEvent } from "./panel-state";
@@ -72,6 +72,25 @@ describe("compareRows (W16-27: a 409 shows both versions)", () => {
       ["Fan: Yes", "Removed"],
       ["Nothing", "Heater: No"],
     ]);
+  });
+
+  it("compareRows_relayTextsDiffer_showsBoth_alsoOfAMovedRisk", () => {
+    const report = { hazardId: "H1", description: "Loose rail", status: "OWNER_REPORTED_FIXED", ownerReportedOn: "2026-10-20", receivedByUserId: "U1", statusNote: "Fixed" };
+    const key = unitKey.hazard("H1");
+    const stored = new Map<string, unknown>([[key, { ...report, spaceId: P1, relayBasis: "Told in the office" }]]);
+    const rows = (yours: Record<string, unknown>) => compareRows({ [key]: { ...report, ...yours } }, stored, CODES, t).map((row) => [row.savedNow, row.yours]);
+    const [[savedNow, yours]] = rows({ spaceId: P2, relayBasis: "Her message" });
+    expect(savedNow).toMatch(/^P1 · Loose rail.* · How it reached you: Told in the office$/);
+    expect(yours).toMatch(/^P2 · Loose rail.* · How it reached you: Her message$/);
+    // The same text on both sides says nothing.
+    expect(rows({ spaceId: P2, relayBasis: "Told in the office" })[0].join()).not.toContain("How it reached you");
+  });
+
+  it("notKeptText_withATypedText_isOneLineEach", () => {
+    const area = { key: unitKey.spaceField("dimensions", P1, "area"), spaceId: P1 };
+    const rule = { key: unitKey.sharedItem("BED"), spaceId: null };
+    expect(notKeptText([area, rule], CODES, t)).toBe("P1 · Area (m2), Bed");
+    expect(notKeptText([{ ...rule, relay: "Her message, then a call" }, area], CODES, t)).toBe("Bed · How it reached you: Her message, then a call\nP1 · Area (m2)");
   });
 
   it("names units for the Not kept list", () => {

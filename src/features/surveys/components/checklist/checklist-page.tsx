@@ -163,6 +163,7 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     locks: page.locks,
     earlier: page.earlier,
     notKept: page.notKept,
+    addNotKept: page.addNotKept,
     clearNotKept: page.clearNotKept,
     message: page.message,
     turn: page.turn,

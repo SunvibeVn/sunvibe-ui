@@ -19,6 +19,7 @@ import {
   readChecklistDraft,
   readUnanswered,
   type SentEdits,
+  withNotKept,
   type UnansweredSave,
   writeChecklistDraft,
   writeUnanswered,
@@ -158,15 +159,38 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     ]);
   });
 
-  it("cascade_relayTextOnly_isNamedWithTheText", () => {
+  /** The user's own G1 save (screen version 2, answer 3) over a draft of G5; `named` and `left` are what it makes of it. */
+  function cascade(version: number, edit: Record<string, unknown>) {
     const { drafts } = createTabMemory();
     const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group });
-    drafts.set(keyOf("safety"), writeChecklistDraft(1, { [HAZARD]: reported("Her message") }, []));
-    const answer = viewOf(newer, 2);
-    expect(rebaseOtherDrafts(drafts, keyOf, [viewOf(emptyContent("PARTS"), 1)], answer)).toEqual({
-      safety: [{ key: HAZARD, spaceId: null, relay: "Her message" }],
-    });
-    expect(readChecklistDraft(drafts.get(keyOf("safety")) ?? "")).toBeNull();
+    drafts.set(keyOf("safety"), writeChecklistDraft(version, { [HAZARD]: edit }, []));
+    const named = rebaseOtherDrafts(drafts, keyOf, [viewOf(newer, 2)], viewOf(newer, 3));
+    return { named, left: readChecklistDraft(drafts.get(keyOf("safety")) ?? "") };
+  }
+
+  it("cascade_relayTextTypedOnAfterTheOwnSave_stays", () => {
+    const edit = reported("Told in the office by phone");
+    expect(cascade(2, edit)).toEqual({ named: {}, left: { version: 3, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
+  it("cascade_relayTextInAnOpenConflict_waitsForTheChoice", () => {
+    const edit = reported("Her message");
+    expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
+  it("cascade_moveToTheRemovedSpaceUndone_namesItsRelayText", () => {
+    // The move to another space was the whole change: without it the statement is the stored one and its box is closed.
+    const moved = { ...reported("Her message"), spaceId: "01JE2EGONE0000000000000001" };
+    expect(cascade(2, moved)).toEqual({ named: { safety: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] }, left: null });
+  });
+
+  it("notKept_nextOnes_joinTheTextsNotDismissed", () => {
+    const area = { key: unitKey.spaceField("dimensions", P2, "area"), spaceId: P2 };
+    const text = { key: HAZARD, spaceId: null, relay: "Her message" };
+    const other = { ...text, relay: "Her second message" };
+    expect(withNotKept(undefined, [area])).toEqual([area]);
+    expect(withNotKept([area, text], [area, other])).toEqual([text, area, other]);
+    expect(withNotKept([text], [text])).toEqual([text]);
   });
 
   it("rebase_anotherStatement_keepsItsRelayText", () => {

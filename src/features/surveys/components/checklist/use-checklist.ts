@@ -23,6 +23,7 @@ import {
   readUnanswered,
   rebaseOtherDrafts,
   type UnansweredSave,
+  withNotKept,
   writeChecklistDraft,
   writeUnanswered,
 } from "../../lib/checklist/checklist-draft";
@@ -341,6 +342,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     viewRef.current = null;
     setLoaded(null);
     setSpaceCodes(NO_CODES);
+    setNotKept({});
     // The answer to a save that left with the person moves nobody: they are on another page by now.
     if (!live.current) return;
     listFlash.set(userId, "leadNotFound");
@@ -462,6 +464,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [dispatchView, read],
   );
 
+  const addNotKept = useCallback((group: ChecklistGroupPath, dropped: DroppedEdit[]) => {
+    setNotKept((prev) => ({ ...prev, [group]: withNotKept(prev[group], dropped) }));
+  }, []);
+  const clearNotKept = useCallback((group: ChecklistGroupPath, { texts } = { texts: false }) => {
+    setNotKept((prev) => ({ ...prev, [group]: texts ? [] : (prev[group] ?? []).filter(({ relay }) => relay !== undefined) }));
+  }, []);
+
   /**
    * The steps of the 200 of a save (survey-checklist AS-D4): what was typed since stays, on the answer's version; after a
    * G1 save that cascaded the other groups' drafts are rebased, and an unresolved conflict stays (spec 6.2). Drafts and
@@ -474,12 +483,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       flushSync(() => {
         const { draft, dropped } = draftAfterAnswer(draftOf(save.group), save.sent, save.group, answer);
         setDraft(save.group, draft);
-        if (dropped.length > 0) setNotKept((prev) => ({ ...prev, [save.group]: dropped }));
+        if (dropped.length > 0) addNotKept(save.group, dropped);
         if (save.pressed) tabDrafts.clear(checklistCorrectionKey({ ...key, group: save.group }));
         if (save.cascade) {
           const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ ...key, group });
           const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer);
-          setNotKept((prev) => ({ ...prev, ...others }));
+          for (const [group, edits] of Object.entries(others)) addNotKept(group as ChecklistGroupPath, edits);
         }
         setKept(null);
         setMessage(null);
@@ -487,7 +496,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
-    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge],
+    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept],
   );
 
   /**
@@ -686,6 +695,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
           send: () => submitChecklist(checklistId, { expectedVersion: viewRef.current?.version ?? 0 }),
           apply: (answer) => {
             setMessage(null);
+            setNotKept({});
             sendsRef.current = null;
             if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: answer.leadId ?? urlLeadId, checklistId });
             merge(answer);
@@ -719,15 +729,6 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     },
     [withAll, checklistId, merge, read, handlePageFailure],
   );
-
-  const clearNotKept = useCallback((group: ChecklistGroupPath) => {
-    setNotKept((prev) => {
-      if (prev[group] === undefined) return prev;
-      const next = { ...prev };
-      delete next[group];
-      return next;
-    });
-  }, []);
 
   const autosave = useMemo<AutosaveCommands>(
     () => ({
@@ -766,6 +767,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     message,
     spaceCodes,
     notKept,
+    addNotKept,
     clearNotKept,
     turn,
     save,

@@ -14,7 +14,6 @@ import {
   checklistCorrectionKey,
   correctedEdits,
   correctionOutlived,
-  type DroppedEdit,
   droppedEdits,
   NO_CORRECTION_DRAFT,
   rebaseDraft,
@@ -91,7 +90,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     checklistCorrectionKey({ userId, leadId: page.leadId, checklistId: page.checklistId, group: panel.group }),
     NO_CORRECTION_DRAFT,
   );
-  const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set from the press until the save ended, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
   const aboveSaveBar = useAboveSaveBar();
@@ -158,7 +156,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       panel.clearDraft(outcome.kind === "nothing" ? undefined : submitted);
       clearCorrection();
       page.clearNotKept(panel.group);
-      setKept([]);
       setReasons([]);
       setState(idle());
       return;
@@ -212,7 +209,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     });
   else status = t("checklist.panel.neverSaved");
 
-  const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
+  const notKept = page.notKept[panel.group] ?? [];
   // Nothing turns red by a save the page made.
   const statusColor = autoSpeaks && auto?.state !== "sending" ? "text-amber-700" : !autoSpeaks && (correcting || said.status === "failed") ? "text-rose-700" : "text-slate-600";
   // Read out are the result of Save, a failure and a reason to wait; not that something was typed or went by itself.
@@ -238,7 +235,18 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       </div>
 
       {notKept.length > 0 && (
-        <Alert tone="info">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</Alert>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <Alert tone="info">
+              <p className="whitespace-pre-line break-words">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</p>
+            </Alert>
+          </div>
+          {notKept.some(({ relay }) => relay !== undefined) && (
+            <Button variant="ghost" onClick={() => page.clearNotKept(panel.group, { texts: true })}>
+              {t("notice.dismiss")}
+            </Button>
+          )}
+        </div>
       )}
 
       {panel.conflict && (
@@ -269,7 +277,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.content,
                   page.ctx,
                 );
-                setKept(droppedEdits(rebased, panel.edits));
+                page.addNotKept(panel.group, droppedEdits(rebased, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);
               }}
             >

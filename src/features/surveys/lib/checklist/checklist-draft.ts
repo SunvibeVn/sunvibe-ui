@@ -192,6 +192,12 @@ export function droppedEdits({ dropped, relayOnly = [] }: NotKept, edits: GroupE
   });
 }
 
+/** The edits of "Not kept: ..." with the next ones: a text the person typed stays among them until they dismiss it. */
+export function withNotKept(known: readonly DroppedEdit[] = [], next: readonly DroppedEdit[]): DroppedEdit[] {
+  const named = (edit: DroppedEdit) => next.some(({ key, relay }) => key === edit.key && (edit.relay === undefined || edit.relay === relay));
+  return [...known.filter((edit) => !named(edit)), ...next];
+}
+
 /** True when the scope of `ctx` no longer allows this edit (spec 4.6, A-12, A-18). */
 function scopeRefuses(key: string, value: unknown, ctx: GroupContext): boolean {
   const parsed = parseUnitKey(key);
@@ -224,15 +230,15 @@ function detachSavedHazard(parsed: ReturnType<typeof parseUnitKey>, value: unkno
  * The draft over newer content (after a 409, a G1 removal or a scope switch): edits of units that no longer exist, of
  * a space G1 no longer has, or that the scope no longer allows are dropped and named in `dropped` ("Not kept: ...");
  * edits the newer content already holds are dropped silently. An owner statement it holds with another "How it reached
- * you" is not the user's change any more (W16-45: the box is closed), so their text is not kept and named; `typedOn`:
- * the newer content is the user's own save, and what they typed since stays (AS-D4).
+ * you" is not the user's change any more (W16-45: the box is closed), so their text is not kept and named. `ownSave`:
+ * the newer content is the answer to the user's own save, so a text typed over the same statement stays (AS-D4).
  */
 export function rebaseDraft<G extends ChecklistGroupPath>(
   draft: ChecklistDraft,
   group: G,
   content: ChecklistContent[G] | undefined,
   ctx: GroupContext,
-  { typedOn = false } = {},
+  { ownSave = false } = {},
 ): { edits: GroupEdits } & NotKept {
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
   const created = new Set(draft.created);
@@ -262,7 +268,9 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
       continue;
     }
     if (exists && sameUnit(stored.get(key), value)) continue;
-    if (!typedOn && exists && sameStatement(stored.get(key), value)) {
+    // A move that the removed space undid was no text typed over the stored statement: its box is closed again.
+    const typedOver = ownSave && value === typed;
+    if (!typedOver && exists && sameStatement(stored.get(key), value)) {
       if (relayOf(value)?.trim()) {
         dropped.push(key);
         relayOnly.push(key);
@@ -290,7 +298,7 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   );
   const content = answer.groups?.[group]?.content as ChecklistContent[G] | undefined;
   const ctx = contextOf(answer);
-  const { edits, ...notKept } = rebaseDraft({ ...draft, edits: since }, group, content, ctx, { typedOn: true });
+  const { edits, ...notKept } = rebaseDraft({ ...draft, edits: since }, group, content, ctx, { ownSave: true });
   const names = droppedEdits(notKept, since);
   if (Object.keys(edits).length === 0) return { draft: null, dropped: names };
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
@@ -312,7 +320,7 @@ export function rebaseAfterCascade<G extends ChecklistGroupPath>(
   screenVersion: number,
   answerVersion: number,
 ): { draft: ChecklistDraft } & NotKept {
-  const { edits, ...notKept } = rebaseDraft(draft, group, content, ctx);
+  const { edits, ...notKept } = rebaseDraft(draft, group, content, ctx, { ownSave: true });
   const version = draft.version === screenVersion ? answerVersion : draft.version;
   return { draft: { version, edits, created: draft.created }, ...notKept };
 }
