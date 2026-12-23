@@ -1,0 +1,355 @@
+import { describe, expect, it } from "vitest";
+
+import type { ChecklistContent, ChecklistGroupPath, ChecklistView } from "../../types";
+import { automaticPlan, bodyIsStored, type GroupAtHand, pressedPlan, type RefusedEdits, refusedEdits, type SavePlan } from "./autosave-flow";
+import { A, B, C, emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
+import { FULL_INPUT, fullContent } from "./full-checklist.test-support";
+import type { GroupEdits } from "./group-input";
+import { unitKey } from "./units";
+
+const NOTE_1 = unitKey.spaceField("dimensions", P1, "layoutNote");
+const NOTE_2 = unitKey.spaceField("dimensions", P2, "layoutNote");
+const AREA_1 = unitKey.spaceField("dimensions", P1, "area");
+const FLOORS = "parts/totalFloors";
+const ROUTE = "parts/accessRoute";
+const RISK = unitKey.hazard("H1");
+const RISK_2 = unitKey.hazard("H2");
+const LIST = unitKey.hazardList;
+const EGRESS = "safety/egress";
+const TOO_LONG = "x".repeat(1001);
+const NOW = { leaving: false, focused: false, refused: null };
+
+const risk = (hazardId: string, description = "Loose rail") => ({
+  hazardId,
+  spaceId: null,
+  previous: null,
+  description,
+  severity: "MINOR",
+  status: "OPEN",
+  statusNote: null,
+  ownerReportedOn: null,
+  receivedByUserId: null,
+  relayBasis: null,
+});
+
+/** A group with these edits, seen by `viewer`: A made the visit. */
+function at<G extends ChecklistGroupPath>(
+  group: G,
+  edits: GroupEdits,
+  options: { view?: ChecklistView; created?: string[]; version?: number; viewer?: string } = {},
+): GroupAtHand<G> {
+  const view = options.view ?? viewOf(emptyContent("PARTS"), 3);
+  return {
+    group,
+    view,
+    draft: Object.keys(edits).length === 0 ? null : { version: options.version ?? view.groups?.[group]?.version ?? 0, edits, created: options.created ?? [] },
+    rules: { today: "2026-10-23", arrivalDate: "2026-10-23", viewerUserId: options.viewer ?? A },
+  };
+}
+
+/** The checklist after `change` was stored. */
+function stored(change: (content: ChecklistContent) => void): ChecklistView {
+  const content = emptyContent("PARTS");
+  change(content);
+  return viewOf(content, 3);
+}
+const withRisks = (...ids: string[]) =>
+  stored((content) => {
+    content.safety.hazards = { state: "VALUE", naReason: null, meta: siteMeta(), value: ids.map((id) => ({ ...risk(id), meta: siteMeta() })) } as never;
+  });
+const byB = siteMeta({ enteredByUserId: B, observedByUserId: B, lastSource: "MEASURED" });
+/** B measured P1. */
+const measuredByB = () =>
+  stored((content) => {
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, { area: { ...sourced("VALUE", 40, "MEASURED"), meta: byB } });
+  });
+
+const sentKeys = (plan: { save: SavePlan | null }) => (plan.save === null ? null : Object.keys(plan.save.sent.edits));
+type Spaces = { spaces: { layoutNote?: string | null }[] };
+const spacesOf = (save: SavePlan | null) => (save?.body.content as Spaces | undefined)?.spaces ?? [];
+
+describe("a pressed Save (survey-checklist AS-D3, U-4)", () => {
+  it("pressed_unchangedDraft_isNothing", () => {
+    expect(pressedPlan(at("dimensions", {}), null)).toEqual({ kind: "nothing" });
+    const same = at("dimensions", { [NOTE_1]: " Two rooms " }, { view: stored((content) => Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Two rooms" })) });
+    expect(pressedPlan(same, null)).toEqual({ kind: "nothing" });
+  });
+
+  it("pressed_problem_isInvalidWithItsInput", () => {
+    const plan = pressedPlan(at("dimensions", { [NOTE_1]: "Two rooms", [NOTE_2]: TOO_LONG }), null);
+    expect(plan).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.layoutNote": "tooLong" } });
+    expect(plan.kind === "invalid" && plan.input.spaces[1].layoutNote).toBe(TOO_LONG);
+  });
+
+  it("pressed_recordedValue_asksForACorrection", () => {
+    const changed = at("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED") }, { view: measuredByB() });
+    expect(pressedPlan(changed, null)).toMatchObject({ kind: "correction", reasons: [{ unitKey: AREA_1 }] });
+
+    const correction = { reason: "Measured again", basis: { confirmedOn: "2026-10-23", text: "Laser" } };
+    const plan = pressedPlan(changed, correction);
+    expect(plan).toMatchObject({ kind: "send", save: { group: "dimensions", cascade: false, body: { expectedVersion: 3, correction } } });
+  });
+
+  it("pressed_removedSpace_saysWhatItTakesAlong", () => {
+    const plan = pressedPlan(at("identification", { [unitKey.space(P2)]: null }), null);
+    expect(plan).toMatchObject({ kind: "send", save: { cascade: true, body: { otherGroupVersions: { dimensions: 3, terms: 3 } } } });
+  });
+});
+
+describe("what goes by itself (survey-checklist AS-D2)", () => {
+  it("automatic_validEdits_goWithTheVersionTheyWereTypedOn", () => {
+    const plan = automaticPlan(at("dimensions", { [NOTE_1]: "Two rooms", [NOTE_2]: "Attic" }), NOW);
+    expect(plan.held).toBeNull();
+    expect(plan.save).toMatchObject({
+      group: "dimensions",
+      cascade: false,
+      body: { expectedVersion: 3, correction: null },
+      sent: { edits: { [NOTE_1]: "Two rooms", [NOTE_2]: "Attic" }, created: [] },
+    });
+    expect(spacesOf(plan.save).map((space) => space.layoutNote)).toEqual(["Two rooms", "Attic"]);
+    expect(automaticPlan(at("dimensions", {}), NOW)).toEqual({ save: null, held: null });
+  });
+
+  it("automatic_oneIncompleteEntry_theOthersGo_countIs1", () => {
+    const plan = automaticPlan(at("dimensions", { [NOTE_1]: "Two rooms", [AREA_1]: sourced("VALUE", null), [NOTE_2]: "Attic" }), NOW);
+    expect(sentKeys(plan)).toEqual([NOTE_1, NOTE_2]);
+    // Its value and its source are both missing: one entry.
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+    // The body has the stored value in its place.
+    expect((plan.save?.body.content as { spaces: { area: unknown }[] }).spaces[0].area).toEqual(sourced());
+  });
+
+  it("automatic_problemWithoutAnOwner_holdsTheGroup", () => {
+    // Twenty other items are stored; the edit adds another: the list is too long and no item is to blame.
+    const item = (itemId: string) => ({ itemId, label: "Fan", spaceId: null, presence: "YES", source: "OBSERVED_ON_SITE", confirmedOn: null, receivedByUserId: null, relayBasis: null });
+    const view = stored((content) => {
+      content.amenities.otherItems = Array.from({ length: 20 }, (_, index) => ({ ...item(`X${index}`), meta: siteMeta() })) as never;
+    });
+    const furnishing = unitKey.spaceField("amenities", P1, "furnishing");
+    const plan = automaticPlan(
+      at("amenities", { [unitKey.otherItem("NEW")]: item("NEW"), [furnishing]: sourced("VALUE", "BASIC", "OBSERVED_ON_SITE") }, { view, created: [unitKey.otherItem("NEW")] }),
+      NOW,
+    );
+    expect(plan).toMatchObject({ save: null, held: { reason: "group" } });
+  });
+
+  it("automatic_problemOfTheTenthSpace_isNotTheFirsts", () => {
+    const id = (index: number) => `S${index}`;
+    const space = (index: number, location: string) => ({ spaceId: id(index), code: `R${index}`, location, description: null });
+    const view = stored((content) => {
+      content.identification.spaces = Array.from({ length: 11 }, (_, index) => ({ ...space(index, "Floor 1"), meta: siteMeta() }));
+    });
+    const plan = automaticPlan(at("identification", { [unitKey.space(id(1))]: space(1, "Attic"), [unitKey.space(id(10))]: space(10, "") }, { view }), NOW);
+    expect(sentKeys(plan)).toEqual([unitKey.space(id(1))]);
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+  });
+
+  it("automatic_newUnfinishedRisk_countIs1", () => {
+    const plan = automaticPlan(at("safety", { [RISK]: risk("H1", "") }, { created: [RISK] }), NOW);
+    expect(plan).toEqual({ save: null, held: { reason: "invalid", count: 1 } });
+  });
+
+  it("automatic_unfinishedRisk_holdsTheRiskListOnly", () => {
+    const edits = { [RISK]: risk("H1", ""), [RISK_2]: risk("H2"), [EGRESS]: plain("VALUE", "Two stairs") };
+    const plan = automaticPlan(at("safety", edits, { created: [RISK, RISK_2] }), NOW);
+    expect(sentKeys(plan)).toEqual([EGRESS]);
+    // No list is recorded without its unfinished entry.
+    expect((plan.save?.body.content as { hazards: unknown }).hazards).toEqual({ state: "UNKNOWN", value: null, naReason: null });
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+  });
+
+  it("automatic_lastRiskRemoved_waitsForAChoice", () => {
+    const view = withRisks("H1", "H2");
+    const all = automaticPlan(at("safety", { [RISK]: null, [RISK_2]: null, [EGRESS]: plain("VALUE", "Two stairs") }, { view }), NOW);
+    expect(sentKeys(all)).toEqual([EGRESS]);
+    expect(all.held?.reason).toBe("risks");
+    expect((all.save?.body.content as { hazards: { value: unknown[] } }).hazards.value).toHaveLength(2);
+    // One risk is left: its removal is no statement about the property.
+    expect(sentKeys(automaticPlan(at("safety", { [RISK]: null }, { view }), NOW))).toEqual([RISK]);
+    // Not at a leaving moment either.
+    expect(automaticPlan(at("safety", { [RISK]: null, [RISK_2]: null }, { view }), { ...NOW, leaving: true })).toMatchObject({ save: null, held: { reason: "risks" } });
+  });
+
+  it("automatic_noneSeenChosen_goes", () => {
+    const chosen = { [RISK]: null, [LIST]: { state: "VALUE", naReason: null } };
+    const plan = automaticPlan(at("safety", chosen, { view: withRisks("H1") }), NOW);
+    expect(sentKeys(plan)).toEqual([RISK, LIST]);
+    expect((plan.save?.body.content as { hazards: unknown }).hazards).toEqual({ state: "VALUE", value: [], naReason: null });
+    expect(plan.held).toBeNull();
+  });
+});
+
+describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {
+  it("automatic_correctionNeeded_waits_theOthersGo", () => {
+    const plan = automaticPlan(at("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED"), [NOTE_2]: "Attic" }, { view: measuredByB() }), NOW);
+    expect(sentKeys(plan)).toEqual([NOTE_2]);
+    expect(plan.held).toEqual({ reason: "correction", count: 1 });
+    expect((plan.save?.body.content as { spaces: { area: unknown }[] }).spaces[0].area).toEqual(sourced("VALUE", 40, "MEASURED"));
+  });
+
+  it("automatic_chargeOverrideOfARecordedCharge_waits", () => {
+    const included = (source: string) => sourced("VALUE", { basis: "INCLUDED", amount: null, chargeUnit: null, note: null }, source);
+    const view = stored((content) => {
+      const water = sourced("VALUE", { basis: "INCLUDED", amount: null, chargeUnit: null, note: null }, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B });
+      Object.assign(content.terms.common ?? {}, { water: { ...water, meta: ownerMeta(B, "2026-10-20", B) } });
+    });
+    const override = unitKey.override(P1, "water");
+    const rules = unitKey.commonTerm("houseRules");
+    // Its reason names the common charge, not the edit.
+    const plan = automaticPlan(at("terms", { [override]: included("OBSERVED_ON_SITE"), [rules]: sourced("VALUE", "No shoes", "OBSERVED_ON_SITE") }, { view }), NOW);
+    expect(sentKeys(plan)).toEqual([rules]);
+    expect(plan.held).toEqual({ reason: "correction", count: 1 });
+  });
+
+  it("automatic_removedSpaceAndChangedScope_wait_theOthersGo", () => {
+    const note = "identification/generalNote";
+    for (const [key, value] of [[unitKey.space(P2), null], ["identification/rentalScope", "WHOLE"]] as const) {
+      const plan = automaticPlan(at("identification", { [key]: value, [note]: "Gate is red" }), NOW);
+      expect(sentKeys(plan)).toEqual([note]);
+      expect(plan.held).toEqual({ reason: "cascade", count: 1 });
+      expect(plan.save).toMatchObject({ cascade: false, body: { content: { rentalScope: "PARTS", spaces: [{ spaceId: P1 }, { spaceId: P2 }] } } });
+    }
+  });
+
+  it("automatic_leaving_neverSendsCorrectionSpaceOrScope", () => {
+    const leaving = { ...NOW, leaving: true };
+    expect(automaticPlan(at("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED") }, { view: measuredByB() }), leaving).save).toBeNull();
+    expect(automaticPlan(at("identification", { [unitKey.space(P2)]: null }), leaving).save).toBeNull();
+    expect(automaticPlan(at("identification", { "identification/rentalScope": "WHOLE" }), leaving).save).toBeNull();
+  });
+
+  it("automatic_otherName_waitsWhileFocused_goesAfterOrOnLeaving", () => {
+    // B types what A, who made the visit, will be recorded as having seen.
+    const group = at("parts", { [ROUTE]: plain("VALUE", "Front ga") }, { viewer: B });
+    expect(automaticPlan(group, { ...NOW, focused: true })).toEqual({ save: null, held: { reason: "other", count: 1 } });
+    expect(sentKeys(automaticPlan(group, NOW))).toEqual([ROUTE]);
+    expect(sentKeys(automaticPlan(group, { ...NOW, focused: true, leaving: true }))).toEqual([ROUTE]);
+  });
+
+  it("automatic_ownSighting_goesWhileFocused", () => {
+    expect(sentKeys(automaticPlan(at("parts", { [ROUTE]: plain("VALUE", "Front ga") }), { ...NOW, focused: true }))).toEqual([ROUTE]);
+    // A note is the writer's own words, whoever made the visit.
+    expect(sentKeys(automaticPlan(at("dimensions", { [NOTE_1]: "Two" }, { viewer: B }), { ...NOW, focused: true }))).toEqual([NOTE_1]);
+  });
+
+  it("automatic_otherNameTakenAway_theRestIsCheckedAgain", () => {
+    // The second space took over the code of the first, which waits: without the first change two spaces share it.
+    const space = (spaceId: string, code: string) => ({ spaceId, code, location: "Floor 1", description: null });
+    const edits = { [unitKey.space(P1)]: space(P1, "P9"), [unitKey.space(P2)]: space(P2, "P1") };
+    const plan = automaticPlan(at("identification", edits), { ...NOW, refused: { kind: "paths", edits: { [unitKey.space(P1)]: space(P1, "P9") } } });
+    expect(plan).toMatchObject({ save: null, held: { reason: "group" } });
+  });
+});
+
+describe("after a refusal (survey-checklist AS-D7c)", () => {
+  const edits = { [NOTE_1]: "Two rooms", [NOTE_2]: "Attic" };
+  const refused = (kind: RefusedEdits["kind"], of: GroupEdits): typeof NOW & { refused: RefusedEdits } => ({ ...NOW, refused: { kind, edits: of } });
+
+  it("automatic_refusedPath_waitsUntilItsValueChanges", () => {
+    const gate = refused("paths", { [NOTE_1]: "Two rooms" });
+    const plan = automaticPlan(at("dimensions", edits), gate);
+    expect(sentKeys(plan)).toEqual([NOTE_2]);
+    expect(plan.held).toEqual({ reason: "group", count: 1 });
+    expect(sentKeys(automaticPlan(at("dimensions", { ...edits, [NOTE_1]: "Three rooms" }), gate))).toEqual([NOTE_1, NOTE_2]);
+  });
+
+  it("automatic_refusedCorrection_waitsAsACorrection", () => {
+    const plan = automaticPlan(at("dimensions", edits), refused("correction", { [NOTE_1]: "Two rooms" }));
+    expect(sentKeys(plan)).toEqual([NOTE_2]);
+    expect(plan.held?.reason).toBe("correction");
+  });
+
+  it.each(["group", "final"] as const)("automatic_refusedGroup_waitsUntilAnyEditChanges: %s", (kind) => {
+    const gate = refused(kind, edits);
+    expect(automaticPlan(at("dimensions", edits), gate)).toMatchObject({ save: null, held: { reason: "group" } });
+    // One is changed, taken back, or another one is added.
+    expect(sentKeys(automaticPlan(at("dimensions", { ...edits, [NOTE_1]: "Three rooms" }), gate))).toEqual([NOTE_1, NOTE_2]);
+    expect(sentKeys(automaticPlan(at("dimensions", { [NOTE_2]: "Attic" }), gate))).toEqual([NOTE_2]);
+    const area = sourced("VALUE", 30, "MEASURED");
+    expect(sentKeys(automaticPlan(at("dimensions", { ...edits, [AREA_1]: area }), gate))).toEqual([NOTE_1, NOTE_2, AREA_1]);
+    // An entry that is still incomplete changes nothing of what would go.
+    expect(automaticPlan(at("dimensions", { ...edits, [AREA_1]: sourced("VALUE", null) }), gate).save).toBeNull();
+  });
+
+  it("automatic_reasons_firstOfTheOrder", () => {
+    const waits = { [AREA_1]: sourced("VALUE", 35, "MEASURED"), [NOTE_1]: "Two rooms", [NOTE_2]: TOO_LONG };
+    const view = measuredByB();
+    expect(automaticPlan(at("dimensions", waits, { view }), refused("paths", { [NOTE_1]: "Two rooms" })).held?.reason).toBe("correction");
+    const others = { [NOTE_1]: "Two rooms", [NOTE_2]: TOO_LONG };
+    expect(automaticPlan(at("dimensions", others, { view }), refused("paths", { [NOTE_1]: "Two rooms" })).held?.reason).toBe("group");
+    const incompleteAndOther = { [ROUTE]: plain("VALUE", "Front ga"), [FLOORS]: sourced("VALUE", null) };
+    expect(automaticPlan(at("parts", incompleteAndOther, { viewer: B }), { ...NOW, focused: true }).held).toEqual({ reason: "invalid", count: 1 });
+  });
+
+  it("automatic_olderDraft_sendsNothing", () => {
+    expect(automaticPlan(at("dimensions", edits, { version: 2 }), NOW)).toEqual({ save: null, held: null });
+  });
+
+  const save = (group: ChecklistGroupPath, of: GroupEdits, view?: ChecklistView, created: string[] = []) =>
+    automaticPlan(at(group, of, { view, created }), NOW).save as SavePlan;
+
+  it("refused_namedPath_isThatEdit", () => {
+    const error = { kind: "validation" as const, fieldErrors: { "content.spaces.1.layoutNote": "x" } };
+    expect(refusedEdits(save("dimensions", edits), error, false)).toEqual({ kind: "paths", edits: { [NOTE_2]: "Attic" } });
+    // Of a risk: the entry, not the list.
+    const risks = { [LIST]: { state: "VALUE", naReason: null }, [RISK]: risk("H1"), [RISK_2]: risk("H2") };
+    const named = refusedEdits(save("safety", risks, undefined, [RISK, RISK_2]), { kind: "validation", fieldErrors: { "content.hazards.value.1.description": "x" } }, false);
+    expect(named).toEqual({ kind: "paths", edits: { [RISK_2]: risk("H2") } });
+  });
+
+  it("refused_noUsablePath_isTheGroup", () => {
+    const sent = save("dimensions", edits);
+    for (const fieldErrors of [{}, { "content.spaces": "x" }, { expectedVersion: "x" }]) {
+      expect(refusedEdits(sent, { kind: "validation", fieldErrors }, false)).toEqual({ kind: "group", edits });
+    }
+    expect(refusedEdits(sent, { kind: "form" }, false)).toEqual({ kind: "group", edits });
+    expect(refusedEdits(sent, { kind: "forbidden" }, false)).toEqual({ kind: "group", edits });
+  });
+
+  it("refused_correctionAsked_isACorrection", () => {
+    const error = { kind: "correction-required" as const, fieldErrors: { correction: "x" } };
+    expect(refusedEdits(save("dimensions", edits), error, false)).toEqual({ kind: "correction", edits });
+  });
+
+  it("refused_notAcceptedAtAll_isFinal", () => {
+    expect(refusedEdits(save("dimensions", edits), { kind: "retry" }, true)).toEqual({ kind: "final", edits });
+  });
+});
+
+describe("whether a read shows the body stored (survey-checklist AS-D7)", () => {
+  it("bodyStored_sameContent_true_otherContent_false", () => {
+    const send = (edits: GroupEdits, view?: ChecklistView) => automaticPlan(at("dimensions", edits, { view }), NOW).save as SavePlan;
+    const now = (note: string | null, other: string | null = null) =>
+      stored((content) => {
+        Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: note });
+        Object.assign(content.dimensions.spaces?.[1] ?? {}, { layoutNote: other });
+      });
+    const sent = send({ [NOTE_1]: "Two rooms " });
+    expect(bodyIsStored(sent, now("Two rooms"))).toBe(true);
+    expect(bodyIsStored(sent, now("Three rooms"))).toBe(false);
+    // Someone else changed another value of the group.
+    expect(bodyIsStored(sent, now("Two rooms", "Attic"))).toBe(false);
+  });
+
+  it("bodyStored_anEntryTheBodyTookAway_isStillThere_false", () => {
+    const sent = automaticPlan(at("safety", { [RISK]: null }, { view: withRisks("H1", "H2") }), NOW).save as SavePlan;
+    expect(bodyIsStored(sent, withRisks("H2"))).toBe(true);
+    expect(bodyIsStored(sent, withRisks("H1", "H2"))).toBe(false);
+  });
+
+  it("bodyStored_everyGroupOfAFullChecklist", () => {
+    const view = viewOf(fullContent(), 3);
+    for (const group of Object.keys(FULL_INPUT) as ChecklistGroupPath[]) {
+      const save = { group, body: { expectedVersion: 3, correction: null, content: FULL_INPUT[group] }, cascade: false, sent: { edits: {}, created: [] } } as unknown as SavePlan;
+      expect([group, bodyIsStored(save, view)]).toEqual([group, true]);
+    }
+  });
+});
+
+/** The receiver of a statement is the third person: neither the viewer nor the performer. */
+describe("a statement someone else heard (survey-checklist AS-D5)", () => {
+  it("automatic_heardByAnother_waitsWhileFocused", () => {
+    const heard = { ...sourced("VALUE", 4, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: C, relayBasis: "Message" }) };
+    expect(automaticPlan(at("parts", { [FLOORS]: heard }), { ...NOW, focused: true }).held).toEqual({ reason: "other", count: 1 });
+  });
+});
