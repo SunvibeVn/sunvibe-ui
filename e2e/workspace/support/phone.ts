@@ -36,7 +36,10 @@ async function expectNothingPastTheEdge(page: Page): Promise<void> {
 async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
   const startsHere = await scope.evaluate((root, controls) => {
     const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
-    [...root.querySelectorAll<HTMLElement>(controls)].find(usable)?.focus();
+    // In the middle of the screen, as Tab leaves a control it scrolls to: where the page was does not decide the walk.
+    const first = [...root.querySelectorAll<HTMLElement>(controls)].find(usable);
+    first?.scrollIntoView({ block: "center" });
+    first?.focus({ preventScroll: true });
     return root.contains(document.activeElement);
   }, CONTROLS);
   // Without it a part with no control would be walked from where the last walk ended.
@@ -47,14 +50,21 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
       if (!(focused instanceof HTMLElement) || focused.closest("main") === null) return null;
       const box = focused.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + Math.min(box.height, 24) / 2);
-      let covered = false;
+      const said = (element: Element) => {
+        const text = (element.getAttribute("aria-label") ?? element.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+        const marks = [...element.attributes].filter((mark) => mark.name.startsWith("data-") || mark.name === "id").map((mark) => `[${mark.name}]`);
+        const classes = [...element.classList].slice(0, 3).map((name) => `.${name}`);
+        return `${element.tagName.toLowerCase()}${classes.join("")}${marks.join("")} "${text}"`;
+      };
+      /** The fixed or sticky part drawn over the focus, if one is. */
+      let coveredBy: string | null = null;
       for (let node = hit; node !== null; node = node.parentElement) {
-        if (["fixed", "sticky"].includes(getComputedStyle(node).position) && !node.contains(focused)) covered = true;
+        if (["fixed", "sticky"].includes(getComputedStyle(node).position) && !node.contains(focused)) coveredBy = said(node);
       }
       return {
-        name: `${focused.tagName} ${focused.getAttribute("aria-label") ?? focused.id}`,
+        name: said(focused),
+        coveredBy,
         onScreen: box.bottom > 0 && box.top < window.innerHeight,
-        covered,
         top: box.top + window.scrollY,
         bottom: box.bottom + window.scrollY,
         left: box.left,
@@ -70,7 +80,7 @@ async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
     await page.keyboard.press("Tab");
     const next = await stop();
     if (next === null) break;
-    expect(next, next.name).toMatchObject({ onScreen: true, covered: false });
+    expect(next, `${next.name} is on screen, not under ${next.coveredBy}`).toMatchObject({ onScreen: true, coveredBy: null });
     // Up is right only for the next column of a grid.
     const goesUp = !(previous.map && next.map) && next.bottom <= previous.top && next.left <= previous.left;
     expect(goesUp, `${previous.name} → ${next.name} goes back up`).toBe(false);
