@@ -38,7 +38,7 @@ export function usePhotoImages(listingId: string, photoIds: readonly string[], s
   const holderRef = useRef<PhotoImagesHolder | null>(null);
   /** What a person asked for last: it comes back with the page and with serving. */
   const wanted = useRef<{ photoId: string; variant: PhotoVariant } | null>(null);
-  /** The holder in a new wrapper after each change, so that the list renders again. */
+  /** The holder in a new wrapper after each change and each `show`, so that the list renders what the store has now. */
   const [held, setHeld] = useState<{ holder: PhotoImagesHolder } | null>(null);
 
   // Before the effect below, which uses the holder.

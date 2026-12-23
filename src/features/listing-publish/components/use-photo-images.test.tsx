@@ -58,6 +58,30 @@ describe("usePhotoImages (listing-publish E06-S13, spec section 6, E06S13-P13, S
     expect(alive()).toEqual([]);
   });
 
+  it("usePhotoImages_laterList_imagesOfTheEarlierOneAtOnce: a list that opens after another one loaded a photo shows its thumbnail and its preview at once, by the same URLs and with no further read", async () => {
+    const earlier = show(["A", "B"]);
+    await settle();
+    act(() => earlier.result.current.want("B", "preview"));
+    await settle();
+    expect(asked()).toEqual([`${LISTING} A thumbnail`, `${LISTING} B thumbnail`, `${LISTING} B preview`]);
+
+    const later = show(["B"]);
+    expect(later.result.current.imageOf("B", "thumbnail")).toEqual({ kind: "ready", url: "blob:2" });
+    expect(later.result.current.imageOf("B", "preview")).toEqual({ kind: "ready", url: "blob:3" });
+    act(() => later.result.current.want("B", "preview"));
+    await settle();
+    expect(later.result.current.imageOf("B", "preview")).toEqual({ kind: "ready", url: "blob:3" });
+    expect([asked().length, created.length]).toEqual([3, 3]);
+  });
+
+  it("usePhotoImages_laterListBudgetUsed_saysSoAtOnce: a list that opens after the hour's budget was used up says so at once and asks for nothing", async () => {
+    vi.mocked(getListingPhotoImage).mockResolvedValue(BUDGET);
+    show(["A"]);
+    await settle();
+    const later = show(["A"]);
+    expect([later.result.current.budgetUsed, asked().length]).toEqual([true, 1]);
+  });
+
   it("usePhotoImages_servingOff_nothingAskedReadsUnavailable: with serving off nothing is asked, not by a press either, and each photo of the list reads unavailable; what was shown before is revoked", async () => {
     const { result, rerender } = show(["A"], false);
     act(() => result.current.want("A", "preview"));

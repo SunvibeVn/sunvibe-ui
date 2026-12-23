@@ -37,7 +37,7 @@ export interface PhotoImagesHolder {
 }
 
 export interface PhotoImages {
-  /** `onChange` is called after each change of an image, of any list. */
+  /** `onChange` is called after each change of an image, of any list, and after each `show` of this one. */
   open(onChange: () => void): PhotoImagesHolder;
 }
 
@@ -239,6 +239,8 @@ export function createPhotoImages(deps: PhotoImagesDeps): PhotoImages {
           list.listingId = listingId;
           list.photoIds = new Set(photoIds);
           dropUnshown();
+          // Another list may have loaded them already, and then no read follows that would tell this one.
+          onChange();
         },
         request(photoId, variant) {
           if (!signedOut && shows(photoId)) request(list.listingId, photoId, variant);

@@ -59,8 +59,9 @@ function show(tiles: readonly PhotoTile[], actions?: ComponentProps<typeof Photo
     </NextIntlClientProvider>
   );
   const view = render(list(tiles));
-  return { rerenderWith: (next: readonly PhotoTile[]) => view.rerender(list(next)) };
+  return { container: view.container, rerenderWith: (next: readonly PhotoTile[]) => view.rerender(list(next)) };
 }
+const pictures = (container: HTMLElement) => within(container).queryAllByRole("img").map((picture) => [picture.getAttribute("alt"), picture.getAttribute("src")]);
 const settle = () => act(async () => undefined);
 const asked = () => vi.mocked(getListingPhotoImage).mock.calls.map(([, photoId, variant]) => `${photoId} ${variant}`);
 const button = (name: string) => screen.queryByRole("button", { name });
@@ -136,5 +137,31 @@ describe("PhotoTileList (listing-publish E06-S13, spec section 6, E06S13-P20, P2
     rerenderWith(READY_PHOTOS);
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("photoTileList_photoLoadedByAnotherList_pictureAndDialogAtOnce: a list that opens after another one loaded the photo shows the same picture, no empty frame, and its dialog the larger one, not 'Loading'; nothing is read anew", async () => {
+    const earlier = show(READY_PHOTOS);
+    await settle();
+    fireEvent.click(button("Open photo 2") as HTMLButtonElement);
+    await settle();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    const [, second] = pictures(earlier.container);
+
+    const later = show([tileOf(2)]);
+    expect(pictures(later.container)).toEqual([second]);
+    fireEvent.click(within(later.container).getByRole("button", { name: "Open photo 2" }));
+    const dialog = screen.getByRole("dialog", { name: "Living room, photo 2" });
+    expect(within(dialog).queryByText("Loading the photo…")).toBeNull();
+    expect(within(dialog).getByRole("img", { name: "Living room, photo 2" })).toBeTruthy();
+    expect(asked()).toEqual(["P1 thumbnail", "P2 thumbnail", "P2 preview"]);
+  });
+
+  it("photoTileList_gainsPhotoOfAnotherList_pictureAtOnce: a list that is read again and now has a photo that another list shows already gets its picture at once, with no further read", async () => {
+    const whole = show(READY_PHOTOS);
+    const part = show([tileOf(2)]);
+    await settle();
+    part.rerenderWith(READY_PHOTOS);
+    expect(pictures(part.container)).toEqual(pictures(whole.container));
+    expect([pictures(part.container).length, asked().length]).toEqual([2, 2]);
   });
 });

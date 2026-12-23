@@ -114,6 +114,20 @@ describe("the photo images of a page (listing-publish E06-S13, spec section 6, E
     expect(alive()).toEqual([]);
   });
 
+  it("photoImages_showPhotoAlreadyLoaded_listToldNothingRead: a list that comes to show a photo another list loaded is told so, since no read follows that would tell it", async () => {
+    const { images, asked, answer } = setup();
+    open(images, ["A", "B"]);
+    await answer(0, JPEG);
+    await answer(1, JPEG);
+    const told = vi.fn();
+    const later = open(images, ["A"], told);
+    expect([told.mock.calls.length > 0, later.get("A", "thumbnail")]).toEqual([true, { kind: "ready", url: "blob:1" }]);
+
+    told.mockClear();
+    later.show(LISTING, ["A", "B"]);
+    expect([told.mock.calls.length > 0, later.get("B", "thumbnail"), asked().length]).toEqual([true, { kind: "ready", url: "blob:2" }, 2]);
+  });
+
   it("photoImages_waitingImage_holdsNoPlace: an image that waits gives its place to the next one", async () => {
     const { images, asked, answer, waits } = setup();
     const all = ["A", "B", "C", "D", "E", "F"];
