@@ -24,7 +24,7 @@ import {
   mergeSummary,
   surveyActivity,
 } from "../lib/detail-merge";
-import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
+import { type LeadUiError, toLeadUiError, withCorrelation } from "../lib/lead-ui-error";
 import { viewerOf } from "../lib/viewer";
 import { getLead, getLeadSurvey } from "../services/owner-leads-api";
 import type { LeadNoteResult } from "../types";
@@ -184,8 +184,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, leaveToList, showForbidden]);
 
   /**
-   * Reads the survey block (spec 6.1). A 404 leaves for the list like the detail; the session states are answered by
-   * the session screens; any other failure shows in the Survey section with a retry, the rest of the page stays.
+   * Reads the survey block (spec 6.1). A 404 leaves for the list and a 403 shows the forbidden notice, like the detail
+   * (survey-schedule spec 6.7); the session states are answered by the session screens; any other failure shows in the
+   * Survey section with a retry, the rest of the page stays.
    */
   const loadSurvey = useCallback((): Promise<void> => {
     if (userId === null) return Promise.resolve();
@@ -200,11 +201,14 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "not-found") leaveToList();
+      else if (failure.kind === "forbidden") {
+        showForbidden(withCorrelation<LeadUiError>({ kind: "forbidden" }, failure.correlationId));
+      }
       else if (failure.kind !== "signed-out" && failure.kind !== "unavailable") {
         setSurveyLoaded({ userId, leadId, survey: { state: "error", error: failure } });
       }
     });
-  }, [userId, leadId, leaveToList]);
+  }, [userId, leadId, leaveToList, showForbidden]);
 
   const reloadSurvey = useCallback((): Promise<void> => {
     setSurveyLoaded((prev) =>

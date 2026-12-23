@@ -103,21 +103,27 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [userId, gate],
   );
 
+  /** The lead of the address and of the checklist on screen: one and the same, unless the address names another. */
+  const leadIds = useCallback(() => new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId]), [urlLeadId]);
+
+  /** Drops the reason typed on the lead page for a requalification: this user can no longer send it (SV-158). */
+  const forgetRequalification = useCallback(() => {
+    if (userId === null) return;
+    for (const leadId of leadIds()) tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+  }, [userId, leadIds]);
+
   const leave = useCallback(() => {
     if (userId === null) return;
     newest.current += 1;
     // The checklist is gone for this user (W16-32): its drafts and data go, nothing stays in the hidden route.
-    for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
-      forgetChecklist(tabDrafts, { userId, leadId, checklistId });
-      // The reason typed on the lead page for a requalification goes with the lead too (SV-158).
-      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
-    }
+    for (const leadId of leadIds()) forgetChecklist(tabDrafts, { userId, leadId, checklistId });
+    forgetRequalification();
     viewRef.current = null;
     setLoaded(null);
     setSpaceCodes(NO_CODES);
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, urlLeadId, checklistId, router]);
+  }, [userId, leadIds, forgetRequalification, checklistId, router]);
 
   /** Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. */
   const read = useCallback((): Promise<ChecklistView | null> => {
@@ -133,6 +139,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "forbidden" || failure.kind === "not-found") setAccessLost((count) => count + 1);
+      // Only this read says that the page is closed to the user; the 403 of a command may be about that command alone.
+      // The edits of the checklist stay, to copy from.
+      if (failure.kind === "forbidden") forgetRequalification();
       // A 403 here locks editing as well; the read it asks for is not repeated (it just answered).
       dispatchView(readFailureEvent(failure));
       const step = pageFailureStep(failure);
@@ -140,7 +149,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       else if (step.kind !== "session" && viewRef.current === null) setLoaded({ userId, value: { state: "error", error: failure } });
       return answer;
     });
-  }, [userId, checklistId, dispatchView, leave]);
+  }, [userId, checklistId, dispatchView, leave, forgetRequalification]);
 
   useEffect(() => {
     rereadRef.current = () => void read();

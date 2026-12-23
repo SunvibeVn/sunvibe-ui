@@ -356,6 +356,29 @@ describe("ChecklistPage of a lead that is gone (SV-158)", { timeout: 20_000 }, (
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     expect(tabDrafts.get(draft) ?? "").toBe("");
   });
+
+  it.each([
+    ["refusesTheReadToo_isDropped", 403, undefined],
+    ["stillShowsTheChecklist_isKept", 200, "typed on the lead page"],
+  ] as const)("requalifyDraft_saveForbidden_andThePage_%s_andTheTypedEditStays", async (_name, read, left) => {
+    const draft = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
+    await openChecklist();
+    tabDrafts.set(draft, "typed on the lead page");
+    fireEvent.change(note(), { target: { value: "Two rooms in a row" } });
+    let reads = 0;
+    server.override = (request) => {
+      if (request.method === "PUT") return Promise.resolve(json(403, { code: "ACCESS_DENIED" }));
+      if (!request.url.endsWith(`/${VIEW.id}`)) return null;
+      reads += 1;
+      return Promise.resolve(read === 403 ? json(403, { code: "ACCESS_DENIED" }) : json(200, VIEW));
+    };
+    await act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
+    await waitFor(() => expect(reads).toBe(1));
+    await waitFor(() => expect(tabDrafts.get(draft)).toBe(left));
+    const edits = checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "dimensions" });
+    expect(tabDrafts.get(edits)).toContain("Two rooms in a row");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
 });
 
 describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000 }, () => {

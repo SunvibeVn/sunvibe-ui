@@ -163,6 +163,32 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(tabDrafts.get(edits)).toBe("typed");
   });
 
+  it("requalifyDraft_onlyTheSurveyBlockForbidden_showsTheNotice_isForgotten_andTheChecklistEditsStay", async () => {
+    const edits = { userId: USER, leadId: LEAD, form: "checklist:C1:dimensions" } as const;
+    tabDrafts.set(edits, "typed");
+    await openLead();
+    await fillRequalify();
+    expect(held()).toContain(REASON);
+    Object.assign(server, { mark: { status: 503 }, survey: 403 });
+    await send();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    // The lead was read all the same: nothing of it stays or comes back, as with any 403 of the page.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    expect(held()).toBeUndefined();
+    expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
+  it("requalifyDraft_onlyTheMarkForbidden_staysInTheDialog", async () => {
+    await openLead();
+    await fillRequalify();
+    server.mark = { status: 403 };
+    await send();
+    await within(dialog()).findByRole("alert");
+    expect(within(dialog()).getByDisplayValue(REASON)).toBeTruthy();
+    expect(held()).toContain(REASON);
+  });
+
   it("requalifyDraft_onlyAnOlderHistoryPageForbidden_isForgotten", async () => {
     server.older = 403;
     await openLead();
