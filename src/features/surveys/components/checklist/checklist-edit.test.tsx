@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,6 +53,19 @@ import { ChecklistEdit } from "./checklist-edit";
 
 const calls = { getLeadSurvey: () => new Promise<never>(() => undefined), listWards: () => new Promise<never>(() => undefined) };
 
+const openEdit = () =>
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <SurveyCallsProvider value={calls}>
+        <ChecklistProvider value={pageController({ ctx: contextOf(PHOTO_VIEW), locks: NO_LOCKS })}>
+          <ChecklistMediaScope>
+            <ChecklistEdit />
+          </ChecklistMediaScope>
+        </ChecklistProvider>
+      </SurveyCallsProvider>
+    </NextIntlClientProvider>,
+  );
+
 beforeEach(() => {
   uploads.length = 0;
   renders.terms = 0;
@@ -60,17 +73,7 @@ beforeEach(() => {
 
 describe("ChecklistEdit while a photo is on its way (SV-258)", { timeout: 40_000 }, () => {
   it("a progress event moves the photo's row and renders no other panel", async () => {
-    render(
-      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-        <SurveyCallsProvider value={calls}>
-          <ChecklistProvider value={pageController({ ctx: contextOf(PHOTO_VIEW), locks: NO_LOCKS })}>
-            <ChecklistMediaScope>
-              <ChecklistEdit />
-            </ChecklistMediaScope>
-          </ChecklistProvider>
-        </SurveyCallsProvider>
-      </NextIntlClientProvider>,
-    );
+    openEdit();
     fireEvent.change(await screen.findByLabelText(/^Evidence category/), { target: { value: "DETAIL" } });
     fireEvent.change(screen.getByLabelText("Take photo"), { target: { files: [new File(["x"], "camera.jpg", { type: "image/jpeg" })] } });
     const bar = await screen.findByRole("progressbar");
@@ -83,5 +86,27 @@ describe("ChecklistEdit while a photo is on its way (SV-258)", { timeout: 40_000
       expect(bar.getAttribute("aria-valuenow")).toBe(String(sent));
     }
     expect(renders.terms).toBe(before);
+  });
+});
+
+describe("ChecklistEdit: a type and scope the inventory intake refuses (SV-116)", { timeout: 40_000 }, () => {
+  it("G1 says it for the answers on screen, holds back no save, and adds no second status to the panel", async () => {
+    openEdit();
+    const g1 = within(await screen.findByRole("region", { name: /^G1/ }));
+    const type = within(g1.getByRole("group", { name: "Property type" }));
+    fireEvent.click(type.getByRole("radio", { name: "Recorded" }));
+    const refusal = /It will refuse this survey even after it passes/;
+    expect(g1.queryByText(refusal)).toBeNull();
+
+    // The stored scope is separate parts: the pair stands before anything is saved.
+    fireEvent.change(type.getByRole("combobox", { name: "Property type" }), { target: { value: "HOUSE" } });
+    expect(g1.getByText(refusal).textContent).toMatch(/^House: .* only as the whole property\./);
+    expect(g1.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
+    expect(g1.getAllByRole("status")).toHaveLength(1);
+
+    fireEvent.change(type.getByRole("combobox", { name: "Property type" }), { target: { value: "WHOLE_BUILDING" } });
+    expect(g1.queryByText(refusal)).toBeNull();
+    fireEvent.click(g1.getByRole("radio", { name: "Whole property" }));
+    expect(g1.getByText(refusal).textContent).toMatch(/^Whole building: .* only as separate parts\./);
   });
 });

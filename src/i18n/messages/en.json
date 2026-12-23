@@ -1252,6 +1252,9 @@
         "removeWarning": "Removing {code} deletes its entries in the other groups.",
         "toWhole": "Switching to the whole property clears the shared kitchen and bathroom and the per-space charges and fees.",
         "toParts": "Switching to separate parts clears the rent and available-from date taken from the owner's form.",
+        "typeOnlyWhole": "{type}: the inventory intake takes this type only as the whole property. It will refuse this survey even after it passes.",
+        "typeOnlyParts": "{type}: the inventory intake takes this type only as separate parts. It will refuse this survey even after it passes.",
+        "typeMissing": "Without a property type the inventory intake will refuse this survey even after it passes.",
         "newSpace": "New space",
         "saveG1First": "Save the spaces in Identification first: the other groups follow the saved spaces.",
         "keepSpace": "Keep {code}"

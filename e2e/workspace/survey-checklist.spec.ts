@@ -248,6 +248,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(mainArea(sale).getByRole("link", { name: C.kitchenGap })).toBeVisible();
     await expect(mainArea(sale).getByRole("link", { name: C.photos })).toBeVisible();
     await expect(byText(sale, C.legal)).toBeVisible();
+    // SV-116: L13 is a house in separate parts, which the inventory intake refuses later; the saves above went through.
+    await expect(mainArea(sale)).toContainText("House: the inventory intake takes this type only as the whole property.");
     await expect(mainArea(sale).getByRole("button", { name: /submit/i })).toHaveCount(0);
     await expect(mainArea(sale)).toContainText("Terms as offered or seen; not agreed lease terms.");
 

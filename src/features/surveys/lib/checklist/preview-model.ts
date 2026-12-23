@@ -15,6 +15,7 @@ import { effectiveTermsBySpace } from "./effective-terms-view";
 import { type GroupContext, inputOfContent, type RentalScope, unitsOfInput } from "./group-input";
 import { formatProvenance, provenanceLine } from "./provenance-line";
 import { readinessView } from "./readiness-view";
+import { typeScopeWarning } from "./type-scope-model";
 import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
 import { unitText } from "./value-text";
 
@@ -167,6 +168,7 @@ export type PreviewModel = {
   effective: { spaceCode: string; charges: { label: string; text: string; origin: string }[]; commonFees: string; spaceFees: string | null }[];
   gaps: PreviewLine[];
   unconfirmed: PreviewLine[];
+  /** Those of the server's readiness, then a type and scope that the inventory intake refuses later (SV-116). */
   warnings: string[];
   /** Why a switch keeps submission closed (survey-media 4.6): photos not built yet, or submission comes later; else none. */
   submission: string | null;
@@ -201,6 +203,8 @@ export function previewModel(view: ChecklistView, t: OwnerLeadsTranslate): Previ
       : name
         ? t("checklist.preview.item", { group: t(GROUP_TITLE(group)), field: field(name) })
         : t(GROUP_TITLE(group));
+  const g1 = view.groups?.identification?.content;
+  const refusedPair = typeScopeWarning(g1?.propertyType, g1?.rentalScope, t);
   return {
     sections: previewSections(view.groups ?? {}, view, t),
     effective: effectiveTermsBySpace(view).map((entry) => ({
@@ -224,13 +228,16 @@ export function previewModel(view: ChecklistView, t: OwnerLeadsTranslate): Previ
       return { text: prefix ? `${prefix}: ${problem}` : problem, anchor: item.anchor };
     }),
     unconfirmed: readiness.unconfirmed.map((item) => ({ text: where(item.group, item.spaceCode, item.field), anchor: item.anchor })),
-    warnings: readiness.warnings.map((item) =>
-      item.type === "EARLIER_HAZARD_OPEN"
-        ? t("checklist.preview.warning.EARLIER_HAZARD_OPEN", { no: item.checklistNo ?? "" })
-        : item.type === "PARTIAL_ACCESS"
-          ? t("checklist.preview.warning.PARTIAL_ACCESS", { space: item.spaceCode ?? "" })
-          : t("checklist.preview.warning.OPEN_IMPORTANT_HAZARD"),
-    ),
+    warnings: [
+      ...readiness.warnings.map((item) =>
+        item.type === "EARLIER_HAZARD_OPEN"
+          ? t("checklist.preview.warning.EARLIER_HAZARD_OPEN", { no: item.checklistNo ?? "" })
+          : item.type === "PARTIAL_ACCESS"
+            ? t("checklist.preview.warning.PARTIAL_ACCESS", { space: item.spaceCode ?? "" })
+            : t("checklist.preview.warning.OPEN_IMPORTANT_HAZARD"),
+      ),
+      ...(refusedPair === null ? [] : [refusedPair]),
+    ],
     submission: submissionLine(view, t),
   };
 }
