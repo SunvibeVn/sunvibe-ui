@@ -33,7 +33,9 @@ paths:
   refuses a non-https API URL. It is a switch of the main suite, not a suite of its own. One spec has the tag only because
   CI has a browser in that run: e2e/forward-request.spec.ts. The public listing pages need a build with their switch on
   and a stub of the API: tag those specs @build-only with @listing-build (the detail page) or @home-listings-build (home
-  and search). The CI job `e2e-listing-build` runs both sets, each with the command its specs name.
+  and search). The CI job `e2e-listing-build` runs both sets, each with the command its specs name. The build of @production
+  has sign-up closed, as the public site has (SV-136): a spec that needs the sign-up form or a link to it on a build is tagged
+  @sign-up-open-build, and the same job runs that set on a build with NEXT_PUBLIC_AUTH_SIGNUP_OPEN=true.
 - One worker, no retries: the specs send real requests and the API rate limits (login 10/min, refresh 30/min per IP;
   a public send-code 5/h, which only a restart of the API resets) are not raised for tests. Count them in the spec
   header, and stub an answer when the case is about what the page does with it.
@@ -43,7 +45,7 @@ paths:
 - The HTML and blob reports keep Playwright's own errors in full, request headers included. Never run a signed-in suite
   (e2e:workspace, e2e:phone, e2e:legacy, and the specs of npm run e2e that sign in) with --reporter=html or
   --reporter=blob, nor npm run e2e with CI set (its config then writes the HTML report) except for the sets a CI job
-  runs (@production, @listing-build, @home-listings-build); never commit, upload or share such a report. The list and
+  runs (@production, @listing-build, @home-listings-build, @sign-up-open-build); never commit, upload or share such a report. The list and
   JSON reporters are enough.
   Treat `test-results/` of a signed-in run like its traces: never commit, upload or share it.
 - A `page.route` handler that needs the API's own answer calls forwardRequest(route) (e2e/support/forward-request.ts), never
@@ -59,7 +61,7 @@ paths:
   workspace projects' order.
 - Adapted from ECC skills/e2e-testing (commit 76aaa77, MIT, Copyright (c) 2026 Affaan Mustafa); its parallel
   workers, retries and trace-on-retry examples do not apply here. Its CI upload applies to two jobs:
-  `e2e-production` (@production) and `e2e-listing-build` (@listing-build, @home-listings-build) upload the Playwright
+  `e2e-production` (@production) and `e2e-listing-build` (@listing-build, @home-listings-build, @sign-up-open-build) upload the Playwright
   report of a failed run (short retention). That report is public. The --trace off of each run covers a spec that sets
   no trace, but a spec's own test.use wins over it, so a spec of either job never sets trace to anything but off, sets
   no screenshot or video and starts no tracing itself. A failed assertion still records the page around it with its form
