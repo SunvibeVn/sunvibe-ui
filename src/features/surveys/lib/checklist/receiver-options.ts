@@ -33,17 +33,24 @@ function statementOf(unit: unknown): Record<string, unknown> | null {
   return rest;
 }
 
+/** True when both hold the same owner statement or fix report, whatever they say about how it reached the person. */
+export function sameStatement(a: unknown, b: unknown): boolean {
+  const [one, other] = [statementOf(a), statementOf(b)];
+  return one !== null && other !== null && sameUnit(one, other);
+}
+
+/** "How it reached you" of a unit; null for none. */
+export const relayOf = (unit: unknown): string | null => (unit as Statement | null | undefined)?.relayBasis ?? null;
+
 /**
  * True exactly when the user creates or changes an owner statement or fix report that names someone else as the
  * receiver (A-18, W16-45); an unchanged unit keeps its stored line and asks nothing.
  */
 export function needsRelayBasis(stored: unknown, next: unknown, viewerUserId: string): boolean {
-  const after = statementOf(next);
-  if (after === null) return false;
+  if (statementOf(next) === null) return false;
   const receiver = (next as Statement).receivedByUserId;
   if (!receiver || receiver === viewerUserId) return false;
-  const before = statementOf(stored);
-  return before === null || !sameUnit(before, after);
+  return !sameStatement(stored, next);
 }
 
 /**
@@ -62,8 +69,6 @@ export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string)
 
 /** What a person typed at "How it reached you" for a statement that is put back to `stored` for now. */
 export type TypedRelay = { stored: unknown; relayBasis: string | null };
-
-const relayOf = (unit: unknown): string | null => (unit as Statement | null | undefined)?.relayBasis ?? null;
 
 /**
  * `withRelayRule` for one edit after another. An edit can pass through the stored value on its way (36 to 3 to 35):

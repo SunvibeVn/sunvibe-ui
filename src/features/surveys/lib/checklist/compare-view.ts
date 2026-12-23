@@ -1,6 +1,7 @@
 import type { OwnerLeadsKey, OwnerLeadsTranslate } from "@/features/lead-shared";
 
 import type { DroppedEdit } from "./checklist-draft";
+import { relayOf, sameStatement } from "./receiver-options";
 import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
 import { unitText } from "./value-text";
 
@@ -73,16 +74,21 @@ export function anyUnitText(key: string, value: unknown, t: OwnerLeadsTranslate,
   }
 }
 
-/** The items of "Not kept: ...", each with the space it was typed for. */
+/** `text` with what "How it reached you" says, when it says something. */
+const withRelay = (text: string, relay: string | null | undefined, t: OwnerLeadsTranslate) =>
+  relay?.trim() ? t("checklist.values.withNote", { value: `${text} · ${t("checklist.receiver.relay")}`, note: relay }) : text;
+
+/** The items of "Not kept: ...", each with the space it was typed for and the text that alone was not kept. */
 export function notKeptText(dropped: readonly DroppedEdit[], codes: ReadonlyMap<string, string>, t: OwnerLeadsTranslate): string {
-  return dropped.map(({ key, spaceId }) => unitLabel(key, codes, t, spaceId)).join(", ");
+  return dropped.map(({ key, spaceId, relay }) => withRelay(unitLabel(key, codes, t, spaceId), relay, t)).join(", ");
 }
 
 export type CompareRow = { key: string; label: string; savedNow: string; yours: string };
 
 /**
  * One row per edited unit: the value saved now (the newer read) and the user's edit (W16-27). An entry that stands under
- * another space on each side names the space beside each value.
+ * another space on each side names the space beside each value. Where both hold the same owner statement, only the text
+ * on how it reached the person differs, and both show it.
  */
 export function compareRows(
   edits: Readonly<Record<string, unknown>>,
@@ -94,6 +100,10 @@ export function compareRows(
     const saved = stored.get(key) ?? undefined;
     const savedNow = anyUnitText(key, stored.has(key) ? stored.get(key) : undefined, t, "nothing");
     const yours = anyUnitText(key, value, t, "removed");
+    if (sameStatement(saved, value)) {
+      const label = unitLabel(key, codes, t, spaceOfUnit(key, value));
+      return { key, label, savedNow: withRelay(savedNow, relayOf(saved), t), yours: withRelay(yours, relayOf(value), t) };
+    }
     const savedIn = spaceOfUnit(key, saved);
     const typedIn = spaceOfUnit(key, value);
     if (saved !== undefined && value !== null && savedIn !== typedIn) {

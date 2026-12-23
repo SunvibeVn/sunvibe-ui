@@ -269,7 +269,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.content,
                   page.ctx,
                 );
-                setKept(droppedEdits(rebased.dropped, panel.edits));
+                setKept(droppedEdits(rebased, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);
               }}
             >

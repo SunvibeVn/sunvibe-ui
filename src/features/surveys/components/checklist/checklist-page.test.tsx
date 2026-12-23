@@ -329,6 +329,24 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(compared(5)).toEqual([["Risks", "Saved now: P1 · Loose railing", "Yours: Whole property · Loose railing"]]);
   });
 
+  it("saveMine_statementSavedMeanwhile_namesTheTextItDoesNotKeep", async () => {
+    const reported = (relayBasis: string) => ({ ...hazard(P1), status: "OWNER_REPORTED_FIXED", statusNote: "Fixed", ownerReportedOn: "2026-10-20", receivedByUserId: B, relayBasis });
+    const content = emptyContent("PARTS");
+    content.safety.hazards = { state: "VALUE", value: [{ ...reported("Told in the office"), meta: siteMeta() }], naReason: null } as never;
+    const { groups } = viewOf(content);
+    server.view = { ...VIEW, groups: { ...groups, safety: { ...groups?.safety, version: 2 } } } as ChecklistView;
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    await openChecklist();
+
+    // Both sides say the same but for this text, so it is shown before the choice and after it: it can be copied.
+    expect(compared(5)).toEqual([
+      ["P1 · Risks", "Saved now: Loose railing · How it reached you: Told in the office", "Yours: Loose railing · How it reached you: Her message"],
+    ]);
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText("Not kept: P1 · Risks · How it reached you: Her message")).toBeTruthy();
+    expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  });
+
   it("notKept_afterTheirSpaceWasRemoved_namesIt", async () => {
     typed("dimensions", { [unitKey.spaceField("dimensions", P2, "area")]: sourced("VALUE", 9, "MEASURED") });
     typed("safety", { [unitKey.hazardList]: { state: "VALUE", none: false }, [unitKey.hazard(HAZARD)]: hazard(P2) }, [unitKey.hazard(HAZARD)]);
