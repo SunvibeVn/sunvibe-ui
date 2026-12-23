@@ -308,6 +308,8 @@ beforeEach(() => {
   window.dispatchEvent(new Event("focus"));
 });
 afterEach(() => {
+  // The page is taken away after this: it has nothing left to send into the next test.
+  tabDrafts.resetFor(null);
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -343,6 +345,7 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
 
   it("heldGroupIsDue_theReadyGroupBehindItGoes_andNoTimerSpins", async () => {
     await open();
+    await wait(30_000);
     const idle = vi.getTimerCount();
     await edit("dimensions", { [AREA_1]: sourced("VALUE", null) });
     await typeGeneral("Gate is red");
@@ -556,7 +559,7 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
   it("otherName_focusLeavesTheGroup_isSaved5sLater", async () => {
     server.view = visitedByB();
     await open();
-    region(2).getAllByRole("textbox")[0]?.focus();
+    region(2).getAllByRole("combobox")[0].focus();
     await edit("parts", { [ROUTE]: plain("VALUE", "Front ga") });
     await wait(30_000);
     expect(names()).toEqual([]);
@@ -571,7 +574,7 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
   it("otherNameAndAnIncompleteEntry_focusLeaves_theFinishedOneIsSaved", async () => {
     server.view = visitedByB();
     await open();
-    region(2).getAllByRole("textbox")[0]?.focus();
+    region(2).getAllByRole("combobox")[0].focus();
     await edit("parts", { [ROUTE]: plain("VALUE", "Front gate"), "parts/totalFloors": sourced("VALUE", null) });
     await wait(10_000);
     // The incomplete entry is the reason shown, and hides that a finished value waits for the focus.
@@ -1095,7 +1098,8 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await wait(6_000);
     server.readReply = "hold";
     await act(async () => void page().fail({ kind: "forbidden" }, "lead"));
-    await wait(20_000);
+    // Past the next try, and before the read runs into its own time limit.
+    await wait(10_000);
     expect(names()).toHaveLength(1);
     expect(kept()).not.toBeNull();
     server.readReply = "ok";

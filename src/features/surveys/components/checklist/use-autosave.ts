@@ -43,12 +43,16 @@ const boxOf = (group: ChecklistGroupPath) => document.getElementById(`cl-group-$
 const isFocused = (group: ChecklistGroupPath) => boxOf(group)?.contains(document.activeElement) === true;
 const inSight = () => document.visibilityState !== "hidden";
 
+/** The saver whose page was opened last, by checklist: one that was left stops when another page goes on with the drafts. */
+const newestSaver = new Map<string, object>();
+
 /**
  * What saves one checklist page by itself, apart from React: it lives on after the page was left, until the leaving run
  * and its answers are done (survey-checklist AS-D13). One timer; every decision is taken from the tab's drafts and the
  * newest view at the moment it is due.
  */
 function createSaver() {
+  const self = {};
   let page: PageNow | null = null;
   /** The route is on screen: the timer may run. A leaving run goes on without it. */
   let live = false;
@@ -81,6 +85,7 @@ function createSaver() {
   const textOf = (group: ChecklistGroupPath) => (page?.key ? (tabDrafts.get(checklistDraftKey({ ...page.key, group })) ?? "") : "");
   const draftOf = (group: ChecklistGroupPath) => readChecklistDraft(textOf(group));
   const maySend = () => page !== null && page.signedIn && readToAwait === null;
+  const isNewest = () => newestSaver.get(page?.key?.checklistId ?? "") === self;
 
   function planOf(group: ChecklistGroupPath, view: ChecklistView, leaving: boolean) {
     const rules = checklistRulesOf(view, page?.key?.userId ?? "");
@@ -305,7 +310,7 @@ function createSaver() {
     for (;;) {
       if (page === null) return null;
       await untilFree(page.commands);
-      const send = maySend() ? plan(page.commands) : null;
+      const send = maySend() && isNewest() ? plan(page.commands) : null;
       if (send === null) return null;
       const end = await page.commands.flow.runIfFree(send);
       if (end === null) continue;
@@ -350,6 +355,7 @@ function createSaver() {
     })().finally(() => {
       run = null;
       onceMore = false;
+      if (!live && page?.key && isNewest()) newestSaver.delete(page.key.checklistId);
       show();
       look();
     });
@@ -417,6 +423,7 @@ function createSaver() {
     /** The page is on screen. Drafts found there count as typed now, and a save without an answer goes after the read. */
     open(): () => void {
       live = true;
+      if (page?.key) newestSaver.set(page.key.checklistId, self);
       signalAt = now();
       texts.clear();
       const stopDrafts = tabDrafts.subscribe(drafted);
