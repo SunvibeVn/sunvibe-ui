@@ -80,7 +80,7 @@ const eslintConfig = defineConfig([
         "error",
         {
           selector: BARE_FORWARD,
-          message: "Use forwardRequest(route) of e2e/support/forward-request.ts: its error text is fixed (SV-418).",
+          message: "For a routed request, use forwardRequest(route) of e2e/support/forward-request.ts: its error text is fixed (SV-418).",
         },
       ],
     },

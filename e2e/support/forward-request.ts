@@ -1,7 +1,7 @@
 import type { APIResponse, Route } from "@playwright/test";
 
 /** The one text of a forwarded request that gets no answer. */
-export const FORWARD_FAILED = "The API did not answer a request that the test forwarded to it (forwardRequest).";
+export const FORWARD_FAILED = "A request that the test forwarded to the API got no answer (forwardRequest).";
 
 /**
  * Sends the request of a `page.route` handler on to the API and returns the answer, for a test that changes or drops
