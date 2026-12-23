@@ -198,6 +198,56 @@ describe("a number in a text (survey-checklist AS-D2, base spec A-11)", () => {
     expect(sentKeys(plan)).toEqual([NOTE_2]);
     expect(plan.held).toEqual({ reason: "invalid", count: 1 });
   });
+
+  it.each([false, true])("automatic_unfinishedNumber_waits_theOthersGo: leaving %s", (leaving) => {
+    const plan = automaticPlan(at("dimensions", { [NOTE_1]: UNFINISHED, [NOTE_2]: "Attic" }), { ...NOW, leaving });
+    expect(sentKeys(plan)).toEqual([NOTE_2]);
+    expect(spacesOf(plan.save).map((space) => space.layoutNote)).toEqual([null, "Attic"]);
+    expect(plan.held).toEqual({ reason: "number", count: 1 });
+  });
+
+  it("automatic_unfinishedNumberInAWrappedText_waits", () => {
+    const plan = automaticPlan(at("safety", { [EGRESS]: plain("VALUE", UNFINISHED) }), NOW);
+    expect(plan).toEqual({ save: null, held: { reason: "number", count: 1 } });
+  });
+
+  it("automatic_numberValueAndSpaceCode_areNoText", () => {
+    const rent = sourced("VALUE", { amount: 900000000, currency: "VND" }, "OBSERVED_ON_SITE");
+    const key = unitKey.spaceField("terms", P1, "monthlyRent");
+    expect(sentKeys(automaticPlan(at("terms", { [key]: rent }), NOW))).toEqual([key]);
+    const space = { spaceId: P1, code: "0900 000 00", location: "Floor 1", description: null };
+    expect(sentKeys(automaticPlan(at("identification", { [unitKey.space(P1)]: space }), NOW))).toEqual([unitKey.space(P1)]);
+  });
+
+  it("automatic_unfinishedNumberInARisk_holdsTheRiskListOnly", () => {
+    const edits = { [RISK]: risk("H1", UNFINISHED), [RISK_2]: risk("H2"), [EGRESS]: plain("VALUE", "Two stairs") };
+    const plan = automaticPlan(at("safety", edits, { created: [RISK, RISK_2] }), NOW);
+    expect(sentKeys(plan)).toEqual([EGRESS]);
+    expect(plan.held).toEqual({ reason: "number", count: 1 });
+  });
+
+  it("automatic_storedUnfinishedNumber_holdsNoOtherEntry", () => {
+    // A person saved it with the button; another risk and the choice of the list say nothing about it.
+    const view = stored((content) => {
+      content.safety.hazards = { state: "VALUE", naReason: null, meta: siteMeta(), value: [{ ...risk("H1", UNFINISHED), meta: siteMeta() }] } as never;
+    });
+    const edits = { [LIST]: { state: "VALUE", naReason: null }, [RISK_2]: risk("H2") };
+    const plan = automaticPlan(at("safety", edits, { view, created: [RISK_2] }), NOW);
+    expect(sentKeys(plan)).toContain(RISK_2);
+    expect(plan.held).toBeNull();
+  });
+
+  it("automatic_finishedEditNeedsTheOneWithANumber_holdsTheGroup", () => {
+    // P2 takes the code that P1 gives up, but P1 waits: alone, P2 would be a second "P1".
+    const space = (spaceId: string, code: string, location: string) => ({ spaceId, code, location, description: null });
+    const edits = { [unitKey.space(P1)]: space(P1, "P9", UNFINISHED), [unitKey.space(P2)]: space(P2, "P1", "Floor 2") };
+    expect(automaticPlan(at("identification", edits), NOW)).toEqual({ save: null, held: { reason: "group", count: 1 } });
+  });
+
+  it("automatic_incompleteEntryToo_isSaidFirst", () => {
+    const plan = automaticPlan(at("dimensions", { [NOTE_1]: UNFINISHED, [AREA_1]: sourced("VALUE", null) }), NOW);
+    expect(plan).toEqual({ save: null, held: { reason: "invalid", count: 1 } });
+  });
 });
 
 describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {

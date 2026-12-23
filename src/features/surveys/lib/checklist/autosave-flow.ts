@@ -1,6 +1,6 @@
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
-import { type ChecklistProblems, type ChecklistRules, checkGroupInput } from "../../schemas/checklist";
+import { type ChecklistProblems, type ChecklistRules, checkGroupInput, startedNumberPaths } from "../../schemas/checklist";
 import type {
   ChecklistContent,
   ChecklistCorrectionInput,
@@ -51,7 +51,7 @@ export type PressedPlan<G extends ChecklistGroupPath> =
   | { kind: "send"; save: SavePlan; input: ChecklistInput[G] };
 
 /** Why edits wait for the person, in the order in which the page says it (autosave spec, section 5). */
-const HELD_ORDER = ["correction", "cascade", "risks", "group", "invalid", "other"] as const;
+const HELD_ORDER = ["correction", "cascade", "risks", "group", "invalid", "number", "other"] as const;
 export type HeldReason = (typeof HELD_ORDER)[number];
 export type Held = { reason: HeldReason; count: number };
 
@@ -197,6 +197,10 @@ export function automaticPlan<G extends ChecklistGroupPath>(
   const { owners, orphan } = ownersOf(group, input, Object.keys(going), Object.keys(page.problemsOf(input)));
   if (orphan) hold("group", () => true);
   hold("invalid", (key) => owners.has(key));
+  // A number that is still being typed waits as a complete one does. A text left as stored holds back no other edit.
+  const complete = page.inputWith(going);
+  const started = ownersOf(group, complete, Object.keys(going), startedNumberPaths(group, complete, rules)).owners;
+  hold("number", (key) => started.has(key));
   holdOnAProblem();
 
   const checked = Object.keys(going).length;

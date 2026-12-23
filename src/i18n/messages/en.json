@@ -1044,6 +1044,7 @@
         "heldCascade": "Not saved yet: a space was removed or the rental scope changed. Choose Save.",
         "heldRisks": "Not saved yet: choose “None seen” if there are no risks, or add the risk.",
         "heldGroup": "Not saved yet: something in this group needs a look. Choose Save to see what.",
+        "heldNumber": "Not saved yet: a text may hold part of a phone number. Change it, or choose Save.",
         "heldOther": "Not saved yet: it is saved when you leave this group.",
         "reasonInvalid": "check the marked fields.",
         "reasonServer": "some details are not valid.",

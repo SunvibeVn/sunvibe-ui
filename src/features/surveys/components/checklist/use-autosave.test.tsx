@@ -601,6 +601,37 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
     expect(autosave("identification")).toEqual({ state: "waiting", held: { reason: "cascade", count: 1 } });
   });
 
+  it("unfinishedNumber_waitsAlsoOnLeaving_theOthersGo_saveSendsIt", async () => {
+    await open();
+    await typeNote("call 0900 000 00");
+    await typeNote("Attic", 1);
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions"]);
+    expect([noteSent(0, 0), noteSent(0, 1)]).toEqual([null, "Attic"]);
+    expect(statusOf(3)).toBe("Not saved yet: a text may hold part of a phone number. Change it, or choose Save.");
+    expect(note().value).toBe("call 0900 000 00");
+    await outOfSight();
+    await inSight();
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+
+    await press(3);
+    expect(names()).toHaveLength(2);
+    expect(storedNote()).toBe("call 0900 000 00");
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("unfinishedNumber_takenOut_isSaved5sLater", async () => {
+    await open();
+    await typeNote("call 0900 00");
+    await wait(10_000);
+    expect(names()).toEqual([]);
+    await typeNote("call the office");
+    await wait(5_000);
+    expect(storedNote()).toBe("call the office");
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
   it("serverAsksForACorrection_boxStaysShut_saveOpensIt", async () => {
     await open();
     server.replies = [refusal("correction"), refusal("correction")];

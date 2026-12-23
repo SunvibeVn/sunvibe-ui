@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { containsPhoneNumberStart } from "@/lib/text/phone-in-text";
+
 import type { ChecklistGroupPath, ChecklistInput } from "../../types";
 import { basisDateProblem, cleanText, isIsoDate, optionalText, requiredText, type SurveyProblem } from "../survey/survey-text";
 
@@ -44,6 +46,8 @@ type Json = Record<string, unknown>;
 /** Collects the first problem per path. */
 class Checker {
   readonly problems: ChecklistProblems = {};
+  /** The texts in which a number is being typed: no problem, but an automatic save waits for them. */
+  readonly startedNumbers: string[] = [];
   constructor(readonly rules: ChecklistRules) {}
 
   add(path: string, problem: ChecklistProblem): void {
@@ -55,6 +59,7 @@ class Checker {
       if (required) this.add(path, "required");
       return;
     }
+    if (containsPhoneNumberStart(String(value))) this.startedNumbers.push(path);
     const result = (required ? requiredText(max) : optionalText(max)).safeParse(String(value));
     if (!result.success) this.add(path, result.error.issues[0].message as ChecklistProblem);
   }
@@ -334,6 +339,13 @@ export function checkGroupInput<G extends ChecklistGroupPath>(
   const checker = new Checker(rules);
   CHECKS[group](checker, input as unknown as Json);
   return checker.problems;
+}
+
+/** The paths of the texts that `checkGroupInput` checks for a phone number and that hold the start of one (AS-D2). */
+export function startedNumberPaths<G extends ChecklistGroupPath>(group: G, input: ChecklistInput[G], rules: ChecklistRules): string[] {
+  const checker = new Checker(rules);
+  CHECKS[group](checker, input as unknown as Json);
+  return checker.startedNumbers;
 }
 
 /** A correction, takeover or intake: a reason and a basis dated from the visit's arrival to today (A-7, BR-22). */
