@@ -17,12 +17,49 @@ function problems(group: Parameters<typeof toGroupInput>[0], edits: Record<strin
 }
 
 describe("spaceCodeSchema (spec 4.6, Review Focus 5)", () => {
-  it("spaceCodeSchema_vietnameseLetters_refusedWithHint", () => {
-    expect(first(spaceCodeSchema.safeParse("Phòng 101"))).toBe("codeChars");
+  it("spaceCodeSchema_plainCharacters_asBefore", () => {
     expect(first(spaceCodeSchema.safeParse("P101"))).toBeNull();
     expect(first(spaceCodeSchema.safeParse("A-1 ./_"))).toBeNull();
     expect(first(spaceCodeSchema.safeParse(""))).toBe("required");
     expect(first(spaceCodeSchema.safeParse("x".repeat(21)))).toBe("tooLong");
+  });
+
+  // SV-248: a Sale types what stands on the door.
+  it("spaceCodeSchema_vietnameseLetters_accepted", () => {
+    const vowels = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ";
+    for (const code of ["Phòng 101", "Tầng trệt", "PHÒNG ĐÔI", ...vowels, ...vowels.toUpperCase()]) {
+      expect(first(spaceCodeSchema.safeParse(code)), code).toBeNull();
+      expect(first(spaceCodeSchema.safeParse(code.normalize("NFD"))), `${code} in NFD`).toBeNull();
+    }
+  });
+
+  // 67 plain characters and the 134 marked letters of the alphabet: the set the server accepts, no more.
+  it("spaceCodeSchema_everyCharacterOfTheBasicPlane_onlyTheSetPasses", () => {
+    let accepted = 0;
+    for (let point = 0; point <= 0xffff; point++) {
+      const char = String.fromCharCode(point);
+      if (char.normalize("NFC") === char && spaceCodeSchema.safeParse(`P${char}1`).success) accepted++;
+    }
+    expect(accepted).toBe(67 + 134);
+  });
+
+  it("spaceCodeSchema_phoneNumber_refusedAsTheServerDoes", () => {
+    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("phone");
+    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("phone");
+  });
+
+  it("spaceCodeSchema_length_isCountedAfterNfc", () => {
+    expect(first(spaceCodeSchema.safeParse("ệ".repeat(20).normalize("NFD")))).toBeNull();
+    expect(first(spaceCodeSchema.safeParse("ệ".repeat(21)))).toBe("tooLong");
+  });
+
+  // Look-alikes of other scripts, letters no Vietnamese word has, loose marks and characters nobody sees.
+  it.each([
+    "\u0410101", "\u0391101", "\uFF21101", "\uFB01", "\u2167", "\u0131", "\u017F", "\u00E7", "\u00F1", "\u00FC", "\u00F0", "\u00DF",
+    "b\u0301", "\u1EC7\u0301", "\u0301", "P\u0661", "P\uFF11", "P\u200B1", "P\u200D1", "P\u00AD1", "\u202EP1", "P\u20661", "P\u00A01",
+    "P\t1", "P\n1", "P\u{1F3E0}1", "P@1", "P,1", "P\\1",
+  ])("spaceCodeSchema_anyOtherCharacter_refused: %j", (code) => {
+    expect(first(spaceCodeSchema.safeParse(code))).toBe("codeChars");
   });
 });
 
@@ -36,7 +73,7 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
   it("checks the spaces of G1: code characters, duplicates ignoring case, location, phone", () => {
     expect(
       problems("identification", {
-        [unitKey.space(P1)]: { spaceId: P1, code: "Phòng 1", location: "Floor 1", description: null },
+        [unitKey.space(P1)]: { spaceId: P1, code: "Phòng #1", location: "Floor 1", description: null },
         [unitKey.space(P2)]: { spaceId: P2, code: "p1", location: "", description: "call 0905 123 456" },
       }),
     ).toEqual({
@@ -50,6 +87,21 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
         [unitKey.space(P2)]: { spaceId: P2, code: "a1", location: "y", description: null },
       }),
     ).toEqual({ "content.spaces.1.code": "duplicate" });
+    expect(
+      problems("identification", {
+        [unitKey.space(P1)]: { spaceId: P1, code: "Phòng Đôi", location: "x", description: null },
+        [unitKey.space(P2)]: { spaceId: P2, code: "PHÒNG ĐÔI".normalize("NFD"), location: "y", description: null },
+      }),
+    ).toEqual({ "content.spaces.1.code": "duplicate" });
+  });
+
+  it("keeps two codes that differ only in a mark apart (SV-248)", () => {
+    expect(
+      problems("identification", {
+        [unitKey.space(P1)]: { spaceId: P1, code: "Tầng trên", location: "x", description: null },
+        [unitKey.space(P2)]: { spaceId: P2, code: "Tang tren", location: "y", description: null },
+      }),
+    ).toEqual({});
   });
 
   it("refuses a phone number in a note and over-long text", () => {
