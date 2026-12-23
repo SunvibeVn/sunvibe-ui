@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "inverse" | "action";
 type ButtonSize = "default" | "action";
@@ -102,6 +102,8 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: ButtonSize;
   pending?: boolean;
   fullWidth?: boolean;
+  /** The button element, for a caller that moves the focus to it. */
+  ref?: Ref<HTMLButtonElement>;
 };
 
 export function Button({

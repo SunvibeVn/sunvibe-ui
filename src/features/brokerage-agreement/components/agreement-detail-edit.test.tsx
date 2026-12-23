@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -200,6 +201,47 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     fireEvent.click(again);
     await waitFor(() => expect(title()).toBeTruthy());
     await waitFor(() => expect(document.activeElement).toBe(title()));
+  });
+
+  it("agreementDetailEdit_readAgainWithoutAgreement_focusOnTheAnswer: a read again that fails, or finds no agreement, gives the focus to what it says (SV-313)", async () => {
+    vi.mocked(getAgreement).mockResolvedValueOnce(answered(DETAIL)).mockResolvedValueOnce({ ok: false, kind: "network" });
+    vi.mocked(updateDraft).mockResolvedValue({ ok: true, status: 204, replayed: false, data: undefined });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    fireEvent.click(screen.getByRole("button", { name: m.edit.save }));
+    const again = await screen.findByRole("button", { name: m.detail.retry });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.detail.loadFailed));
+
+    vi.mocked(getAgreement).mockResolvedValueOnce({ ok: false, kind: "http", status: 404, code: "NOT_FOUND", fieldErrors: [] });
+    again.focus();
+    fireEvent.click(again);
+    await screen.findByText(m.detail.notFound);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.detail.notFound));
+  });
+
+  it("agreementDetailEdit_savedWhileHidden_noFocusOnReturn: a save that answers while Next hides the page moves no focus when the page shows again (SV-313)", async () => {
+    let answer: (result: ApiResult<undefined>) => void = () => undefined;
+    vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
+    vi.mocked(updateDraft).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const tree = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <Activity mode={mode}>
+          <AgreementDetailView agreementId={AGREEMENT_ID} />
+        </Activity>
+      </NextIntlClientProvider>
+    );
+    const view = render(tree("visible"));
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    fireEvent.click(screen.getByRole("button", { name: m.edit.save }));
+    await waitFor(() => expect(updateDraft).toHaveBeenCalledTimes(1));
+
+    view.rerender(tree("hidden"));
+    await act(async () => answer({ ok: true, status: 204, replayed: false, data: undefined }));
+    view.rerender(tree("visible"));
+
+    await screen.findByRole("button", { name: m.edit.open });
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("agreementDetailEdit_readAgainWhileElsewhere_focusStays: a person who went on elsewhere while the page was read again keeps their place (SV-313)", async () => {
