@@ -3,7 +3,7 @@ import type { z } from "zod";
 
 import { draftEditSchema, MAX_FEES } from "./features/brokerage-agreement/schemas/draft-edit.schema";
 import { feePolicySchema, MAX_TIERS } from "./features/brokerage-agreement/schemas/fee-policy.schema";
-import { DECISION_CHECKS_MAX, DECISION_LIST_MAX, reviewDecisionSchema } from "./features/listing-publish/schemas/review-decision.schema";
+import { DECISION_CHECKS_MAX, DECISION_LIST_MAX, DECISION_PHOTOS_MAX, reviewDecisionSchema } from "./features/listing-publish/schemas/review-decision.schema";
 
 // SV-240, GHSA-mrhx-c7xc-m3w5: up to zod 4.6.5 a list above its `.max()` was read to its end, with one issue or more
 // for each bad element, before its size was refused. From 4.6.6 the size is checked first, and the rules of the list
@@ -70,6 +70,15 @@ const LISTS: ListCase[] = [
     good: () => "OTHER",
     bad: "NOT_A_REASON",
     tooMany: { at: "changeReasons", message: "changeReasons" },
+  },
+  {
+    name: "the photos a review decision does not accept",
+    schema: reviewDecisionSchema,
+    max: DECISION_PHOTOS_MAX,
+    form: (notAcceptedPhotoIds) => ({ ...DECISION, notAcceptedPhotoIds }),
+    good: (index) => `P${index}`,
+    bad: 0,
+    tooMany: { at: "notAcceptedPhotoIds", message: "notAcceptedPhotoIds" },
   },
 ];
 

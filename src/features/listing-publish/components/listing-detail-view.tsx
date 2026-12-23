@@ -42,8 +42,9 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * "Takedown mark" (E06-S9) follows the header and "Archive" (E06-S9) follows "Pause and urgent unpublish"; both read
  * again on each re-read of the page, and the archive reads the page again. The earlier listings are the review page's.
  * "Photos" (E06-S11) follows "Current revision" for the open revision only, reads again on each re-read of the page, and
- * after a received or removed photo has the revision read again. "Public preview" (E06-S7) follows it, for the open
- * revision only too, and reads on its own buttons.
+ * after a received or removed photo, or a set order and cover, has the revision read again; when the check of a photo
+ * ended, only its problems are, quietly (E06-S13). "Public preview" (E06-S7) follows it, for the open revision only too,
+ * and reads on its own buttons.
  * "History" (E06-S16a) follows "Revisions" and reads again on each re-read of the page; at `#history` its heading takes
  * the focus once when it mounts, which is only after the listing read (E06S16a-D11).
  * The "Current revision" panel (E06-S2) sits above the revisions; after each of its commands the page reads the listing
@@ -68,6 +69,8 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const [answered, setAnswered] = useState(0);
   /** Moves after each record and photo change: the revision panel reads its open revision again (E06S3-D12, E06S11-P14). */
   const [outsideChange, setOutsideChange] = useState(0);
+  /** Moves when the check of a photo ended: the revision panel reads the problems again, disabling nothing (E06S13-D15). */
+  const [photosChecked, setPhotosChecked] = useState(0);
   const revisionsId = useId();
 
   useEffect(() => {
@@ -113,8 +116,8 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
     reread("record");
     if (change === "recorded") setOutsideChange((count) => count + 1);
   };
-  // A photo was received or removed: the same two re-reads. The revision's problems name its photos, and reading only the
-  // listing would leave them as they were (E06S11-P14).
+  // A photo was received or removed, or the photos' order and cover were set: the same two re-reads. The revision's
+  // problems name its photos, and reading only the listing would leave them as they were (E06S11-P14).
   const photosChanged = () => {
     reread("record");
     setOutsideChange((count) => count + 1);
@@ -199,6 +202,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             onListingChanged={() => reread("revision")}
             outsideChange={outsideChange}
             outsideRereading={answered < rereads.record}
+            photosChecked={photosChecked}
           />
           {model.revisionPanel.openRevisionNo !== null && (
             <RevisionPhotosSection
@@ -212,6 +216,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
               )}
               refresh={refresh}
               onPhotosChanged={photosChanged}
+              onPhotosChecked={() => setPhotosChecked((count) => count + 1)}
             />
           )}
           {model.revisionPanel.openRevisionNo !== null && (

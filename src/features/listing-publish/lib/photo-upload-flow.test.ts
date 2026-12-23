@@ -35,6 +35,7 @@ const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: status === "RECEIVED" ? null : "2026-12-21T04:00:00Z",
   sizeBytes: 4,
+  cover: false,
 });
 
 type Answer = ApiResult<ListingPhotoItem>;

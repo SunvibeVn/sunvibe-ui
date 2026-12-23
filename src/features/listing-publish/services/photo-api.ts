@@ -1,6 +1,12 @@
 import { callApi, type ApiResult } from "@/features/auth/client";
 
-import type { ListingPhotoCreateRequest, ListingPhotographer, ListingPhotoItem, ListingRevisionPhotos } from "../types";
+import type {
+  ListingPhotoArrangementRequest,
+  ListingPhotoCreateRequest,
+  ListingPhotographer,
+  ListingPhotoItem,
+  ListingRevisionPhotos,
+} from "../types";
 
 import type { ListingDeps } from "./listing-api";
 
@@ -37,16 +43,39 @@ export function createListingPhoto(
   );
 }
 
-/** DELETE one photo from a Draft; the server keeps its record (spec section 4.4). Answers 204 without a body. */
+/**
+ * PUT the order of a Draft's photos and its cover, or none yet (listing-publish E06-S13, US-3 AC-4): the whole list, each
+ * photo once. The server refuses a list that is not the Draft's photos now. Answers 204 without a body.
+ */
+export function arrangeListingPhotos(
+  listingId: string,
+  revisionNo: number,
+  body: ListingPhotoArrangementRequest,
+  deps: ListingDeps = DEFAULT_DEPS,
+): Promise<ApiResult<unknown>> {
+  return deps.callApi((client) =>
+    client.PUT("/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos/arrangement", {
+      params: { path: { listingId, revisionNo: String(revisionNo) } },
+      body,
+    }),
+  );
+}
+
+/**
+ * DELETE one photo from a Draft; the server keeps its record (spec section 4.4). With `breaksRules` the photo may not be
+ * used again, in this listing or another (E06-S13, S13-AC-5); the parameter is sent only then. Answers 204 without a body.
+ */
 export function removeListingPhoto(
   listingId: string,
   revisionNo: number,
   photoId: string,
   deps: ListingDeps = DEFAULT_DEPS,
+  options: { breaksRules?: boolean } = {},
 ): Promise<ApiResult<unknown>> {
+  const path = { listingId, revisionNo: String(revisionNo), photoId };
   return deps.callApi((client) =>
     client.DELETE("/api/v1/staff/listings/{listingId}/revisions/{revisionNo}/photos/{photoId}", {
-      params: { path: { listingId, revisionNo: String(revisionNo), photoId } },
+      params: options.breaksRules === true ? { path, query: { breaksRules: true } } : { path },
     }),
   );
 }

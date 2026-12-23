@@ -3049,7 +3049,10 @@
           "FORBIDDEN_WORD": "Fee {position} of the terms snapshot holds a claim a listing may not make. Fee names come from the agreement version: correct the name there in a new version, then take the snapshot again."
         },
         "PHOTO_COVER": {
-          "REQUIRED": "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it."
+          "REQUIRED": "Choose a cover photo."
+        },
+        "PHOTO_FILE": {
+          "NOT_READY": "Every photo must be ready. Wait for the check, or remove the photos that were not accepted."
         },
         "PHOTO_CAPTION": {
           "PHONE_NUMBER": "A photo caption holds what reads as a phone number.",
@@ -3104,13 +3107,46 @@
       "heading": "Photos",
       "loading": "Loading the photos…",
       "empty": "This revision has no photos yet.",
+      "none": "This revision has no photos.",
       "readFailed": "The photos could not be loaded.",
       "rereadFailed": "The list could not be refreshed. What you see may be out of date.",
       "retry": "Try again",
+      "retrying": "Trying again…",
+      "failedAgain": "It failed again. Try again later.",
+      "rightOff": "This unit may not be advertised now. Check the brokerage agreement.",
       "count": "{count} of {limit} photos",
       "add": "Add photo",
       "remove": "Remove",
       "removeLabel": "Remove photo {n}",
+      "breaksRules": {
+        "remove": "Remove: breaks the photo rules",
+        "removeLabel": "Remove: breaks the photo rules, photo {n}",
+        "question": "Remove this photo because it breaks the photo rules? It cannot be used again.",
+        "confirm": "Remove photo",
+        "keep": "Keep it"
+      },
+      "name": "{space}, photo {n}",
+      "cover": "Cover",
+      "notCovered": "Not covered by the consent now",
+      "open": "Open photo",
+      "openLabel": "Open photo {n}",
+      "images": {
+        "loading": "Loading the photo…",
+        "close": "Close",
+        "budget": "You have opened many photos this hour. Try again in the next hour.",
+        "unshowable": "This photo cannot be shown.",
+        "unavailable": "Photos are temporarily unavailable."
+      },
+      "arrangement": {
+        "title": "Cover and order",
+        "up": "Move up",
+        "upLabel": "Move up: {space}, photo {n}",
+        "down": "Move down",
+        "downLabel": "Move down: {space}, photo {n}",
+        "coverLabel": "Cover: {space}, photo {n}",
+        "save": "Save",
+        "saving": "Saving…"
+      },
       "consent": {
         "interiorOn": "Interior photos: allowed",
         "interiorOff": "Interior photos: not allowed",
@@ -3189,6 +3225,10 @@
         "MEDIA_UPLOAD_EXPIRED": "The upload took too long. Add the photo again.",
         "PHOTO_SAME_AS_SURVEY": "This file is a survey photo. Survey photos cannot be used in a listing.",
         "PHOTO_SAME_AS_OTHER_PROPERTY": "This file was already added to a listing of another property.",
+        "MEDIA_INTAKE_PAUSED": "Photo upload is paused. Reload this page later.",
+        "ADVERTISING_RIGHT_OFF": "This unit may not be advertised now, so no photo can be added. Check the brokerage agreement.",
+        "PHOTO_NOT_REUSABLE": "This photo was not accepted earlier and cannot be used again. Choose another photo.",
+        "PHOTO_LIST_CHANGED": "The photos changed meanwhile. Check the list and set the cover and order again.",
         "capturedOn": {
           "TOO_EARLY": "The photo was taken more than 60 days ago.",
           "IN_FUTURE": "The capture date is in the future."
@@ -3315,6 +3355,8 @@
       "reasons": "What needs to change:",
       "groupLine": "Why it was rejected: {group}",
       "note": "Reviewer's note:",
+      "photosNotAccepted": "Photos not accepted",
+      "photosNotCopied": "These photos are not copied into a new version.",
       "copy": "Copy into a new draft",
       "copying": "Copying…",
       "rejected": "This revision was rejected and cannot be copied. You may start a new draft.",
@@ -3370,7 +3412,14 @@
         "DESCRIPTION": "Description",
         "FEATURES": "Features",
         "TERMS": "Terms",
+        "PHOTOS": "Photos",
         "OTHER": "Another part"
+      },
+      "photos": {
+        "added": "Added photos:",
+        "removed": "Removed photos, from the live revision:",
+        "coverChanged": "The cover changed",
+        "orderChanged": "The order changed"
       }
     },
     "preview": {
@@ -3475,8 +3524,14 @@
         "handlingNote": "Handling reason",
         "handlingNoteCount": "{count, number} / 1,000",
         "handlingNoteMarks": "The handling reason covers every open takedown mark of this unit:",
+        "photos": {
+          "hint": "If only the label, the day or the caption is wrong, choose \"Information is missing.\" or \"Other\" and say it in the note.",
+          "which": "Which photos are not accepted?",
+          "required": "Choose at least one photo."
+        },
         "submit": "Send decision",
         "answers": {
+          "photoNotInRevision": "A photo you named is not in this revision. Reload the page and choose again.",
           "handlingNoteInvalid": "The handling reason is too long or holds a character that cannot be stored.",
           "decisionIncomplete": "Complete the decision: choose what it needs and write a note.",
           "noteInvalid": "The note is too long or holds a character that cannot be stored.",
@@ -3500,10 +3555,10 @@
         "unknown": "Another reason stops it."
       },
       "checks": {
-        "CONTENT_MATCHES_UNIT": "Text, features and terms match the unit (type, rooms, area, features).",
+        "CONTENT_MATCHES_UNIT": "Photos, text, features and terms match the unit (type, rooms, area, features).",
         "TEXT_FOLLOWS_RULES": "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
         "TERMS_MATCH_AGREEMENT": "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
-        "NO_FRAUD_SIGNS": "No sign of a fake listing or of content taken from elsewhere.",
+        "NO_FRAUD_SIGNS": "No sign of a fake listing, or of photos or content taken from elsewhere.",
         "AGREEMENT_END_AND_RIGHT": "The agreement's end and the current advertising right were checked.",
         "PHOTOS_FOLLOW_RULES": "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
         "EARLIER_LISTINGS_CHECKED": "The unit's earlier listings and their takedowns were checked.",
@@ -3511,6 +3566,8 @@
       },
       "changeReasons": {
         "CONTENT_MISMATCH": "The content does not match the unit.",
+        "PHOTO_NOT_ACCEPTED": "Photo not accepted.",
+        "PHOTO_OUTSIDE_CONSENT": "Photo outside the consent.",
         "TEXT_RULE_VIOLATION": "The text breaks the listing rules.",
         "MISSING_INFORMATION": "Information is missing.",
         "TERMS_MISMATCH": "The rental terms do not match the agreement version.",
@@ -3823,6 +3880,7 @@
         "TAKEDOWN_MARKS_HANDLED": "Takedown marks handled",
         "PHOTO_ADDED": "Photo added",
         "PHOTO_REMOVED": "Photo removed",
+        "PHOTOS_ARRANGED": "Photo order and cover set",
         "OTHER": "Other event"
       }
     }

@@ -42,6 +42,8 @@ export type RevisionDecisionModel =
       reasonKeys: ListingKey[];
       groupKey: ListingKey | null;
       note: string | null;
+      /** The photos the reviewer did not accept, by id, in the revision's order (listing-publish E06-S13); [] for none. */
+      photoIds: readonly string[];
       /** "Copy into a new draft": a return, for the assigned Sale, while no revision is open, not archived (E06S4-D14, E06S6-D17). */
       mayCopy: boolean;
       /** A rejection cannot be copied: the section says so. */
@@ -77,6 +79,7 @@ export function revisionDecisionModel(result: ApiResult<ListingRevisionDecision>
       reasonKeys: decision.changeReasons.map(changeReasonKey),
       groupKey: decision.rejectionGroup === null ? null : rejectionGroupKey(decision.rejectionGroup),
       note: decision.note,
+      photoIds: decision.notAcceptedPhotoIds,
       mayCopy: decision.outcome === "NEEDS_CHANGES" && input.viewerIsAssignedSale && input.openRevisionNo === null && input.archived !== true,
       rejected: decision.outcome === "REJECTED",
     };

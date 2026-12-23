@@ -1162,13 +1162,12 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   }
 
   /**
-   * Ticks every box of "Confirm each check", however many the review read lists: five today, seven with checklist version 2
-   * (SV-413). `beforeEachTick` runs before each box.
+   * Ticks every box of "Confirm each check": the seven of checklist version 2 (listing-publish E06-S13, BR-6).
+   * `beforeEachTick` runs before each box.
    */
   async function tickEveryCheck(decision: Locator, beforeEachTick?: () => Promise<void>): Promise<void> {
     const checks = decision.getByRole("group", { name: "Confirm each check", exact: true }).getByRole("checkbox");
-    // Never fewer than version 1's five; the group is drawn at once from the review read, so the count is then whole.
-    await expect(checks.nth(4)).toBeVisible();
+    await expect(checks).toHaveCount(7);
     for (const check of await checks.all()) {
       await beforeEachTick?.();
       await check.check();
@@ -1209,12 +1208,13 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(problems.getByRole("listitem")).toHaveCount(1);
   });
 
-  // The photos of a Draft (listing-publish E06-S11, spec 9.5), on that Draft and E2E-1's agreement (interior Yes, exterior
-  // No): the Sale uploads an interior photo, which is checked and becomes ready (E06-S12), is refused an exterior one and
-  // removes the first, then is refused a survey photo, so the submissions below meet no photo. The listing photos are drawn
-  // in the page; the survey photo is the file survey-media.spec.ts uploaded earlier in the same run. No owner POST, so the
-  // header's counts are unchanged. The API of this suite runs with listing uploads and their processing on.
-  const COVER_PROBLEM = "This revision has photos, and a cover photo cannot be chosen yet. Remove the photos to submit it.";
+  // The photos of a Draft (listing-publish E06-S11, E06-S13, spec 9.5), on that Draft and E2E-1's agreement (interior Yes,
+  // exterior No): the Sale uploads an interior photo, which is checked, becomes ready (E06-S12) and shows its image, is
+  // refused an exterior one, makes the first the cover and removes it, then is refused a survey photo, so the submissions
+  // below meet no photo. The listing photos are drawn in the page; the survey photo is the file survey-media.spec.ts uploaded
+  // earlier in the same run. No owner POST, so the header's counts are unchanged. The API of this suite runs with listing
+  // uploads and their processing on; it serves the images unless told otherwise.
+  const COVER_PROBLEM = "Choose a cover photo.";
   const SURVEY_PHOTO = path.join(__dirname, "..", "fixtures", "media", "gps-exif.jpg");
 
   type DrawnPhoto = { name: string; mimeType: string; buffer: Buffer };
@@ -1265,7 +1265,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await add.click();
   }
 
-  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, S11-AC-17, E06S11-D17)", async () => {
+  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, AC-4, S11-AC-17, E06S11-D17, S13-AC-20)", async () => {
     // The intake may open only after a minute of reloads and the photo's check may take another: more than the file's limit.
     test.setTimeout(240_000);
     const panel = await openRevisionPanel(sale);
@@ -1276,8 +1276,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(photos.getByText("Interior photos: allowed", { exact: true })).toBeVisible();
     await expect(photos.getByText("Exterior photos: not allowed", { exact: true })).toBeVisible();
 
-    // An interior photo is received, checked and ready without a reload; the revision's problems now name the missing cover
-    // beside the missing description.
+    // An interior photo is received, checked and ready without a reload. The revision's problems follow the end of its check
+    // by themselves: the missing cover beside the missing description, and no longer that a photo is not ready.
     await openAddPhoto(sale, photos);
     await uploadPhoto(photos, "Living room", await drawnPhoto(sale, "#336699"));
     const photo = photos.getByRole("listitem");
@@ -1286,8 +1286,14 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(photo.getByText("Living room", { exact: true })).toBeVisible();
     await expect(photo.getByText(`Photographer: ${fixture.sale.name}`, { exact: true })).toBeVisible();
     await expect(photos.getByText("1 of 20 photos", { exact: true })).toBeVisible();
-    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems.getByRole("listitem")).toHaveCount(2, { timeout: 20_000 });
+    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toBeVisible();
     await expect(problems.getByText("Add a description.", { exact: true })).toBeVisible();
+
+    // The tile shows the photo itself, read into the page: a broken or blocked image would have no width of its own.
+    const image = photo.getByRole("img", { name: "Living room, photo 1", exact: true });
+    await expect(image).toBeVisible({ timeout: 20_000 });
+    await expect(image).not.toHaveJSProperty("naturalWidth", 0);
 
     // An exterior photo is refused with the agreement's reason, and none is added.
     await openAddPhoto(sale, photos);
@@ -1299,10 +1305,17 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(button(photos, "Upload photo")).toHaveCount(0);
     await expect(photo).toHaveCount(1);
 
-    // Removed: no photo is left, so nothing about photos stops the submission, only the description.
+    // The photo becomes the cover, so only the description is still missing. The button is back once the form is closed.
+    await button(photos, "Cover and order").click();
+    await photos.getByRole("radio", { name: "Cover: Living room, photo 1", exact: true }).check();
+    await button(photos, "Save").click();
+    await expect(button(photos, "Cover and order")).toBeVisible({ timeout: 20_000 });
+    await expect(photo.getByText("Cover", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+
+    // Removed, not as one that breaks the photo rules: no photo is left, and still only the description is missing.
     await button(photos, "Remove photo 1").click();
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
-    await expect(problems.getByText(COVER_PROBLEM, { exact: true })).toHaveCount(0, { timeout: 20_000 });
     await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
   });
 

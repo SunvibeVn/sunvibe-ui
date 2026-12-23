@@ -28,13 +28,13 @@ describe("review decision schema (listing-publish E06-S4, E06S4-D6, E06S4-P10)",
     expect(problems({ ...RETURN, note: `${"a".repeat(999)}\r\nb` })).toEqual({ note: "noteTooLong" });
   });
 
-  it("reviewDecisionSchema_codes_closedListsAndMaxFive: the outcome, the reasons and the group are the contract's closed lists, the reasons at most five; the shape that only the server checks passes", () => {
+  it("reviewDecisionSchema_codes_closedListsAndMaxSeven: the outcome, the reasons and the group are the contract's closed lists, the reasons at most seven; the shape that only the server checks passes", () => {
     expect(problems({ ...RETURN, outcome: null })).toEqual({ outcome: "outcome" });
     expect(problems({ ...RETURN, outcome: "PUBLISHED" as never })).toEqual({ outcome: "outcome" });
-    expect(problems({ ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"] })).toEqual({ changeReasons: "changeReasons" });
-    expect(
-      problems({ ...RETURN, changeReasons: ["CONTENT_MISMATCH", "TEXT_RULE_VIOLATION", "MISSING_INFORMATION", "TERMS_MISMATCH", "OTHER", "OTHER"] }),
-    ).toEqual({ changeReasons: "changeReasons" });
+    expect(problems({ ...RETURN, changeReasons: ["PHOTO_TOO_DARK"] })).toEqual({ changeReasons: "changeReasons" });
+    const seven = ["CONTENT_MISMATCH", "PHOTO_NOT_ACCEPTED", "PHOTO_OUTSIDE_CONSENT", "TEXT_RULE_VIOLATION", "MISSING_INFORMATION", "TERMS_MISMATCH", "OTHER"];
+    expect(problems({ ...RETURN, changeReasons: seven })).toEqual({});
+    expect(problems({ ...RETURN, changeReasons: [...seven, "OTHER"] })).toEqual({ changeReasons: "changeReasons" });
     expect(problems({ ...RETURN, outcome: "REJECTED", rejectionGroup: "SPAM" })).toEqual({ rejectionGroup: "rejectionGroup" });
 
     // What only the server checks (decisionMatchesOutcome, E06S4-P10) and the control characters pass here.
@@ -65,5 +65,15 @@ describe("review decision schema (listing-publish E06-S4, E06S4-D6, E06S4-P10)",
     expect(problems({ ...approve, handlingNote: emoji.repeat(1001) })).toEqual({ handlingNote: "noteTooLong" });
     expect(problems({ ...approve, handlingNote: `${" ".repeat(3001)}${"a".repeat(1000)}` })).toEqual({ handlingNote: "noteTooLong" });
     expect(problems({ ...approve, handlingNote: `${"a".repeat(998)}\r\nb` })).toEqual({});
+  });
+
+  it("reviewDecisionSchema_photoIds_optionalUpToTwenty: the photos a return names are optional and at most 20, and stay in what the schema returns; whether the reason needs one is the form's (listing-publish E06-S13, E06S13-P21, P23)", () => {
+    const named = (notAcceptedPhotoIds: string[]) => ({ ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"], notAcceptedPhotoIds });
+    const ids = Array.from({ length: 21 }, (_, index) => `P${index}`);
+    expect(problems({ ...RETURN, changeReasons: ["PHOTO_NOT_ACCEPTED"] })).toEqual({});
+    expect(problems(named([]))).toEqual({});
+    expect(reviewDecisionSchema.safeParse(named(ids.slice(1))).data?.notAcceptedPhotoIds).toEqual(ids.slice(1));
+    expect(problems(named(ids))).toEqual({ notAcceptedPhotoIds: "notAcceptedPhotoIds" });
+    expect(problems(named([1] as never))).toEqual({ notAcceptedPhotoIds: "notAcceptedPhotoIds" });
   });
 });

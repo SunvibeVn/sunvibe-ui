@@ -55,6 +55,16 @@ describe("photo texts (listing-publish E06-S11, spec section 6, E06S11-D17, E06S
     expect([sentences({ ok: false, kind: "signed-out" }), sentences({ ok: false, kind: "unavailable" })]).toEqual([[], []]);
   });
 
+  it("photoText_newRefusals_theirSentences: the paused intake, the unit that may not be advertised, a photo that may not be used again and a list that changed each read their own sentence (listing-publish E06-S13, spec section 6, S13-AC-2, AC-5, AC-13, AC-16)", () => {
+    const refusals: [PhotoAnswer, string][] = [
+      [http(503, "MEDIA_INTAKE_PAUSED"), "Photo upload is paused. Reload this page later."],
+      [http(409, "ADVERTISING_RIGHT_OFF"), "This unit may not be advertised now, so no photo can be added. Check the brokerage agreement."],
+      [http(409, "PHOTO_NOT_REUSABLE"), "This photo was not accepted earlier and cannot be used again. Choose another photo."],
+      [http(409, "PHOTO_LIST_CHANGED"), "The photos changed meanwhile. Check the list and set the cover and order again."],
+    ];
+    expect(refusals.map(([answer]) => sentences(answer))).toEqual(refusals.map(([, sentence]) => [sentence]));
+  });
+
   it("photoText_detailsEntries_fieldSentence: each entry of refused details reads its own sentence, in the server's order; one this page does not know is not dropped", () => {
     expect(sentences(http(422, "PHOTO_DETAILS_REFUSED", ["capturedOn.IN_FUTURE", "photographerId.NOT_ACTIVE_STAFF"]))).toEqual([
       "The capture date is in the future.",
@@ -158,6 +168,7 @@ describe("photo states, reasons and duplicate refusals (listing-publish E06-S12,
       addedAt: "2026-12-21T03:00:00Z",
       uploadDeadline: null,
       sizeBytes: 4,
+      cover: false,
       ...patch,
     }) as ListingPhotoItem;
   const note = (patch: Parameters<typeof photo>[0]) => {

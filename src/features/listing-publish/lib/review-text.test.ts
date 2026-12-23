@@ -19,8 +19,24 @@ import {
 const t = createTranslator({ locale: "en", messages: en, namespace: "ListingPublish" });
 
 const INELIGIBILITIES = ["NOT_A_REVIEWER", "AUTHOR", "ASSIGNED_SALE", "NOT_PENDING", "LISTING_ARCHIVED"];
-const CHECKS = ["CONTENT_MATCHES_UNIT", "TEXT_FOLLOWS_RULES", "TERMS_MATCH_AGREEMENT", "NO_FRAUD_SIGNS", "AGREEMENT_END_AND_RIGHT"];
-const CHANGE_REASONS = ["CONTENT_MISMATCH", "TEXT_RULE_VIOLATION", "MISSING_INFORMATION", "TERMS_MISMATCH", "OTHER"];
+const CHECKS = [
+  "CONTENT_MATCHES_UNIT",
+  "PHOTOS_FOLLOW_RULES",
+  "TEXT_FOLLOWS_RULES",
+  "TERMS_MATCH_AGREEMENT",
+  "NO_FRAUD_SIGNS",
+  "AGREEMENT_END_AND_RIGHT",
+  "EARLIER_LISTINGS_CHECKED",
+];
+const CHANGE_REASONS = [
+  "CONTENT_MISMATCH",
+  "PHOTO_NOT_ACCEPTED",
+  "PHOTO_OUTSIDE_CONSENT",
+  "TEXT_RULE_VIOLATION",
+  "MISSING_INFORMATION",
+  "TERMS_MISMATCH",
+  "OTHER",
+];
 const REJECTION_GROUPS = ["SUSPECTED_FRAUD", "WRONG_UNIT", "SERIOUS_VIOLATION", "OTHER"];
 const OUTCOMES = ["APPROVED", "NEEDS_CHANGES", "REJECTED"];
 const TERMS_MATCHES = ["IN_EFFECT", "PENDING_START", "NONE", "NO_SNAPSHOT"];
@@ -36,14 +52,18 @@ describe("review texts (listing-publish E06-S4, spec section 6, E06S4-P13)", () 
       "The listing is archived.",
     ]);
     expect(CHECKS.map((code) => t(checkKey(code)))).toEqual([
-      "Text, features and terms match the unit (type, rooms, area, features).",
+      "Photos, text, features and terms match the unit (type, rooms, area, features).",
+      "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
       "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
       "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
-      "No sign of a fake listing or of content taken from elsewhere.",
+      "No sign of a fake listing, or of photos or content taken from elsewhere.",
       "The agreement's end and the current advertising right were checked.",
+      "The unit's earlier listings and their takedowns were checked.",
     ]);
     expect(CHANGE_REASONS.map((code) => t(changeReasonKey(code)))).toEqual([
       "The content does not match the unit.",
+      "Photo not accepted.",
+      "Photo outside the consent.",
       "The text breaks the listing rules.",
       "Information is missing.",
       "The rental terms do not match the agreement version.",

@@ -8,14 +8,17 @@ import en from "@/i18n/messages/en.json";
 
 import type { ListingPhotoItem, ListingRevisionPhotos } from "../types";
 
-// The edge only: the photo calls, and the upload flow, so an upload ends as a case says and no file is hashed.
+// The edge only: the photo calls, the image reads, which never settle, and the upload flow, so an upload ends as a case
+// says and no file is hashed.
 vi.mock("../services/photo-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/photo-api")>()),
   getListingRevisionPhotos: vi.fn(),
   getListingPhotographers: vi.fn(),
   createListingPhoto: vi.fn(),
   removeListingPhoto: vi.fn(),
+  arrangeListingPhotos: vi.fn(),
 }));
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn(() => new Promise<never>(() => undefined)) }));
 vi.mock("../lib/photo-upload-flow", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/photo-upload-flow")>()),
   uploadPhoto: vi.fn(),
@@ -24,7 +27,7 @@ vi.mock("../lib/photo-upload-flow", async (importOriginal) => ({
 import { captureWindow } from "../lib/photo-form";
 import type { PhotoAnswer } from "../lib/photo-text";
 import { type PhotoUploadOutcome, uploadPhoto } from "../lib/photo-upload-flow";
-import { getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "../services/photo-api";
+import { arrangeListingPhotos, getListingPhotographers, getListingRevisionPhotos, removeListingPhoto } from "../services/photo-api";
 
 import { RevisionPhotosSection } from "./revision-photos-section";
 
@@ -45,6 +48,7 @@ const RECEIVED: ListingPhotoItem = {
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: null,
   sizeBytes: 4,
+  cover: false,
 };
 const WAITING: ListingPhotoItem = {
   ...RECEIVED,
@@ -60,7 +64,16 @@ const read = (photos: ListingPhotoItem[], patch: Partial<ListingRevisionPhotos> 
   ok: true,
   status: 200,
   replayed: false,
-  data: { revisionNo: 2, photos, consent: { interior: true, exterior: false }, limit: 20, mayUpload: true, ...patch },
+  data: {
+    revisionNo: 2,
+    photos,
+    consent: { interior: true, exterior: false, advertisingAllowed: true },
+    limit: 20,
+    mayUpload: true,
+    intakePaused: false,
+    servingEnabled: true,
+    ...patch,
+  },
 });
 const http = (status: number, code: string): PhotoAnswer => ({ ok: false, kind: "http", status, code, fieldErrors: [] });
 const NETWORK = { ok: false, kind: "network" } as const;
@@ -72,7 +85,7 @@ const settle = () => act(async () => new Promise<void>((done) => setTimeout(done
 type Props = { viewerMayDraft?: boolean; isDraft?: boolean };
 
 /** The page around the section: a photo change moves the page's `refresh` in the same handler, as the page does. */
-function Page({ viewerMayDraft = true, isDraft = true, changed }: Props & { changed: () => void }) {
+function Page({ viewerMayDraft = true, isDraft = true, changed, checked }: Props & { changed: () => void; checked: () => void }) {
   const [refresh, setRefresh] = useState(0);
   return (
     <>
@@ -89,6 +102,7 @@ function Page({ viewerMayDraft = true, isDraft = true, changed }: Props & { chan
           changed();
           setRefresh((count) => count + 1);
         }}
+        onPhotosChecked={checked}
       />
     </>
   );
@@ -96,13 +110,14 @@ function Page({ viewerMayDraft = true, isDraft = true, changed }: Props & { chan
 
 function renderSection(props: Props = {}) {
   const changed = vi.fn<() => void>();
+  const checked = vi.fn<() => void>();
   const page = (next: Props) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <Page {...next} changed={changed} />
+      <Page {...next} changed={changed} checked={checked} />
     </NextIntlClientProvider>
   );
   const view = render(page(props));
-  return { ...view, changed, rerenderWith: (next: Props) => view.rerender(page(next)) };
+  return { ...view, changed, checked, rerenderWith: (next: Props) => view.rerender(page(next)) };
 }
 
 const section = () => screen.getByRole("region", { name: p.heading });
@@ -149,7 +164,9 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
   });
 
   it("revisionPhotosSection_empty_emptyLineAndAdd: no photo yet: the line, what the agreement allows, the count, and Add photo when the server says the viewer may", async () => {
-    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([])).mockResolvedValueOnce(read([], { mayUpload: false, consent: { interior: false, exterior: false } }));
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([]))
+      .mockResolvedValueOnce(read([], { mayUpload: false, consent: { interior: false, exterior: false, advertisingAllowed: true } }));
     renderSection();
     await settle();
     for (const text of [p.empty, p.consent.interiorOn, p.consent.exteriorOff, "0 of 20 photos"]) expect(within(section()).queryByText(text), text).not.toBeNull();
@@ -181,7 +198,7 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
     }
   });
 
-  it("revisionPhotosSection_items_tileFields: each photo's space, status, caption as text, day and photographer; no image and no link", async () => {
+  it("revisionPhotosSection_items_tileFields: each photo's space, status, caption as text, day and photographer; no link, and no image but the API's of a READY photo", async () => {
     vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([RECEIVED, WAITING, { ...RECEIVED, photoId: "01JP000000000000000000000C", caption: "<img src=x>" }]));
     renderSection();
     await settle();
@@ -332,17 +349,19 @@ describe("RevisionPhotosSection (listing-publish E06-S11, spec section 6, S11-AC
     },
   );
 
-  it("revisionPhotosSection_keyboard_addAndRemoveReachable: Remove and Add photo are buttons in the tab order, each named, after the photo they act on; Add moves the focus into the form and Cancel brings it back", async () => {
+  it("revisionPhotosSection_keyboard_addAndRemoveReachable: the removals, Cover and order and Add photo are buttons in the tab order, each named, after the photo they act on; Add moves the focus into the form and Cancel brings it back", async () => {
     vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([RECEIVED, WAITING]));
     renderSection();
     await settle();
     const stops = within(section()).getAllByRole("button") as HTMLButtonElement[];
     expect(stops.map((stop) => [stop.tagName, stop.getAttribute("aria-label") ?? stop.textContent, stop.tabIndex, stop.disabled])).toEqual([
       ["BUTTON", "Remove photo 1", 0, false],
+      ["BUTTON", "Remove: breaks the photo rules, photo 1", 0, false],
       ["BUTTON", "Remove photo 2", 0, false],
+      ["BUTTON", "Cover and order", 0, false],
       ["BUTTON", p.add, 0, false],
     ]);
-    expect(stops.slice(0, 2).map((stop) => stop.textContent)).toEqual([p.remove, p.remove]);
+    expect(stops.slice(0, 3).map((stop) => stop.textContent)).toEqual([p.remove, "Remove: breaks the photo rules", p.remove]);
 
     fireEvent.click(button(p.add) as HTMLButtonElement);
     await settle();
@@ -401,20 +420,22 @@ describe("RevisionPhotosSection while the files are checked (listing-publish E06
     expect(tiles()[0].closest('[aria-live], [role="status"], [role="alert"]')).toBeNull();
   });
 
-  it("revisionPhotosSection_received_becomesReadyByItself: a photo being checked changes its status without a reload; the page is not told, and the reads end with the check", async () => {
+  it("revisionPhotosSection_received_becomesReadyByItself: a photo being checked changes its status without a reload; the page is told once that a check ended, never that a photo changed, and the reads end with the check", async () => {
     vi.useFakeTimers();
     vi.mocked(getListingRevisionPhotos)
       .mockResolvedValueOnce(read([RECEIVED]))
       .mockResolvedValueOnce(read([RECEIVED]))
       .mockResolvedValue(read([{ ...RECEIVED, status: "READY" }]));
-    const { changed } = renderSection();
+    const { changed, checked } = renderSection();
     await pass(0);
     await pass(3);
     expect([reads(), states()[0].slice(0, 2)]).toEqual([2, ["Received", "The file is being checked."]]);
+    expect(checked).not.toHaveBeenCalled();
     await pass(3);
     expect([reads(), states()[0].slice(0, 2)]).toEqual([3, ["Ready", "Phòng khách"]]);
+    expect(checked).toHaveBeenCalledTimes(1);
     await pass(600);
-    expect([reads(), changed.mock.calls.length]).toEqual([3, 0]);
+    expect([reads(), changed.mock.calls.length, checked.mock.calls.length]).toEqual([3, 0, 1]);
   });
 
   it("revisionPhotosSection_pollBeforeRemoval_removedPhotoStaysAway: a poll that began before a removal and answers after the list read for it does not bring the photo back", async () => {
@@ -551,5 +572,268 @@ describe("RevisionPhotosSection while the files are checked (listing-publish E06
     expect([reads(), screen.queryByRole("region", { name: p.heading })]).toEqual([2, null]);
     await pass(600);
     expect(reads()).toBe(2);
+  });
+});
+
+describe("RevisionPhotosSection with cover, order, marks and the end of a check (listing-publish E06-S13, spec section 6, E06S13-P20, P24, S13-AC-1, 2, 9, 13, 16, 20)", () => {
+  const READY: ListingPhotoItem = { ...RECEIVED, photoId: "01JP000000000000000000000R", status: "READY" };
+  const CHECKED: ListingPhotoItem = { ...RECEIVED, photoId: "01JP000000000000000000000D" };
+  const COVER_AND_ORDER = "Cover and order";
+  const BREAKS_1 = "Remove: breaks the photo rules, photo 1";
+
+  const alerts = () => within(section()).queryAllByRole("alert").map((alert) => alert.textContent);
+  const press = (name: string) => fireEvent.click(button(name) as HTMLButtonElement);
+  const heading = () => within(section()).getByRole("heading", { name: p.heading });
+  const arrangement = () => within(section()).queryByRole("group", { name: COVER_AND_ORDER });
+  const pageReread = () => fireEvent.click(screen.getByRole("button", { name: "page re-read" }));
+  const pass = (seconds: number) => act(async () => void (await vi.advanceTimersByTimeAsync(seconds * 1_000)));
+
+  beforeEach(() => {
+    vi.mocked(getListingRevisionPhotos).mockReset();
+    vi.mocked(removeListingPhoto).mockReset().mockResolvedValue(REMOVED);
+    vi.mocked(arrangeListingPhotos).mockReset().mockResolvedValue(REMOVED);
+    vi.mocked(uploadPhoto).mockReset();
+    vi.mocked(getListingPhotographers).mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: { items: [SALE] } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("revisionPhotosSection_coverAndOrder_onlyDrafterWithPhotos: the drafter of a Draft with a photo arranges the photos, in the place of the two buttons and under the list; Cancel gives the focus back, and nobody else is offered it", async () => {
+    for (const { props, photos } of [
+      { props: {}, photos: [] },
+      { props: { viewerMayDraft: false }, photos: [RECEIVED] },
+      { props: { isDraft: false }, photos: [RECEIVED] },
+    ]) {
+      vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read(photos, { mayUpload: false }));
+      const view = renderSection(props);
+      await settle();
+      expect(button(COVER_AND_ORDER)).toBeNull();
+      view.unmount();
+    }
+
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([RECEIVED, { ...WAITING, cover: true }]));
+    const view = renderSection();
+    await settle();
+    press(COVER_AND_ORDER);
+    expect([button(COVER_AND_ORDER), button(p.add), within(section()).getAllByRole("list").length]).toEqual([null, null, 2]);
+    const cover = within(arrangement() as HTMLElement).getByRole("radio", { name: "Cover: Kitchen, photo 2" }) as HTMLInputElement;
+    expect(cover.checked).toBe(true);
+    press(p.form.cancel);
+    expect([arrangement(), document.activeElement === button(COVER_AND_ORDER), button(p.add) !== null]).toEqual([null, true, true]);
+
+    // Submitted while the form is open: it goes at once.
+    press(COVER_AND_ORDER);
+    view.rerenderWith({ isDraft: false });
+    expect([arrangement(), within(section()).queryAllByRole("button")]).toEqual([null, []]);
+  });
+
+  it("revisionPhotosSection_arrangementSavedOrListChanged_toldOnceFormClosed: a saved arrangement and one refused because the photos changed both close the form, are told to the page once and read the list again; the second says so, until a save lands", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([RECEIVED, WAITING]));
+    vi.mocked(arrangeListingPhotos).mockResolvedValueOnce(http(409, "PHOTO_LIST_CHANGED"));
+    const { changed } = renderSection();
+    await settle();
+    press(COVER_AND_ORDER);
+    press("Save");
+    await settle();
+    expect([arrangement(), changed.mock.calls.length, reads(), alerts()]).toEqual([
+      null,
+      1,
+      2,
+      ["The photos changed meanwhile. Check the list and set the cover and order again."],
+    ]);
+    expect(document.activeElement?.contains(within(section()).getByRole("alert"))).toBe(true);
+
+    press(COVER_AND_ORDER);
+    press("Move down: Living room, photo 1");
+    press("Save");
+    await settle();
+    expect([arrangement(), changed.mock.calls.length, reads(), alerts()]).toEqual([null, 2, 3, []]);
+    expect(vi.mocked(arrangeListingPhotos).mock.calls[1]).toEqual([LISTING_ID, 2, { photoIds: [WAITING.photoId, RECEIVED.photoId], coverPhotoId: null }]);
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it("revisionPhotosSection_removeBreaksRules_asksFirst: a photo whose bytes arrived can also be removed because it breaks the photo rules, after a question that opens on Keep it; only the answer sends it, and no other removal starts meanwhile", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([RECEIVED, WAITING]));
+    let answer: (value: ApiResult<unknown>) => void = () => undefined;
+    vi.mocked(removeListingPhoto).mockReturnValueOnce(new Promise((done) => (answer = done)));
+    const { changed } = renderSection();
+    await settle();
+    expect(button("Remove: breaks the photo rules, photo 2")).toBeNull();
+
+    press(BREAKS_1);
+    expect(within(tiles()[0]).queryByText("Remove this photo because it breaks the photo rules? It cannot be used again.")).not.toBeNull();
+    expect([button(BREAKS_1), button("Remove photo 1"), document.activeElement === button("Keep it")]).toEqual([null, null, true]);
+    press("Keep it");
+    expect([document.activeElement === button(BREAKS_1), button("Remove photo 1") !== null]).toEqual([true, true]);
+    expect(removeListingPhoto).not.toHaveBeenCalled();
+
+    press(BREAKS_1);
+    press("Remove photo");
+    expect([button("Remove photo")?.disabled, button("Keep it")?.disabled, button("Remove photo 2")?.disabled]).toEqual([true, true, true]);
+    answer(REMOVED);
+    await settle();
+    expect(vi.mocked(removeListingPhoto).mock.calls).toEqual([[LISTING_ID, 2, RECEIVED.photoId, undefined, { breaksRules: true }]]);
+    expect([changed.mock.calls.length, button("Keep it"), document.activeElement === heading()]).toEqual([1, null, true]);
+  });
+
+  it("revisionPhotosSection_paused_sentenceNoAddPhoto: while uploads are paused the section says so and offers no Add photo; the photos can still be arranged and removed, and an open upload form stays", async () => {
+    const PAUSED = "Photo upload is paused. Reload this page later.";
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED]))
+      .mockResolvedValue(read([RECEIVED], { intakePaused: true, mayUpload: false }));
+    const first = renderSection();
+    await settle();
+    expect(within(section()).queryByText(PAUSED)).toBeNull();
+    press(p.add);
+    await settle();
+    pageReread();
+    await settle();
+    expect([within(section()).queryAllByText(PAUSED).length, button(p.form.submit) !== null]).toEqual([1, true]);
+    first.unmount();
+
+    renderSection();
+    await settle();
+    expect(within(section()).queryAllByText(PAUSED)).toHaveLength(1);
+    expect([button(p.add), button(COVER_AND_ORDER) !== null, button("Remove photo 1")?.disabled]).toEqual([null, true, false]);
+  });
+
+  it("revisionPhotosSection_rightOff_oneSentenceNoConsentLines: a unit that may not be advertised reads one sentence in place of the consent, and no photo carries the consent's mark", async () => {
+    const NOT_COVERED = "Not covered by the consent now";
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED], { mayUpload: false, consent: { interior: false, exterior: false, advertisingAllowed: false } }))
+      .mockResolvedValueOnce(read([RECEIVED], { mayUpload: false, consent: { interior: false, exterior: false, advertisingAllowed: true } }));
+    renderSection();
+    await settle();
+    const shown = () =>
+      ["This unit may not be advertised now. Check the brokerage agreement.", p.consent.interiorOff, p.consent.exteriorOff, NOT_COVERED].map(
+        (text) => within(section()).queryAllByText(text).length,
+      );
+    expect(shown()).toEqual([1, 0, 0, 0]);
+    pageReread();
+    await settle();
+    expect(shown()).toEqual([0, 1, 1, 1]);
+  });
+
+  it.each([
+    { row: "the first read", sentence: "The photos could not be loaded." },
+    { row: "the read after a command", sentence: "The list could not be refreshed. What you see may be out of date." },
+  ])(
+    "revisionPhotosSection_tryAgain_runsThenFailedAgain: $row: the sentence, its button and the focus stay while the list is read again, which the section says; a second press reads nothing, and another failure is said too",
+    async ({ row, sentence }) => {
+      if (row !== "the first read") vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(read([READY, WAITING]));
+      vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(NETWORK);
+      renderSection();
+      await settle();
+      if (row !== "the first read") press("Remove photo 2");
+      await settle();
+      const before = reads();
+      const said = () => within(section()).getAllByRole("status").map((line) => line.textContent);
+      expect([alerts(), said()]).toEqual([[sentence], [""]]);
+
+      let answer: (value: ApiResult<ListingRevisionPhotos>) => void = () => undefined;
+      vi.mocked(getListingRevisionPhotos).mockReturnValueOnce(new Promise((done) => (answer = done)));
+      button(p.retry)?.focus();
+      press(p.retry);
+      press(p.retry);
+      await settle();
+      expect([reads(), alerts(), said(), document.activeElement === button(p.retry)]).toEqual([before + 1, [sentence], ["Trying again…"], true]);
+      answer(http(500, "INTERNAL_ERROR"));
+      await settle();
+      expect([alerts(), said(), document.activeElement === button(p.retry)]).toEqual([[sentence], ["It failed again. Try again later."], true]);
+    },
+  );
+
+  it("revisionPhotosSection_tryAgain_answered_focusOnTheHeading: when the list arrives the sentence and its button go, and the focus the button held goes to the heading; a focus elsewhere stays", async () => {
+    for (const elsewhere of [false, true]) {
+      vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(NETWORK).mockResolvedValueOnce(read([RECEIVED]));
+      const view = renderSection();
+      await settle();
+      const target = elsewhere ? screen.getByRole("button", { name: "page re-read" }) : button(p.retry);
+      target?.focus();
+      press(p.retry);
+      await settle();
+      expect([alerts(), tiles().length, button(p.retry)]).toEqual([[], 1, null]);
+      expect(document.activeElement).toBe(elsewhere ? target : heading());
+      view.unmount();
+    }
+  });
+
+  it("revisionPhotosSection_twoChecksEndInOneRead_checkedOnce: two photos whose check ended, one READY and one refused, are one word to the page", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED, CHECKED]))
+      .mockResolvedValue(read([{ ...RECEIVED, status: "READY" }, { ...CHECKED, status: "REJECTED", rejectionReason: "UNREADABLE" }]));
+    const { changed, checked } = renderSection();
+    await pass(0);
+    expect(checked).not.toHaveBeenCalled();
+    await pass(3);
+    expect([reads(), checked.mock.calls.length, changed.mock.calls.length]).toEqual([2, 1, 0]);
+  });
+
+  it("revisionPhotosSection_firstReadNoneChecking_checkedOnce: a check may have ended while the page opened or a command ran, so the first list after either is told when no photo is being checked; the same list read again is not", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([READY, WAITING]));
+    const { checked } = renderSection();
+    await settle();
+    expect(checked).toHaveBeenCalledTimes(1);
+    pageReread();
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([2, 1]);
+    press("Remove photo 2");
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([3, 2]);
+  });
+
+  it("revisionPhotosSection_firstReadStillChecking_notTold: a first list that still holds a photo being checked is not told, nor is the next that says the same", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([READY, RECEIVED]));
+    const { checked } = renderSection();
+    await settle();
+    pageReread();
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([2, 0]);
+  });
+
+  it("revisionPhotosSection_removedWhileChecking_notTold: a photo that left the list while it was being checked ended no check", async () => {
+    vi.useFakeTimers();
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED, CHECKED, READY]))
+      .mockResolvedValueOnce(read([CHECKED, READY]))
+      .mockResolvedValue(read([READY]));
+    const { checked } = renderSection();
+    await pass(0);
+    await pass(3);
+    await pass(3);
+    expect([reads(), tiles().length, checked.mock.calls.length]).toEqual([3, 1, 0]);
+  });
+
+  it("revisionPhotosSection_failedRead_notTold: a read that fails tells nothing, whoever asked for it; after a command's, the next list that arrives is the first", async () => {
+    vi.mocked(getListingRevisionPhotos)
+      .mockResolvedValueOnce(read([RECEIVED, WAITING]))
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValueOnce(NETWORK)
+      .mockResolvedValueOnce(read([READY]));
+    const { checked } = renderSection();
+    await settle();
+    pageReread();
+    await settle();
+    press("Remove photo 2");
+    await settle();
+    press(p.retry);
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([4, 0]);
+    // READY is another photo than the one that was being checked: only "no earlier list" tells the page of it.
+    press(p.retry);
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([5, 1]);
+  });
+
+  it("revisionPhotosSection_noPhoto_notTold: a list without a photo tells nothing", async () => {
+    vi.mocked(getListingRevisionPhotos).mockResolvedValue(read([]));
+    const { checked } = renderSection();
+    await settle();
+    pageReread();
+    await settle();
+    expect([reads(), checked.mock.calls.length]).toEqual([2, 0]);
   });
 });

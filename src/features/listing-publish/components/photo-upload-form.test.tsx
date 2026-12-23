@@ -60,6 +60,7 @@ const item = (status: ListingPhotoItem["status"]): ListingPhotoItem => ({
   addedAt: "2026-12-21T03:00:00Z",
   uploadDeadline: null,
   sizeBytes: 4,
+  cover: false,
 });
 type Answer = ApiResult<ListingPhotoItem>;
 const CREATED: Answer = { ok: true, status: 201, replayed: false, data: item("AWAITING_CONTENT") };
@@ -324,6 +325,44 @@ describe("PhotoUploadForm (listing-publish E06-S11, spec section 6, S11-AC-14, E
       expect(second.uploadKey).not.toBe(first.uploadKey);
       expect(vi.mocked(uploadPhotoContent).mock.lastCall?.[0].file).toBe(other);
       expect(onReceived).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { status: 503, code: "MEDIA_INTAKE_PAUSED", sentence: "Photo upload is paused. Reload this page later." },
+    {
+      status: 409,
+      code: "ADVERTISING_RIGHT_OFF",
+      sentence: "This unit may not be advertised now, so no photo can be added. Check the brokerage agreement.",
+    },
+    { status: 409, code: "PHOTO_NOT_REUSABLE", sentence: "This photo was not accepted earlier and cannot be used again. Choose another photo." },
+  ])(
+    "photoUploadForm_newRefusals_sentenceValuesAndKeyKept: $code of the record and of the file: its sentence, every value kept, and the next send repeats the same photo under the same key (listing-publish E06-S13, S13-AC-5, AC-13, AC-16)",
+    async ({ status, code, sentence }) => {
+      vi.mocked(createListingPhoto).mockResolvedValueOnce(refused(status, code));
+      vi.mocked(uploadPhotoContent).mockResolvedValueOnce(refused(status, code));
+      const { onReceived, onEnded } = await renderForm();
+      complete();
+      type(p.form.caption, "Phòng khách");
+      // The first send is refused at its record, the second at its file, the third arrives.
+      for (const ended of [1, 2]) {
+        send();
+        await settle();
+        expect(screen.getByRole("alert").textContent).toBe(sentence);
+        expect([onEnded.mock.calls.length, onReceived.mock.calls.length]).toEqual([ended, 0]);
+        expect([
+          select(p.form.photographer).value,
+          field(p.form.capturedOn).value,
+          select(p.form.spaceLabel).value,
+          field(p.form.caption).value,
+          ...[p.form.takenAtUnit, p.form.unitUnoccupied, p.form.takenWhilePermitted].map((label) => statement(label).checked),
+        ]).toEqual([CALLER.userId, TODAY, "LIVING_ROOM", "Phòng khách", true, true, true]);
+      }
+      send();
+      await settle();
+      expect(onReceived).toHaveBeenCalledTimes(1);
+      const [first, ...later] = bodies();
+      expect(later).toEqual([first, first]);
     },
   );
 

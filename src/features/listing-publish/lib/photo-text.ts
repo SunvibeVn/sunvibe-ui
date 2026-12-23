@@ -3,6 +3,7 @@ import type { ApiResult } from "@/features/auth/client";
 import type { ListingPhotoItem } from "../types";
 
 import type { PhotoProblem, PhotoStatement, SpaceLabel } from "./photo-form";
+import type { PhotoImageState } from "./photo-image-flow";
 import { answerKey, answerOf, type ListingKey } from "./revision-text";
 
 // Codes of a revision's photos (listing-publish E06-S11, spec section 6, E06S11-D17) to the keys of
@@ -75,6 +76,10 @@ const REFUSAL_KEYS: Readonly<Record<string, ListingKey>> = {
   MEDIA_UPLOAD_EXPIRED: "photos.refusals.MEDIA_UPLOAD_EXPIRED",
   PHOTO_SAME_AS_SURVEY: "photos.refusals.PHOTO_SAME_AS_SURVEY",
   PHOTO_SAME_AS_OTHER_PROPERTY: "photos.refusals.PHOTO_SAME_AS_OTHER_PROPERTY",
+  MEDIA_INTAKE_PAUSED: "photos.refusals.MEDIA_INTAKE_PAUSED",
+  ADVERTISING_RIGHT_OFF: "photos.refusals.ADVERTISING_RIGHT_OFF",
+  PHOTO_NOT_REUSABLE: "photos.refusals.PHOTO_NOT_REUSABLE",
+  PHOTO_LIST_CHANGED: "photos.refusals.PHOTO_LIST_CHANGED",
 };
 
 /** The entries of a 422 `PHOTO_DETAILS_REFUSED`, by their `field`. */
@@ -123,6 +128,20 @@ export function photoNoteKey(item: ListingPhotoItem): ListingKey | null {
   }
 }
 
+/** Why a photo's image is not shown (listing-publish E06-S13, spec section 6); null while it is read and when it is there. */
+export function photoImageKey(image: PhotoImageState | null): ListingKey | null {
+  switch (image?.kind) {
+    case "budget":
+      return "photos.images.budget";
+    case "unshowable":
+      return "photos.images.unshowable";
+    case "unavailable":
+      return "photos.images.unavailable";
+    default:
+      return null;
+  }
+}
+
 /** One of the three statements beside its checkbox. */
 export function statementKey(statement: PhotoStatement): ListingKey {
   return STATEMENT_KEYS[statement];
@@ -137,8 +156,8 @@ export function photoProblemKey(code: string): ListingKey {
 export type PhotoAnswer = Exclude<ApiResult<unknown>, { ok: true }>;
 
 /**
- * The sentences of a refused upload or removal (spec section 6), read by status, `code` and the entries' `field`, never
- * by message (ADR-010): one per entry of refused details, in the server's order; the photo codes' own sentence; for any
+ * The sentences of a refused upload, removal or arrangement (spec section 6), read by status, `code` and the entries'
+ * `field`, never by message (ADR-010): one per entry of refused details, in the server's order; the photo codes' own sentence; for any
  * other code the sentence the revision's commands read. None for a session answer, which the session screens show.
  */
 export function photoRefusalKeys(answer: PhotoAnswer): ListingKey[] {
