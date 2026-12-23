@@ -52,7 +52,7 @@ const INSTALLS = ["npm ci --ignore-scripts --allow-git=none", "npx playwright in
 
 test("CI installs packages without their install scripts", () => {
   const commands = workflows.flatMap(({ name, text }) =>
-    [...text.replace(/^\s*#.*$/gm, "").matchAll(/(?<![\w.-])(?:(?:npm|npx|pnpm|bunx?|corepack) |yarn\b)[^\n&|;]*/g)].map(
+    [...text.replace(/^\s*#.*$/gm, "").matchAll(/(?<![\w.-])(?:(?:p?npm|p?npx|bunx?|corepack) |yarn\b)[^\n&|;]*/g)].map(
       ([command]) => ({ name, command: command.trim() }),
     ),
   );
@@ -86,18 +86,20 @@ test("no installed package has a script or a native build the lockfile does not 
   const found = installed.filter(({ path }) => {
     const { scripts = {} } = JSON.parse(readFileSync(join(ROOT, path, "package.json"), "utf8"));
     const script = scripts.preinstall ?? scripts.install ?? scripts.postinstall;
-    return script !== undefined || existsSync(join(ROOT, path, "binding.gyp"));
+    return script !== undefined || readdirSync(join(ROOT, path)).some((file) => file.toLowerCase() === "binding.gyp");
   });
   const names = found.map(({ name, entry }) => `${name}@${entry.version}`);
   assert.deepEqual(names.filter((name) => !REVIEWED_SCRIPTS.includes(name)), []);
 });
 
-// So the name and version above are those of the package npm downloads. A bundled package is part of its parent's file.
+// So the name and version above are those of the package npm downloads. A bundled package
+// is part of its parent's file and names no source; one that names a source is checked, because npm downloads it.
 test("every dependency is the npm registry's package of that name and version", () => {
   const other = locked.filter(({ name, entry }) => {
     const file = `${name.split("/").at(-1)}-${entry.version}.tgz`;
     const expected = `https://registry.npmjs.org/${name}/-/${file}`;
-    return !entry.inBundle && (entry.resolved !== expected || !entry.integrity?.startsWith("sha512-"));
+    const bundled = entry.inBundle && entry.resolved === undefined;
+    return !bundled && (entry.resolved !== expected || !entry.integrity?.startsWith("sha512-"));
   });
   assert.deepEqual(other.map(({ path }) => path), []);
 });
