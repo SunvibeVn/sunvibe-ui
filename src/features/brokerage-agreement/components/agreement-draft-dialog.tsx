@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -28,16 +28,16 @@ type DraftDialogProps = {
   unitId: string;
   /** Null when the unit row is missing: the dialog says "A unit with no code". */
   unitCode: string | null;
-  /** Cancel, Esc, the backdrop or the close button: the section always closes the dialog. */
+  /** Cancel, Esc, the backdrop or the close button, while no create runs: the section closes the dialog. */
   onClose: () => void;
   /** A refusal: the section reads the eligibility again and keeps its list meanwhile (spec section 6). */
   onRefused: () => void;
 };
 
 /** What the last submit left on screen: the client checks' problems, or the answer of the server. */
-type DraftState = { problems: DraftProblems; outcome: DraftOutcome | null };
+type DraftState = { problems: DraftProblems; outcome: DraftOutcome | null; round: number };
 
-const INITIAL: DraftState = { problems: {}, outcome: null };
+const INITIAL: DraftState = { problems: {}, outcome: null, round: 0 };
 const EMPTY_FORM: DraftForm = { startDate: "", endDate: "" };
 
 const REFUSAL_TEXT = {
@@ -51,7 +51,8 @@ const REFUSAL_TEXT = {
  * "Draft an agreement" for one unit of the lead's basis (brokerage-agreement US-1, S2-D14): the unit, long-term rental,
  * the start and end dates. The period is checked here as the server checks it (BR-6) and nothing is sent while it
  * fails. "Create the draft" sends one request: it is disabled while the request runs, and a click meanwhile sends
- * nothing. A created draft moves to its page; every other answer keeps the dialog open with the dates typed.
+ * nothing; nothing closes the dialog meanwhile, so the answer is always read here. A created draft moves to its page;
+ * every other answer keeps the dialog open with the dates typed.
  */
 export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefused }: DraftDialogProps) {
   const t = useTranslations("BrokerageAgreement");
@@ -60,17 +61,20 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
 
   /** Set when a submit is pressed, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const messageRef = useRef<HTMLDivElement>(null);
 
   const [state, dispatch, pending] = useActionState(async (prev: DraftState): Promise<DraftState> => {
+    const round = prev.round + 1;
     try {
       const problems = draftProblems(form);
-      if (Object.keys(problems).length > 0) return { problems, outcome: null };
+      if (Object.keys(problems).length > 0) return { problems, outcome: null, round };
       const outcome = await submitDraft(draftBody(form, leadId, unitId));
       if (outcome.kind === "created") router.push(agreementPath(outcome.agreementId));
       else if (outcome.kind === "refused") onRefused();
-      return { problems: {}, outcome };
+      return { problems: {}, outcome, round };
     } catch {
-      return { ...prev, outcome: { kind: "failed" } };
+      return { problems: {}, outcome: { kind: "failed" }, round };
     } finally {
       sending.current = false;
     }
@@ -81,6 +85,13 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
     sending.current = true;
     dispatch();
   };
+
+  // After client problems or a date the server refused, the first date in error takes the focus; else the message does.
+  useEffect(() => {
+    if (state.round === 0 || state.outcome?.kind === "created") return;
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    (field ?? messageRef.current)?.focus();
+  }, [state]);
 
   const formId = useId();
   const startId = useId();
@@ -131,16 +142,19 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
   }
 
   const busy = pending || outcome?.kind === "created";
+  const close = () => {
+    if (!busy) onClose();
+  };
 
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={close}
       title={t("draft.title")}
       closeLabel={busy ? undefined : t("draft.cancel")}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={close}>
             {t("draft.cancel")}
           </Button>
           <Button type="submit" form={formId} pending={pending} disabled={busy}>
@@ -149,8 +163,12 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
         </>
       }
     >
-      <form id={formId} action={submit} noValidate className="space-y-4">
-        {message}
+      <form ref={formRef} id={formId} action={submit} noValidate className="space-y-4">
+        {message !== null && (
+          <div ref={messageRef} tabIndex={-1} className="outline-none">
+            {message}
+          </div>
+        )}
         <div className="space-y-1 text-sm text-slate-800">
           <p className="break-words font-semibold">{t("draft.unit", { code: unitCode ?? t("eligibility.noCode") })}</p>
           <p>{t("draft.transactionType", { type: t("transactionType.LONG_TERM_RENT") })}</p>

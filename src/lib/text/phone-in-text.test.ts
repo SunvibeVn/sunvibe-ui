@@ -33,9 +33,9 @@ describe("containsPhoneNumber (survey BR-4, spec A-14)", () => {
     "0905‑123‑456",
     "0905—123—456",
     "0905−123−456",
-    "0905​123​456",
-    "0905­123­456",
-    "0905⁠123⁠456",
+    "0905\u200b123\u200b456",
+    "0905\u00ad123\u00ad456",
+    "0905\u2060123\u2060456",
   ])("finds a number split by dashes or invisible characters: %s", (text) => {
     expect(containsPhoneNumber(text)).toBe(true);
   });

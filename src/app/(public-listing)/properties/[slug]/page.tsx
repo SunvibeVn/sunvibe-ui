@@ -32,10 +32,14 @@ const NOT_FOUND_METADATA: Metadata = { title: vi.ListingDetail.notFound.title };
 
 /**
  * The site's own share images (src/app/opengraph-image.jpg, twitter-image.jpg), named again: a page that sets `openGraph`
- * and `twitter` drops the file-based images of the root, so the page sets the site image's URL (spec G-2's fallback,
- * BR-8). Never a listing image.
+ * and `twitter` drops the file-based images of the root, so the page sets the site image's URL, with the size and the
+ * text that Next reads from the files for the root's pages (spec G-2's fallback, BR-8). Never a listing image.
  */
-const SITE_SHARE_IMAGES = { openGraph: "/opengraph-image.jpg", twitter: "/twitter-image.jpg" } as const;
+const SHARE_IMAGE = { width: 1200, height: 630, alt: `${siteConfig.metadataName} logo` } as const;
+const SITE_SHARE_IMAGES = {
+  openGraph: { url: "/opengraph-image.jpg", ...SHARE_IMAGE },
+  twitter: { url: "/twitter-image.jpg", ...SHARE_IMAGE },
+} as const;
 
 export async function generateMetadata({ params }: PageProps<"/properties/[slug]">): Promise<Metadata> {
   // The switch first, before params are touched (E07S1-D11 (1)).

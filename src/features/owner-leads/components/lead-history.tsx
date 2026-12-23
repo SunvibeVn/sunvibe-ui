@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime, isClosedLeadStatus, type LeadActivity } from "@/features/lead-shared";
-import { tabDrafts, useDraft } from "@/features/lead-shared/client";
+import { tabDrafts, useDraft, useFocusHandover } from "@/features/lead-shared/client";
 import { historyActivityText } from "@/features/surveys";
 
 import type { CommandMessage } from "../lib/command-flow";
@@ -25,7 +25,6 @@ import { HistoryFailureNotice } from "./history-failure-notice";
 import { HistoryPagingPanel } from "./history-paging-panel";
 import { surveyRecordOf, useLeadDetail } from "./lead-detail-context";
 import { LeadStatusBadge } from "./lead-status-badge";
-import { useFocusHandover } from "./use-focus-handover";
 import type { LeadHistoryState } from "./use-lead-history";
 
 const HEAD = "px-3 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500";

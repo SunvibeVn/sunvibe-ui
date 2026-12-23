@@ -56,8 +56,8 @@ describe("freshness record schema (listing-publish E06-S3, E06S3-D4, D10, E06S3-
       noteCodes("a".repeat(501)),
       noteCodes(EMOJI.repeat(501)),
       noteCodes("a\u0000b"),
-      noteCodes("a​b"),
-      noteCodes("﻿a"),
+      noteCodes("a\u200bb"),
+      noteCodes("\ufeffa"),
     ]).toEqual([["noteTooLong"], ["noteTooLong"], ["noteCharacters"], ["noteCharacters"], ["noteCharacters"]]);
     expect(noteCodes("a".repeat(500))).toEqual([]);
     expect(noteCodes(EMOJI.repeat(500))).toEqual([]);

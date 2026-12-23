@@ -180,6 +180,20 @@ describe("AgreementDetailView, the stop section (brokerage-agreement E05-S8, spe
     ]);
   });
 
+  it("agreementDetailView_stopRefused_focusOnTheSentence: once the page is read again, the sentence that says why the stop was refused takes the focus, not the title (SV-313)", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(SUSPENDED));
+    vi.mocked(releaseAgreementSuspension).mockResolvedValueOnce(refused(403, "AGREEMENT_RELEASER_NOT_INDEPENDENT"));
+    renderView();
+    fireEvent.click(within(await stopSection()).getByRole("button", { name: "Lift the suspension" }));
+    fireEvent.change(within(dialog()).getByLabelText("Reason for lifting it"), { target: { value: "Checked." } });
+    const lift = within(dialog()).getByRole("button", { name: "Lift" });
+    lift.focus();
+    fireEvent.click(lift);
+
+    await waitFor(() => expect(getAgreement).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(NOT_INDEPENDENT));
+  });
+
   it("agreementDetailView_stopForbidden_changedSentenceAfterReread: a 403 FORBIDDEN reads This agreement changed after the reread, also when the new answer offers no stop", async () => {
     vi.mocked(getAgreement)
       .mockResolvedValueOnce(answered(ACTIVE))

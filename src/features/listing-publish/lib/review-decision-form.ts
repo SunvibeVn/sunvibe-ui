@@ -65,7 +65,7 @@ export function photosMissing(values: DecisionFormValues): boolean {
   return values.outcome === "NEEDS_CHANGES" && values.changeReasons.includes(PHOTO_NOT_ACCEPTED) && (values.notAcceptedPhotoIds ?? []).length === 0;
 }
 
-/** The note's counter:code points of the note as the server stores it (NFC, CR LF and CR as LF, trimmed). */
+/** The note's counter: code points of the note as the server stores it (NFC, CR LF and CR as LF, trimmed). */
 export function noteCount(note: string): number {
   const normalized = normalizedNote(note);
   return normalized === null ? 0 : [...normalized].length;

@@ -76,7 +76,7 @@ describe("the fee section's values, checks and request part (brokerage-agreement
     expect(texts(setFormulaValue(free, "formula", "freeReason", "x".repeat(501)))).toEqual({
       "formula.freeReason": f.errors.freeReason,
     });
-    for (const hidden of ["\u0000", "\u007f", "\u0085", "‮", "⁦", "‎", "\t"]) {
+    for (const hidden of ["\u0000", "\u007f", "\u0085", "\u202e", "\u2066", "\u200e", "\t"]) {
       expect(texts(setFormulaValue(free, "formula", "freeReason", `First${hidden}unit`))).toEqual({
         "formula.freeReason": f.errors.freeReasonCharacters,
       });

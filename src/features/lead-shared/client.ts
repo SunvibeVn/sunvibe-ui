@@ -1,6 +1,7 @@
 // Public entry point for Client Components: what the workspace keeps in the memory of this tab (the drafts, the list's
-// one-shot notice, the last list URL), and the session coming back after an outage. The root layout never imports this
-// file: see session-sync.ts.
+// one-shot notice, the last list URL), the session coming back after an outage, the notice of a page that could not be
+// read, and the focus of a button that leaves the page. The root layout never imports this file: see session-sync.ts.
+export { ReadFailureNotice } from "./components/read-failure-notice";
 export {
   createTabMemory,
   type DraftKey,
@@ -15,4 +16,5 @@ export {
   writeFormDraft,
 } from "./lib/drafts";
 export type { ListFlashKind } from "./lib/list-flash";
+export { useFocusHandover } from "./lib/use-focus-handover";
 export { useSessionReturn } from "./lib/use-session-return";

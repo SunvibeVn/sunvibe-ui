@@ -349,6 +349,30 @@ describe("CodeLookupPanel (listing-detail E07-S15b, US-12, spec sections 2.3 to 
     expect(container.querySelector("form")).toBeNull();
   });
 
+  it("codeLookupPanel_typedCode_neverInAddressHistoryStorage: typing, a Find and its answer write no storage, move no history and leave the address as it was (E07S15b-D16, SV-379)", async () => {
+    const spies = [
+      vi.spyOn(Storage.prototype, "setItem"),
+      vi.spyOn(window.history, "pushState"),
+      vi.spyOn(window.history, "replaceState"),
+    ];
+    const before = { address: window.location.href, cookie: document.cookie, title: document.title };
+    try {
+      const lookup = vi.fn<Lookup>();
+      render(panelTree(lookup));
+      await lookUp("TD-2222-2222", NO_MATCH, lookup);
+      await lookUp("https://example.test/properties/x-td-3333-3333", OWNER_REQUEST, lookup);
+      await lookUp("TD-7K3M-Q9TX", found(), lookup);
+      expect(within(region()).getByRole("link", { name: "Open listing" })).toBeTruthy();
+
+      expect(lookup).toHaveBeenCalledTimes(3);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      expect({ local: localStorage.length, session: sessionStorage.length }).toEqual({ local: 0, session: 0 });
+      expect({ address: window.location.href, cookie: document.cookie, title: document.title }).toEqual(before);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("codeLookupPanel_hiddenWithAnswer_clearedWhenShown: a route hidden with an answer shows again as on a first visit", async () => {
     const lookup = vi.fn<Lookup>();
     const { rerender } = render(panelTree(lookup));

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,9 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the next one. Every read is one opening that the
  * server logs (S2-D9): one on mount, one per "Try again", one after a save, a lock, a record of the signed agreement or of
  * "Owner did not sign", a new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a
- * termination or a cancellation, E05-S8) or a "Reload".
+ * termination or a cancellation, E05-S8) or a "Reload". The control pressed is gone after such a read: the sentence that says
+ * why it was read takes the focus, else the page's title, or the answer of a read that failed; "Edit the draft" takes it
+ * after Cancel (SV-313).
  */
 export function AgreementDetailView({
   agreementId,
@@ -70,6 +72,15 @@ export function AgreementDetailView({
   /** The code of a refused stop (E05S8-P15): kept across the read it causes, so its sentence shows after it. */
   const [stopChanged, setStopChanged] = useState<string | null>(null);
   const versionsId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  /** The sentence that says why the page was read again (one at a time), and the answer of a read without an agreement. */
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
+  /** Where the focus goes once the read has answered or the form closed, when the control that had it is gone. */
+  const landing = useRef<"answer" | "edit" | null>(null);
+  /** Next hides the route: an answer that comes meanwhile moves no focus when the route shows again. */
+  const hidden = useRef(false);
 
   useEffect(() => {
     let dropped = false;
@@ -81,10 +92,22 @@ export function AgreementDetailView({
     };
   }, [agreementId, attempt]);
 
+  // The first read of the page moves no focus, and a person who went on elsewhere meanwhile keeps their place.
+  useEffect(() => {
+    if (model.kind === "loading" || landing.current === null) return;
+    const answer = noticeRef.current ?? titleRef.current ?? failureRef.current;
+    const target = landing.current === "edit" ? editRef.current : answer;
+    landing.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) target?.focus();
+  }, [model, editing]);
+
   // Next keeps this route hidden (Activity): nothing of the agreement stays in it, the edit form and its values
   // included, and the next read starts as the first.
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    hidden.current = false;
+    return () => {
+      hidden.current = true;
+      landing.current = null;
       setModel(LOADING);
       setEditing(false);
       setHistoryOpen(false);
@@ -92,13 +115,17 @@ export function AgreementDetailView({
       setStillPending(false);
       setActivationChanged(null);
       setStopChanged(null);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const retry = () => {
+    if (!hidden.current) landing.current = "answer";
     setModel(LOADING);
     setAttempt((count) => count + 1);
+  };
+  const cancelEdit = () => {
+    landing.current = "edit";
+    setEditing(false);
   };
   // A saved or sent draft, a new draft, an activation or a refusal, or a "Reload": leave edit mode, close the send
   // dialog and read the agreement again.
@@ -138,19 +165,23 @@ export function AgreementDetailView({
       );
     case "not-found":
       return (
-        <Alert tone="info">
-          <p>{t("detail.notFound")}</p>
-        </Alert>
+        <div ref={failureRef} tabIndex={-1} className="outline-none">
+          <Alert tone="info">
+            <p>{t("detail.notFound")}</p>
+          </Alert>
+        </div>
       );
     case "error":
       return (
         <div className="space-y-3">
-          <Alert tone="error">
-            <p>{t("detail.loadFailed")}</p>
-            {model.correlationId !== undefined && (
-              <p className="mt-1 text-xs">{t("detail.supportCode", { correlationId: model.correlationId })}</p>
-            )}
-          </Alert>
+          <div ref={failureRef} tabIndex={-1} className="outline-none">
+            <Alert tone="error">
+              <p>{t("detail.loadFailed")}</p>
+              {model.correlationId !== undefined && (
+                <p className="mt-1 text-xs">{t("detail.supportCode", { correlationId: model.correlationId })}</p>
+              )}
+            </Alert>
+          </div>
           <Button variant="secondary" onClick={retry}>
             {t("detail.retry")}
           </Button>
@@ -169,7 +200,7 @@ export function AgreementDetailView({
                   dataVersion={dataVersion}
                   version={draft}
                   onSaved={reread}
-                  onCancel={() => setEditing(false)}
+                  onCancel={cancelEdit}
                   onReload={reread}
                 />
               ),
@@ -178,7 +209,9 @@ export function AgreementDetailView({
       return (
         <div className="space-y-4">
           <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-            <h1 className="text-xl font-semibold text-slate-900">{t("detail.title")}</h1>
+            <h1 ref={titleRef} tabIndex={-1} className="text-xl font-semibold text-slate-900 focus:outline-none">
+              {t("detail.title")}
+            </h1>
             <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-slate-500">{t("detail.status")}</dt>
@@ -213,7 +246,11 @@ export function AgreementDetailView({
           </div>
           {advertising !== undefined && <AdvertisingPanel model={advertising} />}
           {belowAdvertising}
-          {stopChanged !== null && <Alert tone="info">{t(stopErrorKey(stopChanged))}</Alert>}
+          {stopChanged !== null && (
+            <div ref={noticeRef} tabIndex={-1} className="outline-none">
+              <Alert tone="info">{t(stopErrorKey(stopChanged))}</Alert>
+            </div>
+          )}
           {stop !== undefined && (
             <AgreementStopSection
               agreementId={agreementId}
@@ -244,7 +281,7 @@ export function AgreementDetailView({
               </h2>
               {canEditDraft && draftEditor === undefined && (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" className="px-4 py-2" onClick={() => setEditing(true)}>
+                  <Button ref={editRef} variant="secondary" className="px-4 py-2" onClick={() => setEditing(true)}>
                     {t("edit.open")}
                   </Button>
                   <Button className="px-4 py-2" onClick={() => setConfirmingSend(true)}>
@@ -253,8 +290,11 @@ export function AgreementDetailView({
                 </div>
               )}
             </div>
-            {stillPending && <Alert tone="info">{t("newDraft.pending")}</Alert>}
-            {activationChanged !== null && <Alert tone="info">{t(activationChanged)}</Alert>}
+            {(stillPending || activationChanged !== null) && (
+              <div ref={noticeRef} tabIndex={-1} className="outline-none">
+                <Alert tone="info">{t(activationChanged ?? "newDraft.pending")}</Alert>
+              </div>
+            )}
             {activation?.kind === "waiting" && (
               <p className="text-sm text-slate-700">
                 {t("activation.waiting", { time: format.dateTime(new Date(activation.activateBy), TIME_FORMAT) })}

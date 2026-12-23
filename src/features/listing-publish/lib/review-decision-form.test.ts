@@ -115,7 +115,7 @@ describe("review decision form (listing-publish E06-S4, spec section 6, E06S4-D6
   });
 });
 
-describe("review decision form and the photos (listing-publish E06-S13, spec section 6, E06S13-P21, S13-AC-11)", () => {
+describe("review decision form and the photos (listing-publish E06-S13, spec section 6, E06S13-P21, S13-AC-12)", () => {
   /** A return that names photos P2 and P1, with what was ticked for the other outcomes. */
   const NAMING: DecisionFormValues = { ...FILLED, outcome: "NEEDS_CHANGES", changeReasons: ["PHOTO_NOT_ACCEPTED", "OTHER"], notAcceptedPhotoIds: ["P1", "P2"] };
 

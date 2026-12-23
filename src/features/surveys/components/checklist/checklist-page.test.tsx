@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ApiResult, englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
 import { A, B, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
@@ -671,6 +672,70 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     expect(screen.queryByText(en.Session.forbiddenNotice)).toBeNull();
   });
 
+  it("firstReadNotAnswered_saysSo_withItsCode_andTryAgainOpensTheChecklist", async () => {
+    server.override = (request) => (isRead(request) ? refuse(503) : null);
+    await openChecklist(() => screen.findByText(en.OwnerLeads.checklist.page.loadFailed));
+    expect(document.body.textContent).toBe(
+      [en.OwnerLeads.checklist.page.backToLead, en.OwnerLeads.checklist.page.loadFailed, "Support code: c-refused", en.OwnerLeads.errors.retry].join(""),
+    );
+    server.override = null;
+    await retry();
+    expect(await screen.findByLabelText("Take photo")).toBeTruthy();
+    expect(screen.queryByText(en.OwnerLeads.checklist.page.loadFailed)).toBeNull();
+  });
+
+  /** The notice, or the message of a read that failed, with the element that takes the focus around it. */
+  const focusTarget = () => screen.getByText(en.Session.forbiddenNotice).closest('[tabindex="-1"]');
+
+  it("laterRead_theFocusGoesToTheNotice_whenWhatHeldItIsGone", async () => {
+    await openChecklist();
+    note().focus();
+    await saveRefusedWithTheRead();
+    await waitFor(() => expect(document.activeElement).toBe(focusTarget()));
+    expect(focusTarget()).not.toBeNull();
+  });
+
+  it.each([
+    [403, en.Session.forbiddenNotice],
+    [503, en.OwnerLeads.checklist.page.loadFailed],
+  ])("tryAgain_whileItReads_saysSo_andASecond%sIsReadOutAgain", async (status, message) => {
+    const waiting: (() => void)[] = [];
+    server.override = (request) => (isRead(request) ? refuse(status) : null);
+    await openChecklist(() => screen.findByText(message));
+    server.override = (request) => (isRead(request) ? new Promise((resolve) => waiting.push(() => resolve(json(status, { code: "X" })))) : null);
+    const alert = screen.getByRole("alert");
+    const button = screen.getByRole("button", { name: en.OwnerLeads.errors.retry });
+    button.focus();
+    await retry();
+    expect([button.textContent, button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([
+      en.OwnerLeads.checklist.page.loading,
+      "true",
+      "true",
+    ]);
+    // Another press sends nothing, and the button keeps the focus.
+    await act(async () => void fireEvent.click(button));
+    expect(waiting).toHaveLength(1);
+    expect(document.activeElement).toBe(button);
+
+    await act(async () => waiting[0]());
+    await waitFor(() => expect(button.textContent).toBe(en.OwnerLeads.errors.retry));
+    expect([button.getAttribute("aria-busy"), button.getAttribute("aria-disabled")]).toEqual([null, null]);
+    expect(screen.getByRole("alert").textContent).toContain(message);
+    expect(screen.getByRole("alert")).not.toBe(alert);
+    runPendingEffects();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it.each([403, 503])("tryAgain_thatWorksAfterA%s_handsTheFocusToTheTitle", async (status) => {
+    server.override = (request) => (isRead(request) ? refuse(status) : null);
+    await openChecklist(() => screen.findByRole("button", { name: en.OwnerLeads.errors.retry }));
+    screen.getByRole("button", { name: en.OwnerLeads.errors.retry }).focus();
+    server.override = null;
+    await retry();
+    const title = await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
   it("laterRead_takesTheChecklistOffThePage_andTryAgainBringsTheEditsBack_withoutTheSentenceOfTheSave", async () => {
     await openChecklist();
     await saveRefusedWithTheRead();
@@ -973,6 +1038,19 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
 
   beforeEach(() => {
     full = [];
+    // The API client copies its request on the way to `fetch`. In Node a copy's signal hears of an abort only while both
+    // the copy and the request it was made from are in memory, and nothing holds them once the client waits: a garbage
+    // collection, likelier in a long run, left the signal here silent for good.
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      "Request",
+      class extends Request {
+        constructor(...args: ConstructorParameters<typeof Request>) {
+          super(...args);
+          requests.push(this);
+        }
+      },
+    );
     let made = 0;
     vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:photo-${++made}`);
     vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);

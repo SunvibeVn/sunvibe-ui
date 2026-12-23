@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -40,7 +40,13 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { ReactElement } from "react";
 
 import type { ListingCompanyContact } from "@/config/public-env";
-import { decideListingPage, ListingContactPanel, lookupListing, type PublicListing } from "@/features/listing-detail";
+import {
+  decideListingPage,
+  ListingContactPanel,
+  listingMetadata,
+  lookupListing,
+  type PublicListing,
+} from "@/features/listing-detail";
 
 import ListingPage, { ensureStatic, generateMetadata, generateStaticParams, instant } from "./page";
 
@@ -65,6 +71,15 @@ function props(): ListingPageProps {
     params: new TrackedParams((resolve) => resolve({ slug: "td-2222-2222" })),
     searchParams: Promise.resolve({}),
   };
+}
+
+/** The size a JPEG file states in its frame header (SOF0 to SOF2). */
+function jpegSize(file: Buffer): { width: number; height: number } {
+  for (let at = 2; at < file.length; at += 2 + file.readUInt16BE(at + 2)) {
+    const marker = file[at + 1];
+    if (marker >= 0xc0 && marker <= 0xc2) return { width: file.readUInt16BE(at + 7), height: file.readUInt16BE(at + 5) };
+  }
+  throw new Error("no frame header");
 }
 
 describe("the listing route (listing-detail E07-S1 spec E07S1-D11, E07S1-P4, E07S1-P9)", () => {
@@ -122,6 +137,22 @@ describe("the listing route (listing-detail E07-S1 spec E07S1-D11, E07S1-P4, E07
     expect(paramsRead).toBe(true);
     expect(decideListingPage).toHaveBeenCalledWith({ enabled: true, segment: "td-2222-2222", lookup: lookupListing });
     expect(notFound).not.toHaveBeenCalled();
+  });
+
+  it("listingMetadata_shown_siteShareImagesAsTheirFiles: a shown listing's share images are the site's files, with the size and the text those files hold (spec G-2, BR-8, SV-350)", async () => {
+    vi.mocked(decideListingPage).mockResolvedValue({ kind: "show", listing: { code: "TD-7K3M-Q9TX" } as PublicListing });
+    vi.mocked(listingMetadata).mockReturnValue({ title: "T", description: "D", canonicalPath: "/properties/x" });
+
+    const metadata = await generateMetadata(props());
+
+    for (const [name, images] of [
+      ["opengraph-image", metadata.openGraph?.images],
+      ["twitter-image", metadata.twitter?.images],
+    ] as const) {
+      const size = jpegSize(readFileSync(`src/app/${name}.jpg`));
+      const alt = readFileSync(`src/app/${name}.alt.txt`, "utf8").trim();
+      expect(images).toEqual([{ url: `/${name}.jpg`, ...size, alt }]);
+    }
   });
 
   it("listingRoute_redirect_permanentToCanonical", async () => {

@@ -28,7 +28,7 @@ type PhotoTileListProps = {
 export function PhotoTileList({ listingId, tiles, serving, labelledBy, actions }: PhotoTileListProps) {
   const t = useTranslations("ListingPublish");
   const showable = tiles.filter((tile) => tile.showable);
-  const { imageOf, want, budgetUsed } = usePhotoImages(
+  const { imageOf, want, forget, budgetUsed } = usePhotoImages(
     listingId,
     showable.map((tile) => tile.photoId),
     serving,
@@ -41,6 +41,10 @@ export function PhotoTileList({ listingId, tiles, serving, labelledBy, actions }
   const open = (photoId: string) => {
     setOpenId(photoId);
     want(photoId, "preview");
+  };
+  const close = () => {
+    setOpenId(null);
+    forget();
   };
   return (
     <div className="space-y-3">
@@ -60,7 +64,7 @@ export function PhotoTileList({ listingId, tiles, serving, labelledBy, actions }
           />
         ))}
       </ul>
-      {opened !== undefined && <PhotoPreviewDialog tile={opened} image={imageOf(opened.photoId, "preview")} onClose={() => setOpenId(null)} />}
+      {opened !== undefined && <PhotoPreviewDialog tile={opened} image={imageOf(opened.photoId, "preview")} onClose={close} />}
     </div>
   );
 }
