@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
+import { createTabMemory } from "@/features/lead-shared/client";
 import type { FieldError } from "@/lib/api";
 
 import type { LeadNoteResult } from "../types";
 import { submitNote, type NoteFlowDeps } from "./note-flow";
+import { createNoteKeys } from "./note-key-state";
 
 const http = (status: number, code?: string, fieldErrors: FieldError[] = [], correlationId?: string): ApiResult<LeadNoteResult> => ({
   ok: false,
@@ -24,6 +26,7 @@ function deps(reply: ApiResult<LeadNoteResult>) {
       calls.push({ leadId, input });
       return reply;
     },
+    keys: { keyFor: () => "key-0001", drop: () => undefined },
   };
   return { calls, flowDeps };
 }
@@ -76,7 +79,8 @@ describe("submitNote (US-5, C-36, W11-31, W11-36)", () => {
 
   it("any other 409 is a concurrent change (draft kept)", async () => {
     const { flowDeps } = deps(http(409, "CONCURRENT_MODIFICATION"));
-    expect(await submitNote({ leadId: "L1", note: "a", nextAction: "" }, flowDeps)).toEqual({ kind: "stale" });
+    expect(await submitNote({ leadId: "L1", note: "a", nextAction: "2026-10-18T09:05" }, flowDeps)).toEqual({ kind: "stale" });
+    expect(await submitNote({ leadId: "L1", note: "a", nextAction: "" }, deps(http(409, "OTHER")).flowDeps)).toEqual({ kind: "stale" });
   });
 
   it("404 means the lead is gone for this user (C-37)", async () => {
@@ -124,5 +128,111 @@ describe("submitNote (US-5, C-36, W11-31, W11-36)", () => {
     expect(
       await submitNote({ leadId: "L1", note: "a", nextAction: "" }, deps({ ok: false, kind: "signed-out" }).flowDeps),
     ).toEqual({ kind: "failed" });
+  });
+});
+
+/** A server that keeps notes by key as the API does; `lost` saves the next note and loses its answer. */
+function noteServer() {
+  const saved = new Map<string, string>();
+  const sent: string[] = [];
+  const state: { next: ApiResult<LeadNoteResult> | "lost" | null } = { next: null };
+  let made = 0;
+  const { drafts } = createTabMemory();
+  const flowDeps: NoteFlowDeps = {
+    addNote: async (_leadId, { note }, key) => {
+      sent.push(key);
+      const { next } = state;
+      state.next = null;
+      if (next !== null && next !== "lost") return next;
+      const replayed = saved.has(key);
+      if (!replayed) saved.set(key, note);
+      return next === "lost" ? { ok: false, kind: "network" } : { ok: true, data: created, status: 201, replayed };
+    },
+    keys: createNoteKeys(drafts, { userId: "U1", leadId: "L1" }, () => `key-${(made += 1)}`),
+  };
+  const send = (note: string) => submitNote({ leadId: "L1", note, nextAction: "" }, flowDeps);
+  return { saved, sent, state, send };
+}
+
+describe("submitNote, a note sent again (SV-245)", () => {
+  it("saves one note when the answer was lost and the person tries again", async () => {
+    const server = noteServer();
+    server.state.next = "lost";
+    expect(await server.send("called, no answer")).toEqual({ kind: "failed" });
+    expect(await server.send("called, no answer")).toEqual({ kind: "saved", result: created, replayed: true });
+    expect([...server.saved.values()]).toEqual(["called, no answer"]);
+  });
+
+  it("takes a text that differs only in the blanks around it as the same note", async () => {
+    const server = noteServer();
+    server.state.next = "lost";
+    await server.send("called");
+    await server.send(" called ");
+    expect(server.saved.size).toBe(1);
+  });
+
+  it("saves the same text twice when the first one was saved: the person means a second note", async () => {
+    const server = noteServer();
+    await server.send("called, no answer");
+    await server.send("called, no answer");
+    expect([...server.saved.values()]).toEqual(["called, no answer", "called, no answer"]);
+  });
+
+  it("sends a changed text under a new key", async () => {
+    const server = noteServer();
+    server.state.next = "lost";
+    await server.send("called");
+    expect((await server.send("called twice")).kind).toBe("saved");
+    expect([...server.saved.values()]).toEqual(["called", "called twice"]);
+  });
+
+  it.each([
+    ["network", { ok: false, kind: "network" }],
+    ["503", http(503)],
+    ["429", http(429)],
+    ["signed out", { ok: false, kind: "signed-out" }],
+    ["the earlier sending still runs", http(409, "CONCURRENT_MODIFICATION")],
+    ["the lead was closed", http(409, "INVALID_STATE_TRANSITION")],
+    ["404", http(404)],
+    ["400", http(400, "VALIDATION_FAILED")],
+  ] as const)("keeps the key after: %s", async (_name, answer) => {
+    const server = noteServer();
+    server.state.next = answer;
+    await server.send("a");
+    await server.send("a");
+    expect(server.sent).toEqual(["key-1", "key-1"]);
+  });
+
+  it("a key the server knows from another note: nothing was saved, the next sending has a new key", async () => {
+    const server = noteServer();
+    server.state.next = http(409, "IDEMPOTENCY_KEY_REUSED", [], "c-7");
+    expect(await server.send("a")).toEqual({ kind: "key-refused", correlationId: "c-7" });
+    expect((await server.send("a")).kind).toBe("saved");
+    expect(server.sent).toEqual(["key-1", "key-2"]);
+  });
+
+  it("says apart that the earlier sending still runs: nobody else changed the lead", async () => {
+    const server = noteServer();
+    server.state.next = http(409, "CONCURRENT_MODIFICATION", [], "c-8");
+    expect(await server.send("a")).toEqual({ kind: "still-saving", correlationId: "c-8" });
+  });
+});
+
+describe("submitNote, a late answer", () => {
+  it.each([
+    ["saved", { ok: true, data: created, status: 201, replayed: false }],
+    ["refused its key", http(409, "IDEMPOTENCY_KEY_REUSED")],
+  ] as const)("leaves the key of the note written since: the first one was %s", async (_name, answer) => {
+    const { drafts } = createTabMemory();
+    let made = 0;
+    const keys = createNoteKeys(drafts, { userId: "U1", leadId: "L1" }, () => `key-${(made += 1)}`);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const first = submitNote({ leadId: "L1", note: "a", nextAction: "" }, { addNote: () => gate.then(() => answer), keys });
+    // The page was left and opened again: the next note goes out before the answer of the first.
+    await submitNote({ leadId: "L1", note: "b", nextAction: "" }, { addNote: async () => ({ ok: false, kind: "network" }), keys });
+    release();
+    await first;
+    expect(keys.held()).toBe("key-2");
   });
 });

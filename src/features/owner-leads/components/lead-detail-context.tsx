@@ -15,8 +15,11 @@ export type { CommandSource } from "../lib/command-lock";
  * gets, and the lead's own commands. Only exists while a lead of the signed-in user is loaded.
  */
 export type LeadDetailController = Omit<SurveyPanelController, "setBusy"> & {
-  /** Applies the 201 of a note: appends `activity`, takes the lead fields, no reload. */
-  applyNoteResult(result: LeadNoteResult): void;
+  /**
+   * Applies the 201 of a note: appends `activity`, takes the lead fields, no reload. With `replayed` the entry is an
+   * earlier one: the History takes it from the `reload()` the caller makes, in its place.
+   */
+  applyNoteResult(result: LeadNoteResult, replayed?: boolean): void;
   /**
    * Applies the summary a 2xx assign or status change returned, so `version` is current even when the reload that
    * follows fails (spec 5.2). Call it before `reload()`.

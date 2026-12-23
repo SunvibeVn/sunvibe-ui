@@ -44,6 +44,11 @@ describe("collapseChecklistSaves (survey-checklist A-21)", () => {
     expect(rows[1].kind === "saves" && rows[1].entries).toEqual(entries.slice(1));
   });
 
+  it("numbers the rows from the first entry it is given, when older ones are not read yet (SV-055)", () => {
+    const rows = collapseChecklistSaves([{ type: "NOTE_ADDED" } as LeadActivity, save(), save(), save({ referenceId: "cl-3" })], 71);
+    expect(rows.map((row) => (row.kind === "saves" ? [row.firstNo, row.count] : row.rowNumber))).toEqual([71, [72, 2], 74]);
+  });
+
   it("reads the collapsed line in Vietnam time", () => {
     const [row] = collapseChecklistSaves([
       save({ occurredAt: "2026-10-24T02:05:00Z" }),

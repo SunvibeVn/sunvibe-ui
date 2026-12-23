@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Locator, type Page, test } from "@pla
 
 import { API_URL } from "../support/api";
 import { corsHeaders, expectSignedInAccount, headerAccountLink, REFRESH_PATH, storesHolding } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   type ApiCall,
   clickStatusBox,
@@ -17,6 +18,7 @@ import {
   entryActivity,
   entryStatus,
   header,
+  historyPath,
   historySection,
   isDetailCall,
   isListCall,
@@ -24,6 +26,7 @@ import {
   leadLink,
   leadRow,
   newStaffContext,
+  noteWriter,
   openEntry,
   openLead,
   PHONE,
@@ -48,14 +51,14 @@ import {
 
 // The SALE in the staff workspace: W11-20, W11-23, W11-27, W11-28, W11-30, W11-31, W11-37, W11-39, W11-41, W11-42,
 // W11-43 (spec 2026-10-18 5.7) in English, and W14-22, W14-24, W14-25, W14-26, W14-30, W14-31, W14-32, W14-33 (spec
-// 2026-10-22 5.6). Spec 5.8 budget: 1 sign-in; full loads of protected pages 4 of 8 (crafted list URL, unknown lead
-// id, lead L5, the Back after the sign-out; /account is reached by the login redirect, "/" is a public page and the L2
-// source is a plain HTTP fetch with no browser session); intake POSTs 0. One serial describe, one signed-in page; the
-// leads are opened by clicks.
+// 2026-10-22 5.6); the History in pages (SV-055) and a note sent again (SV-245). Spec 5.8 budget: 1 sign-in; full loads
+// of protected pages 4 of 8 (crafted list URL, unknown lead id, lead L5, the Back after the sign-out; /account is
+// reached by the login redirect, "/" is a public page and the L2 source is a plain HTTP fetch with no browser session);
+// intake POSTs 0. One serial describe, one signed-in page; the leads are opened by clicks.
 //
-// Fixtures: the file only adds two notes to L4. The SALE spec runs BEFORE the leader
-// and admin specs (playwright.workspace.config.ts) because they close L3, L4 and L8 and assign L1 to this SALE, which
-// would change the leads this SALE sees. Run BOTH seeds again before every `npm run e2e:workspace`.
+// Fixtures: the file only adds notes to L4 (two typed, then over a hundred for the pages). The SALE spec runs BEFORE the
+// leader and admin specs (playwright.workspace.config.ts) because they close L3, L4 and L8 and assign L1 to this SALE,
+// which would change the leads this SALE sees. Run BOTH seeds again before every `npm run e2e:workspace`.
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -503,6 +506,91 @@ test.describe("SALE in the workspace", () => {
     await expectListPage(page);
     await expect(cell(leadRow(page, L4), COL.lastUpdate)).toHaveText(noteTime as string);
     await expect(cell(leadRow(page, L4), COL.created)).toHaveText(TIME);
+  });
+
+  test("SV-055: a History of more than two pages opens with the newest 50 entries and loads the rest without a gap or a repeat", async () => {
+    const addNotes = await noteWriter(page, L4, () => openLead(page, L4));
+    const history = historySection(page);
+    const rows = history.locator("tbody tr");
+    const numbers = () => rows.evaluateAll((found) => found.map((row) => Number(row.querySelector("td")?.textContent)));
+    const upTo = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    await expect(cell(rows.first(), HCOL.no)).toHaveText("1");
+    const before = await rows.count();
+    const stamp = uniqueText("page");
+    await addNotes(upTo(1, 100).map((no) => `${stamp} #${no}`));
+    const total = before + 100;
+
+    await page.getByRole("link", { name: T.back }).click();
+    await expectListPage(page);
+    const from = calls.length;
+    await openLead(page, L4);
+    await expect(history.getByText(T.historyNewest(50, total))).toBeVisible();
+    expect(await numbers()).toEqual(upTo(total - 49, total));
+    await expect(cell(rows.last(), HCOL.activity)).toHaveText(`${stamp} #100`);
+    // Nothing is read ahead: every read of a page is written to the access log (a settle for the negative check).
+    await page.waitForTimeout(750);
+    const pageReads = () => calls.slice(from).filter(({ method, url }) => method === "GET" && url.pathname === historyPath(L4));
+    expect(pageReads(), "reads of the History when the lead opens").toHaveLength(1);
+
+    // By keyboard: the focus stays on the button while and after a page loads.
+    const older = history.getByRole("button", { name: T.historyOlder, exact: true });
+    await older.focus();
+    await page.keyboard.press("Enter");
+    await expect(history.getByText(T.historyNewest(100, total))).toBeVisible();
+    await expect(older).toBeFocused();
+    expect(await numbers()).toEqual(upTo(total - 99, total));
+
+    // Someone adds an entry while the page is open: the next page repeats nothing and the entry comes in.
+    await addNotes([`${stamp} meanwhile`]);
+    await page.keyboard.press("Enter");
+    const all = history.getByText(T.historyAll(total + 1));
+    await expect(all).toBeVisible();
+    // The button is gone; its focus is on the count.
+    await expect(older).toHaveCount(0);
+    await expect(all).toBeFocused();
+    expect(await numbers()).toEqual(upTo(1, total + 1));
+    await expect(cell(rows.first(), HCOL.activity)).toHaveText("Owner submitted the form");
+    await expect(cell(rows.last(), HCOL.activity)).toHaveText(`${stamp} meanwhile`);
+    const texts = await rows.locator("td:nth-child(3)").allInnerTexts();
+    expect(texts.filter((text) => text.startsWith(`${stamp} #`))).toEqual(upTo(1, 100).map((no) => `${stamp} #${no}`));
+  });
+
+  test("SV-245: a note whose answer is lost is saved once when it is sent again", async () => {
+    const history = historySection(page);
+    const text = uniqueText("answer lost");
+    await openEntry(page);
+    await entryActivity(page).fill(text);
+
+    // The API saves the note; its answer never reaches the page.
+    const path = `${API_URL}${historyPath(L4)}`;
+    let lost = 0;
+    await page.route(path, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const answer = await forwardRequest(route);
+      expect(answer.status(), "the note whose answer is lost").toBe(201);
+      lost += 1;
+      await route.abort();
+    });
+    try {
+      await saveEntry(page);
+      await expect(history.getByText(T.generic)).toBeVisible();
+    } finally {
+      await page.unroute(path);
+    }
+    expect(lost, "notes saved without an answer").toBe(1);
+    await expect(entryActivity(page)).toHaveValue(text);
+
+    await saveEntry(page);
+    await expect(history.getByText(T.entrySaved)).toBeVisible();
+    await expect(history.locator("tbody tr").filter({ hasText: text })).toHaveCount(1);
+    // The server holds it once too.
+    await page.getByRole("link", { name: T.back }).click();
+    await expectListPage(page);
+    await openLead(page, L4);
+    await expect(history.getByRole("button", { name: T.historyOlder, exact: true })).toBeVisible();
+    await expect(history.locator("tbody tr").filter({ hasText: text })).toHaveCount(1);
+    await page.getByRole("link", { name: T.back }).click();
+    await expectListPage(page);
   });
 
   test("W11-28 and W14-32: cards with the ten fields on a phone, the table on a desktop, the empty state, and the menu drawer's focus", async () => {
