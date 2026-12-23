@@ -179,6 +179,27 @@ describe("what goes by itself (survey-checklist AS-D2)", () => {
   });
 });
 
+describe("a number in a text (survey-checklist AS-D2, base spec A-11)", () => {
+  const COMPLETE = "call 0900 000 000";
+  const UNFINISHED = "call 0900 000 00";
+
+  it("pressed_completeNumber_isInvalid", () => {
+    const plan = pressedPlan(at("dimensions", { [NOTE_1]: COMPLETE, [NOTE_2]: "Attic" }), null);
+    expect(plan).toMatchObject({ kind: "invalid", problems: { "content.spaces.0.layoutNote": "phone" } });
+  });
+
+  it("pressed_unfinishedNumber_goes", () => {
+    const plan = pressedPlan(at("dimensions", { [NOTE_1]: UNFINISHED, [NOTE_2]: "Attic" }), null);
+    expect(plan.kind === "send" && spacesOf(plan.save).map((space) => space.layoutNote)).toEqual([UNFINISHED, "Attic"]);
+  });
+
+  it.each([false, true])("automatic_completeNumber_isInvalid_theOthersGo: leaving %s", (leaving) => {
+    const plan = automaticPlan(at("dimensions", { [NOTE_1]: COMPLETE, [NOTE_2]: "Attic" }), { ...NOW, leaving });
+    expect(sentKeys(plan)).toEqual([NOTE_2]);
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+  });
+});
+
 describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {
   it("automatic_correctionNeeded_waits_theOthersGo", () => {
     const plan = automaticPlan(at("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED"), [NOTE_2]: "Attic" }, { view: measuredByB() }), NOW);
