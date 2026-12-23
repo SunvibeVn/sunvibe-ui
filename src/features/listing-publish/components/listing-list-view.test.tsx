@@ -351,6 +351,21 @@ describe("ListingListView (listing-publish E06-S16a, US-7 AC-5, spec section 6, 
     expect(screen.queryByText(l.windowFilters)).toBeNull();
   });
 
+  it("listingListView_emptyWindow_noMatchSoFarAndNotice: an empty answer that has more but no cursor reads No match among the listings read so far. with the window notice, never that there is no listing, and offers no Load more (SV-375)", async () => {
+    vi.mocked(getListings).mockResolvedValue(answered(listOf([], true, null)));
+    for (const query of ["", "visible=false"]) {
+      address.query = query;
+      const view = renderView();
+      expect(await screen.findByText(l.noMatchSoFar)).toBeTruthy();
+      expect(screen.getByText(l.windowNotice)).toBeTruthy();
+      expect(screen.getByText(l.windowFilters)).toBeTruthy();
+      expect(screen.queryByText(l.empty)).toBeNull();
+      expect(screen.queryByText(l.emptyFiltered)).toBeNull();
+      expect(screen.queryByRole("button", { name: l.loadMore })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("listingListView_loadMoreCursorRefused_readsFirstAnswerAgain: a Load more answered 400 naming cursor reads the first answer again in place of the rows and says so", async () => {
     const fresh = item(3, "TD-9W4X-Y5ZA");
     vi.mocked(getListings)
@@ -367,6 +382,29 @@ describe("ListingListView (listing-publish E06-S16a, US-7 AC-5, spec section 6, 
     expect(rowCodes()).toEqual([fresh.code]);
     expect(queries()).toEqual([{ visible: false }, { visible: false, cursor: ITEM.listingId }, { visible: false }]);
     expect(screen.queryByText(l.loadFailed)).toBeNull();
+  });
+
+  it("listingListView_readAgainNotice_goneAfterAnotherFilter: the notice of a refused cursor belongs to that read: another filter and back reads the list anew without it (SV-375)", async () => {
+    vi.mocked(getListings)
+      .mockResolvedValueOnce(answered(listOf([ITEM], true, ITEM.listingId)))
+      .mockResolvedValueOnce(failed(400, [{ field: "cursor", message: "x" }]))
+      .mockResolvedValue(answered(listOf([ITEM])));
+    address.query = "visible=false";
+    const view = renderView();
+    fireEvent.click(await screen.findByRole("button", { name: l.loadMore }));
+    expect(await screen.findByText(l.readAgain)).toBeTruthy();
+
+    address.query = "";
+    view.rerender(viewTree());
+    await waitFor(() => expect(getListings).toHaveBeenCalledTimes(4));
+    await screen.findByRole("link", { name: ITEM.code });
+    expect(screen.queryByText(l.readAgain)).toBeNull();
+
+    address.query = "visible=false";
+    view.rerender(viewTree());
+    await waitFor(() => expect(getListings).toHaveBeenCalledTimes(5));
+    await screen.findByRole("link", { name: ITEM.code });
+    expect(screen.queryByText(l.readAgain)).toBeNull();
   });
 
   it("listingListView_loadMoreFails_keepsRowsRetriesSameCursor: any other failure of Load more keeps the rows, and Try again sends the same cursor", async () => {

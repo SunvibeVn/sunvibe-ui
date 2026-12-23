@@ -80,6 +80,8 @@ export function ListingListView() {
 
   // A new attempt reads the first answer again: "Try again", or a refused cursor, after which the notice says so.
   const [attempt, setAttempt] = useState<{ count: number; readAgainOf: string | null }>({ count: 0, readAgainOf: null });
+  // The notice is that read's only: once another filter is on screen it does not come back with the first one.
+  if (attempt.readAgainOf !== null && attempt.readAgainOf !== filterKey) setAttempt({ ...attempt, readAgainOf: null });
   const key = `${attempt.count}|${filterKey}`;
   const [read, setRead] = useState<Read | null>(null);
   const keyRef = useRef(key);
