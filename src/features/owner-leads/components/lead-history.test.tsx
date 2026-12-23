@@ -58,6 +58,8 @@ const server = {
   gate: null as Promise<void> | null,
   /** Holds the reads of the lead until it resolves. */
   leadGate: null as Promise<void> | null,
+  /** Holds the answers of the status changes until it resolves. */
+  statusGate: null as Promise<void> | null,
   /** "lost": the next note is saved and its answer lost; a code: it is refused with this 409. */
   nextNote: null as "lost" | "CONCURRENT_MODIFICATION" | "IDEMPOTENCY_KEY_REUSED" | null,
   /** The keys the notes came with, and the entry each one saved. */
@@ -139,12 +141,13 @@ async function answer(request: Request): Promise<Response> {
     const { toStatus } = (await request.json()) as { toStatus: LeadStatus };
     server.history.push({ ...entry(server.history.length + 1), type: "STATUS_CHANGED", note: undefined, fromStatus: server.status, toStatus });
     Object.assign(server, { status: toStatus, version: server.version + 1 });
+    await server.statusGate;
     return json(200, summary());
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     server.reads.push("lead");
-    if (server.lead !== 200) return json(server.lead, { code: "X" });
     await server.leadGate;
+    if (server.lead !== 200) return json(server.lead, { code: "X" });
     return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", activities: server.history, duplicateCandidates: [] });
   }
   return json(200, { items: [] });
@@ -208,6 +211,7 @@ beforeEach(() => {
     unknownCursor: false,
     gate: null,
     leadGate: null,
+    statusGate: null,
     nextNote: null,
     keys: [],
     saved: new Map(),
@@ -579,6 +583,22 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(document.body.textContent).not.toContain("SV-E2EA-AA2D");
   });
 
+  const REQUALIFY = { userId: USER, leadId: LEAD, form: "surveyRequalify" } as const;
+
+  it("forgets the requalification reason when the 403 of the History comes before the one of the lead (SV-158)", async () => {
+    let answerLead = (): void => undefined;
+    server.leadGate = new Promise<void>((resolve) => (answerLead = resolve));
+    Object.assign(server, { refuse: 403, lead: 403 });
+    tabDrafts.set(REQUALIFY, "typed");
+    render(page());
+    await screen.findByText(en.Session.forbiddenNotice);
+    await act(async () => answerLead());
+    // The answer of the lead has been handled once nothing more is on its way.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(line(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(tabDrafts.get(REQUALIFY)).toBeUndefined();
+  });
+
   it("reads the newest page once when React runs the effects twice (every read writes an access-log row)", async () => {
     render(<StrictMode>{page()}</StrictMode>);
     await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
@@ -753,6 +773,29 @@ describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
     await save();
     await waitFor(() => expect(server.keys).toHaveLength(2));
     expect(server.keys[1]).not.toBe(server.keys[0]);
+  });
+
+  it("keeps the key of a newer note when the status change sent before it answers late", async () => {
+    const { unmount } = await openLead();
+    await loseAnswer("called, no answer");
+    let answerStatus = (): void => undefined;
+    server.statusGate = new Promise<void>((resolve) => (answerStatus = resolve));
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await waitFor(() => expect(server.status).toBe("CONTACTED"));
+    unmount();
+    await openLead();
+    // Three entries, the note, the status change, and the new row, open with its text.
+    await waitFor(() => expect(rows()).toHaveLength(6));
+    await typeEntry("called again");
+    server.nextNote = "lost";
+    await save();
+    await screen.findByText(en.OwnerLeads.errors.generic);
+    const newer = keyHeld();
+    expect(newer).toContain("called again");
+    await act(async () => answerStatus());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(keyHeld()).toBe(newer);
   });
 
   it("forgets the key with a text that is discarded on a closed lead", async () => {

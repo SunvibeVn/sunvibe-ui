@@ -133,6 +133,16 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory]);
 
+  /** The user's role no longer opens leads: the notice, and the reason typed for a requalification, which cannot be sent, goes (SV-158). */
+  const showForbidden = useCallback(
+    (error: LeadUiError) => {
+      if (userId === null) return;
+      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+      setProblem({ userId, leadId, error });
+    },
+    [userId, leadId],
+  );
+
   const load = useCallback((): Promise<boolean> => {
     if (userId === null) return Promise.resolve(false);
     const mine = ++newest.current;
@@ -152,9 +162,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           leaveToList();
           break;
         case "forbidden":
-          // The user's role no longer opens leads: the reason typed for a requalification cannot be sent (SV-158).
-          tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
-          setProblem({ userId, leadId, error: failure });
+          showForbidden(failure);
           break;
         case "problem":
           setProblem({ userId, leadId, error: failure });
@@ -165,7 +173,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       }
       return false;
     });
-  }, [userId, leadId, leaveToList]);
+  }, [userId, leadId, leaveToList, showForbidden]);
 
   /**
    * Reads the survey block (spec 6.1). A 404 leaves for the list like the detail; the session states are answered by
@@ -214,10 +222,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
           setLoaded(null);
           setSurveyLoaded(null);
           forgetHistory();
-          setProblem({ userId, leadId, error });
+          showForbidden(error);
         }
       }),
-    [userId, leadId, leaveToList, forgetHistory],
+    [userId, leaveToList, forgetHistory, showForbidden],
   );
 
   /**

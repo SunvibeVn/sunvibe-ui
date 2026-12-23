@@ -28,11 +28,14 @@ const REASON = "The owner found damp behind the wardrobe";
 const DRAFT = { userId: USER, leadId: LEAD, form: "surveyRequalify" } as const;
 
 type Answer = { status: number; body?: unknown } | "never";
-/** `mark` answers the requalification, `survey` whether the block can be read, `allowed` whether it allows a mark. */
-const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true };
+/**
+ * `mark` answers the requalification, `survey` whether the block can be read, `allowed` whether it allows a mark. With
+ * `older` the History has an older page, which answers that status.
+ */
+const server = { mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null };
 
 async function answer(request: Request): Promise<Response> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const json = (status: number, body: unknown = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (pathname.endsWith("/auth/session/refresh")) {
@@ -44,6 +47,11 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith("/survey")) {
     const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
     return json(server.survey, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
+  }
+  if (pathname.endsWith("/activities") && server.older !== null) {
+    if (searchParams.has("cursor")) return json(server.older);
+    const newest = { type: "NOTE_ADDED", occurredAt: "2026-12-01T01:00:00Z", note: "called", actorUserId: USER };
+    return json(200, { items: [newest], totalElements: 2, hasMore: true, nextCursor: "2" });
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", activities: [], duplicateCandidates: [] });
@@ -98,7 +106,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true });
+  Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
   localStorage.clear();
@@ -153,6 +161,16 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
     expect(held()).toBeUndefined();
     expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
+  it("requalifyDraft_onlyAnOlderHistoryPageForbidden_isForgotten", async () => {
+    server.older = 403;
+    await openLead();
+    await fillRequalify();
+    expect(held()).toContain(REASON);
+    await act(async () => void fireEvent.click(await screen.findByText(en.OwnerLeads.history.older, { selector: "button" })));
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(held()).toBeUndefined();
   });
 
   it("requalifyDraft_answerLostAndBlockNotRead_goesWithTheReadThatAllowsNoMark", async () => {
