@@ -232,6 +232,13 @@ describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {
     expect(sentKeys(automaticPlan(at("dimensions", { [NOTE_1]: "Two" }, { viewer: B }), { ...NOW, focused: true }))).toEqual([NOTE_1]);
   });
 
+  it("automatic_finishedEditNeedsAnUnfinishedOne_holdsTheGroup", () => {
+    // P2 takes the code that P1 gives up, but P1 has no place yet and waits: alone, P2 would be a second "P1".
+    const space = (spaceId: string, code: string, location: string) => ({ spaceId, code, location, description: null });
+    const edits = { [unitKey.space(P1)]: space(P1, "P9", ""), [unitKey.space(P2)]: space(P2, "P1", "Floor 2") };
+    expect(automaticPlan(at("identification", edits), NOW)).toEqual({ save: null, held: { reason: "group", count: 1 } });
+  });
+
   it("automatic_otherNameTakenAway_theRestIsCheckedAgain", () => {
     // The second space took over the code of the first, which waits: without the first change two spaces share it.
     const space = (spaceId: string, code: string) => ({ spaceId, code, location: "Floor 1", description: null });
