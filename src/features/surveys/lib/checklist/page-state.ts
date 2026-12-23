@@ -119,12 +119,15 @@ export function pageFailureStep(error: ChecklistUiError): PageFailureStep {
   }
 }
 
-/** What the page shows: the view on screen and whether a 403 locked editing (spec 6.3). */
+/** What the page shows: the view on screen, null while there is none, and whether a 403 locked editing (spec 6.3). */
 export type PageView = { view: ChecklistView | null; locked: boolean };
 
 export type ViewEvent =
   | { type: "read"; view: ChecklistView }
   | { type: "readFailed" }
+  /** 403 of the page's own read: the account opens no lead. */
+  | { type: "readForbidden" }
+  /** 403 of a command, or of something else the page reads. */
   | { type: "forbidden" }
   | { type: "answer"; view: ChecklistView };
 
@@ -175,9 +178,10 @@ function lockView(view: ChecklistView | null): ChecklistView | null {
 /**
  * The page's view after an event (spec 6.2, 6.3): a 403 locks editing at once and asks for a read; a save or takeover
  * answer is merged (`applyAnswer`) and stays read-only while locked, asking for a read; a failed read keeps what is on
- * screen; only a successful read unlocks, its own `editable` and reason applying. A read older than the screen (a
- * lower checklist, group or media set version, SV-004) is ignored; one that is newer in some versions and older in
- * others keeps the screen and reads again. `reload`: read the checklist again.
+ * screen, but a 403 of the read forgets it (SV-158); only a successful read shows it again or unlocks, its own
+ * `editable` and reason applying. A read older than the screen (a lower checklist, group or media set version, SV-004)
+ * is ignored; one that is newer in some versions and older in others keeps the screen and reads again. `reload`: read
+ * the checklist again.
  */
 export function viewEvent(state: PageView, event: ViewEvent): { state: PageView; reload: boolean } {
   switch (event.type) {
@@ -190,10 +194,14 @@ export function viewEvent(state: PageView, event: ViewEvent): { state: PageView;
     }
     case "readFailed":
       return { state, reload: false };
+    case "readForbidden":
+      // It just answered: nothing is read again until the user asks.
+      return { state: { view: null, locked: true }, reload: false };
     case "forbidden":
       return { state: { view: lockView(state.view), locked: true }, reload: true };
     case "answer": {
-      // No view on screen: the answer was sent before the route was hidden; only a read shows the checklist again.
+      // No view on screen: the answer was sent before the route was hidden or the read refused; only a read shows the
+      // checklist again.
       if (state.view === null) return { state, reload: true };
       const merged = applyAnswer(state.view, event.view);
       if (!state.locked) return { state: { view: merged.view, locked: false }, reload: merged.needsReload };
@@ -202,7 +210,7 @@ export function viewEvent(state: PageView, event: ViewEvent): { state: PageView;
   }
 }
 
-/** The view event of a failed read: a 403 locks editing like any 403 (spec 6.3); anything else keeps the screen. */
+/** The view event of a failed read: a 403 takes the checklist off the page (spec 6.3); anything else keeps the screen. */
 export function readFailureEvent(error: ChecklistUiError): ViewEvent {
-  return error.kind === "forbidden" ? { type: "forbidden" } : { type: "readFailed" };
+  return error.kind === "forbidden" ? { type: "readForbidden" } : { type: "readFailed" };
 }

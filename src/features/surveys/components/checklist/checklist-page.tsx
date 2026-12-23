@@ -9,7 +9,7 @@ import { ArrowLeftIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
-import { SessionOutageNotice } from "@/features/auth/client";
+import { ForbiddenNotice, SessionOutageNotice } from "@/features/auth/client";
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
 import { contextOf } from "../../lib/checklist/correction-rule";
@@ -67,7 +67,8 @@ function LeaveGuard({ userId, leadId, checklistId, reviewTyped }: LeaveGuardProp
  * banners, the status and decision of the revision, the read-only reason or the takeover prompt, tabs Edit, Preview and
  * for a reviewer Review (in the URL), the takeovers with their snapshots. English, Vietnam dates and times, one column
  * below `md`. Once loaded it stays on screen while the session cannot be restored, with the notice that says so: its
- * photos on their way and typed review exist only here (SV-191).
+ * photos on their way and typed review exist only here (SV-191). When its own read is refused (403) the forbidden notice
+ * takes its place; the edits stay in the tab and show again once a read succeeds (SV-158).
  */
 export function ChecklistPage({ leadId, checklistId }: { leadId: string; checklistId: string }) {
   const t = useTranslations("OwnerLeads");
@@ -92,6 +93,9 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
   useEffect(() => {
     if (viewLeadId && viewLeadId !== leadId) router.replace(checklistHref(viewLeadId, checklistId, tab));
   }, [viewLeadId, leadId, checklistId, tab, router]);
+
+  // The snapshot leaves with the checklist, which then opens on the edits that were kept.
+  if (page.load.state === "error" && snapshot !== null) setSnapshot(null);
 
   // Next keeps this route hidden (Activity) after navigating away: nothing typed for the review stays behind it.
   useLayoutEffect(() => () => setReview((held) => ({ ...held, form: EMPTY_REVIEW_FORM })), []);
@@ -119,15 +123,25 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
   }
   if (page.load.state === "error") {
     const { error } = page.load;
+    const supportCode =
+      error.correlationId === undefined ? null : t("errors.supportCode", { correlationId: error.correlationId });
     return (
       <div className="space-y-4">
+        {/* Edits may be kept behind this: closing the tab would lose them. */}
+        <LeaveGuard userId={page.userId} leadId={leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         {back}
-        <Alert tone="error">
-          <p>{error.kind === "forbidden" ? t("checklist.errors.forbidden") : t("checklist.page.loadFailed")}</p>
-          {error.correlationId !== undefined && (
-            <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: error.correlationId })}</p>
-          )}
-        </Alert>
+        {error.kind === "forbidden" ? (
+          <>
+            {/* As on the lead page: nothing of the checklist stays on screen. */}
+            <ForbiddenNotice />
+            {supportCode !== null && <p className="text-xs text-slate-500">{supportCode}</p>}
+          </>
+        ) : (
+          <Alert tone="error">
+            <p>{t("checklist.page.loadFailed")}</p>
+            {supportCode !== null && <p className="mt-1 text-xs">{supportCode}</p>}
+          </Alert>
+        )}
         <Button variant="secondary" onClick={() => void page.reload()}>
           {t("errors.retry")}
         </Button>

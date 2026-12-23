@@ -56,7 +56,8 @@ export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: Check
  * State and commands of the checklist page (survey-checklist spec 6.2, 6.3): the read in the browser, per-panel and
  * all-panel locks, answers applied only when they are not older than the screen (W16-27), the drafts of other groups
  * rebased after a G1 removal or scope switch, and the page-level outcomes (404 drops the checklist's data and what was
- * typed for its lead and goes back to the lead list; 403 and read-only reload into read-only).
+ * typed for its lead and goes back to the lead list; 403 and read-only reload into read-only; a 403 of that read hides
+ * the checklist and keeps the edits).
  */
 export function useChecklist(urlLeadId: string, checklistId: string) {
   useDraftSessionSync();
@@ -96,8 +97,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       lockedRef.current = next.state.locked;
       if (!gate.open()) return false;
       const { view } = next.state;
-      if (view !== null && view !== viewRef.current) {
-        viewRef.current = view;
+      const changed = view !== viewRef.current;
+      viewRef.current = view;
+      if (view !== null && changed) {
         setLoaded({ userId, value: { state: "ready", view } });
         setSpaceCodes((known) => knownSpaceCodes(known, view));
       }
@@ -141,9 +143,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "forbidden" || failure.kind === "not-found") setAccessLost((count) => count + 1);
-      // This read decides; the 403 of a command may be about that command alone. The edits of the checklist stay.
-      if (failure.kind === "forbidden") forgetRequalifications(tabDrafts, userId);
-      // A 403 here locks editing as well; the read it asks for is not repeated (it just answered).
+      // This read decides; the 403 of a command may be about that command alone. It takes the checklist off the page, with
+      // the message of the command or photo list that led here. The edits stay for when a read succeeds (SV-158).
+      if (failure.kind === "forbidden") {
+        forgetRequalifications(tabDrafts, userId);
+        setMessage(null);
+        setEarlier(null);
+      }
       dispatchView(readFailureEvent(failure));
       const step = pageFailureStep(failure);
       if (step.kind === "leave") leave("lead");
