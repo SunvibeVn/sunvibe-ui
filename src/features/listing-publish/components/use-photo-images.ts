@@ -23,7 +23,7 @@ export type PhotoImagesView = {
   imageOf: (photoId: string, variant: PhotoVariant) => PhotoImageState | null;
   /** A person asks for an image: read, and read anew when the budget refused it before. */
   want: (photoId: string, variant: PhotoVariant) => void;
-  /** The person closed what they asked for: it is not read again by itself. */
+  /** The person closed what they asked for: it does not come back with the page or with serving. */
   forget: () => void;
   /** The hour's thumbnails are used up. */
   budgetUsed: boolean;

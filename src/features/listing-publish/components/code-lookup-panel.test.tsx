@@ -361,8 +361,10 @@ describe("CodeLookupPanel (listing-detail E07-S15b, US-12, spec sections 2.3 to 
       render(panelTree(lookup));
       await lookUp("TD-2222-2222", NO_MATCH, lookup);
       await lookUp("https://example.test/properties/x-td-3333-3333", OWNER_REQUEST, lookup);
+      await lookUp("TD-7K3M-Q9TX", found(), lookup);
+      expect(within(region()).getByRole("link", { name: "Open listing" })).toBeTruthy();
 
-      expect(lookup).toHaveBeenCalledTimes(2);
+      expect(lookup).toHaveBeenCalledTimes(3);
       for (const spy of spies) expect(spy).not.toHaveBeenCalled();
       expect({ local: localStorage.length, session: sessionStorage.length }).toEqual({ local: 0, session: 0 });
       expect({ address: window.location.href, cookie: document.cookie, title: document.title }).toEqual(before);
