@@ -8,6 +8,7 @@ import {
   fillSeedPassword,
   isApiRequest,
   logOutButton,
+  MAIL_SENT_TIMEOUT_MS,
   MOVE_ON_TIMEOUT_MS,
   PHONE_ONLY,
   signIn,
@@ -163,7 +164,7 @@ test("switching accounts while the code step is open: no call goes out for the o
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByLabel("Current password").fill(password);
   await page.getByRole("button", { name: "Send verification code" }).click();
-  await expect(page.getByLabel("Digit 1 of 6")).toBeVisible();
+  await expect(page.getByLabel("Digit 1 of 6")).toBeVisible({ timeout: MAIL_SENT_TIMEOUT_MS });
   const code = codeOf(await nextMailTo(address));
 
   const confirms: string[] = [];

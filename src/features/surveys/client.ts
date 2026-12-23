@@ -10,4 +10,4 @@ export {
 } from "./components/survey/survey-panel-context";
 export { SurveySection } from "./components/survey/survey-section";
 export { SurveyTextField } from "./components/survey/survey-text-field";
-export { forgetLeadChecklists, forgetRequalifications } from "./lib/checklist/page-state";
+export { forgetLeadDrafts, forgetRequalifications } from "./lib/checklist/page-state";

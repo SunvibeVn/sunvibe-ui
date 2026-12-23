@@ -13,7 +13,9 @@ import { earlierChecklist, type EarlierChecklist } from "../../lib/checklist/pag
 import {
   createAnswerGate,
   forgetChecklist,
+  forgetLeadDrafts,
   forgetRequalifications,
+  type GoneScope,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -53,8 +55,9 @@ export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: Check
 /**
  * State and commands of the checklist page (survey-checklist spec 6.2, 6.3): the read in the browser, per-panel and
  * all-panel locks, answers applied only when they are not older than the screen (W16-27), the drafts of other groups
- * rebased after a G1 removal or scope switch, and the page-level outcomes (404 drops the checklist's data and drafts
- * and goes back to the lead list; 403 and read-only reload into read-only).
+ * rebased after a G1 removal or scope switch, and the page-level outcomes (404 drops the checklist's data and what was
+ * typed for its lead and goes back to the lead list; 403 and read-only reload into read-only; a 403 of that read hides
+ * the checklist and keeps the edits).
  */
 export function useChecklist(urlLeadId: string, checklistId: string) {
   useDraftSessionSync();
@@ -69,17 +72,25 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, DroppedEdit[]>>>({});
   /**
    * The codes of the spaces shown so far, for the edits of a space that was removed. They stay while the route is
-   * hidden, as `notKept` and the drafts they name do, and show only beside those; a checklist that is gone takes them.
+   * hidden or its read is refused, as `notKept` and the drafts they name do, and show only beside those; a checklist
+   * that is gone takes them.
    */
   const [spaceCodes, setSpaceCodes] = useState(NO_CODES);
   /** The view on screen, for merging answers that arrive later. */
   const viewRef = useRef<ChecklistView | null>(null);
   const newest = useRef(0);
+  /**
+   * Reads up to this number no longer say anything: this one, sent after them, has succeeded, or the page they were for
+   * was left.
+   */
+  const settled = useRef(0);
   const live = useRef(false);
   /** Closed while Next keeps the route hidden: a late answer never puts the checklist back (W16-32). */
   const [gate] = useState(createAnswerGate);
   /** Set by a 403 until a successful read says what the viewer may do (spec 6.3). */
   const lockedRef = useRef(false);
+  /** Set while the read of the page is refused; the message of a command does not outlive it (SV-158). */
+  const refusedRef = useRef(false);
   /** Counts the 403 and 404 answers of checklist calls: the photos' object URLs are revoked on each (survey-media 6.2). */
   const [accessLost, setAccessLost] = useState(0);
   /** `read` itself, for a read that asks for another one (SV-004: newer in some versions, older in others). */
@@ -94,8 +105,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       lockedRef.current = next.state.locked;
       if (!gate.open()) return false;
       const { view } = next.state;
-      if (view !== null && view !== viewRef.current) {
-        viewRef.current = view;
+      const changed = view !== viewRef.current;
+      viewRef.current = view;
+      if (view !== null && changed) {
         setLoaded({ userId, value: { state: "ready", view } });
         setSpaceCodes((known) => knownSpaceCodes(known, view));
       }
@@ -104,13 +116,19 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [userId, gate],
   );
 
-  const leave = useCallback(() => {
+  const leave = useCallback((gone: GoneScope) => {
     if (userId === null) return;
     newest.current += 1;
-    // The checklist is gone for this user (W16-32): its drafts and data go, nothing stays in the hidden route.
+    settled.current = newest.current;
+    // The checklist is gone for this user (W16-32): its data goes, nothing stays in the hidden route. So does what was
+    // typed for the lead; after a 404 that may be about one photo only, no more than this checklist and the reason of
+    // a requalification (survey-schedule spec 6.2, SV-158).
     for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
+      if (gone === "lead") {
+        forgetLeadDrafts(tabDrafts, { userId, leadId });
+        continue;
+      }
       forgetChecklist(tabDrafts, { userId, leadId, checklistId });
-      // The reason typed on the lead page for a requalification goes with the lead too (SV-158).
       tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     }
     viewRef.current = null;
@@ -120,26 +138,39 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     router.replace(LIST_PATH);
   }, [userId, urlLeadId, checklistId, router]);
 
-  /** Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. */
+  /**
+   * Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. A refusal
+   * counts even while a newer read is on its way, which may never be answered: after a 403 the newer one can still show
+   * the checklist, after a 404 the page has left and no read on its way counts.
+   */
   const read = useCallback((): Promise<ChecklistView | null> => {
     if (userId === null) return Promise.resolve(null);
     const mine = ++newest.current;
     return getChecklist(checklistId).then((result) => {
       const answer = result.ok ? result.data : null;
-      if (mine !== newest.current || !live.current) return answer;
+      if (mine <= settled.current || !live.current) return answer;
       const error = toChecklistUiError(result);
+      if (error === null) settled.current = mine;
+      if (mine !== newest.current && error?.kind !== "forbidden" && error?.kind !== "not-found") return answer;
       if (error === null && result.ok) {
+        // Also the message of a command that was still on its way when the read was refused.
+        if (refusedRef.current) setMessage(null);
+        refusedRef.current = false;
         if (dispatchView({ type: "read", view: result.data })) rereadRef.current();
         return answer;
       }
       const failure = error ?? { kind: "retry" as const };
       if (failure.kind === "forbidden" || failure.kind === "not-found") setAccessLost((count) => count + 1);
-      // This read decides; the 403 of a command may be about that command alone. The edits of the checklist stay.
-      if (failure.kind === "forbidden") forgetRequalifications(tabDrafts, userId);
-      // A 403 here locks editing as well; the read it asks for is not repeated (it just answered).
+      // This read decides; the 403 of a command may be about that command alone. It takes the checklist off the page; the
+      // edits stay for when a read succeeds (SV-158).
+      if (failure.kind === "forbidden") {
+        forgetRequalifications(tabDrafts, userId);
+        refusedRef.current = true;
+        setEarlier(null);
+      }
       dispatchView(readFailureEvent(failure));
       const step = pageFailureStep(failure);
-      if (step.kind === "leave") leave();
+      if (step.kind === "leave") leave("lead");
       else if (step.kind !== "session" && viewRef.current === null) setLoaded({ userId, value: { state: "error", error: failure } });
       return answer;
     });
@@ -155,6 +186,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     void read();
     return () => {
       live.current = false;
+      settled.current = newest.current;
     };
   }, [userId, read]);
 
@@ -169,6 +201,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     return () => {
       gate.hide();
       newest.current += 1;
+      settled.current = newest.current;
       viewRef.current = null;
       setLoaded(null);
       setEarlier(null);
@@ -216,13 +249,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [userId, urlLeadId, checklistId],
   );
 
-  /** A refusal the page answers itself; true when it was one (the caller only reports failure). */
+  /**
+   * A refusal the page answers itself; true when it was one (the caller only reports failure). `gone`: what a 404 is
+   * about, the lead or its checklist for every command of this page.
+   */
   const handlePageFailure = useCallback(
-    async (error: ChecklistUiError): Promise<boolean> => {
+    async (error: ChecklistUiError, gone: GoneScope = "lead"): Promise<boolean> => {
       if (error.kind === "forbidden" || error.kind === "not-found") setAccessLost((count) => count + 1);
       const step = pageFailureStep(error);
       if (step.kind === "leave") {
-        leave();
+        leave(gone);
         return true;
       }
       if (step.kind === "reload") {
