@@ -68,7 +68,7 @@ export function SafetyPanel() {
             problems={problems}
           />
 
-          <fieldset id={fieldAnchor("safety", null, "hazards")} className="scroll-mt-36 md:scroll-mt-20 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
+          <fieldset id={fieldAnchor("safety", null, "hazards")} className="md:scroll-mt-2 space-y-3 rounded-lg border border-slate-200 p-3" disabled={panel.locked}>
             <legend className="px-1 text-sm font-semibold text-slate-800">{t("checklist.fields.hazards")}</legend>
             <div role="radiogroup" aria-label={t("checklist.fields.hazards")} className="flex flex-wrap gap-2">
               {(["LIST", "NONE", "UNKNOWN"] as const).map((value) => (

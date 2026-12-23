@@ -218,7 +218,7 @@ export function SurveySection() {
     <section
       id="survey"
       aria-labelledby="survey-title"
-      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
     >
       <h2
         id="survey-title"

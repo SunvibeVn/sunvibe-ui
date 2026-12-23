@@ -45,6 +45,14 @@ const BARE_FORWARD =
   ':not(CallExpression[arguments.0.type="ArrowFunctionExpression"][arguments.0.params.length=0] > ' +
   'MemberExpression.callee[property.name="catch"] > CallExpression.object)';
 
+// A call of an E2E file that types what it reads from a `password` property or a `..._PASSWORD` variable.
+const SEED_CREDENTIAL =
+  ":matches(MemberExpression[property.name=/password$/i], MemberExpression[property.value=/password$/i])";
+const TYPED_SEED_CREDENTIAL =
+  "CallExpression:matches([callee.property.name=/^(fill|type|pressSequentially|insertText)$/], " +
+  "[callee.property.value=/^(fill|type|pressSequentially|insertText)$/])" +
+  `:has(${SEED_CREDENTIAL}.arguments, .arguments ${SEED_CREDENTIAL})`;
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -81,6 +89,10 @@ const eslintConfig = defineConfig([
         {
           selector: BARE_FORWARD,
           message: "For a routed request, use forwardRequest(route) of e2e/support/forward-request.ts: its error text is fixed (SV-418).",
+        },
+        {
+          selector: TYPED_SEED_CREDENTIAL,
+          message: "One shared way to type seed credentials: fillSeedPassword(field, password) of e2e/support/auth.ts.",
         },
       ],
     },

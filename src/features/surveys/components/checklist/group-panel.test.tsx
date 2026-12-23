@@ -260,11 +260,10 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(scrolled.mock.calls).toEqual([[{ block: "nearest" }]]);
     expect(panel().style.getPropertyValue("--save-bar")).toBe("153px");
     // The margin is on whatever takes the focus: the credit links of the map as well as the fields.
-    // Before the first measure (a tapped label) the margin is that of a bar with a short status. Going back up it stops below the workspace bar and the group navigation, like the group itself.
-    for (const margin of [":scroll-mb-[var(--save-bar,8rem)]", ":scroll-mt-32"]) {
-      const rule = panel().className.split(" ").find((name) => name.startsWith("max-md:") && name.endsWith(margin)) ?? "";
-      expect(rule, margin).toContain(":is(a,button,input,select,textarea,[tabindex])");
-    }
+    // Before the first measure (a tapped label) the margin is that of a bar with a short status. Going back up, the
+    // scroll padding of the page holds every stop below the workspace bar and the group navigation (SV-422).
+    const rule = panel().className.split(" ").find((name) => name.startsWith("max-md:") && name.endsWith(":scroll-mb-[var(--save-bar,8rem)]")) ?? "";
+    expect(rule).toContain(":is(a,button,input,select,textarea,[tabindex])");
   });
 
   it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {

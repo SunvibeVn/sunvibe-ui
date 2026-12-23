@@ -222,7 +222,7 @@ describe("ListingHistorySection at the History link's address (E06S16a-D11, UT-1
 
     const section = region();
     expect(section.id).toBe("history");
-    expect(section.classList.contains("scroll-mt-20")).toBe(true);
+    expect(section.classList.contains("scroll-mt-2")).toBe(true);
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     expect(scrollIntoView.mock.contexts[0]).toBe(section);

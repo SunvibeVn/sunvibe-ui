@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Logo } from "@/components/brand/logo";
 import { RequireRole, RequireSession, englishSessionTexts, useSession, useSignOutHere } from "@/features/auth/client";
+import { useRootMark } from "@/lib/use-root-mark";
 import { pageRolesOf, workspaceNav } from "../lib/nav";
 import { WORKSPACE_ROLES } from "../lib/routes";
 import { WorkspaceDocument } from "./workspace-document";
@@ -37,6 +38,8 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const signOutHere = useSignOutHere();
   const pathname = usePathname();
+  // Focus scrolled into view stops below the bar (globals.css).
+  useRootMark("data-workspace-bar");
   // The drawer is open for the path it was opened on, so a navigation closes it without an effect.
   const [openAt, setOpenAt] = useState<string | null>(null);
   const drawerOpen = openAt === pathname;

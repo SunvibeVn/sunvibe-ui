@@ -49,7 +49,7 @@ export function IntakeSection({ leadId, refreshKey }: SectionProps) {
     <section
       id="inventory-intake"
       aria-labelledby={headingId}
-      className="scroll-mt-20 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="scroll-mt-2 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
     >
       <h2 id={headingId} className="text-base font-semibold text-slate-900">
         {t("section.title")}

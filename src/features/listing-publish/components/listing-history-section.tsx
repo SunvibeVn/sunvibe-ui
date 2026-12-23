@@ -37,7 +37,7 @@ function bodyOf(outcome: ListingHistoryOutcome): Body {
  * appends the next page. It reads its first page on mount, on "Try again" and on each re-read of the page (`refresh`),
  * keeping what it shows until the answer. Its heading is one element in every state of the section.
  * Opened at `#history` (the list's History link), once per mount, the section scrolls itself to the top of the view
- * below the sticky header (`scroll-mt-20`) and its heading takes the focus. It promises the address and the focus, not a
+ * below the sticky header (`scroll-mt-2`) and its heading takes the focus. It promises the address and the focus, not a
  * place on the screen: the sections above it answer on their own and can move it down.
  */
 export function ListingHistorySection({
@@ -181,7 +181,7 @@ export function ListingHistorySection({
       ref={sectionRef}
       id="history"
       aria-labelledby={headingId}
-      className="scroll-mt-20 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
+      className="scroll-mt-2 space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6"
     >
       <h2 ref={headingRef} id={headingId} tabIndex={-1} className="text-base font-semibold text-slate-900 focus:outline-none">
         {t("history.title")}

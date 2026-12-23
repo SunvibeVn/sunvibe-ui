@@ -26,7 +26,7 @@ export function PhotosPanel() {
     <section
       id="cl-group-evidence"
       aria-labelledby="cl-group-evidence-title"
-      className="scroll-mt-32 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:scroll-mt-20 sm:p-6"
+      className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm max-md:-scroll-mt-4 md:scroll-mt-2 sm:p-6"
     >
       <h2 id="cl-group-evidence-title" className="text-base font-semibold text-slate-900">
         {t("checklist.panel.groupTitle", { no: 7, name: t("checklist.groups.EVIDENCE") })}
