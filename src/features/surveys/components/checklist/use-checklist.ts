@@ -13,7 +13,9 @@ import { earlierChecklist, type EarlierChecklist } from "../../lib/checklist/pag
 import {
   createAnswerGate,
   forgetChecklist,
+  forgetLeadDrafts,
   forgetRequalifications,
+  type GoneScope,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -53,8 +55,8 @@ export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: Check
 /**
  * State and commands of the checklist page (survey-checklist spec 6.2, 6.3): the read in the browser, per-panel and
  * all-panel locks, answers applied only when they are not older than the screen (W16-27), the drafts of other groups
- * rebased after a G1 removal or scope switch, and the page-level outcomes (404 drops the checklist's data and drafts
- * and goes back to the lead list; 403 and read-only reload into read-only).
+ * rebased after a G1 removal or scope switch, and the page-level outcomes (404 drops the checklist's data and what was
+ * typed for its lead and goes back to the lead list; 403 and read-only reload into read-only).
  */
 export function useChecklist(urlLeadId: string, checklistId: string) {
   useDraftSessionSync();
@@ -104,13 +106,18 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [userId, gate],
   );
 
-  const leave = useCallback(() => {
+  const leave = useCallback((gone: GoneScope) => {
     if (userId === null) return;
     newest.current += 1;
-    // The checklist is gone for this user (W16-32): its drafts and data go, nothing stays in the hidden route.
+    // The checklist is gone for this user (W16-32): its data goes, nothing stays in the hidden route. So does what was
+    // typed for the lead; after a 404 that may be about one photo only, no more than this checklist and the reason of
+    // a requalification (survey-schedule spec 6.2, SV-158).
     for (const leadId of new Set([urlLeadId, viewRef.current?.leadId ?? urlLeadId])) {
+      if (gone === "lead") {
+        forgetLeadDrafts(tabDrafts, { userId, leadId });
+        continue;
+      }
       forgetChecklist(tabDrafts, { userId, leadId, checklistId });
-      // The reason typed on the lead page for a requalification goes with the lead too (SV-158).
       tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
     }
     viewRef.current = null;
@@ -139,7 +146,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       // A 403 here locks editing as well; the read it asks for is not repeated (it just answered).
       dispatchView(readFailureEvent(failure));
       const step = pageFailureStep(failure);
-      if (step.kind === "leave") leave();
+      if (step.kind === "leave") leave("lead");
       else if (step.kind !== "session" && viewRef.current === null) setLoaded({ userId, value: { state: "error", error: failure } });
       return answer;
     });
@@ -216,13 +223,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [userId, urlLeadId, checklistId],
   );
 
-  /** A refusal the page answers itself; true when it was one (the caller only reports failure). */
+  /**
+   * A refusal the page answers itself; true when it was one (the caller only reports failure). `gone`: what a 404 is
+   * about, the lead or its checklist for every command of this page.
+   */
   const handlePageFailure = useCallback(
-    async (error: ChecklistUiError): Promise<boolean> => {
+    async (error: ChecklistUiError, gone: GoneScope = "lead"): Promise<boolean> => {
       if (error.kind === "forbidden" || error.kind === "not-found") setAccessLost((count) => count + 1);
       const step = pageFailureStep(error);
       if (step.kind === "leave") {
-        leave();
+        leave(gone);
         return true;
       }
       if (step.kind === "reload") {

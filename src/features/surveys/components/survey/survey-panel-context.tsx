@@ -57,7 +57,10 @@ export type SurveyPanelController = {
   busy: boolean;
   /** Reports whether `source` has a command on its way. */
   setBusy(source: SurveyCommandSource, busy: boolean): void;
-  /** Back to the list with the "not found or no longer allowed" notice (C-37); keeps no lead id in the URL. */
+  /**
+   * After a 404 of the lead: drops what was typed for it, then back to the list with the "not found or no longer
+   * allowed" notice (C-37); keeps no lead id in the URL.
+   */
   leaveToList(): void;
 };
 

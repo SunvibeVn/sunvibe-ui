@@ -20,6 +20,7 @@ import {
   type UploadQueue,
   type UploadRow,
 } from "../../lib/checklist/media-upload-queue";
+import type { GoneScope } from "../../lib/checklist/page-state";
 
 import { sha256OfBlob } from "../../lib/content-hash";
 import { type MediaUiError, toMediaUiError } from "../../lib/media-ui-error";
@@ -109,10 +110,11 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     pageRef.current = page;
   });
 
-  const failPage = useCallback((error: MediaUiError): boolean => {
+  /** `gone`: a 404 of the list is about the checklist, one of a photo perhaps about that photo only. */
+  const failPage = useCallback((error: MediaUiError, gone: GoneScope): boolean => {
     const pageError = pageErrorOf(error);
     if (pageError === null) return false;
-    void pageRef.current.fail(pageError);
+    void pageRef.current.fail(pageError, gone);
     return true;
   }, []);
 
@@ -189,7 +191,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
       refusedRef.current = true;
       imagesRef.current?.revokeAll({ block: true });
     }
-    if (failPage(error)) return { kind: "failed" };
+    if (failPage(error, "lead")) return { kind: "failed" };
     if (listRef.current === null) setLoadError(error);
     return { kind: "failed" };
   }, [checklistId, failPage, dropHeldDetails, giveBack]);
@@ -210,7 +212,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
       upload: (input) => uploadMediaContent(input),
       readList: async () => (await readList()).current ?? null,
       onPageFailure: (error) => {
-        failPage(error);
+        failPage(error, "record");
       },
       onAnswer: () => pollerRef.current?.refresh(),
       discard: (mediaId) => {
@@ -234,7 +236,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
       createObjectURL: (blob) => URL.createObjectURL(blob),
       revokeObjectURL: (url) => URL.revokeObjectURL(url),
       onPageFailure: (error) => {
-        failPage(error);
+        failPage(error, "record");
       },
       now: () => Date.now(),
       onChange: () => {
@@ -335,7 +337,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
         return { kind: "done" };
       }
       const error = toMediaUiError(result, "remove") ?? { kind: "retry" as const };
-      failPage(error);
+      failPage(error, "record");
       if (error.kind === "stale") pollerRef.current?.readNow();
       return { kind: "failed", error };
     },
@@ -358,7 +360,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
         await reloadChecklist();
         return { kind: "failed", error };
       }
-      failPage(error);
+      failPage(error, "record");
       if (error.kind === "stale") pollerRef.current?.readNow();
       return { kind: "failed", error };
     },
@@ -379,7 +381,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
         dropHeldDetails();
         pollerRef.current?.readNow();
       }
-      failPage(error);
+      failPage(error, "record");
       return { kind: "failed", error };
     },
     [failPage, dropHeldDetails],

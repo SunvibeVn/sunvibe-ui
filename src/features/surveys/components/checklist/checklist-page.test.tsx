@@ -455,7 +455,7 @@ const LEAD_FORMS = Object.keys({
 } satisfies Record<Exclude<DraftKey["form"], "bulkAssignNote" | `checklist:${string}`>, 0>) as DraftKey["form"][];
 
 const OTHER_LEAD = "01JE2EHEAD0000000000000015";
-const NOT_OF_THE_LEAD = ["bulkAssignNote", `${OTHER_LEAD} activity`];
+const NOT_OF_THE_LEAD = ["bulkAssignNote", `${OTHER_LEAD} activity`].sort();
 const refuse = (status: number) => Promise.resolve(json(status, { code: "X", correlationId: "c-refused" }));
 
 describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
@@ -471,6 +471,7 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
   };
   const all = [...LEAD_FORMS, EDITS, ...NOT_OF_THE_LEAD].sort();
   const editsAndReasonGone = all.filter((name) => name !== EDITS && name !== "surveyRequalify");
+  const nothing = async (): Promise<void> => undefined;
   const pathOf = (request: Request) => new URL(request.url).pathname;
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
   const saveG3 = () => act(async () => void fireEvent.click(g3().getByRole("button", { name: "Save" })));
@@ -489,10 +490,36 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
     };
   });
 
+  // Whoever no longer holds the lead can send none of it, wherever it was typed.
+  it.each([
+    ["theFirstRead", "GET", `/${VIEW.id}`, nothing],
+    ["aLaterRead", "GET", "/never", () => saveG3()],
+    ["thePhotoList", "GET", "/media", nothing],
+    ["aSave", "PUT", "/dimensions", () => saveG3()],
+  ] as const)("typedText_404Of_%s_goesForThisLead_andOnlyForThisLead", async (name, method, path, save) => {
+    const typedFirst = name === "aLaterRead" || name === "aSave";
+    if (typedFirst) await openChecklist();
+    let saved = false;
+    server.override = (request) => {
+      // A save that met a newer version asks for the read.
+      if (name === "aLaterRead" && request.method === "PUT") {
+        saved = true;
+        return refuse(409);
+      }
+      if (saved && pathOf(request).endsWith(`/${VIEW.id}`)) return refuse(404);
+      return request.method === method && pathOf(request).endsWith(path) ? refuse(404) : null;
+    };
+    if (typedFirst) await save();
+    else await openChecklist(() => waitFor(() => expect(router.replace).toHaveBeenCalled()));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await settle();
+    expect(kept()).toEqual(NOT_OF_THE_LEAD);
+  });
+
   // A photo or a snapshot that is gone may be all that the 404 says.
   it.each([
-    ["upload", [], false, async () => takePhoto()],
-    ["content/thumbnail", [PHOTO], false, async () => undefined],
+    ["upload", [], false, async (): Promise<void> => takePhoto()],
+    ["content/thumbnail", [PHOTO], false, nothing],
     [
       "removal",
       [PHOTO],
@@ -512,7 +539,7 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
         await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Hold the photo" })));
       },
     ],
-    ["hold-release", [HELD], true, async () => void fireEvent.click(await screen.findByRole("button", { name: "Release the hold" }))],
+    ["hold-release", [HELD], true, async (): Promise<void> => void fireEvent.click(await screen.findByRole("button", { name: "Release the hold" }))],
   ] as const)("typedText_404OfOnePhoto_%s_leaves_andDropsTheChecklistEditsAndTheReasonOnly", async (path, items, canHold, press) => {
     Object.assign(server, { items: [...items], canHold });
     server.override = (request) => {

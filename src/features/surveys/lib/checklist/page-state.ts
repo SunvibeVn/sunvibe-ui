@@ -33,19 +33,18 @@ export const unlockGroup = (locks: PanelLocks, group: ChecklistGroupPath): Panel
 export const isPanelLocked = (locks: PanelLocks, group: ChecklistGroupPath): boolean =>
   locks.all || locks.groups.includes(group);
 
-/** After a 404 the checklist is gone or hidden: its drafts are dropped with its data (W16-32). */
+/** Drops the drafts of one checklist: it was submitted, or a photo or snapshot of it is gone (W16-32). */
 export function forgetChecklist(store: Pick<DraftStore, "clear">, key: Omit<ChecklistDraftKey, "group">): void {
   dropChecklistDrafts(store, key);
 }
 
-/** Drops the intake draft and every checklist draft of a lead (a 404 on a checklist start or of the lead page, spec 6.2). */
-export function forgetLeadChecklists(store: Pick<DraftStore, "clearMatching">, key: { userId: string; leadId: string }): void {
-  store.clearMatching(
-    (draft) =>
-      draft.userId === key.userId &&
-      draft.leadId === key.leadId &&
-      (draft.form === "checklistIntake" || draft.form.startsWith("checklist:")),
-  );
+/**
+ * Drops everything `userId` typed for a lead, on its page and on its checklists: a 404 says that the lead or its
+ * checklist is gone for this user, who can send none of it any more (survey-schedule spec 6.2, SV-158). The drafts of
+ * other leads stay, and so does the note of the bulk assignment, which belongs to the list.
+ */
+export function forgetLeadDrafts(store: Pick<DraftStore, "clearMatching">, key: { userId: string; leadId: string }): void {
+  store.clearMatching((draft) => draft.userId === key.userId && draft.leadId === key.leadId);
 }
 
 /**
@@ -82,6 +81,12 @@ export function checkpointFailure(error: ChecklistUiError): "leave" | "session" 
   if (error.kind === "signed-out") return "session";
   return "inline";
 }
+
+/**
+ * What a 404 says is gone: the lead or its checklist for this user, or perhaps one photo or snapshot only
+ * (survey-schedule spec 6.2). The page leaves either way; the first drops everything typed for the lead.
+ */
+export type GoneScope = "lead" | "record";
 
 /** A message key of `OwnerLeads.checklist.errors`. */
 export type PageMessage = "forbidden" | "readOnlyNow" | "takeoverRequired";

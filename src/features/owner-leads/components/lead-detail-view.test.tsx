@@ -319,7 +319,7 @@ const LEAD_FORMS = Object.keys({
 describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
   const OTHER_LEAD = "01JE2EHEAD0000000000000015";
   const EDITS = ["checklist:C1:dimensions", "checklist:C1:dimensions:correction"] as const;
-  const notOfTheLead = ["bulkAssignNote", `${OTHER_LEAD} activity`, `${OTHER_LEAD} checklist:C2:terms`];
+  const notOfTheLead = ["bulkAssignNote", `${OTHER_LEAD} activity`, `${OTHER_LEAD} checklist:C2:terms`].sort();
   const all = [...LEAD_FORMS, ...EDITS, ...notOfTheLead].sort();
   /** What the tab keeps now: the forms of this lead, those of anything else with their lead. */
   const kept = () => {
@@ -342,6 +342,47 @@ describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { t
     tabDrafts.set({ userId: USER, leadId: OTHER_LEAD, form: "activity" }, "typed for another lead");
     tabDrafts.set({ userId: USER, leadId: OTHER_LEAD, form: "checklist:C2:terms" }, "typed for another lead");
     tabDrafts.set({ userId: USER, leadId: "", form: "bulkAssignNote" }, "typed on the list");
+  });
+
+  const markOf = async () => {
+    await fillRequalify();
+    await send();
+  };
+  const visit = { currentVisitId: "V1", appointments: [{ id: "V1", appointmentNo: 1, status: "VISITED", checklists: [{ id: "C1", checklistNo: 1 }] }] };
+
+  // Whoever no longer holds the lead can send none of it.
+  it.each([
+    ["ofTheLead", "GET", `/owner-leads/${LEAD}`, {}, null],
+    ["ofTheHistory", "GET", "/activities", {}, null],
+    ["ofTheSurveyBlock", "GET", "/survey", {}, null],
+    ["ofANote", "POST", "/activities", {}, () => press(document.body, en.OwnerLeads.history.save)],
+    ["ofTheMark", "POST", "/requalification", {}, markOf],
+    [
+      "ofAChecklistStart",
+      "POST",
+      "/survey-appointments/V1/checklists",
+      { ...visit, checklistStart: { allowed: true, visitAppointmentId: "V1", intakeDeclarationRequired: false, blockedBy: null } },
+      () => press(document.body, "Start checklist (survey #1)"),
+    ],
+    [
+      "ofARevisionStart",
+      "POST",
+      "/survey-checklists/C1/revisions",
+      { ...visit, revisionStart: { allowed: true, checklistId: "C1", intakeRequired: false, blockedBy: null } },
+      () => press(document.body, "Start revision #2"),
+    ],
+  ] as const)("typedText_404_%s_goesForThisLead_andOnlyForThisLead", async (_name, method, path, block, command) => {
+    server.block = block;
+    server.override = (sent, asked) => (sent === method && asked.endsWith(path) ? refuse(404) : null);
+    if (command === null) showLead();
+    else {
+      await openLead();
+      expect(kept()).toEqual(all);
+      await command();
+    }
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    await settle();
+    expect(kept()).toEqual(notOfTheLead);
   });
 
   it.each([
