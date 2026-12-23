@@ -79,6 +79,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   /** The view on screen, for merging answers that arrive later. */
   const viewRef = useRef<ChecklistView | null>(null);
   const newest = useRef(0);
+  /**
+   * Reads up to this number no longer say anything: this one, sent after them, has succeeded, or the page they were for
+   * was left.
+   */
+  const settled = useRef(0);
   const live = useRef(false);
   /** Closed while Next keeps the route hidden: a late answer never puts the checklist back (W16-32). */
   const [gate] = useState(createAnswerGate);
@@ -114,6 +119,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const leave = useCallback((gone: GoneScope) => {
     if (userId === null) return;
     newest.current += 1;
+    settled.current = newest.current;
     // The checklist is gone for this user (W16-32): its data goes, nothing stays in the hidden route. So does what was
     // typed for the lead; after a 404 that may be about one photo only, no more than this checklist and the reason of
     // a requalification (survey-schedule spec 6.2, SV-158).
@@ -132,14 +138,19 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     router.replace(LIST_PATH);
   }, [userId, urlLeadId, checklistId, router]);
 
-  /** Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. */
+  /**
+   * Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. A refusal
+   * counts even while a newer read is on its way, which may never be answered; one that succeeds shows the checklist.
+   */
   const read = useCallback((): Promise<ChecklistView | null> => {
     if (userId === null) return Promise.resolve(null);
     const mine = ++newest.current;
     return getChecklist(checklistId).then((result) => {
       const answer = result.ok ? result.data : null;
-      if (mine !== newest.current || !live.current) return answer;
+      if (mine <= settled.current || !live.current) return answer;
       const error = toChecklistUiError(result);
+      if (error === null) settled.current = mine;
+      if (mine !== newest.current && error?.kind !== "forbidden" && error?.kind !== "not-found") return answer;
       if (error === null && result.ok) {
         // Also the message of a command that was still on its way when the read was refused.
         if (refusedRef.current) setMessage(null);
@@ -174,6 +185,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     void read();
     return () => {
       live.current = false;
+      settled.current = newest.current;
     };
   }, [userId, read]);
 
@@ -188,6 +200,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     return () => {
       gate.hide();
       newest.current += 1;
+      settled.current = newest.current;
       viewRef.current = null;
       setLoaded(null);
       setEarlier(null);

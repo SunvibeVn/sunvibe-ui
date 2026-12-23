@@ -795,6 +795,77 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     expect(screen.queryByText(assigneeOnly)).toBeNull();
   });
 
+  describe("two reads on their way", () => {
+    let answers: ((response: Response) => void)[] = [];
+    let showAgain: Awaited<ReturnType<typeof openChecklist>>;
+    const answerRead = (index: number, status: number) => act(async () => answers[index](json(status, status === 200 ? VIEW : { code: "X" })));
+
+    /** The survey block and the photo list are refused as the page opens, and each asks for a read. */
+    async function openWithTwoReads() {
+      answers = [];
+      block.status = 403;
+      let first = true;
+      server.override = (request) => {
+        if (pathOf(request).endsWith("/media")) return refuse(403);
+        if (!isRead(request)) return null;
+        if (first) {
+          first = false;
+          return null;
+        }
+        return new Promise((resolve) => answers.push(resolve));
+      };
+      showAgain = await openChecklist(() => waitFor(() => expect(answers.length).toBe(2)));
+      expect(document.body.textContent).toContain("SV-E2EA-AA2N");
+    }
+
+    it("theOlderRefused_theNewerNotAnswered_noChecklistStays", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 403);
+      expect(screen.getByText(en.Session.forbiddenNotice)).toBeTruthy();
+      await answerRead(1, 503);
+      expect(screen.getByText(en.OwnerLeads.checklist.page.loadFailed)).toBeTruthy();
+      expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    });
+
+    it("theOlderGone_theNewerNotAnswered_leaves_andWhatWasTypedGoes", async () => {
+      tabDrafts.set({ userId: A, leadId: VIEW.leadId ?? "", form: "activity" }, "typed");
+      await openWithTwoReads();
+      await answerRead(0, 404);
+      expect(router.replace).toHaveBeenCalledTimes(1);
+      await answerRead(1, 503);
+      expect(tabDrafts.get({ userId: A, leadId: VIEW.leadId ?? "", form: "activity" })).toBeUndefined();
+    });
+
+    it.each([403, 404])("theOlderAnswers%sAfterTheNewerSucceeded_changesNothing", async (status) => {
+      await openWithTwoReads();
+      await answerRead(1, 200);
+      await answerRead(0, status);
+      await settle();
+      expect(document.body.textContent).toContain("SV-E2EA-AA2N");
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("theOlderNotAnswered_theNewerDecides", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 503);
+      expect(document.body.textContent).toContain("SV-E2EA-AA2N");
+      await answerRead(1, 403);
+      expect(screen.getByText(en.Session.forbiddenNotice)).toBeTruthy();
+      expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    });
+
+    it("aReadOfAPageThatWasLeft_refusedAfterwards_changesNothing", async () => {
+      await openWithTwoReads();
+      const reason = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
+      tabDrafts.set(reason, "typed");
+      await showAgain("hidden");
+      await answerRead(0, 404);
+      await answerRead(1, 403);
+      expect(tabDrafts.get(reason)).toBe("typed");
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+  });
+
   it("closingTheTab_stillAsksForTheKeptEdits_andOnlyForThem", async () => {
     const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
     server.override = (request) => (isRead(request) ? refuse(403) : null);
