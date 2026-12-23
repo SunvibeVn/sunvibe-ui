@@ -110,7 +110,7 @@ const itemOf = (part: PaperRecordPart): PaperRecordItem => ({
  * server's statement and its own box; "Add another version of the same owner" lists the other agreements whose latest
  * version awaits its signed agreement (A-1), and each one picked is read and shown in full with its own statement and box.
  * A picked version that cannot be read, no longer awaits its record, or belongs to a lead assigned to someone else (the
- * server would refuse the whole record, S11-D3) shows why, has no box and holds "Record" until it is removed. "Record"
+ * server would refuse the whole record, S11-D4) shows why, has no box and holds "Record" until it is removed. "Record"
  * waits for every box and sends one request for every version in the order shown, once per click.
  * The browser checks each value's presence and bound; every refusal is shown by its code, never the server's text
  * (UF-8). The typed values are private (BR-17): they live in this form and its one request.

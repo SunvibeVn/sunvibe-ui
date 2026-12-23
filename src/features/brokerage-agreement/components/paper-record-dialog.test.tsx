@@ -295,6 +295,29 @@ describe("PaperRecordDialog (brokerage-agreement E05-S11, US-2 AC-1, AC-4, S11-D
     expect(vi.mocked(recordPaper).mock.calls[0]?.[0].versions).toEqual([{ agreementId: "A1", versionNo: 2, expectedDataVersion: 7 }]);
   });
 
+  it("paperRecordDialog_typedValues_neverInStorageOrAddress: the document's number, date and signatories stay in the dialog: typing and a refused record write no storage and leave the address as it was (BR-17)", async () => {
+    vi.mocked(recordPaper).mockResolvedValue(http(500, "INTERNAL_ERROR"));
+    const spies = [
+      vi.spyOn(Storage.prototype, "setItem"),
+      vi.spyOn(window.history, "pushState"),
+      vi.spyOn(window.history, "replaceState"),
+    ];
+    const address = window.location.href;
+    try {
+      renderDialog();
+      fillDocument();
+      fireEvent.click(box(2));
+      await recordOnce();
+
+      expect(vi.mocked(recordPaper).mock.calls[0]?.[0].document).toEqual(DOCUMENT);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      expect({ local: localStorage.length, session: sessionStorage.length }).toEqual({ local: 0, session: 0 });
+      expect(window.location.href).toBe(address);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("paperRecordDialog_candidatesFail_errorThenRetryThenEmpty: the other versions that cannot be read say so without the server's text; Try again reads once more, says it loads, and an empty list says that none awaits; this version can still be recorded", async () => {
     vi.mocked(listAgreements).mockResolvedValueOnce(http(500, "INTERNAL_ERROR"));
     vi.mocked(recordPaper).mockResolvedValue(recorded);
