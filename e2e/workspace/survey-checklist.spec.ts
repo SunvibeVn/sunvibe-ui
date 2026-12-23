@@ -1,6 +1,7 @@
 import { type BrowserContext, type Dialog, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   assigneeOption,
   byText,
@@ -28,7 +29,8 @@ import { expectPhoneReady } from "./support/phone";
 
 // Survey checklists in the staff workspace (survey-checklist spec 6.6): W16-25..W16-33, W16-45 and the W16-46 step.
 // The SALE works in a browser set to New York time: dates and times still read as Vietnam time (W16-33). Budget: 2
-// sign-ins (SALE, SALE_LEADER), full loads: the checklist URL for the leader and for the SALE after the reassignment.
+// sign-ins (SALE, SALE_LEADER), full loads: the checklist URL for the leader and for the SALE after the reassignment, and
+// two reloads of it for the SALE (survey-checklist AS-1, AS-14).
 //
 // Fixture L13 (SURVEY_SCHEDULED, long-term rent, E2E Sale, one VISITED appointment the SALE performed yesterday 09:00
 // Vietnam time) changes, in this order: the SALE starts checklist #1 and saves G1, G3, G8, G4 and G6; the leader
@@ -56,6 +58,8 @@ const C = {
   kitchenGap: "Condition and availability · P1 · Kitchen: Not entered or only partly entered: Kitchen",
   photos: "Photo missing: Asset (whole property) · Exterior and access",
   leaveConfirm: "You have unsaved changes. Leave this page?",
+  changedSince: "This group changed since you opened it. Compare and choose.",
+  offline: "Not saved: G1 Identification, G3 Size and layout. Keep this page open: what you typed is only here.",
 } as const;
 
 /** Vietnam is UTC+7 all year. */
@@ -69,18 +73,48 @@ const panel = (page: Page, title: string): Locator => mainArea(page).getByRole("
 const group = (scope: Locator, name: string): Locator => scope.getByRole("group", { name, exact: true });
 const space = (scope: Locator, code: string): Locator =>
   scope.locator("section").filter({ has: scope.page().getByRole("heading", { name: `Space ${code}`, exact: true }) });
+const layoutNote = (g3: Locator, code: string): Locator => space(g3, code).getByRole("textbox", { name: /^Layout/ });
 const surveySection = (page: Page): Locator => mainArea(page).getByRole("region", { name: "Survey", exact: true });
 
 async function record(field: Locator): Promise<void> {
   await field.getByRole("radio", { name: "Recorded", exact: true }).check();
 }
 
+/** Presses Save, or leaves it to the page: the button is grey once the group went by itself (survey-checklist AS-D1). */
 async function save(scope: Locator): Promise<void> {
+  await scope
+    .getByRole("button", { name: "Save", exact: true })
+    .click({ timeout: 1_000 })
+    .catch(() => undefined);
+  await expect(scope.getByRole("status")).toContainText(/^Saved/, { timeout: 20_000 });
+}
+
+/** Presses Save where a refusal or the correction box is expected. */
+async function pressSave(scope: Locator): Promise<void> {
   await scope.getByRole("button", { name: "Save", exact: true }).click();
 }
 
-async function expectSaved(scope: Locator, name: string): Promise<void> {
-  await expect(scope.getByRole("status")).toContainText(`by ${name}`, { timeout: 20_000 });
+async function expectSaved(scope: Locator, name: string, timeout = 20_000): Promise<void> {
+  await expect(scope.getByRole("status")).toContainText(`by ${name}`, { timeout });
+}
+
+/** A save may start up to 20 s after the one before it (survey-checklist AS-D1). */
+const NEXT_SAVE_MS = 30_000;
+
+/** Holds the saves of one group on their way until the returned function is called, so the page surely has something unsaved. */
+async function holdSaves(page: Page, groupPath: string): Promise<() => Promise<void>> {
+  const url = `**/api/v1/staff/survey-checklists/*/${groupPath}`;
+  let release = (): void => undefined;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(url, async (route) => {
+    if (route.request().method() === "PUT") await released;
+    // The page gives a call up after its own deadline and sends the same body again.
+    await route.continue().catch(() => undefined);
+  });
+  return async () => {
+    release();
+    await page.unroute(url);
+  };
 }
 
 /** Fills the open correction box of a panel and saves with it. */
@@ -152,7 +186,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await spaces.getByRole("textbox", { name: "Where it is" }).nth(1).fill("First floor, back");
     const note = g1.getByRole("textbox", { name: /^General note/ });
     await note.fill("Owner mobile 0905 123 456");
-    await save(g1);
+    await pressSave(g1);
     await expect(g1.getByText(C.phone)).toBeVisible();
     await expect(g1.getByRole("status")).toContainText("Not saved");
     await note.fill("Blue gate, ring twice");
@@ -216,6 +250,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
       void (answer === "dismiss" ? prompt.dismiss() : prompt.accept());
     };
     sale.on("dialog", onDialog);
+    // The page saves by itself after 5 s, and a cancelled Back takes as long: the save stays on its way until the end.
+    const releaseSaves = await holdSaves(sale, "identification");
     await note.fill("Blue gate, ring three times");
     await expect(g1.getByRole("status")).toContainText("Unsaved changes");
     // A cancelled traversal never commits, so this Back has nothing to wait for.
@@ -223,7 +259,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect.poll(() => asked).toEqual([C.leaveConfirm]);
     await expect(sale).toHaveURL(new RegExp(`${checklistPath(checklistId)}$`));
     await expect(note).toHaveValue("Blue gate, ring three times");
-    await expect(g1.getByRole("status")).toContainText("Unsaved changes");
+    await expect(g1.getByRole("status")).toContainText(/Unsaved changes|Saving…/);
 
     answer = "accept";
     await note.fill("Blue gate, ring four times");
@@ -233,7 +269,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await sale.goForward({ waitUntil: "commit" });
     await expect(note).toHaveValue("Blue gate, ring four times", { timeout: 20_000 });
     await note.fill("Blue gate, ring twice");
-    await expectSaved(g1, fixture.sale.name);
+    await releaseSaves();
+    await expectSaved(g1, fixture.sale.name, NEXT_SAVE_MS);
     await sale.goBack({ waitUntil: "commit" });
     await expectLeadDetail(sale, L13);
     await sale.goForward({ waitUntil: "commit" });
@@ -258,10 +295,65 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(surveySection(sale).getByRole("link", { name: C.open })).toBeVisible({ timeout: 20_000 });
     const history = historySection(sale);
     await expect(history).toContainText("Checklist #1 started");
-    await expect(history).toContainText(`Checklist #1: 5 saves by ${fixture.sale.name}`);
-    await history.getByRole("button", { name: "Show the 5 saves" }).click();
+    // The page saves by itself too, so there may be more than the five groups (survey-checklist AS-D9).
+    await expect(history).toContainText(`saves by ${fixture.sale.name}`);
+    expect(Number(/(\d+) saves by/.exec(await history.innerText())?.[1])).toBeGreaterThanOrEqual(5);
+    await history.getByRole("button", { name: /^Show the \d+ saves$/ }).click();
     await expect(history).toContainText("Checklist #1: Identification saved");
     await expect(history).toContainText("Checklist #1: Amenities and furniture saved");
+  });
+
+  test("autosave: a typed note is there after a reload", async () => {
+    await surveySection(sale).getByRole("link", { name: C.open }).click();
+    const g3 = panel(sale, "G3 Size and layout");
+    const note = layoutNote(g3, "P1");
+    await expect(note).toBeVisible({ timeout: 20_000 });
+    await note.fill("One room with a loft");
+    const scrolled = await sale.evaluate(() => window.scrollY);
+    await expect(g3.getByRole("status")).toContainText("Unsaved changes");
+    await expectSaved(g3, fixture.sale.name, NEXT_SAVE_MS);
+    // AS-4: the page stays where the person reads and types.
+    expect(await sale.evaluate(() => window.scrollY)).toBe(scrolled);
+    await expect(note).toBeFocused();
+
+    await sale.reload();
+    await expect(note).toHaveValue("One room with a loft", { timeout: 20_000 });
+  });
+
+  test("autosave: offline, two groups, online again", async () => {
+    const g1 = panel(sale, "G1 Identification");
+    const g3 = panel(sale, "G3 Size and layout");
+    await saleContext.setOffline(true);
+    await layoutNote(g3, "P2").fill("Two small rooms");
+    await g1.getByRole("textbox", { name: /^General note/ }).fill("Blue gate, ring once");
+    await expect(byText(sale, C.offline)).toBeVisible({ timeout: 20_000 });
+    await saleContext.setOffline(false);
+    await expectSaved(g1, fixture.sale.name, NEXT_SAVE_MS);
+    await expectSaved(g3, fixture.sale.name, NEXT_SAVE_MS);
+    await expect(byText(sale, C.offline)).toHaveCount(0);
+  });
+
+  test("autosave: a lost answer", async () => {
+    const g3 = panel(sale, "G3 Size and layout");
+    const note = layoutNote(g3, "P1");
+    let lost = false;
+    await sale.route(
+      `**/api/v1/staff/survey-checklists/${checklistId}/dimensions`,
+      async (route) => {
+        // The API stores the save; the page never hears of it.
+        await forwardRequest(route);
+        await route.abort();
+        lost = true;
+      },
+      { times: 1 },
+    );
+    await note.fill("One room with a loft, stairs");
+    await expect.poll(() => lost, { timeout: NEXT_SAVE_MS }).toBe(true);
+    await note.fill("One room with a loft, stairs in the hall");
+    await expectSaved(g3, fixture.sale.name, NEXT_SAVE_MS);
+    await expect(g3.getByText(C.changedSince)).toHaveCount(0);
+    await sale.reload();
+    await expect(note).toHaveValue("One room with a loft, stairs in the hall", { timeout: 20_000 });
   });
 
   test("W16-32, W16-28: the leader reads it read-only, takes L13 over, the SALE loses it, the leader takes the draft over", async () => {
@@ -302,7 +394,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     const g3 = panel(leader, "G3 Size and layout");
     const area = group(space(g3, "P1"), "Area (m2)");
     await area.getByRole("textbox", { name: "Area (m2)" }).fill("36");
-    await save(g3);
+    await pressSave(g3);
     await expect(g3.getByText(C.seenBySale)).toBeVisible();
     await correct(g3, "Remeasured the room");
     await expectSaved(g3, fixture.leader.name);
@@ -314,7 +406,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     const g8 = panel(leader, "G8 Rental terms");
     const rent = group(space(g8, "P1"), "Monthly rent (VND)");
     await rent.getByRole("textbox", { name: "Monthly rent (VND)" }).fill("5500000");
-    await save(g8);
+    await pressSave(g8);
     await expect(g8.getByText(C.seenBySale)).toBeVisible();
     await correct(g8, "Owner raised the rent");
     await expectSaved(g8, fixture.leader.name);
@@ -340,16 +432,38 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     const g6 = panel(leader, "G6 Amenities and furniture");
     const shared = group(g6, "Shared amenities");
     await shared.getByRole("checkbox", { name: "Air conditioner" }).uncheck();
-    await save(g6);
+    await pressSave(g6);
     await correct(g6, "The unit was removed by the owner");
     await expectSaved(g6, fixture.leader.name);
     await shared.getByRole("checkbox", { name: "Air conditioner" }).check();
-    await save(g6);
+    await pressSave(g6);
     await expect(g6.getByText(C.needed)).toBeVisible({ timeout: 20_000 });
     await expect(shared.getByRole("checkbox", { name: "Air conditioner" })).toBeChecked();
     await correct(g6, "The owner put it back");
     await expectSaved(g6, fixture.leader.name);
     await expect(shared).toContainText(`Seen on site at survey #1 by ${fixture.sale.name}`);
+  });
+
+  test("autosave: a value recorded as the Sale's sighting waits for the focus", async () => {
+    const saves: string[] = [];
+    leader.on("request", (request) => {
+      if (request.method() === "PUT") saves.push(request.url());
+    });
+    const g2 = panel(leader, "G2 Private and shared parts");
+    const wayIn = group(g2, "Way in");
+    await record(wayIn);
+    await wayIn.getByRole("textbox", { name: "Way in" }).fill("Through the front ga");
+    await expect(g2.getByRole("status")).toContainText("it is saved when you leave this group", { timeout: 20_000 });
+    // A fixed wait: that nothing leaves can only be seen by waiting longer than the 5 s after which a change is due.
+    await leader.waitForTimeout(8_000);
+    expect(saves).toEqual([]);
+
+    await wayIn.getByRole("textbox", { name: "Way in" }).fill("Through the front gate");
+    await layoutNote(panel(leader, "G3 Size and layout"), "P1").focus();
+    await expectSaved(g2, fixture.leader.name, NEXT_SAVE_MS);
+    expect(saves).toHaveLength(1);
+    await expect(group(g2, "Correction")).toHaveCount(0);
+    await expect(wayIn).toContainText(`Seen on site at survey #1 by ${fixture.sale.name}`);
   });
 
   test("W16-28, W16-27, W16-33: the snapshot view, leaving with unsaved changes asks first, phone width", async () => {
@@ -361,11 +475,14 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
 
     const note = panel(leader, "G1 Identification").getByRole("textbox", { name: /^General note/ });
     const before = await note.inputValue();
+    const releaseSaves = await holdSaves(leader, "identification");
     await note.fill(`${before} (draft)`);
     leader.once("dialog", (prompt) => void prompt.dismiss());
     await mainArea(leader).getByRole("link", { name: "Back to the lead" }).click();
     await expect(leader).toHaveURL(new RegExp(`/survey-checklists/${checklistId}`));
     await note.fill(before);
+    await releaseSaves();
+    await expectSaved(panel(leader, "G1 Identification"), fixture.leader.name, NEXT_SAVE_MS);
 
     await leader.setViewportSize({ width: 375, height: 800 });
     const nav = mainArea(leader).getByRole("navigation", { name: "Groups" });
