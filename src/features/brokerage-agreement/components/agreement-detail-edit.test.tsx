@@ -162,6 +162,68 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     expect(updateDraft).not.toHaveBeenCalled();
   });
 
+  it("agreementDetailEdit_cancel_focusBackOnEditTheDraft: Cancel gives the focus back to the button that opened the form (SV-313)", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+
+    const cancel = screen.getByRole("button", { name: m.edit.cancel });
+    cancel.focus();
+    fireEvent.click(cancel);
+
+    await waitFor(() => expect(document.activeElement).toBe(editButton()));
+  });
+
+  it("agreementDetailEdit_readAgain_focusOnTheTitle: after a save, a Reload and a Try again, whose control is gone, the title of the page read again takes the focus (SV-313)", async () => {
+    const title = () => screen.queryByRole("heading", { level: 1, name: m.detail.title });
+    vi.mocked(getAgreement).mockResolvedValue(answered(DETAIL));
+    vi.mocked(updateDraft).mockResolvedValueOnce({ ok: true, status: 204, replayed: false, data: undefined });
+    renderView();
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    const save = screen.getByRole("button", { name: m.edit.save });
+    save.focus();
+    fireEvent.click(save);
+    await waitFor(() => expect(getAgreement).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(title()).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+
+    // A draft changed meanwhile: its Reload fails once, and the page is read by Try again.
+    vi.mocked(updateDraft).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    fireEvent.click(screen.getByRole("button", { name: m.edit.save }));
+    const reload = await screen.findByRole("button", { name: m.edit.reload });
+    vi.mocked(getAgreement).mockResolvedValueOnce({ ok: false, kind: "network" });
+    reload.focus();
+    fireEvent.click(reload);
+    const again = await screen.findByRole("button", { name: m.detail.retry });
+    again.focus();
+    fireEvent.click(again);
+    await waitFor(() => expect(title()).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+  });
+
+  it("agreementDetailEdit_readAgainWhileElsewhere_focusStays: a person who went on elsewhere while the page was read again keeps their place (SV-313)", async () => {
+    let answer: (result: ApiResult<BrokerageAgreementDetail>) => void = () => undefined;
+    vi.mocked(getAgreement).mockResolvedValueOnce(answered(DETAIL));
+    vi.mocked(updateDraft).mockResolvedValue({ ok: true, status: 204, replayed: false, data: undefined });
+    renderView();
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    try {
+      fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+      vi.mocked(getAgreement).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      fireEvent.click(screen.getByRole("button", { name: m.edit.save }));
+      await waitFor(() => expect(getAgreement).toHaveBeenCalledTimes(2));
+      elsewhere.focus();
+
+      answer(answered(DETAIL));
+      await screen.findByRole("button", { name: m.edit.open });
+      await act(async () => undefined);
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
   it("agreementDetailEdit_otherVersions_keepTheirPanels: in edit mode the other versions keep their read-only content", async () => {
     vi.mocked(getAgreement).mockResolvedValue(
       answered({
