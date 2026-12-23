@@ -482,7 +482,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(leader).toHaveURL(new RegExp(`/survey-checklists/${checklistId}`));
     await note.fill(before);
     await releaseSaves();
-    await expectSaved(panel(leader, "G1 Identification"), fixture.leader.name, NEXT_SAVE_MS);
+    // Whose name stands there depends on whether the note left before it was put back.
+    await expect(panel(leader, "G1 Identification").getByRole("status")).toContainText(/^Saved/, { timeout: NEXT_SAVE_MS });
 
     await leader.setViewportSize({ width: 375, height: 800 });
     const nav = mainArea(leader).getByRole("navigation", { name: "Groups" });
