@@ -40,6 +40,8 @@ const entries = (count: number): LeadActivity[] => Array.from({ length: count },
 const server = {
   status: "ON_HOLD" as LeadStatus,
   version: 3,
+  /** Why the lead was closed; the API gives it with the lead and not in the entry that closed it. */
+  closeReason: null as string | null,
   /** The History, oldest first. */
   history: [] as LeadActivity[],
   /** False: the API before sunvibe-server #167, with only the POST on the History path. */
@@ -145,9 +147,9 @@ async function answer(request: Request): Promise<Response> {
     return json(405, { code: "MALFORMED_REQUEST", message: "Request method 'GET' is not supported" });
   }
   if (pathname.endsWith("/status-changes")) {
-    const { toStatus } = (await request.json()) as { toStatus: LeadStatus };
+    const { toStatus, reason } = (await request.json()) as { toStatus: LeadStatus; reason?: string };
     server.history.push({ ...entry(server.history.length + 1), type: "STATUS_CHANGED", note: undefined, fromStatus: server.status, toStatus });
-    Object.assign(server, { status: toStatus, version: server.version + 1 });
+    Object.assign(server, { status: toStatus, version: server.version + 1, closeReason: reason ?? null });
     await server.statusGate;
     return json(200, summary());
   }
@@ -155,7 +157,7 @@ async function answer(request: Request): Promise<Response> {
     server.reads.push("lead");
     await server.leadGate;
     if (server.lead !== 200) return json(server.lead, { code: "X" });
-    return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", activities: server.history, duplicateCandidates: [] });
+    return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", closeReason: server.closeReason, activities: server.history, duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
@@ -209,6 +211,7 @@ beforeEach(() => {
   Object.assign(server, {
     status: "ON_HOLD",
     version: 3,
+    closeReason: null,
     history: entries(3),
     pages: true,
     survey: {},
@@ -321,6 +324,50 @@ describe("LeadHistory, a server without the paged read", { timeout: 40_000 }, ()
   });
 });
 
+/** Entry `no`: the change that closed the lead by hand, without its reason, as the API gives it. */
+const closedByHand = (no: number, toStatus: LeadStatus): LeadActivity => ({
+  ...entry(no),
+  type: "STATUS_CHANGED",
+  note: null,
+  fromStatus: "ON_HOLD",
+  toStatus,
+});
+
+describe.each([
+  ["the paged read", true],
+  ["no paged read", false],
+])("LeadHistory, the reason of a lead closed by hand (SV-007), a server with %s", { timeout: 40_000 }, (_name, pages) => {
+  beforeEach(() => {
+    server.pages = pages;
+  });
+
+  it("stands in the row that closed the lead, right after closing and after a reload", async () => {
+    const { unmount } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("The owner sold the house");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "REJECTED" } });
+    await save();
+    await press(await screen.findByText(en.OwnerLeads.statusDialog.confirm, { selector: "button" }));
+    await waitFor(() => expect(rows().at(-1)).toEqual(["4", "The owner sold the house"]));
+
+    unmount();
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(rows().at(-1)).toEqual(["4", "The owner sold the house"]);
+    // The banner of the lead says it too, as before.
+    expect(screen.getAllByText("The owner sold the house")).toHaveLength(2);
+  });
+
+  it("stays out of the row of a survey that closed the lead", async () => {
+    server.history.push({ ...entry(4), type: "CHECKLIST_REVIEWED", note: null, fromStatus: "SURVEY_SCHEDULED", toStatus: "REJECTED", referenceId: "C1", referenceNo: 1, referenceDetail: "FAILED:OUT_OF_SCOPE" });
+    Object.assign(server, { status: "REJECTED", closeReason: "Survey failed: out of scope (checklist #1)" });
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    expect(rows().at(-1)).toEqual(["4", "Checklist #1 reviewed: Failed"]);
+    expect(card().textContent).not.toContain("Survey failed");
+  });
+});
+
 const line = (text: string) => screen.queryByText(text);
 const newestOf = (shown: number, total: number) => `Showing the newest ${shown} of ${total} entries.`;
 const allOf = (total: number) => `All ${total} entries are shown.`;
@@ -363,6 +410,18 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(line(allOf(120))).toBeTruthy();
     expect(line(H.older)).toBeNull();
     expect(historyReads()).toEqual(["newest", "older than 71", "older than 21"]);
+  });
+
+  it("shows the reason of a closed lead on no other row while its own row is on an older page (SV-007)", async () => {
+    const later = (no: number): LeadActivity => ({ ...entry(no), type: "INVENTORY_INTAKE_SUSPENDED", note: null });
+    server.history = [entry(1), closedByHand(2, "WITHDRAWN"), ...Array.from({ length: 50 }, (_, index) => later(index + 3))];
+    Object.assign(server, { status: "WITHDRAWN", closeReason: "The owner changed their mind" });
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    expect(card().textContent).not.toContain("The owner changed their mind");
+    await showOlder();
+    await waitFor(() => expect(rows()).toHaveLength(52));
+    expect(rows().filter(([, activity]) => activity === "The owner changed their mind")).toEqual([["2", "The owner changed their mind"]]);
   });
 
   it("says nothing about older entries when the first page holds them all", async () => {

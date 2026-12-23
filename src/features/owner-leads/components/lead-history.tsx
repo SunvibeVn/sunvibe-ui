@@ -14,6 +14,7 @@ import { HISTORY_ACTOR_KEY, historyActor } from "../lib/history-actor";
 import { entryDraftOpen, entryTargets } from "../lib/history-entry";
 import { collapseChecklistSaves, collapsedSavesText, type HistoryRow as HistoryRowModel } from "../lib/history-collapse";
 import { countOf, entriesOf, firstNoOf } from "../lib/history-state";
+import { historyNoteText } from "../lib/history-note-text";
 import { historyStatus } from "../lib/history-status";
 import { createNoteKeys } from "../lib/note-key-state";
 
@@ -35,6 +36,7 @@ const ADD =
 /** One earlier entry: read-only, the history cannot be edited (D-4). */
 function HistoryRow({ activity, rowNumber, withAction }: { activity: LeadActivity; rowNumber: number; withAction: boolean }) {
   const t = useTranslations("OwnerLeads");
+  const { lead } = useLeadDetail();
   const actor = historyActor(activity);
   const actorName = actor.kind === "name" ? actor.name : t(HISTORY_ACTOR_KEY[actor.kind]);
   const when = activity.occurredAt === undefined ? "" : formatDateTime(activity.occurredAt);
@@ -49,7 +51,7 @@ function HistoryRow({ activity, rowNumber, withAction }: { activity: LeadActivit
         {when}
       </td>
       <td role="cell" data-label={label("activity")} className={`${HISTORY_CELL} whitespace-pre-wrap break-words`}>
-        <span className="min-w-0">{historyActivityText(activity, t)}</span>
+        <span className="min-w-0">{historyActivityText({ ...activity, note: historyNoteText(activity, lead) }, t)}</span>
       </td>
       <td role="cell" data-label={label("pic")} className={HISTORY_CELL}>
         {actorName}

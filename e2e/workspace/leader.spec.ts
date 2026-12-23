@@ -366,6 +366,13 @@ test.describe("SALE_LEADER in the workspace", () => {
     await expect(page.getByRole("button", { name: T.reassign })).toHaveCount(0);
     await expect(page.getByRole("button", { name: T.assign })).toHaveCount(0);
     await expect(entryStatus(page)).toHaveCount(0);
+
+    // US-6 AC-2 (SV-007): the History row that closed the lead says why, also after a reload.
+    const closingRow = historySection(page).locator("tbody tr").last();
+    await expect(closingRow).toContainText(reason);
+    await page.reload();
+    await expect(closingRow).toContainText(reason, { timeout: 20_000 });
+    await expect(detailHeader(page)).toContainText(reason);
   });
 
   test("W11-33: DUPLICATE takes a pasted code or link; the lead itself, an unknown code and a DUPLICATE are refused; a closed original is found", async () => {
