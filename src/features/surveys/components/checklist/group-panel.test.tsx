@@ -244,6 +244,43 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
   });
 
+  /** The bar as a browser lays it out: `position` from the width of the screen, the height from its status text. */
+  function layBar(position: "sticky" | "static", height: number) {
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    bar.style.position = position;
+    vi.spyOn(bar, "offsetHeight", "get").mockReturnValue(height);
+  }
+
+  it("on a phone a field that takes the focus is brought above the bar, however high its status makes it (SV-089)", () => {
+    openPanel();
+    layBar("sticky", 145);
+    act(() => note(0).focus());
+    // A browser scrolls to the caret of a textarea, not to the field, and leaves the rest of it under the bar.
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+    expect(scrolled.mock.calls).toEqual([[{ block: "nearest" }]]);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe("153px");
+    // The margin is on whatever takes the focus: the credit links of the map as well as the fields.
+    // Going back up it stops below the workspace bar and the group navigation, like the group itself.
+    for (const margin of [":scroll-mb-(--save-bar)", ":scroll-mt-32"]) {
+      const rule = panel().className.split(" ").find((name) => name.startsWith("max-md:") && name.endsWith(margin)) ?? "";
+      expect(rule, margin).toContain(":is(a,button,input,select,textarea,[tabindex])");
+    }
+  });
+
+  it("the page stays where it is on a wide screen, for the bar's own button and for a tap on a button (SV-089)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    layBar("static", 40);
+    act(() => note(0).focus());
+    layBar("sticky", 89);
+    act(() => saveButton().focus());
+    const tapped = within(panel()).getAllByRole("textbox").find((field) => field !== note(0)) as HTMLElement;
+    const matches = vi.spyOn(tapped, "matches").mockImplementation((selector) => selector !== ":focus-visible");
+    act(() => tapped.focus());
+    expect(matches).toHaveBeenCalledWith(":focus-visible");
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
   it("on a wide screen the head of the group says it too, as text only", () => {
     openPanel();
     type(0, "Two rooms in a row");

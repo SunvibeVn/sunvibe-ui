@@ -18,6 +18,7 @@ import {
   workspaceE2eReady,
   WORKSPACE_E2E_SKIP_REASON,
 } from "./support/staff";
+import { expectPhoneReady } from "./support/phone";
 
 // Submission and review of a survey checklist (survey-checklist submission spec 6.4; U-1..U-5), the flow in one line: the
 // SALE fills and submits, the leader returns it for documents and does not accept one of the two kitchen photos, the
@@ -308,6 +309,10 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
     await queueRow(leader).getByRole("link", { name: "Review checklist #1", exact: true }).click();
     await expect(leader).toHaveURL(/\?tab=review$/, { timeout: 20_000 });
     await expect(byText(leader, R.mediaBanner)).toBeVisible({ timeout: 20_000 });
+
+    // SV-089 (a): the Review tab with its photos and its decision form at phone width, with the keyboard.
+    await expect(panel(leader, "Submitted photos").getByRole("checkbox", { name: KITCHEN_MARK }).first()).toBeVisible({ timeout: 20_000 });
+    await expectPhoneReady(leader, panel(leader, "Submitted photos"), panel(leader, "Decision"));
   });
 
   test("Review Focus 2: a refusal whose read ends the review keeps the form, read-only, with the reason", async () => {

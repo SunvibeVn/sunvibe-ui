@@ -24,6 +24,7 @@ import {
   workspaceE2eReady,
   WORKSPACE_E2E_SKIP_REASON,
 } from "./support/staff";
+import { expectPhoneReady } from "./support/phone";
 
 // Survey checklists in the staff workspace (survey-checklist spec 6.6): W16-25..W16-33, W16-45 and the W16-46 step.
 // The SALE works in a browser set to New York time: dates and times still read as Vietnam time (W16-33). Budget: 2
@@ -370,6 +371,16 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(nav.getByRole("link", { name: "G3 Size and layout" })).toBeVisible();
     expect(await leader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await leader.setViewportSize(DESKTOP);
+
+    // SV-089 (a): the draft and its preview at phone width, with the keyboard.
+    await expect(panel(leader, "G7 Photos").getByRole("combobox").first()).toBeVisible({ timeout: 20_000 });
+    await expectPhoneReady(leader, panel(leader, "G3 Size and layout"), panel(leader, "G7 Photos"), panel(leader, "G8 Rental terms"));
+    const tabs = mainArea(leader).getByRole("navigation", { name: "Checklist views" });
+    await tabs.getByRole("link", { name: "Preview", exact: true }).click();
+    await expect(mainArea(leader).getByRole("heading", { name: "Warnings", exact: true })).toBeVisible({ timeout: 20_000 });
+    await expectPhoneReady(leader);
+    await tabs.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(note).toBeVisible({ timeout: 20_000 });
   });
 
   test("W16-32: on hold, the checklist is read-only with the reason", async () => {

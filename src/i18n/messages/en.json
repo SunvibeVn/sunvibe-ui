@@ -2118,6 +2118,7 @@
       "back": "Back to your account",
       "loading": "Loading your requests",
       "loadFailed": "Your requests could not be read.",
+      "unavailable": "Property confirmations are not available.",
       "retry": "Try again",
       "empty": "You have no requests.",
       "pendingTitle": "A request to confirm a property",

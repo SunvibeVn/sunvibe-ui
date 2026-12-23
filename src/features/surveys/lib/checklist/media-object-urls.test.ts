@@ -192,13 +192,13 @@ describe("object URL store: SM-FE-03, SM-FE-04, SM-FE-05 (SV-071)", () => {
     await vi.advanceTimersByTimeAsync(59_000);
     store.applyList(list([item("M1")]));
     expect(revoked).toEqual([]);
+    expect(reads).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1_000);
     store.applyList(list([item("M1")]));
-    expect(revoked).toEqual(["blob:test/1"]);
-    store.request("OTHER", "thumbnail", { otherVisit: true });
     expect(reads).toHaveLength(1);
     // Held or removed meanwhile: the server refuses it, and the page shows no image.
     await answer("OTHER", http(409, "MEDIA_NOT_AVAILABLE"));
+    expect(revoked).toEqual(["blob:test/1"]);
     expect(store.get("OTHER", "thumbnail")).toEqual({ state: "unavailable" });
   });
 
@@ -208,12 +208,13 @@ describe("object URL store: SM-FE-03, SM-FE-04, SM-FE-05 (SV-071)", () => {
     await answer("OTHER");
     await vi.advanceTimersByTimeAsync(59_000);
     store.confirmAccess();
-    expect(revoked).toEqual([]);
+    expect(reads).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1_000);
     store.confirmAccess();
-    expect(revoked).toEqual(["blob:test/1"]);
-    store.request("OTHER", "thumbnail", { otherVisit: true });
     expect(reads).toHaveLength(1);
+    await answer("OTHER", http(409, "MEDIA_NOT_AVAILABLE"));
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "unavailable" });
   });
 
   it("SM-FE-04: a photo of this checklist gone from the list is still revoked", async () => {
@@ -688,5 +689,228 @@ describe("object URL store latch (review fix M-1: no read loop after a 403 or 40
     expect(servingOff).toEqual([1]);
     store.request("M3", "thumbnail");
     expect(reads).toHaveLength(2);
+  });
+});
+
+describe("object URL store: another visit's match does not flicker (SV-074 c)", () => {
+  const otherVisit = { otherVisit: true };
+
+  /** The match on screen in one row, read a minute ago. */
+  async function shownForAMinute(extra: Partial<ObjectUrlDeps> = {}) {
+    const all = setup(extra);
+    all.store.retain("OTHER");
+    all.store.request("OTHER", "thumbnail", otherVisit);
+    await all.answer("OTHER");
+    await vi.advanceTimersByTimeAsync(60_000);
+    return all;
+  }
+
+  it("checkedAgain_keepsTheImageUntilTheNewOneIsThere", async () => {
+    const { store, reads, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    expect(reads).toHaveLength(1);
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "ready", url: "blob:test/1" });
+    expect(revoked).toEqual([]);
+
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "ready", url: "blob:test/2" });
+    expect(revoked).toEqual(["blob:test/1"]);
+
+    // The next check is a minute after this one.
+    await vi.advanceTimersByTimeAsync(59_000);
+    store.confirmAccess();
+    expect(reads).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    store.confirmAccess();
+    expect(reads).toHaveLength(1);
+  });
+
+  it("checkedAgain_noImage_staysNoImageWithoutLoadingBetween", async () => {
+    const { store, reads, answer } = await shownForAMinute();
+    store.confirmAccess();
+    await answer("OTHER", http(409, "MEDIA_NOT_AVAILABLE"));
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    expect(reads).toHaveLength(1);
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "unavailable" });
+    // Released meanwhile: it shows again.
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+  });
+
+  it.each([
+    ["no answer", { ok: false, kind: "network" } as ImageResult],
+    ["too many reads", http(429, "RATE_LIMITED", 3)],
+  ])("checkedAgain_%s_theOldImageGoes: nothing says it may still show", async (_name, result) => {
+    const { store, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    await answer("OTHER", result);
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "waiting" });
+    expect(revoked).toEqual(["blob:test/1"]);
+  });
+
+  it("checkedAgain_theReadHangsForAnotherMinute_theOldImageGoes", async () => {
+    const { store, reads, revoked } = await shownForAMinute();
+    store.confirmAccess();
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    expect(reads[0].signal.aborted).toBe(true);
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+  });
+
+  it("seenAgainAfterALongTimeHidden_theOldImageGoesFirst", async () => {
+    // A hidden tab reads no list: an image of hours ago says nothing about now.
+    const { store, revoked } = await shownForAMinute();
+    await vi.advanceTimersByTimeAsync(120_000);
+    store.confirmAccess();
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+  });
+
+  it("toldToWaitLongerThanAMinute_isNotAskedEarlier", async () => {
+    const { store, reads, answer } = setup();
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER", http(429, "RATE_LIMITED", 300));
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "waiting", retryAt: 300_000 });
+    await vi.advanceTimersByTimeAsync(240_000);
+    expect(reads).toHaveLength(1);
+
+    // Its minute starts with that read: the next list does not take the new image away.
+    await answer("OTHER");
+    store.confirmAccess();
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+    expect(reads).toHaveLength(0);
+  });
+
+  it.each([404, 403])("checkedAgain_%i_theImageGoesAndReadsStop", async (status) => {
+    const { store, reads, revoked, pageFailures, answer } = await shownForAMinute();
+    store.confirmAccess();
+    await answer("OTHER", http(status, status === 404 ? "NOT_FOUND" : "ACCESS_DENIED"));
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(pageFailures).toHaveLength(1);
+    store.request("OTHER", "thumbnail", otherVisit);
+    expect(reads).toHaveLength(0);
+  });
+
+  it("checkedAgain_servingOffMeanwhile_theImageGoesAndTheAnswerIsDropped", async () => {
+    const { store, reads, created, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    store.applyList(list([], false));
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(reads[0].signal.aborted).toBe(true);
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+    expect(revoked).toEqual(created);
+  });
+
+  it("checkedAgain_theLastRowGoes_theImageGoesAndTheAnswerIsDropped", async () => {
+    const { store, reads, created, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    store.release("OTHER");
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(reads[0].signal.aborted).toBe(true);
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+    expect(revoked).toEqual(created);
+  });
+
+  it("twoRows_everythingRevokedAndReadAgain_eachRowStillCounts", async () => {
+    const { store, answer } = setup();
+    store.retain("OTHER");
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER");
+    store.revokeAll();
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER");
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+  });
+
+  it("revokeOtherVisits_dropsOnlyThose", async () => {
+    const { store, revoked, answer } = setup();
+    store.request("M1", "thumbnail");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("M1");
+    await answer("OTHER");
+    store.revokeOtherVisits();
+    expect(revoked).toEqual(["blob:test/2"]);
+    expect(store.get("M1", "thumbnail")).toMatchObject({ state: "ready" });
+  });
+
+  it("sessionReturned_whileCheckedAgain_readsItOnce", async () => {
+    const { store, reads, answer } = setup();
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER", { ok: false, kind: "unavailable" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    store.sessionReturned();
+    store.request("OTHER", "thumbnail", otherVisit);
+    expect(reads).toHaveLength(1);
+  });
+
+  it("twoRowsWithTheSameMatch_oneGoes_theOtherKeepsTheImage", async () => {
+    const { store, reads, revoked, answer } = setup();
+    for (let row = 0; row < 2; row += 1) {
+      store.retain("OTHER");
+      store.request("OTHER", "thumbnail", otherVisit);
+    }
+    await answer("OTHER");
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+    expect(revoked).toEqual([]);
+    expect(reads).toHaveLength(0);
+
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+    expect(revoked).toEqual(["blob:test/1"]);
+  });
+
+  it("aStoppedReadThatAnswersAfterANewOneStarted_changesNothing", async () => {
+    const { store, reads, answer } = setup();
+    store.request("OTHER", "thumbnail", otherVisit);
+    store.release("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    // The first read was stopped, but its answer had left the server.
+    await answer("OTHER", http(409, "MEDIA_NOT_AVAILABLE"));
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "loading" });
+    expect(reads.map((read) => read.signal.aborted)).toEqual([false]);
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+  });
+});
+
+describe("object URL store: a download goes when its photo leaves the list (SV-074)", () => {
+  it("applyList_photoGoneOrHeld_revokesTheUrlJustHandedOver", async () => {
+    const { store, revoked, answer } = setup();
+    for (const id of ["M1", "M2", "M3"]) {
+      const pending = store.download(id);
+      await answer(id);
+      await pending;
+    }
+    store.applyList(list([item("M1"), item("M2", { contentAvailable: false, unavailableReason: "HELD" })]));
+    expect(revoked).toEqual(["blob:test/2", "blob:test/3"]);
+  });
+
+  it("applyList_photoGone_stopsItsDownloadOnItsWay", async () => {
+    const { store, reads, answer } = setup();
+    const gone = store.download("M1");
+    const stays = store.download("M2");
+    store.applyList(list([item("M2")]));
+    expect(reads.map((read) => [read.mediaId, read.signal.aborted])).toEqual([
+      ["M1", true],
+      ["M2", false],
+    ]);
+    await answer("M1");
+    expect(await gone).toEqual({ ok: false, error: { kind: "aborted" } });
+    await answer("M2");
+    expect(await stays).toMatchObject({ ok: true });
   });
 });

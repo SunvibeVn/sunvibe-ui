@@ -317,12 +317,17 @@ export function mediaPanelModel(view: ChecklistView, list: MediaList, viewerUser
   };
 }
 
+/** The photo's card as the list on screen says; null when the photo left the grid. */
+export function gridCard(model: MediaPanelModel, mediaId: string): PhotoCard | null {
+  return [...model.groups.flatMap((group) => group.photos), ...model.notAccepted].find((photo) => photo.id === mediaId) ?? null;
+}
+
 /**
  * The card the open viewer shows, looked up in the model on screen at every render (SM-FE-07, SM-29): its caption,
  * Download and hold controls follow the latest list, never the copy it opened with. Null closes the viewer: the photo
  * left the grid, or this viewer may no longer view it (held for a viewer without `canHold`, serving off).
  */
 export function viewedCard(model: MediaPanelModel, mediaId: string): PhotoCard | null {
-  const card = [...model.groups.flatMap((group) => group.photos), ...model.notAccepted].find((photo) => photo.id === mediaId);
-  return card !== undefined && card.canView ? card : null;
+  const card = gridCard(model, mediaId);
+  return card?.canView ? card : null;
 }
