@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useDraft } from "@/features/lead-shared/client";
 
@@ -73,8 +73,16 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const metas = useMemo(() => metaOfUnits(group, content), [group, content]);
   const draftVersion = draft?.version ?? null;
 
-  /** By unit: "How it reached you" as typed for a statement that is put back for now. */
+  /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
   const typedRelays = useRef(new Map<string, TypedRelay>());
+  useEffect(() => {
+    const forget = ({ target }: FocusEvent) => {
+      // The window lost the focus, not the field: the person goes on where they were.
+      if (document.activeElement !== target) typedRelays.current.clear();
+    };
+    document.addEventListener("focusout", forget);
+    return () => document.removeEventListener("focusout", forget);
+  }, []);
 
   const setUnits = useCallback(
     (changes: readonly (readonly [string, UnitValue, boolean?])[]) => {
@@ -95,18 +103,8 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   );
 
   const replaceDraft = useCallback(
-    (nextVersion: number, nextEdits: GroupEdits) => {
-      typedRelays.current.clear();
-      setText(writeChecklistDraft(nextVersion, nextEdits, created));
-    },
+    (nextVersion: number, nextEdits: GroupEdits) => setText(writeChecklistDraft(nextVersion, nextEdits, created)),
     [created, setText],
-  );
-  const clearDraft = useCallback(
-    (submitted?: string) => {
-      typedRelays.current.clear();
-      clearText(submitted);
-    },
-    [clearText],
   );
 
   return {
@@ -127,6 +125,6 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
     setUnit,
     setUnits,
     replaceDraft,
-    clearDraft,
+    clearDraft: clearText,
   };
 }

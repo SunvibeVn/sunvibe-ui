@@ -235,6 +235,8 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     const edit = editing(HEARD, A);
     expect(edit({ receivedByUserId: A })).toEqual({ ...HEARD, receivedByUserId: A, relayBasis: null });
     expect(edit({ receivedByUserId: B })).toBe(HEARD);
+    // The text went with "Me": the box asks for it.
+    expect(edit({ receivedByUserId: C })).toEqual({ ...HEARD, receivedByUserId: C, relayBasis: null });
   });
 
   it("relay_putBackWhileItsSaveHasNoAnswer_staysAnEditOfTheStoredUnit", () => {
