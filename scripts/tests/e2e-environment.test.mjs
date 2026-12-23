@@ -19,20 +19,22 @@ function run(extra) {
   for (const name of Object.keys(env)) if (/^(E2E_|PLAYWRIGHT_|NODE_TEST_CONTEXT)/.test(name) && !(name in extra)) delete env[name];
   const config = join(HERE, "fixtures", "e2e-environment", "playwright.config.ts");
   const result = spawnSync(process.execPath, [CLI, "test", "-c", config], { cwd: ROOT, env, encoding: "utf8" });
-  assert.ok(result.stdout.trimStart().startsWith("{"), `no report: ${result.stdout}${result.stderr}`);
+  // What Playwright said, for the message of a failed assertion: the exit code alone does not say why (SV-443).
+  const said = `Playwright ended with ${result.status ?? result.signal}:\n${result.stdout}${result.stderr}`;
+  assert.ok(result.stdout.trimStart().startsWith("{"), said);
   const report = JSON.parse(result.stdout);
   const errors = Object.fromEntries(
     report.suites.flatMap((suite) => suite.specs).map((spec) => [spec.title, spec.tests[0].results[0]?.error?.message ?? ""]),
   );
-  return { status: result.status, stats: report.stats, errors, output: result.stdout };
+  return { status: result.status, stats: report.stats, errors, output: result.stdout, said };
 }
 
 const withPasswords = (names) => Object.fromEntries(names.map((name) => [name, SECRET]));
 
 test("nothing there: every check fails its spec, none is skipped, and the message says what is missing", () => {
-  const { status, stats, errors } = run({ E2E_API_LOG: join(HERE, "no-such.log") });
-  assert.equal(status, 1);
-  assert.deepEqual([stats.expected, stats.unexpected, stats.skipped], [0, 5, 0]);
+  const { status, stats, errors, said } = run({ E2E_API_LOG: join(HERE, "no-such.log") });
+  assert.equal(status, 1, said);
+  assert.deepEqual([stats.expected, stats.unexpected, stats.skipped], [0, 5, 0], said);
   assert.match(errors.api, /Local API not reachable/);
   assert.match(errors.auth, /Missing: E2E_CUSTOMER_PASSWORD, E2E_SALE_PASSWORD, the API at http:\/\/localhost:8081/);
   assert.match(errors.workspace, /Missing: E2E_CUSTOMER_PASSWORD, E2E_SALE_PASSWORD, E2E_LEADER_PASSWORD, E2E_ADMIN_PASSWORD, the API/);
@@ -41,14 +43,14 @@ test("nothing there: every check fails its spec, none is skipped, and the messag
 });
 
 test("one password missing: only its name is given, never a value", () => {
-  const { errors, output } = run({ FIXTURE_SERVICES: "up", ...withPasswords(PASSWORDS.slice(0, 3)) });
-  assert.equal(errors.auth, "");
+  const { errors, output, said } = run({ FIXTURE_SERVICES: "up", ...withPasswords(PASSWORDS.slice(0, 3)) });
+  assert.equal(errors.auth, "", said);
   assert.match(errors.workspace, /Missing: E2E_ADMIN_PASSWORD\./);
   assert.ok(!output.includes(SECRET), "a password value is in the report");
 });
 
 test("everything there: the checks pass and the specs run", () => {
-  const { status, stats } = run({ FIXTURE_SERVICES: "up", E2E_API_LOG: join(ROOT, "package.json"), ...withPasswords(PASSWORDS) });
-  assert.equal(status, 0);
-  assert.deepEqual([stats.expected, stats.unexpected, stats.skipped], [5, 0, 0]);
+  const { status, stats, said } = run({ FIXTURE_SERVICES: "up", E2E_API_LOG: join(ROOT, "package.json"), ...withPasswords(PASSWORDS) });
+  assert.equal(status, 0, said);
+  assert.deepEqual([stats.expected, stats.unexpected, stats.skipped], [5, 0, 0], said);
 });
