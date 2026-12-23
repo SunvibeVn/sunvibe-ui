@@ -94,6 +94,7 @@ export function mediaController(overrides: Partial<MediaWithRows> = {}): MediaWi
     image: () => undefined,
     imageEpoch: 0,
     requestImage: noop,
+    retainImage: noop,
     releaseImage: noop,
     download: unused,
     cancelDownload: noop,

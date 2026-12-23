@@ -35,7 +35,8 @@ function ForUser() {
   return <ConfirmationList key={user?.userId ?? ""} />;
 }
 
-type ListView = { kind: "ready"; items: ConfirmationItemView[] } | { kind: "error"; correlationId?: string };
+/** `off`: the API answers the list with 404 while the intake is switched off (SV-161). */
+type ListView = { kind: "ready"; items: ConfirmationItemView[] } | { kind: "error"; correlationId?: string } | { kind: "off" };
 
 function ConfirmationList() {
   const t = useTranslations("InventoryIntake");
@@ -59,7 +60,8 @@ function ConfirmationList() {
       }
       const error = toConfirmationUiError(result);
       if (error?.kind === "signed-out" || error?.kind === "unavailable") return true;
-      const failed: ListView = error?.correlationId === undefined ? { kind: "error" } : { kind: "error", correlationId: error.correlationId };
+      const refused: ListView = error?.correlationId === undefined ? { kind: "error" } : { kind: "error", correlationId: error.correlationId };
+      const failed: ListView = error?.kind === "gone" ? { kind: "off" } : refused;
       setView((previous) => viewAfterFailedRead(previous, failed));
       return false;
     });
@@ -132,6 +134,7 @@ function ConfirmationList() {
           <div aria-hidden className="h-32 animate-pulse rounded-card border border-line bg-surface-muted" />
         </div>
       )}
+      {view?.kind === "off" && <Alert>{t("account.unavailable")}</Alert>}
       {view?.kind === "error" && (
         <div className="space-y-3">
           <Alert tone="error">

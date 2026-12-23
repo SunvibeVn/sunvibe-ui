@@ -19,8 +19,9 @@ export function authProxy(request: NextRequest): NextResponse {
 
   for (const name of LEGACY_FE_COOKIES) {
     if (!request.cookies.has(name)) continue;
-    // The `__Host-` prefix requires `Secure` and `Path=/`, or the browser ignores the expiry.
-    response.cookies.set(name, "", { path: "/", maxAge: 0, ...(name.startsWith("__Host-") && { secure: true }) });
+    // The `__Host-` prefix requires `Secure` and `Path=/`, or the browser ignores the expiry. The date is there because
+    // Next sends the cookie a second time on a page it renders at request time, and drops `Max-Age=0` there (SV-329).
+    response.cookies.set(name, "", { path: "/", maxAge: 0, expires: new Date(0), ...(name.startsWith("__Host-") && { secure: true }) });
   }
   return response;
 }

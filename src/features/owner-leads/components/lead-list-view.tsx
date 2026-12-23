@@ -161,6 +161,10 @@ function LeadListContent() {
   const rows = page?.items ?? NO_LEADS;
   const bulkOn = state.scope === "all";
   const selection = bulkOn ? selectionOf(owned, page) : NO_SELECTION;
+  // Its rows are no longer this user's to assign: a leader who is a Sale now, or a list just refused (SV-297). The note
+  // stays, a draft of the tab; a request on its way goes on, and its end is said above the list.
+  const mayAssign = bulkOn && !(status.kind === "error" && status.error.kind === "forbidden");
+  if (dialogLeads !== null && !mayAssign) setDialogLeads(null);
   const dialogOpen = dialogLeads !== null;
   // New rows drop the selection: none are read, and none land, while the user works on one.
   const idle = selection.length === 0 && !dialogOpen && !busy;

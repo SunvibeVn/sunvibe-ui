@@ -244,6 +244,67 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
   });
 
+  /** The bar as a browser lays it out: `position` from the width of the screen, the height from its status text. */
+  function layBar(position: "sticky" | "static", height: number) {
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    bar.style.position = position;
+    vi.spyOn(bar, "offsetHeight", "get").mockReturnValue(height);
+  }
+
+  it("on a phone a field that takes the focus is brought above the bar, however high its status makes it (SV-089)", () => {
+    openPanel();
+    layBar("sticky", 145);
+    act(() => note(0).focus());
+    // A browser scrolls to the caret of a textarea, not to the field, and leaves the rest of it under the bar.
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+    expect(scrolled.mock.calls).toEqual([[{ block: "nearest" }]]);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe("153px");
+    // The margin is on whatever takes the focus: the credit links of the map as well as the fields.
+    // Before the first measure (a tapped label) the margin is that of a bar with a short status. Going back up it stops below the workspace bar and the group navigation, like the group itself.
+    for (const margin of [":scroll-mb-[var(--save-bar,8rem)]", ":scroll-mt-32"]) {
+      const rule = panel().className.split(" ").find((name) => name.startsWith("max-md:") && name.endsWith(margin)) ?? "";
+      expect(rule, margin).toContain(":is(a,button,input,select,textarea,[tabindex])");
+    }
+  });
+
+  it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    layBar("static", 40);
+    act(() => note(0).focus());
+    layBar("sticky", 89);
+    act(() => saveButton().focus());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("a tapped field stays under the finger; the next one reached by the keyboard is brought up (SV-089)", async () => {
+    openPanel();
+    layBar("sticky", 89);
+    // A browser gives the focus right after mousedown, before mouseup and click: a page that moved then would lose the click.
+    fireEvent.mouseDown(note(0));
+    act(() => note(0).focus());
+    expect(scrolled).not.toHaveBeenCalled();
+    await act(async () => new Promise((done) => setTimeout(done)));
+    const next = within(panel()).getAllByRole("textbox").find((field) => field !== note(0)) as HTMLElement;
+    act(() => next.focus());
+    expect(scrolled.mock.contexts).toEqual([next]);
+  });
+
+  it("coming back to the window leaves the page where the user scrolled to (SV-089)", () => {
+    openPanel();
+    layBar("sticky", 89);
+    act(() => note(0).focus());
+    scrolled.mockClear();
+    // The window loses and regains the focus: the field stays the active element and gets both events.
+    fireEvent.blur(note(0));
+    fireEvent.focus(note(0));
+    expect(scrolled).not.toHaveBeenCalled();
+    // Leaving the field and coming back to it is a move of the user.
+    act(() => note(0).blur());
+    act(() => note(0).focus());
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+  });
+
   it("on a wide screen the head of the group says it too, as text only", () => {
     openPanel();
     type(0, "Two rooms in a row");
