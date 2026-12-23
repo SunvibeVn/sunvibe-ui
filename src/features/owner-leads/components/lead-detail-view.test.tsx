@@ -46,7 +46,8 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith("/survey")) {
     const requalification = server.allowed ? { allowed: true, checklistId: REVISION, expectedVersion: 4 } : { allowed: false, checklistId: null, expectedVersion: null };
-    return json(server.survey, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
+    if (server.survey !== 200) return json(server.survey, { code: "X", correlationId: "c-survey" });
+    return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], survey: { requalification } });
   }
   if (pathname.endsWith("/activities") && server.older !== null) {
     if (searchParams.has("cursor")) return json(server.older);
@@ -59,14 +60,16 @@ async function answer(request: Request): Promise<Response> {
   return json(200, { items: [] });
 }
 
-async function openLead() {
-  const page = render(
+const showLead = () =>
+  render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <RequireSession texts={englishSessionTexts}>
         <LeadDetailView leadId={LEAD} />
       </RequireSession>
     </NextIntlClientProvider>,
   );
+async function openLead() {
+  const page = showLead();
   await screen.findByRole("region", { name: "Survey" });
   return page;
 }
@@ -177,6 +180,29 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
     expect(held()).toBeUndefined();
     expect(tabDrafts.get(edits)).toBe("typed");
+  });
+
+  it("requalifyDrafts_surveyBlockForbiddenOnOpening_goForEveryLeadOfTheUser_andNoLeadShows", async () => {
+    // The API says 403 when the account opens no lead at all; a lead it may not see is a 404.
+    const other = { ...DRAFT, leadId: "01JE2EHEAD0000000000000015" };
+    tabDrafts.set(DRAFT, "typed");
+    tabDrafts.set(other, "typed for another lead");
+    server.survey = 403;
+    showLead();
+    expect(await screen.findByText(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(screen.getByText(/c-survey/)).toBeTruthy();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
+    expect([tabDrafts.get(DRAFT), tabDrafts.get(other)]).toEqual([undefined, undefined]);
+  });
+
+  it("requalifyDraft_leadGone_keepsTheReasonOfAnotherLead", async () => {
+    const other = { ...DRAFT, leadId: "01JE2EHEAD0000000000000015" };
+    tabDrafts.set(other, "typed for another lead");
+    server.lead = 404;
+    showLead();
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(tabDrafts.get(other)).toBe("typed for another lead");
   });
 
   it("requalifyDraft_onlyTheMarkForbidden_staysInTheDialog", async () => {

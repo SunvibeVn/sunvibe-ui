@@ -122,13 +122,16 @@ class SilentXhr {
   addEventListener() {}
 }
 
-const calls = { getLeadSurvey: () => new Promise<never>(() => undefined), listWards: () => new Promise<never>(() => undefined) };
+/** The survey block of the lead: never answered, or refused with a 403. */
+const block = { forbidden: false };
+const FORBIDDEN = { ok: false, kind: "http", status: 403, fieldErrors: [] } as const;
+const calls = { getLeadSurvey: () => (block.forbidden ? Promise.resolve(FORBIDDEN) : new Promise<never>(() => undefined)), listWards: () => new Promise<never>(() => undefined) };
 
 /**
  * The page as the staff workspace shows it: inside the session gate and the role gate of the layout, and in the
  * `Activity` with which Next hides a route that was left and shows it again on Back (the answer does both).
  */
-async function openChecklist() {
+async function openChecklist(shown: () => Promise<unknown> = () => screen.findByLabelText("Take photo")) {
   const at = (mode: "visible" | "hidden") => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <RequireSession texts={englishSessionTexts}>
@@ -143,7 +146,7 @@ async function openChecklist() {
     </NextIntlClientProvider>
   );
   const { rerender } = render(at("visible"));
-  await screen.findByLabelText("Take photo");
+  await shown();
   return (mode: "visible" | "hidden") => act(async () => rerender(at(mode)));
 }
 
@@ -165,6 +168,7 @@ async function loseSession(refresh: "down" | "over") {
 }
 
 beforeEach(() => {
+  block.forbidden = false;
   Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null, canHold: false, override: null });
   tabDrafts.resetFor(null);
   router.replace.mockClear();
@@ -378,6 +382,46 @@ describe("ChecklistPage of a lead that is gone (SV-158)", { timeout: 20_000 }, (
     const edits = checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "dimensions" });
     expect(tabDrafts.get(edits)).toContain("Two rooms in a row");
     expect(router.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("ChecklistPage, a 403 of what it reads (SV-158)", { timeout: 20_000 }, () => {
+  const OF_THIS_LEAD = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
+  const OF_ANOTHER = { ...OF_THIS_LEAD, leadId: "01JE2EHEAD0000000000000015" };
+  const reasons = () => [tabDrafts.get(OF_THIS_LEAD), tabDrafts.get(OF_ANOTHER)];
+  const refuseReads = () => {
+    server.override = (request) => (request.url.endsWith(`/${VIEW.id}`) ? Promise.resolve(json(403, { code: "ACCESS_DENIED" })) : null);
+  };
+  beforeEach(() => {
+    for (const draft of [OF_THIS_LEAD, OF_ANOTHER]) tabDrafts.set(draft, "typed on a lead page");
+  });
+
+  it("requalifyDrafts_firstReadForbidden_goForEveryLeadOfTheUser", async () => {
+    refuseReads();
+    await openChecklist(() => screen.findByText(en.OwnerLeads.checklist.errors.forbidden));
+    expect(reasons()).toEqual([undefined, undefined]);
+  });
+
+  it("surveyBlockForbidden_theChecklistIsReadAgain_andItsAnswerDecides", async () => {
+    block.forbidden = true;
+    await openChecklist();
+    await waitFor(() => expect(server.reads).toBe(2));
+    // The checklist can still be read: nothing is dropped, and it is asked once.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(server.reads).toBe(2);
+    expect(reasons()).toEqual(["typed on a lead page", "typed on a lead page"]);
+  });
+
+  it("surveyBlockForbidden_andTheReadAfterItToo_dropsTheReasons", async () => {
+    block.forbidden = true;
+    let reads = 0;
+    server.override = (request) => {
+      if (!request.url.endsWith(`/${VIEW.id}`)) return null;
+      reads += 1;
+      return Promise.resolve(reads === 1 ? json(200, VIEW) : json(403, { code: "ACCESS_DENIED" }));
+    };
+    await openChecklist(() => waitFor(() => expect(reads).toBe(2)));
+    await waitFor(() => expect(reasons()).toEqual([undefined, undefined]));
   });
 });
 

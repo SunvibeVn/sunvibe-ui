@@ -13,7 +13,13 @@ import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
 import { lastListUrl, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
-import { forgetLeadChecklists, SurveyPanelProvider, SurveySection, type SurveyState } from "@/features/surveys/client";
+import {
+  forgetLeadChecklists,
+  forgetRequalifications,
+  SurveyPanelProvider,
+  SurveySection,
+  type SurveyState,
+} from "@/features/surveys/client";
 
 import { add, isBusy, remove } from "../lib/command-lock";
 import { detailFailureAction } from "../lib/detail-failure";
@@ -137,8 +143,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, router, forgetHistory]);
 
   /**
-   * Shows the forbidden notice: the user's role no longer opens leads. The reason typed for a requalification cannot be
-   * sent any more, so it is dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
+   * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot be
+   * sent any more, so they are dropped (SV-158). The page forgets the lead and shows none until it is opened again: a read
    * or a command still on its way was allowed a moment earlier, and none of them puts the lead back on screen.
    */
   const showForbidden = useCallback(
@@ -148,7 +154,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
-      tabDrafts.clear({ userId, leadId, form: "surveyRequalify" });
+      forgetRequalifications(tabDrafts, userId);
       setProblem({ userId, leadId, error });
     },
     [userId, leadId, forgetHistory],
@@ -203,11 +209,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         return;
       }
       const failure = error ?? { kind: "retry" as const };
-      if (failure.kind === "not-found") leaveToList();
-      else if (failure.kind === "forbidden") {
+      if (failure.kind === "not-found") {
+        leaveToList();
+      } else if (failure.kind === "forbidden") {
         showForbidden(withCorrelation<LeadUiError>({ kind: "forbidden" }, failure.correlationId));
-      }
-      else if (failure.kind !== "signed-out" && failure.kind !== "unavailable") {
+      } else if (failure.kind !== "signed-out" && failure.kind !== "unavailable") {
         setSurveyLoaded({ userId, leadId, survey: { state: "error", error: failure } });
       }
     });

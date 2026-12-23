@@ -49,6 +49,14 @@ export function forgetLeadChecklists(store: Pick<DraftStore, "clearMatching">, k
 }
 
 /**
+ * Drops the reasons `userId` typed for a requalification, of every lead: a 403 of a read says that the account opens no
+ * lead at all, so none of them can be sent any more (SV-158). A lead the user may not see is a 404, and drops its own.
+ */
+export function forgetRequalifications(store: Pick<DraftStore, "clearMatching">, userId: string): void {
+  store.clearMatching((draft) => draft.userId === userId && draft.form === "surveyRequalify");
+}
+
+/**
  * Whether answers may reach the screen: closed while Next keeps the route hidden (Activity), so a save or takeover
  * answering after the user left never puts the checklist back into the hidden route (W16-32).
  */
