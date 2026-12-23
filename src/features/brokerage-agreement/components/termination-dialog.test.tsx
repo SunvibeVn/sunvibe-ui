@@ -154,7 +154,7 @@ describe("TerminationDialog (brokerage-agreement E05-S8, S8-D5, E05S8-P10, UF-2)
     });
     fireEvent.change(field("Reported on") as HTMLElement, { target: { value: "2026-01-15" } });
     fireEvent.change(field("How the owner said it") as HTMLElement, { target: { value: "EMAIL" } });
-    fireEvent.change(field(/^Note/) as HTMLElement, { target: { value: "Bad‮text" } });
+    fireEvent.change(field(/^Note/) as HTMLElement, { target: { value: "Bad\u202etext" } });
     fireEvent.click(endButton());
     expect(await within(dialog()).findByText("This text cannot be saved. Remove special characters.")).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(field(/^Note/)));

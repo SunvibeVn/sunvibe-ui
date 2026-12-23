@@ -18,7 +18,7 @@ const DIGITS = /^\d{1,15}$/;
  * character (U+0000 to U+001F, U+007F to U+009F) or a bidirectional formatting character (U+200E, U+200F, U+202A to
  * U+202E, U+2066 to U+2069).
  */
-const HIDDEN_CHARACTER = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+const HIDDEN_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 
 const kind = (problem: string) => ({ error: problem });
 
