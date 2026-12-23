@@ -12,6 +12,7 @@ import {
   LOGIN_PATH,
   LOGOUT_PATH,
   logOutButton,
+  MOVE_ON_TIMEOUT_MS,
   REFRESH_PATH,
   refreshCookieOf,
   sendsRefreshCookie,
@@ -127,7 +128,7 @@ test("login, reload and a second tab stay signed in; the token stays in memory; 
   await test.step("case 3: logout in one tab signs out the other", async () => {
     await tabB.bringToFront();
     await logOutButton(tabB).click();
-    await expect(tabB).toHaveURL(/\/$/);
+    await expect(tabB).toHaveURL(/\/$/, { timeout: MOVE_ON_TIMEOUT_MS });
     await expect(tabC).toHaveURL(/\/login(\?|$)/, { timeout: 15_000 });
     await expect(logOutButton(tabC)).toHaveCount(0);
   });

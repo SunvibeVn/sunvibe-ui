@@ -11,6 +11,8 @@ concurrency:
 
 # Every action is pinned to the commit its release tag names, looked up with gh api (SV-282): a tag can be moved. To
 # update one, look up the new commit and change the version comment with it (scripts/tests/ci-workflows.test.mjs).
+# npm ci runs no install script, of a dependency or of this project (husky), in any job: none is needed here (SV-027).
+# The same test holds this and lists the dependencies that have one.
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,13 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # npm ci and the build run third-party code after this step: leave no token in .git/config (SV-282).
+          # The build and the tests run third-party code after this step: leave no token in .git/config (SV-282).
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts --allow-git=none
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -71,7 +73,7 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: sunvibe-ui/package-lock.json
-      - run: npm ci
+      - run: npm ci --ignore-scripts --allow-git=none
         working-directory: sunvibe-ui
       - run: npm run check:api-client
         working-directory: sunvibe-ui
@@ -90,13 +92,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # npm ci and the build run third-party code after this step: leave no token in .git/config.
+          # The build and the tests run third-party code after this step: leave no token in .git/config.
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts --allow-git=none
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e -- --grep @production --trace off
         env:

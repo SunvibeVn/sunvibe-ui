@@ -1,6 +1,7 @@
 import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   byText,
   DESKTOP,
@@ -18,6 +19,7 @@ import {
   workspaceE2eReady,
   WORKSPACE_E2E_SKIP_REASON,
 } from "./support/staff";
+import { expectPhoneReady } from "./support/phone";
 
 // Submission and review of a survey checklist (survey-checklist submission spec 6.4; U-1..U-5), the flow in one line: the
 // SALE fills and submits, the leader returns it for documents and does not accept one of the two kitchen photos, the
@@ -308,6 +310,10 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
     await queueRow(leader).getByRole("link", { name: "Review checklist #1", exact: true }).click();
     await expect(leader).toHaveURL(/\?tab=review$/, { timeout: 20_000 });
     await expect(byText(leader, R.mediaBanner)).toBeVisible({ timeout: 20_000 });
+
+    // SV-089 (a): the Review tab with its photos and its decision form at phone width, with the keyboard.
+    await expect(panel(leader, "Submitted photos").getByRole("checkbox", { name: KITCHEN_MARK }).first()).toBeVisible({ timeout: 20_000 });
+    await expectPhoneReady(leader, panel(leader, "Submitted photos"), panel(leader, "Decision"));
   });
 
   test("Review Focus 2: a refusal whose read ends the review keeps the form, read-only, with the reason", async () => {
@@ -338,7 +344,7 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
       }),
     );
     await leader.route(CHECKLIST_READ, async (route) => {
-      const response = await route.fetch();
+      const response = await forwardRequest(route);
       const body = await response.json();
       await route.fulfill({ response, json: { ...body, review: { canReview: false, reason: "LEAD_STATUS", decisionBlockedBy: [] } } });
     });
@@ -472,7 +478,7 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
 
     // Spec 9.5: the decision commits, its answer fails. The page reads first and shows the decision, not an error.
     await leader.route(DECISION_CALL, async (route) => {
-      await route.fetch();
+      await forwardRequest(route);
       await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL_ERROR", message: "x", errors: [] }) });
     });
     await sendDecision(leader, "The lead moves to Qualified.");

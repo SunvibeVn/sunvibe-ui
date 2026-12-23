@@ -8,6 +8,8 @@ import { AUTH_E2E_SKIP_REASON, authE2eReady, captureBearer, expectSignedInAccoun
 
 // A trace records request headers, and the Bearer token must never land in a file.
 test.use({ trace: "off" });
+// The waits of one sign-in and one reload together are longer than the default 30 s.
+test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(async () => {
   test.skip(!(await authE2eReady()), AUTH_E2E_SKIP_REASON);

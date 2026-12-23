@@ -107,18 +107,40 @@ export async function sendsRefreshCookie(request: Request): Promise<boolean> {
 /** The "Log out" button: shown only on a signed-in `/account`. */
 export const logOutButton = (page: Page) => page.getByRole("button", { name: "Log out", exact: true });
 
-/** Waits until the page shows the signed-in `/account`. */
+/**
+ * How long a page may take to move on after a click that sends a request first: longer than the app's own deadline for
+ * a call (15 s, `PUBLIC_API_TIMEOUT_MS`), so a slow answer alone does not fail the test (SV-417).
+ */
+export const MOVE_ON_TIMEOUT_MS = 20_000;
+/** The same after a click that sends an email: the app waits up to 30 s for that call (`EMAIL_SEND_TIMEOUT_MS`). */
+export const MAIL_SENT_TIMEOUT_MS = 35_000;
+
+/** Waits until the page shows the signed-in `/account`; the failure names the address the page stopped at. */
 export async function expectSignedInAccount(page: Page): Promise<void> {
-  await expect(page).toHaveURL(/\/account(\?|$)/);
+  await expect(page, "the page moves on to /account").toHaveURL(/\/account(\?|$)/, { timeout: MOVE_ON_TIMEOUT_MS });
   await expect(logOutButton(page)).toBeVisible({ timeout: 20_000 });
 }
 
 /** The header's "Account" link: shown while the sign-in hint is set (the header reads only the hint). */
 export const headerAccountLink = (page: Page) => page.getByRole("banner").getByRole("link", { name: "Account" });
 
+/**
+ * The one shared way to type the password of a seed account into its field. The empty `fill` waits until the field takes
+ * text and focuses it; the native value setter and a bubbling `input` event then do what typing does.
+ */
+export async function fillSeedPassword(field: Locator, password: string): Promise<void> {
+  await field.fill("");
+  await field.evaluate((input, value) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!(input instanceof HTMLInputElement) || setter === undefined) throw new Error("The password field is not an input");
+    setter.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, password);
+}
+
 /** Optional ways of `submitLoginForm` and `signIn`; without them both behave as the auth specs expect. */
 export type LoginFormOptions = {
-  /** Puts the password into its field; default `locator.fill`. */
+  /** Puts the password into its field; default `fillSeedPassword`. */
   setPassword?: (field: Locator, password: string) => Promise<void>;
   /** Waits for the signed-in `/account` after the 200 (default true); false stops at the 200 (the caller checks). */
   expectAccount?: boolean;
@@ -131,9 +153,7 @@ export type LoginFormOptions = {
 export async function submitLoginForm(page: Page, account: E2eAccount, options: LoginFormOptions = {}): Promise<void> {
   if (!account.password) throw new Error(AUTH_E2E_SKIP_REASON);
   await page.getByLabel("Email", { exact: true }).fill(account.email);
-  const password = page.getByLabel("Password", { exact: true });
-  if (options.setPassword) await options.setPassword(password, account.password);
-  else await password.fill(account.password);
+  await (options.setPassword ?? fillSeedPassword)(page.getByLabel("Password", { exact: true }), account.password);
   const login = page.waitForResponse((response) => isApiRequest(response.request(), "POST", LOGIN_PATH));
   await page.getByRole("button", { name: "Log in" }).click();
   // Fail on the answer itself (the body may hold a token: only the status is shown).
