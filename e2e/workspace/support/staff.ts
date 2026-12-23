@@ -17,7 +17,6 @@ import {
   type E2eAccount,
   isApiRequest,
   LEADER,
-  type LoginFormOptions,
   missingAuthEnvironment,
   SALE,
   signIn,
@@ -47,31 +46,16 @@ export type StaffRole = "SALE" | "SALE_LEADER" | "ADMIN" | "CUSTOMER";
 
 const ACCOUNTS: Record<StaffRole, E2eAccount> = { SALE, SALE_LEADER: LEADER, ADMIN, CUSTOMER };
 
-/**
- * Puts the password into its field without `locator.fill`, whose step title (HTML report, trace, `--reporter=line`
- * with steps) would show the value (SEC-M4): the native value setter, then a bubbling `input` event as typing makes.
- */
-async function setPasswordQuietly(field: Locator, password: string): Promise<void> {
-  await field.evaluate((input, value) => {
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-    if (!(input instanceof HTMLInputElement) || setter === undefined) throw new Error("The password field is not an input");
-    setter.call(input, value);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }, password);
-}
-
-const QUIET: LoginFormOptions = { setPassword: setPasswordQuietly };
-
 /** One UI sign-in through `/login` (ends on `/account`). */
 export function signInAs(page: Page, role: StaffRole): Promise<void> {
   if (!ACCOUNTS[role].password) throw new Error(WORKSPACE_E2E_SKIP_REASON);
-  return signIn(page, ACCOUNTS[role], QUIET);
+  return signIn(page, ACCOUNTS[role]);
 }
 
 /** Fills and submits the `/login` form on screen and waits for the 200 answer only (the caller checks where it ends). */
 export function submitLogin(page: Page, role: StaffRole): Promise<void> {
   if (!ACCOUNTS[role].password) throw new Error(WORKSPACE_E2E_SKIP_REASON);
-  return submitLoginForm(page, ACCOUNTS[role], { ...QUIET, expectAccount: false });
+  return submitLoginForm(page, ACCOUNTS[role], { expectAccount: false });
 }
 
 /** A browser context for one role: the project's base URL, Vietnamese locale and a desktop viewport. */

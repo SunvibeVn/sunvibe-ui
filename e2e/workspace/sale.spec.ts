@@ -2,6 +2,7 @@ import { type BrowserContext, expect, type Locator, type Page, test } from "@pla
 
 import { API_URL } from "../support/api";
 import { corsHeaders, expectSignedInAccount, headerAccountLink, REFRESH_PATH, storesHolding } from "../support/auth";
+import { forwardRequest } from "../support/forward-request";
 import {
   type ApiCall,
   clickStatusBox,
@@ -565,10 +566,7 @@ test.describe("SALE in the workspace", () => {
     let lost = 0;
     await page.route(path, async (route) => {
       if (route.request().method() !== "POST") return route.continue();
-      // The error of a failed fetch would print the request headers, the token among them.
-      const answer = await route.fetch().catch(() => {
-        throw new Error("The API did not answer the note");
-      });
+      const answer = await forwardRequest(route);
       expect(answer.status(), "the note whose answer is lost").toBe(201);
       lost += 1;
       await route.abort();
