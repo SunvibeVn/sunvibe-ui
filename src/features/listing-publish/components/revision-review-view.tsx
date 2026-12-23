@@ -232,7 +232,8 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * the review and again on each re-read in place, keeping the last answer until the next; "Takedown mark" shows that read
  * and the decision form takes its count and lines. While it is pending or failed the count is 0, so the form shows no
  * "Handling reason" and sends today's body: the server's 409 `TAKEDOWN_HANDLING_MISMATCH` is the backstop, and its
- * re-read reads the marks again. "Earlier listings and takedowns" reads on its own, on each re-read too.
+ * re-read reads the marks again: after that answer the form also waits for them (SV-347). "Earlier listings and
+ * takedowns" reads on its own, on each re-read too.
  *
  * The page reads the revision's photo list once for all its sections (listing-publish E06-S13, spec section 6, E06S13-P14):
  * with the first reads and on each re-read in place, for "Photos", the added photos of the difference and the photos a
@@ -247,6 +248,10 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
   const [marksRead, setMarksRead] = useState<ApiResult<ListingTakedownMarks> | null>(null);
   /** Moves for the "Try again" of "Takedown mark". */
   const [marksAttempt, setMarksAttempt] = useState(0);
+  /** The re-read in place the last marks answer belongs to. */
+  const [marksAnsweredFor, setMarksAnsweredFor] = useState(0);
+  /** Set by a 409 `TAKEDOWN_HANDLING_MISMATCH`: the marks on screen are old, so the form waits for their re-read too. */
+  const [waitsForMarks, setWaitsForMarks] = useState(false);
   /** What a re-read in place answered last; null until one did. */
   const [shown, setShown] = useState<Shown | null>(null);
   /** Moves for each re-read in place; `rereading` until both its reads answered. */
@@ -277,7 +282,9 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
     if (number === null) return;
     let dropped = false;
     void getListingTakedownMarks(listingId).then((result) => {
-      if (!dropped) setMarksRead(result);
+      if (dropped) return;
+      setMarksRead(result);
+      setMarksAnsweredFor(rereadAttempt);
     });
     return () => {
       dropped = true;
@@ -354,6 +361,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
     setRereadAttempt((count) => count + 1);
   };
   const decisionAnswered = (outcome: ReviewDecisionOutcome) => {
+    setWaitsForMarks(outcome.kind === "reread" && outcome.answer === "handlingMismatch");
     if (outcome.kind === "decided") {
       setRecorded(true);
       setAnswer(null);
@@ -400,7 +408,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
           termsMatch={current.termsMatch}
           values={values}
           onValues={setValues}
-          held={rereading}
+          held={rereading || (waitsForMarks && marksAnsweredFor !== rereadAttempt)}
           onOutcome={decisionAnswered}
           marks={marks}
           photos={photos}
