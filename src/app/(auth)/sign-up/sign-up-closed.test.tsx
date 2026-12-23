@@ -56,6 +56,6 @@ describe("the sign-up pages while sign-up is closed", () => {
     expect(router.replace).not.toHaveBeenCalled();
 
     const metadata = "generateMetadata" in pageModule ? await pageModule.generateMetadata() : pageModule.metadata;
-    expect(metadata.title).toBe("Sign up");
+    expect(metadata.title).toBe("Sign-up isn't open yet");
   });
 });

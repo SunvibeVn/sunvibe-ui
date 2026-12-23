@@ -91,7 +91,10 @@ export const publicEnv = {
   get listingPublicReadEnabled() {
     return resolveListingPublicRead(process.env.NEXT_PUBLIC_LISTING_PUBLIC_READ_ENABLED, isProduction);
   },
-  /** Whether the sign-up pages have their forms and other pages link to them; inlined at build time. */
+  /**
+   * Whether the sign-up pages have their forms and other pages link to them. A value set at build time is inlined; set it
+   * there and nowhere else, or the server and the browser may read different ones.
+   */
   get signUpOpen() {
     return resolveSignUpOpen(process.env.NEXT_PUBLIC_AUTH_SIGNUP_OPEN, isProduction);
   },

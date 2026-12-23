@@ -22,8 +22,8 @@ type SearchSectionProps = {
 /**
  * The home search section (marketing-landing home V9-19 spec 2.2): the serif italic title, the place form when the page
  * gives one (listing-search E07-S8 spec 3.6: no sort control) in its own Suspense hole, whose fallback is an empty box
- * of the form's height hidden from assistive technology, and, for a visitor, the account line with its two links, or only the log-in one while
- * the build has sign-up closed (SV-136).
+ * of the form's height hidden from assistive technology, and, for a visitor, the account line with its two links, or only
+ * the log-in one while the build has sign-up closed (SV-136).
  */
 export async function SearchSection({ wrapAccount = (line) => line, form }: SearchSectionProps) {
   const t = await getTranslations("Home");

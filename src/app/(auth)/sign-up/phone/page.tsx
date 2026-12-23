@@ -19,7 +19,7 @@ const closed = phoneRouteAccess("sign-up", mode) !== "show";
 
 export async function generateMetadata(): Promise<Metadata> {
   // While sign-up is closed every /sign-up page is the same notice, so this one says nothing of the phone channel.
-  if (!publicEnv.signUpOpen) return { title: "Sign up", robots: { index: false, follow: false } };
+  if (!publicEnv.signUpOpen) return { title: "Sign-up isn't open yet", robots: { index: false, follow: false } };
   // A closed page reveals nothing, not even its title.
   if (closed) notFound();
   return { title: "Sign up with your phone", robots: { index: false, follow: false } };

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { publicEnv } from "@/config/public-env";
 import { AuthHeader, FormSkeleton, SignUpClosedNotice, SignUpDetailsSection } from "@/features/auth";
 
-export const metadata: Metadata = { title: publicEnv.signUpOpen ? "Complete your account" : "Sign up" };
+export const metadata: Metadata = { title: publicEnv.signUpOpen ? "Complete your account" : "Sign-up isn't open yet" };
 
 export default function SignUpDetailsPage() {
   if (!publicEnv.signUpOpen) return <SignUpClosedNotice />;
