@@ -420,6 +420,18 @@ describe("HistoryEntryForm, the call-back (acquisition-owner-lead-queue-ui DS-D2
     ]);
   });
 
+  it("onHold_textGoneBehindTheConfirmation_sendsTheNoteItShows", async () => {
+    openRow({ status: "SURVEY_SCHEDULED" }, VISIT);
+    choose("ON_HOLD");
+    type("waiting for the owner");
+    await press("Save");
+    // A note sent earlier with the same text answers now and takes the text it sent.
+    act(() => tabDrafts.clear({ userId: "u-sale", leadId: "L-1", form: "activity" }));
+    expect(screen.getByRole("dialog").textContent).toContain("waiting for the owner");
+    await press("Confirm");
+    expect(changeStatus).toHaveBeenCalledWith("L-1", { toStatus: "ON_HOLD", note: "waiting for the owner", expectedVersion: 4 });
+  });
+
   it("onHold_newTimePassesBehindTheConfirmation_isRefused", async () => {
     openRow({ status: "SURVEY_SCHEDULED" }, VISIT);
     choose("ON_HOLD");

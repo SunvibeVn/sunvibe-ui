@@ -286,10 +286,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
     if (prev.step === "confirm" && prev.prepared !== null) {
       const { request } = prev.prepared;
       if (isClosing(request.toStatus)) return sendChange(cleared, request, sent);
-      // The clock went on behind the question: a call-back may have passed since. What the row shows now goes out.
+      // The clock went on behind the question: a call-back may have passed since. It goes out as the row
+      // shows it now, with the note the question shows.
       const now = checkCallBack();
       if (now.kind === "refused") return { ...cleared, step: "form", prepared: null, callBack: now.problem };
-      const again = await prepareStatusChange(entryStatusForm(request.toStatus, activity, choice, now), ctx);
+      const again = await prepareStatusChange(entryStatusForm(request.toStatus, request.note ?? "", choice, now), ctx);
       return again.kind === "send" ? sendChange(cleared, again.request, sent) : { ...cleared, step: "form", prepared: null };
     }
     if (chosen === KEEP_STATUS) return saveNote(cleared, sent);
