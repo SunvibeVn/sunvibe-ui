@@ -32,8 +32,11 @@ function evidenceEnv(extra) {
   return env;
 }
 
+/** A run with an output folder of its own: the default is also that of e2e-environment.test.mjs, and Playwright empties it (SV-443). */
+const playwright = (...args) => [CLI, "test", "-c", CONFIG, "--output", join(temp, "output"), ...args];
+
 function run(extra = {}, args = []) {
-  const result = spawnSync(process.execPath, [CLI, "test", "-c", CONFIG, ...args], { cwd: ROOT, env: evidenceEnv(extra), encoding: "utf8" });
+  const result = spawnSync(process.execPath, playwright(...args), { cwd: ROOT, env: evidenceEnv(extra), encoding: "utf8" });
   const line = result.stdout.split(/\r?\n/).filter((text) => text.startsWith("E2E evidence: "));
   assert.equal(line.length, 1, result.stdout + result.stderr);
   return { status: result.status, line: line[0], metadata: JSON.parse(readFileSync(join(temp, "report.json"), "utf8")).config.metadata };
@@ -80,7 +83,7 @@ test("a run that failed outside its tests, or ran out of time, does not read as 
 });
 
 test("a list of the specs is no evidence", () => {
-  const result = spawnSync(process.execPath, [CLI, "test", "-c", CONFIG, "--list"], { cwd: ROOT, env: evidenceEnv({}), encoding: "utf8" });
+  const result = spawnSync(process.execPath, playwright("--list"), { cwd: ROOT, env: evidenceEnv({}), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!result.stdout.includes("E2E evidence"), result.stdout);
 });
@@ -91,7 +94,7 @@ test("a UI server that was already running: the line does not claim the commit o
   try {
     const env = evidenceEnv({ FIXTURE_UI_URL: `http://localhost:${running.address().port}` });
     // Not spawnSync: it would stop the server above from answering.
-    const child = spawn(process.execPath, [CLI, "test", "-c", CONFIG], { cwd: ROOT, env });
+    const child = spawn(process.execPath, playwright(), { cwd: ROOT, env });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     await new Promise((resolve) => child.once("close", resolve));

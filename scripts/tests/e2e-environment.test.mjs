@@ -1,10 +1,12 @@
 // A missing environment fails an E2E run (SV-254): the readiness checks of e2e/support used to answer false, the specs
 // skipped themselves, and a run that tested nothing ended green. Runs Playwright on fixtures/e2e-environment.
 // Run: node --test "scripts/tests/*.test.mjs"
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,11 +16,17 @@ const CLI = join(dirname(createRequire(join(ROOT, "package.json")).resolve("@pla
 const PASSWORDS = ["E2E_CUSTOMER_PASSWORD", "E2E_SALE_PASSWORD", "E2E_LEADER_PASSWORD", "E2E_ADMIN_PASSWORD"];
 const SECRET = "throwaway-value-of-this-test";
 
+let temp;
+before(() => (temp = mkdtempSync(join(tmpdir(), "e2e-environment-"))));
+after(() => rmSync(temp, { recursive: true, force: true }));
+
 function run(extra) {
   const env = { ...process.env, ...extra };
   for (const name of Object.keys(env)) if (/^(E2E_|PLAYWRIGHT_|NODE_TEST_CONTEXT)/.test(name) && !(name in extra)) delete env[name];
   const config = join(HERE, "fixtures", "e2e-environment", "playwright.config.ts");
-  const result = spawnSync(process.execPath, [CLI, "test", "-c", config], { cwd: ROOT, env, encoding: "utf8" });
+  // An output folder of its own: Playwright empties it first, and the default, test-results of the repo, is also that of
+  // e2e-evidence.test.mjs, which runs at the same time (SV-443).
+  const result = spawnSync(process.execPath, [CLI, "test", "-c", config, "--output", join(temp, "output")], { cwd: ROOT, env, encoding: "utf8" });
   // What Playwright said, for the message of a failed assertion: the exit code alone does not say why (SV-443).
   const said = `Playwright ended with ${result.status ?? result.signal}:\n${result.stdout}${result.stderr}`;
   assert.ok(result.stdout.trimStart().startsWith("{"), said);
