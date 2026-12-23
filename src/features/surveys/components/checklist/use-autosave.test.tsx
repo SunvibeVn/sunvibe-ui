@@ -1,0 +1,1371 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { Activity, useEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
+import { SessionProvider } from "@/features/auth/public";
+import { tabDrafts } from "@/features/lead-shared/client";
+import { DraftSessionSync } from "@/features/lead-shared/session-sync";
+import en from "@/i18n/messages/en.json";
+
+import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, readUnanswered, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import type { GroupEdits } from "../../lib/checklist/group-input";
+import { unitKey } from "../../lib/checklist/units";
+import type { ChecklistContent, ChecklistGroupPath, ChecklistView, MediaList } from "../../types";
+import { SurveyCallsProvider } from "../survey/survey-calls-context";
+import type { ChecklistController } from "./checklist-context";
+
+// The page saves by itself (survey-checklist AS-1 to AS-24). Only the network, the clock and the router are fakes: the
+// server keeps versions and stores what a PUT carries. The takeovers list gives the test the page's controller.
+const url = vi.hoisted(() => ({ tab: "edit" }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(`tab=${url.tab}`),
+}));
+const probe = vi.hoisted(() => ({ page: null as unknown }));
+vi.mock("./takeovers-list", async () => {
+  const { useChecklistPage } = await import("./checklist-context");
+  return {
+    TakeoversList: () => {
+      const page = useChecklistPage();
+      useEffect(() => {
+        probe.page = page;
+      });
+      return null;
+    },
+  };
+});
+
+import { ChecklistPage } from "./checklist-page";
+
+const VIEW = viewOf(emptyContent("PARTS"), 1, { media: { available: true, uploadEnabled: true, setVersion: 3 } });
+const KEY = { userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "" };
+const NOTE_1 = unitKey.spaceField("dimensions", P1, "layoutNote");
+const NOTE_2 = unitKey.spaceField("dimensions", P2, "layoutNote");
+const AREA_1 = unitKey.spaceField("dimensions", P1, "area");
+const ROUTE = "parts/accessRoute";
+const LIST: MediaList = {
+  checklistId: VIEW.id,
+  setVersion: 3,
+  basis: { identificationVersion: 1, conditionVersion: 1, checklistVersion: 1, stateEpoch: 1, viewDigest: "d" },
+  uploadEnabled: true,
+  servingEnabled: true,
+  intakePaused: false,
+  canHold: false,
+  limits: { maxFileBytes: 20_971_520, maxSelected: 100, selectedCount: 0, maxPending: 20, pendingCount: 0 },
+  coverage: [{ spaceId: null, category: "EXTERIOR_ACCESS", state: "MISSING", readyCount: 0, notRequiredReason: null }],
+  items: [],
+  notAcceptedItems: [],
+  removedItems: [],
+};
+
+type Json = Record<string, unknown>;
+/** `lost`: the server never got it. `storedButLost`: stored, and the answer was lost. */
+type Reply = "ok" | "lost" | "storedButLost" | "hold" | { status: number; body?: unknown; retryAfter?: number; stores?: boolean };
+type Sent = { name: string; body: { expectedVersion: number; correction: unknown; content: Json }; at: number; end(reply?: Reply): Promise<void> };
+
+const server = {
+  view: VIEW,
+  /** The commands in the order they arrived, and how many were out at once at the worst moment. */
+  sent: [] as Sent[],
+  out: 0,
+  mostOut: 0,
+  /** One reply per command, then `always`. */
+  replies: [] as Reply[],
+  always: "ok" as Reply,
+  reads: 0,
+  readReply: "ok" as Reply,
+  heldReads: [] as (() => void)[],
+  refresh: "ok" as "ok" | "down" | "hold",
+  tokenValid: true,
+  user: A,
+  releaseRefresh: () => undefined as void,
+};
+
+const json = (status: number, body: unknown = {}, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+const trimmed = (value: unknown): unknown => {
+  if (typeof value === "string") return value.trim() === "" ? null : value.trim();
+  if (Array.isArray(value)) return value.map(trimmed);
+  return value !== null && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimmed(item)])) : value;
+};
+
+/** `view` with one more version of `group`, holding `content`. */
+function changed(view: ChecklistView, group: ChecklistGroupPath, content: unknown, by = "Anh Sale"): ChecklistView {
+  const before = view.groups?.[group];
+  const entry = { ...before, content, version: (before?.version ?? 0) + 1, updatedAt: new Date().toISOString(), updatedByName: by };
+  return { ...view, version: (view.version ?? 0) + 1, groups: { ...view.groups, [group]: entry } } as ChecklistView;
+}
+
+/** Stores the body as the server does: an equal content changes nothing (A-17), an old version is refused. */
+function store(group: ChecklistGroupPath, body: Sent["body"]): Response {
+  const now = server.view.groups?.[group];
+  const content = trimmed(body.content);
+  const bare = (value: unknown) => JSON.stringify(value, (key, item) => (key === "meta" || key === "fieldMeta" ? undefined : item));
+  if (bare({ ...(now?.content as Json), ...(content as Json) }) === bare(now?.content)) return json(200, server.view);
+  if (body.expectedVersion !== now?.version) {
+    return json(409, { code: "CHECKLIST_CONCURRENT_MODIFICATION", errors: [{ field: "expectedVersion", message: "x" }] });
+  }
+  server.view = changed(server.view, group, { ...(now.content as Json), ...(content as Json) });
+  return json(200, server.view);
+}
+
+async function command(request: Request, name: string, run: (body: Sent["body"]) => Response): Promise<Response> {
+  const body = (await request.json()) as Sent["body"];
+  server.out += 1;
+  server.mostOut = Math.max(server.mostOut, server.out);
+  const answered = (reply: Reply): Response => {
+    server.out -= 1;
+    if (reply === "lost") throw new TypeError("Failed to fetch");
+    if (reply === "storedButLost") {
+      run(body);
+      throw new TypeError("Failed to fetch");
+    }
+    if (typeof reply === "string") return run(body);
+    if (reply.stores === true) run(body);
+    return json(reply.status, reply.body, reply.retryAfter === undefined ? {} : { "Retry-After": String(reply.retryAfter) });
+  };
+  let end: (reply: Reply) => void = () => undefined;
+  const held = new Promise<Reply>((resolve) => (end = resolve));
+  server.sent.push({ name, body, at: Math.round(performance.now() - opened), end: (reply = "ok") => acted(() => end(reply)) });
+  const reply = server.replies.shift() ?? server.always;
+  return answered(reply === "hold" ? await held : reply);
+}
+
+async function answer(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const last = pathname.split("/").at(-1) ?? "";
+  if (pathname.endsWith("/auth/session/refresh")) {
+    if (server.refresh === "hold") await new Promise<void>((resolve) => (server.releaseRefresh = resolve));
+    if (server.refresh === "down") return json(503);
+    server.tokenValid = true;
+    return json(200, { accessToken: "at", expiresIn: 86_400, tokenType: "Bearer", user: { userId: server.user, fullName: "Anh Sale", roles: ["SALE"] } });
+  }
+  if (!server.tokenValid) return json(401);
+  if (last === "media") return json(200, LIST);
+  if (request.method === "PUT") return command(request, last, (body) => store(last as ChecklistGroupPath, body));
+  if (last === "takeovers") return command(request, last, () => json(201, { checklist: server.view }));
+  if (last === "submission") {
+    return command(request, last, () => {
+      server.view = { ...server.view, version: (server.view.version ?? 0) + 1, status: "SUBMITTED", editable: false, readOnlyReason: "SUBMITTED" } as ChecklistView;
+      return json(200, { checklist: server.view });
+    });
+  }
+  server.reads += 1;
+  const reply = server.readReply;
+  // A read answers what was stored when it arrived, however late its answer is.
+  const asked = server.view;
+  if (reply === "hold") await new Promise<void>((resolve) => server.heldReads.push(resolve));
+  if (reply === "lost") throw new TypeError("Failed to fetch");
+  return typeof reply === "string" ? json(200, asked) : json(reply.status, reply.body);
+}
+
+/** The time of the fake clock at which the page was opened; `Sent.at` counts from here. */
+let opened = 0;
+const flush = async () => {
+  for (let turn = 0; turn < 8; turn += 1) await act(() => vi.advanceTimersByTimeAsync(0));
+};
+/** Does something to the page and lets what follows from it at this moment happen. */
+async function acted(run: () => void) {
+  await act(async () => run());
+  await flush();
+}
+/** Lets time pass in small steps, so that every answer arrives at the moment it was given. */
+async function wait(ms: number) {
+  for (let left = ms; left > 0; left -= 500) {
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(500, left)));
+    await flush();
+  }
+}
+
+const calls = { getLeadSurvey: () => new Promise<never>(() => undefined), listWards: () => new Promise<never>(() => undefined) };
+
+/** Opens the page as the staff workspace shows it. The clock of the test starts when it is on screen. */
+async function open() {
+  const at = (mode: "visible" | "hidden", id: number) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <SessionProvider>
+        <DraftSessionSync />
+        <RequireSession texts={englishSessionTexts}>
+          <RequireRole anyOf={["SALE"]}>
+            <SurveyCallsProvider value={calls}>
+              <Activity mode={mode}>
+                <ChecklistPage key={id} leadId={KEY.leadId} checklistId={KEY.checklistId} />
+              </Activity>
+            </SurveyCallsProvider>
+          </RequireRole>
+        </RequireSession>
+      </SessionProvider>
+    </NextIntlClientProvider>
+  );
+  let id = 1;
+  let mode: "visible" | "hidden" = "visible";
+  const { rerender } = render(at(mode, id));
+  await flush();
+  opened = performance.now();
+  const draw = () => acted(() => rerender(at(mode, id)));
+  return {
+    leave: () => ((mode = "hidden"), draw()),
+    back: () => ((mode = "visible"), draw()),
+    mountAnew: () => ((id += 1), draw()),
+    tab: (tab: string) => ((url.tab = tab), draw()),
+  };
+}
+
+const page = () => probe.page as ChecklistController;
+const autosave = (group: ChecklistGroupPath) => page().autosave.groups[group];
+const names = () => server.sent.map((each) => each.name);
+const times = () => server.sent.map((each) => each.at);
+const noteSent = (index: number, space = 0) => (server.sent[index].body.content.spaces as Json[])[space].layoutNote;
+const region = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
+const note = (space = 0) => region(3).getAllByRole<HTMLTextAreaElement>("textbox", { name: /^Layout/ })[space];
+const typeNote = (value: string, space = 0) => act(async () => void fireEvent.change(note(space), { target: { value } }));
+const generalNote = () => region(1).getAllByRole<HTMLTextAreaElement>("textbox").at(-1) as HTMLTextAreaElement;
+const typeGeneral = (value: string) => act(async () => void fireEvent.change(generalNote(), { target: { value } }));
+const press = (no: number, name = "Save") => acted(() => void fireEvent.click(region(no).getByRole("button", { name })));
+const statusOf = (no: number) => region(no).getByRole("status").textContent;
+const conflictOf = (no: number) => region(no).queryByText("This group changed since you opened it. Compare and choose.") !== null;
+const correctionBox = () => region(3).queryByRole("group", { name: "Correction" });
+const draftOf = (group: ChecklistGroupPath) => readChecklistDraft(tabDrafts.get(checklistDraftKey({ ...KEY, group })) ?? "");
+const kept = () => readUnanswered(tabDrafts.get(checklistUnansweredKey(KEY)) ?? "");
+const storedNote = (space = 0) => server.view.groups?.dimensions?.content?.spaces?.[space]?.layoutNote ?? null;
+
+/** Edits written beside those of the group, as its fields write them. */
+const edit = (group: ChecklistGroupPath, edits: GroupEdits, created: string[] = []) =>
+  act(async () => {
+    const before = draftOf(group);
+    const version = before?.version ?? server.view.groups?.[group]?.version ?? 1;
+    tabDrafts.set(checklistDraftKey({ ...KEY, group }), writeChecklistDraft(version, { ...before?.edits, ...edits }, [...(before?.created ?? []), ...created]));
+  });
+
+let sight: DocumentVisibilityState = "visible";
+const see = (state: DocumentVisibilityState) => {
+  sight = state;
+  return acted(() => void document.dispatchEvent(new Event("visibilitychange")));
+};
+const outOfSight = () => see("hidden");
+const inSight = () => see("visible");
+const online = () => acted(() => void window.dispatchEvent(new Event("online")));
+const releaseReads = () => acted(() => server.heldReads.splice(0).forEach((release) => release()));
+const readNow = () => acted(() => void page().reload());
+
+/** The checklist with something other than the empty content stored. */
+function storedWith(change: (content: ChecklistContent) => void, overrides: Partial<ChecklistView> = {}): ChecklistView {
+  const content = emptyContent("PARTS");
+  change(content);
+  return { ...viewOf(content), media: VIEW.media, ...overrides };
+}
+/** B measured P1, so a change of it by A needs a correction. */
+const measuredByB = () =>
+  storedWith((content) => {
+    const meta = siteMeta({ enteredByUserId: B, enteredByName: "Binh Leader", observedByUserId: B, lastSource: "MEASURED" });
+    Object.assign(content.dimensions.spaces?.[0] ?? {}, { area: { ...sourced("VALUE", 40, "MEASURED"), meta } });
+  });
+/** B made the visit: what A enters as seen is recorded as B's sighting. */
+const visitedByB = () => ({ ...VIEW, visit: { ...VIEW.visit, performedByUserId: B, performedByName: "Binh Leader" } }) as ChecklistView;
+/** Someone else saves another note of P1. */
+function otherSaves(text: string) {
+  const content = structuredClone(server.view.groups?.dimensions?.content) as { spaces: Json[] };
+  content.spaces[0].layoutNote = text;
+  server.view = changed(server.view, "dimensions", content, "Binh Leader");
+}
+const refusal = (...fields: string[]): Reply => ({ status: 400, body: { code: "VALIDATION_FAILED", errors: fields.map((field) => ({ field, message: "x" })) } });
+
+/** Another tab of the browser signs in as B; this tab restores that sign-in until `server.releaseRefresh`. */
+async function otherUserSignsIn() {
+  Object.assign(server, { refresh: "hold", user: B });
+  document.cookie = "sv_signed_in=gen-2; path=/";
+  await act(async () => void window.dispatchEvent(new Event("focus")));
+  await flush();
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"], now: new Date("2026-10-23T05:00:00Z") });
+  Object.assign(server, {
+    view: VIEW,
+    sent: [],
+    out: 0,
+    mostOut: 0,
+    replies: [],
+    always: "ok",
+    reads: 0,
+    readReply: "ok",
+    heldReads: [],
+    refresh: "ok",
+    tokenValid: true,
+    user: A,
+  });
+  url.tab = "edit";
+  sight = "visible";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => sight });
+  tabDrafts.resetFor(null);
+  router.replace.mockClear();
+  // jsdom lays nothing out: it has no scrollIntoView.
+  Element.prototype.scrollIntoView = () => undefined;
+  vi.stubGlobal("fetch", vi.fn(answer));
+  document.cookie = "sv_signed_in=gen-1; path=/";
+  // A tab that was another user's in the test before takes the first sign-in again.
+  window.dispatchEvent(new Event("focus"));
+});
+afterEach(() => {
+  // The page is taken away after this: it has nothing left to send into the next test.
+  tabDrafts.resetFor(null);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { timeout: 60_000 }, () => {
+  it("change_isSaved5sLater_andSaysWhen", async () => {
+    await open();
+    await typeNote("Two rooms");
+    await wait(4_500);
+    expect(names()).toEqual([]);
+    await wait(500);
+    expect(names()).toEqual(["dimensions"]);
+    expect(noteSent(0)).toBe("Two rooms");
+    expect(statusOf(3)).toMatch(/^Saved .* by Anh Sale$/);
+    expect(draftOf("dimensions")).toBeNull();
+    expect(kept()).toBeNull();
+  });
+
+  it("sameTextAsAfterTheLastAnswer_typedAgain_isSaved", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Front gat");
+    await wait(5_000);
+    await typeNote("Front gate");
+    await server.sent[0].end();
+    await typeNote("Front gat");
+    expect(draftOf("dimensions")).toBeNull();
+    await typeNote("Front gate");
+    await wait(20_000);
+    expect(storedNote()).toBe("Front gate");
+  });
+
+  it.each(["theTimer", "aLeavingMoment"])("riskChoice_putBack_nothingIsUnsaved: %s", async (when) => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    const choose = (name: string) => act(async () => void fireEvent.click(within(region(5).getByRole("radiogroup", { name: "Risks" })).getByRole("radio", { name })));
+    await choose("None seen");
+    expect(draftOf("safety")).not.toBeNull();
+    await choose("Not checked");
+    if (when === "theTimer") await wait(5_000);
+    else await outOfSight();
+    expect(names()).toEqual([]);
+    expect(draftOf("safety")).toBeNull();
+  });
+
+  it("riskChoice_putBack_anotherEditOfTheGroupIsSaved_nothingIsUnsaved", async () => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    // As the choice leaves it: "None seen", then "Not checked" again.
+    await edit("safety", { [unitKey.hazardList]: { state: "UNKNOWN", naReason: null }, "safety/egress": plain("VALUE", "One stair") });
+    await wait(5_000);
+    expect(names()).toEqual(["safety"]);
+    expect(server.view.groups?.safety?.content?.egress?.value).toBe("One stair");
+    expect(draftOf("safety")).toBeNull();
+  });
+
+  it("dueDuringAConflict_theViewCatchesUp_isSaved", async () => {
+    await open();
+    await act(async () => tabDrafts.set(checklistDraftKey({ ...KEY, group: "dimensions" }), writeChecklistDraft(2, { [NOTE_1]: "Two rooms" }, [])));
+    await wait(6_000);
+    expect(names()).toEqual([]);
+    otherSaves("Three rooms");
+    await readNow();
+    expect(noteSent(0)).toBe("Two rooms");
+    expect(server.sent[0].body.expectedVersion).toBe(2);
+  });
+
+  it("pressedSaveBetween_doesNotMoveTheAutomaticOnes", async () => {
+    await open();
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("AB");
+    await wait(1_000);
+    await press(3);
+    await wait(1_000);
+    await typeNote("ABC");
+    await wait(30_000);
+    // The one at 7 s was pressed; the next by itself starts 20 s after the one at 5 s.
+    expect(times()).toEqual([5_000, 7_000, 25_000]);
+  });
+
+  it("heldGroupIsDue_theReadyGroupBehindItGoes_andNoTimerSpins", async () => {
+    await open();
+    await wait(30_000);
+    const idle = vi.getTimerCount();
+    await edit("dimensions", { [AREA_1]: sourced("VALUE", null) });
+    await typeGeneral("Gate is red");
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    expect(autosave("dimensions")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
+    await wait(20_000);
+    expect(names()).toEqual(["identification"]);
+    expect(vi.getTimerCount()).toBe(idle);
+
+    await typeNote("Two rooms");
+    await wait(4_500);
+    expect(names()).toHaveLength(1);
+    await wait(500);
+    expect(names()).toEqual(["identification", "dimensions"]);
+    expect(Object.keys(draftOf("dimensions")?.edits ?? {})).toEqual([AREA_1]);
+  });
+});
+
+describe("useAutosave: leaving moments (survey-checklist AS-3, AS-D13)", { timeout: 60_000 }, () => {
+  it("outOfSight_twoReadyGroups_bothGo_oneAfterTheOther", async () => {
+    await open();
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    await outOfSight();
+    expect(names().sort()).toEqual(["dimensions", "identification"]);
+    expect(times()).toEqual([0, 0]);
+    expect(server.mostOut).toBe(1);
+  });
+
+  it("outOfSight_duringASave_theNewerTextFollows", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await typeNote("AB");
+    await outOfSight();
+    expect(names()).toHaveLength(1);
+    await server.sent[0].end();
+    expect(names()).toHaveLength(2);
+    expect(noteSent(1)).toBe("AB");
+    expect(server.sent[1].body.expectedVersion).toBe(2);
+  });
+
+  it("outOfSight_saveKept_itGoesFirst_theOthersOnlyAfterItsAnswer", async () => {
+    await open();
+    server.replies = ["lost", "hold"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    await outOfSight();
+    expect(names()).toEqual(["dimensions", "dimensions"]);
+    expect(server.sent[1].body).toEqual(server.sent[0].body);
+    await server.sent[1].end();
+    expect(names()).toEqual(["dimensions", "dimensions", "identification"]);
+  });
+
+  it("outOfSight_duringANamed429_nothingGoes", async () => {
+    await open();
+    server.replies = [{ status: 429, retryAfter: 30 }];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    await outOfSight();
+    expect(names()).toHaveLength(1);
+  });
+
+  it("tabChange_sendsAtOnce", async () => {
+    const { tab } = await open();
+    await typeNote("Two rooms");
+    await tab("preview");
+    expect(names()).toEqual(["dimensions"]);
+    expect(times()).toEqual([0]);
+  });
+
+  it("pageLeft_sendsFromTheTab_andItsAnswerIsKept", async () => {
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    await server.sent[0].end();
+    expect(draftOf("dimensions")).toBeNull();
+    expect(kept()).toBeNull();
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("secondLeavingMoment_duringARun_sendsWhatWasTypedSince", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await outOfSight();
+    await inSight();
+    await typeNote("AB");
+    await outOfSight();
+    expect(names()).toHaveLength(1);
+    await server.sent[0].end();
+    expect([noteSent(0), noteSent(1)]).toEqual(["A", "AB"]);
+    expect(names()).toHaveLength(2);
+    expect(server.mostOut).toBe(1);
+  });
+
+  it("pageLeft_duringASave_theNewerTextFollows", async () => {
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await typeNote("AB");
+    await leave();
+    expect(names()).toHaveLength(1);
+    await server.sent[0].end();
+    expect(noteSent(1)).toBe("AB");
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("leavingCalled_sendsAtOnce", async () => {
+    await open();
+    await typeNote("Two rooms");
+    await act(async () => page().autosave.leaving());
+    await flush();
+    expect(names()).toEqual(["dimensions"]);
+  });
+});
+
+describe("useAutosave: typing goes on during a save (survey-checklist AS-4, AS-5)", { timeout: 60_000 }, () => {
+  it("automaticSave_fieldsStayUsable_focusAndCaretStay", async () => {
+    await open();
+    server.replies = ["hold"];
+    const box = note();
+    box.focus();
+    await typeNote("Two rooms");
+    box.setSelectionRange(3, 3);
+    await wait(5_000);
+    expect(names()).toHaveLength(1);
+    const now = () => [document.activeElement === box, box.disabled, box.readOnly, box.selectionStart, note() === box];
+    expect(now()).toEqual([true, false, false, 3, true]);
+    await server.sent[0].end();
+    expect(now()).toEqual([true, false, false, 3, true]);
+  });
+
+  it("typedDuringTheSave_isSentNext_noConflict", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await typeNote("AB");
+    await server.sent[0].end();
+    expect(note().value).toBe("AB");
+    expect(conflictOf(3)).toBe(false);
+    await wait(20_000);
+    expect(times()).toEqual([5_000, 25_000]);
+    expect(noteSent(1)).toBe("AB");
+    expect(storedNote()).toBe("AB");
+  });
+
+  it("readBeforeTheAnswer_noConflict", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    store("dimensions", server.sent[0].body);
+    await readNow();
+    expect(conflictOf(3)).toBe(false);
+    await typeNote("AB");
+    await server.sent[0].end();
+    expect(conflictOf(3)).toBe(false);
+    expect(draftOf("dimensions")).toEqual({ version: 2, edits: { [NOTE_1]: "AB" }, created: [] });
+  });
+
+  it("spaceAddedAndRemovedDuringTheSave_waitsForSave", async () => {
+    const P3 = "01JE2ESPACE000000000000P03";
+    await open();
+    server.replies = ["hold"];
+    await edit("identification", { [unitKey.space(P3)]: { spaceId: P3, code: "P3", location: "Attic", description: null } }, [unitKey.space(P3)]);
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    await act(async () => void fireEvent.click(region(1).getByRole("button", { name: "Remove P3" })));
+    await server.sent[0].end();
+    await wait(40_000);
+    // The space is stored now: taking it away again is a removal, which waits for Save.
+    expect(names()).toHaveLength(1);
+    expect(autosave("identification")).toEqual({ state: "waiting", held: { reason: "cascade", count: 1 } });
+  });
+});
+
+describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, AS-11)", { timeout: 60_000 }, () => {
+  it("heldEdits_leavingMoment_areNotSent", async () => {
+    server.view = measuredByB();
+    await open();
+    await edit("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED") });
+    await edit("identification", { [unitKey.space(P2)]: null });
+    await outOfSight();
+    expect(names()).toEqual([]);
+    expect(autosave("dimensions")).toEqual({ state: "waiting", held: { reason: "correction", count: 1 } });
+    expect(autosave("identification")).toEqual({ state: "waiting", held: { reason: "cascade", count: 1 } });
+  });
+
+  it("serverAsksForACorrection_boxStaysShut_saveOpensIt", async () => {
+    await open();
+    server.replies = [refusal("correction"), refusal("correction")];
+    await typeNote("Two rooms");
+    await wait(40_000);
+    expect(names()).toHaveLength(1);
+    expect(correctionBox()).toBeNull();
+    expect(autosave("dimensions")).toMatchObject({ state: "waiting", held: { reason: "correction" } });
+    await press(3);
+    expect(names()).toHaveLength(2);
+    expect(correctionBox()).not.toBeNull();
+  });
+
+  it("otherName_focusLeavesTheGroup_isSaved5sLater", async () => {
+    server.view = visitedByB();
+    await open();
+    await edit("parts", { [ROUTE]: plain("VALUE", "Front ga") });
+    region(2).getAllByRole("textbox")[0].focus();
+    await wait(30_000);
+    expect(names()).toEqual([]);
+    expect(autosave("parts")).toEqual({ state: "waiting", held: { reason: "other", count: 1 } });
+    await act(async () => note().focus());
+    await wait(4_500);
+    expect(names()).toEqual([]);
+    await wait(500);
+    expect(names()).toEqual(["parts"]);
+  });
+
+  it("otherNameAndAnIncompleteEntry_focusLeaves_theFinishedOneIsSaved", async () => {
+    server.view = visitedByB();
+    await open();
+    await edit("parts", { [ROUTE]: plain("VALUE", "Front gate"), "parts/totalFloors": sourced("VALUE", null) });
+    region(2).getAllByRole("textbox")[0].focus();
+    await wait(10_000);
+    // The incomplete entry is the reason shown, and hides that a finished value waits for the focus.
+    expect(autosave("parts")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
+    await act(async () => note().focus());
+    await wait(5_000);
+    expect(names()).toEqual(["parts"]);
+    expect(Object.keys(draftOf("parts")?.edits ?? {})).toEqual(["parts/totalFloors"]);
+  });
+});
+
+describe("useAutosave: one command at a time (survey-checklist AS-12)", { timeout: 60_000 }, () => {
+  it("pressedSave_duringAnAutomaticOne_runsAfterIt", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    await press(1);
+    expect(names()).toEqual(["dimensions"]);
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "identification"]);
+    expect(statusOf(1)).toMatch(/^Saved /);
+  });
+
+  it("takeover_duringAnAutomaticSave_runsAfterIt", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await act(async () => void page().takeOver({ expectedVersion: 1, reason: "Handover", basis: { confirmedOn: "2026-10-23", text: "By phone" } }));
+    await flush();
+    expect(names()).toEqual(["dimensions"]);
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "takeovers"]);
+  });
+
+  it("neverTwoCommandsAtOnce", async () => {
+    await open();
+    server.replies = ["hold", "hold", "hold"];
+    await typeNote("A");
+    await typeGeneral("Gate is red");
+    await edit("parts", { [ROUTE]: plain("VALUE", "Lane") });
+    await wait(5_000);
+    await press(1);
+    await typeNote("AB");
+    await outOfSight();
+    await online();
+    for (let index = 0; index < 3; index += 1) await server.sent[index].end();
+    await wait(30_000);
+    expect(server.mostOut).toBe(1);
+    expect([storedNote(), server.view.groups?.identification?.content?.generalNote]).toEqual(["AB", "Gate is red"]);
+  });
+});
+
+describe("useAutosave: no answer (survey-checklist AS-13)", { timeout: 60_000 }, () => {
+  it("noNetwork_triesAgainAfter5s15s45sThen60s", async () => {
+    await open();
+    server.always = "lost";
+    await typeNote("Two rooms");
+    await wait(190_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000, 70_000, 130_000, 190_000]);
+    expect(new Set(server.sent.map((each) => JSON.stringify(each.body))).size).toBe(1);
+    expect(autosave("dimensions")).toMatchObject({ state: "network" });
+    expect(page().autosave.offline).toEqual(["dimensions"]);
+  });
+
+  it("typingElsewhere_whileASaveIsKept_addsNoTry", async () => {
+    await open();
+    server.always = "lost";
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeGeneral("Gate is red");
+    await wait(19_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    expect(new Set(names())).toEqual(new Set(["dimensions"]));
+    expect(page().autosave.offline).toEqual(["identification", "dimensions"]);
+  });
+
+  it("typingElsewhere_duringANamed429_addsNoTry", async () => {
+    await open();
+    server.replies = [{ status: 429, retryAfter: 30 }];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeGeneral("Gate is red");
+    await wait(28_500);
+    expect(times()).toEqual([5_000]);
+    await wait(500);
+    expect(names()).toEqual(["dimensions", "dimensions", "identification"]);
+  });
+
+  it("online_triesAtOnce_butNotWithin5s", async () => {
+    await open();
+    server.always = "lost";
+    await typeNote("Two rooms");
+    await wait(12_000);
+    await online();
+    expect(times()).toEqual([5_000, 10_000]);
+    await wait(3_000);
+    expect(times()).toEqual([5_000, 10_000, 15_000]);
+    await wait(15_000);
+    await online();
+    expect(times()).toEqual([5_000, 10_000, 15_000, 30_000]);
+  });
+
+  it("named429_ofManyWeeks_noTimerSpins", async () => {
+    const armed = vi.spyOn(globalThis, "setTimeout");
+    await open();
+    server.replies = [{ status: 429, retryAfter: 3_000_000 }];
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    // A browser fires a timer above this at once.
+    expect(Math.max(...armed.mock.calls.map(([, ms]) => ms ?? 0))).toBeLessThan(2 ** 31);
+  });
+
+  it("named429_isKept", async () => {
+    await open();
+    server.replies = [{ status: 429, retryAfter: 30 }];
+    await typeNote("Two rooms");
+    await wait(20_000);
+    await online();
+    await outOfSight();
+    await inSight();
+    await wait(14_500);
+    expect(times()).toEqual([5_000]);
+    await wait(500);
+    expect(times()).toEqual([5_000, 35_000]);
+  });
+
+  it("named429_pageLeftAndOpenedAgain_isKept", async () => {
+    const { leave, back } = await open();
+    server.replies = [{ status: 429, retryAfter: 60 }];
+    await typeNote("Two rooms");
+    await wait(10_000);
+    await leave();
+    await back();
+    await wait(54_500);
+    expect(times()).toEqual([5_000]);
+    await wait(500);
+    expect(times()).toEqual([5_000, 65_000]);
+  });
+
+  it("hiddenForAnHour_backInSight_sendsOnce", async () => {
+    await open();
+    server.replies = ["lost", "lost"];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await outOfSight();
+    expect(names()).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000));
+    await flush();
+    expect(names()).toHaveLength(2);
+    await inSight();
+    expect(names()).toHaveLength(3);
+    await wait(60_000);
+    expect(names()).toHaveLength(3);
+  });
+
+  it("clockSetBack_stillDue", async () => {
+    await open();
+    await typeNote("Two rooms");
+    vi.setSystemTime(new Date("2026-10-23T03:00:00Z"));
+    await wait(5_000);
+    expect(times()).toEqual([5_000]);
+  });
+});
+
+describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { timeout: 60_000 }, () => {
+  it("answerLost_sameBodyAgain_thenTheNewerTextAtOnce", async () => {
+    await open();
+    server.replies = ["storedButLost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("AB");
+    await wait(4_000);
+    expect(times()).toEqual([5_000, 10_000, 10_000]);
+    expect(server.sent[1].body).toEqual(server.sent[0].body);
+    expect(noteSent(2)).toBe("AB");
+    expect(server.sent[2].body.expectedVersion).toBe(2);
+    expect(storedNote()).toBe("AB");
+  });
+
+  it("answerLost_otherGroupsPressed_theLostOneGoesFirst", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    await press(1);
+    expect(names()).toEqual(["dimensions", "dimensions", "identification"]);
+    expect(times()).toEqual([5_000, 5_000, 5_000]);
+  });
+
+  it.each(["aRemovedSpace", "aSubmit"])("answerLost_ofG2_thenACommand_theLostOneGoesFirst: %s", async (what) => {
+    await open();
+    server.replies = ["storedButLost"];
+    await edit("parts", { [ROUTE]: plain("VALUE", "Front gate") });
+    await wait(5_000);
+    if (what === "aRemovedSpace") {
+      await edit("identification", { [unitKey.space(P2)]: null });
+      await press(1);
+    } else {
+      await act(async () => void page().submit());
+      await flush();
+    }
+    expect(names()).toEqual(["parts", "parts", what === "aSubmit" ? "submission" : "identification"]);
+    expect(server.sent[1].body).toEqual(server.sent[0].body);
+    expect(server.view.groups?.parts?.version).toBe(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("parts")).toBeNull();
+    // The submit carries the version of the checklist after the lost save; the other one is stored on its own group's.
+    if (what === "aSubmit") expect(server.sent[2].body.expectedVersion).toBe((server.view.version ?? 0) - 1);
+    else expect(server.view.groups?.identification?.version).toBe(2);
+    expect(server.mostOut).toBe(1);
+  });
+
+  it("answerLost_valuePutBack_isUnsavedUntilItWasSent", async () => {
+    await open();
+    server.replies = ["storedButLost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("");
+    expect(draftOf("dimensions")).not.toBeNull();
+    await wait(4_000);
+    expect(names()).toHaveLength(3);
+    expect(draftOf("dimensions")).toBeNull();
+    expect(storedNote()).toBeNull();
+  });
+
+  it("answerLost_valuePutBack_aReadShowsTheSentOne_isStillUnsaved", async () => {
+    await open();
+    server.replies = ["storedButLost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("");
+    await readNow();
+    expect(note().value).toBe("");
+    expect(draftOf("dimensions")).not.toBeNull();
+    expect(conflictOf(3)).toBe(false);
+    await wait(4_000);
+    expect(storedNote()).toBeNull();
+  });
+
+  it("answerLost_valuePutBack_pageLeftAndOpenedAgain_isSent", async () => {
+    const { leave, back } = await open();
+    server.replies = ["storedButLost", "lost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("");
+    await leave();
+    expect(names()).toHaveLength(2);
+    await back();
+    await wait(5_000);
+    expect(storedNote()).toBeNull();
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("answerLost_sentTextTypedAgain_isStored", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("AB");
+    await typeNote("A");
+    await wait(30_000);
+    expect(names()).toHaveLength(2);
+    expect(storedNote()).toBe("A");
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("answerLost_pageLeftAndOpenedAgain_itGoesFirst_noConflict", async () => {
+    const { leave, back } = await open();
+    server.replies = ["storedButLost", "lost"];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeGeneral("Gate is red");
+    await leave();
+    server.sent = [];
+    await back();
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions", "identification"]);
+    expect(conflictOf(3)).toBe(false);
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("correctionSent_answerLost_sameCorrectionAgain_boxStaysShut", async () => {
+    server.view = measuredByB();
+    await open();
+    await edit("dimensions", { [AREA_1]: sourced("VALUE", 35, "MEASURED") });
+    await press(3);
+    const box = within(correctionBox() as HTMLElement);
+    const fill = (label: RegExp, value: string) => fireEvent.change(box.getByLabelText(label), { target: { value } });
+    fill(/^Reason for the correction/, "Measured again");
+    fill(/^Date of the basis/, "2026-10-23");
+    fill(/^Basis/, "Laser meter on site");
+    server.replies = ["lost"];
+    await press(3, "Save with the correction");
+    expect(correctionBox()).toBeNull();
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions", "dimensions"]);
+    expect(server.sent[1].body.correction).toMatchObject({ reason: "Measured again" });
+    expect(server.sent[1].body).toEqual(server.sent[0].body);
+    expect(correctionBox()).toBeNull();
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("three5xx_versionUnchanged_groupIsHeld_othersGo", async () => {
+    await open();
+    server.replies = [{ status: 500 }, { status: 502 }, { status: 503 }];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeGeneral("Gate is red");
+    const reads = server.reads;
+    await wait(120_000);
+    expect(names()).toEqual(["dimensions", "dimensions", "dimensions", "identification"]);
+    expect(times()).toEqual([5_000, 10_000, 25_000, 25_000]);
+    expect(server.reads).toBe(reads + 1);
+    expect(autosave("dimensions")?.state).toBe("refused");
+    expect(kept()).toBeNull();
+    expect(note().value).toBe("Two rooms");
+  });
+
+  it("three5xx_valuePutBack_nothingIsUnsaved", async () => {
+    await open();
+    server.replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await typeNote("");
+    expect(draftOf("dimensions")).not.toBeNull();
+    await wait(40_000);
+    expect(names()).toHaveLength(3);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("three5xx_bodyStored_isSaved", async () => {
+    await open();
+    server.replies = [{ status: 500 }, { status: 500 }, { status: 500, stores: true }];
+    await typeNote("Two rooms");
+    await wait(25_000);
+    expect(names()).toHaveLength(3);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")).toBeNull();
+    expect(statusOf(3)).toMatch(/^Saved /);
+  });
+
+  it("three5xx_otherContent_showsBoth", async () => {
+    await open();
+    server.replies = [{ status: 500 }, { status: 500 }, { status: 500 }];
+    await typeNote("Two rooms");
+    await wait(20_000);
+    otherSaves("Three rooms");
+    await wait(40_000);
+    expect(names()).toHaveLength(3);
+    expect(kept()).toBeNull();
+    expect(conflictOf(3)).toBe(true);
+    expect(note().value).toBe("Two rooms");
+  });
+
+  it("three5xx_readFailsToo_triesGoOn", async () => {
+    await open();
+    server.always = { status: 500 };
+    server.readReply = "lost";
+    await typeNote("Two rooms");
+    await wait(30_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    expect(kept()).not.toBeNull();
+    server.readReply = "ok";
+    await wait(40_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000, 70_000]);
+    expect(kept()).toBeNull();
+    expect(autosave("dimensions")?.state).toBe("refused");
+  });
+});
+
+describe("useAutosave: a refusal (survey-checklist AS-15)", { timeout: 60_000 }, () => {
+  it("refusedPath_othersGoOnceMore_noMarkNoFocus", async () => {
+    await open();
+    server.replies = [refusal("content.spaces.1.layoutNote")];
+    generalNote().focus();
+    await typeNote("Two rooms");
+    await typeNote("Attic", 1);
+    await wait(5_000);
+    expect(times()).toEqual([5_000, 5_000]);
+    expect([noteSent(1, 0), noteSent(1, 1)]).toEqual(["Two rooms", null]);
+    expect(document.querySelectorAll("[aria-invalid=true]")).toHaveLength(0);
+    expect(document.activeElement).toBe(generalNote());
+    expect(autosave("dimensions")).toEqual({ state: "waiting", held: { reason: "group", count: 1 } });
+    await wait(60_000);
+    expect(names()).toHaveLength(2);
+    expect(Object.keys(draftOf("dimensions")?.edits ?? {})).toEqual([NOTE_2]);
+  });
+
+  it("refusedTwice_groupIsHeld", async () => {
+    await open();
+    server.replies = [refusal("content.spaces.1.layoutNote"), refusal("content.spaces.0.layoutNote")];
+    await typeNote("Two rooms");
+    await typeNote("Attic", 1);
+    await wait(60_000);
+    expect(names()).toHaveLength(2);
+    expect(autosave("dimensions")).toMatchObject({ state: "waiting", held: { reason: "group" } });
+  });
+
+  it("refused413_saysNotAccepted_untilAnEdit", async () => {
+    await open();
+    server.replies = [{ status: 413 }];
+    await typeNote("Two rooms");
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(autosave("dimensions")?.state).toBe("refused");
+    await typeNote("Two small rooms");
+    expect(autosave("dimensions")?.state).not.toBe("refused");
+    await wait(5_000);
+    expect(names()).toHaveLength(2);
+    expect(storedNote()).toBe("Two small rooms");
+  });
+
+  it("refused403_isNotRepeated_andThePageReads", async () => {
+    await open();
+    const reads = server.reads;
+    server.replies = [{ status: 403, body: { code: "ACCESS_DENIED" } }];
+    await typeNote("Two rooms");
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(server.reads).toBe(reads + 1);
+    expect(note().value).toBe("Two rooms");
+  });
+
+  it("valuePutBackDuringARefusedSave_nothingIsUnsaved", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await typeNote("");
+    expect(draftOf("dimensions")).not.toBeNull();
+    await server.sent[0].end({ status: 413 });
+    expect(draftOf("dimensions")).toBeNull();
+    await wait(30_000);
+    expect(names()).toHaveLength(1);
+  });
+});
+
+describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16, AS-20, AS-24)", { timeout: 60_000 }, () => {
+  it("submitOnItsWay_noAutomaticSaveStarts", async () => {
+    await open();
+    server.replies = ["hold"];
+    await act(async () => void page().submit());
+    await flush();
+    await edit("dimensions", { [NOTE_1]: "Two rooms" });
+    await wait(10_000);
+    await outOfSight();
+    expect(names()).toEqual(["submission"]);
+    await server.sent[0].end({ status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } });
+    expect(names()).toEqual(["submission", "dimensions"]);
+  });
+
+  it("sendReady_duringALeavingRun_waitsForOneMoreRound", async () => {
+    await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await act(async () => page().autosave.leaving());
+    await flush();
+    await typeNote("AB");
+    let ended: Awaited<ReturnType<ChecklistController["autosave"]["sendReady"]>> | null = null;
+    await act(async () => void page().autosave.sendReady().then((result) => (ended = result)));
+    await server.sent[0].end();
+    expect(noteSent(1)).toBe("AB");
+    expect(ended).toBeNull();
+    await server.sent[1].end();
+    expect(ended).toMatchObject({ kind: "sent", view: { groups: { dimensions: { version: 3 } } } });
+  });
+
+  it("sendReady_noAnswer_saysSo", async () => {
+    await open();
+    server.always = "lost";
+    await typeNote("Two rooms");
+    let ended: unknown = null;
+    await act(async () => void page().autosave.sendReady().then((result) => (ended = result)));
+    await flush();
+    expect(ended).toEqual({ kind: "no-answer", reason: "network" });
+  });
+
+  it.each([
+    ["submitted", () => page().submit().then(() => undefined)],
+    ["signedOut", async () => tabDrafts.resetFor(null)],
+    [
+      "leadGone",
+      async () => {
+        server.readReply = { status: 404 };
+        await page().reload();
+      },
+    ],
+  ] as const)("afterSubmitSignOutOr404_nothingIsSent: %s", async (_name, end) => {
+    await open();
+    await typeNote("Two rooms");
+    await act(async () => void end());
+    await flush();
+    await wait(30_000);
+    expect(names().filter((name) => name !== "submission")).toEqual([]);
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("readOnlyPage_sendsNothing_andForgetsTheKeptSave", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    server.view = { ...server.view, version: 2, editable: false, readOnlyReason: "NOT_ASSIGNEE" } as ChecklistView;
+    await readNow();
+    expect(kept()).toBeNull();
+    await outOfSight();
+    await inSight();
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+  });
+
+  it.each(["atTheLeavingMoment", "betweenTwoGroupsOfARun"])("anotherUserSignsIn_leavingRunSendsNothing: %s", async (when) => {
+    // The page is loaded again after another sign-in; jsdom only says that it cannot.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    if (when === "betweenTwoGroupsOfARun") {
+      server.replies = ["hold"];
+      await outOfSight();
+      expect(names()).toHaveLength(1);
+    }
+    const before = names().length;
+    await otherUserSignsIn();
+    if (before === 1) await server.sent[0].end();
+    server.releaseRefresh();
+    await flush();
+    expect(names()).toHaveLength(before);
+  });
+
+  it("pageMountedAnew_whileTheOldRunIsOut_showsTheStoredText_noConflict", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await mountAnew();
+    await typeNote("AB");
+    await server.sent[0].end();
+    expect(note().value).toBe("AB");
+    expect(conflictOf(3)).toBe(false);
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    for (const each of server.sent.slice(1)) await each.end();
+    await wait(25_000);
+    expect(storedNote()).toBe("AB");
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_answerBeforeItsFirstRead_readsAgain", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await typeNote("A");
+    await wait(5_000);
+    server.readReply = "hold";
+    await mountAnew();
+    server.readReply = "ok";
+    await server.sent[0].end();
+    // The first read was answered before the save was stored.
+    await releaseReads();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(note().value).toBe("A");
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_beforeItsFirstRead_theOldPageStillSendsTheRest", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    server.readReply = "hold";
+    await mountAnew();
+    expect(names()).toEqual(["identification"]);
+    await server.sent[0].end();
+    expect(names()).toEqual(["identification", "dimensions"]);
+  });
+
+  it("signOut_leavingRunSendsNothing_andALateAnswerWritesNothing", async () => {
+    // The page is loaded again after the sign-out; jsdom only says that it cannot.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await typeGeneral("Gate is red");
+    await outOfSight();
+    expect(names()).toEqual(["identification"]);
+    document.cookie = "sv_signed_in=; path=/; max-age=0";
+    await acted(() => void window.dispatchEvent(new Event("focus")));
+    await server.sent[0].end();
+    await wait(30_000);
+    expect(names()).toEqual(["identification"]);
+    expect([draftOf("identification"), draftOf("dimensions"), kept()]).toEqual([null, null, null]);
+  });
+
+  it("pageLeft_itsSaveAnswered404_dropsTheEdits_andMovesNobody", async () => {
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    await server.sent[0].end({ status: 404 });
+    expect([draftOf("dimensions"), kept()]).toEqual([null, null]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("submitFailed_theChecklistGoesOnSaving", async () => {
+    await open();
+    server.replies = [{ status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } }];
+    await act(async () => void page().submit());
+    await flush();
+    await typeNote("Two rooms");
+    await wait(5_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+  });
+
+  it("forbiddenPhotoCall_keptSaveStays_andGoesAfterTheRead", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    server.readReply = "hold";
+    await act(async () => void page().fail({ kind: "forbidden" }, "lead"));
+    // Past the next try, and before the read runs into its own time limit.
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    expect(kept()).not.toBeNull();
+    server.readReply = "ok";
+    await act(async () => server.heldReads.forEach((release) => release()));
+    await flush();
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+});
+
+describe("useAutosave: the session and another device (survey-checklist AS-17, AS-21, AS-23)", { timeout: 60_000 }, () => {
+  it("sessionBack_oneRead_thenSendsTheRest", async () => {
+    await open();
+    Object.assign(server, { refresh: "down", tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(names()).toEqual([]);
+    expect(autosave("dimensions")?.state).toBe("session");
+    expect(page().autosave.offline).toEqual(["dimensions"]);
+    const reads = server.reads;
+    server.refresh = "ok";
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    await flush();
+    await wait(5_000);
+    expect(server.reads).toBe(reads + 1);
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("conflict_otherDevice_groupStopsUntilTheChoice", async () => {
+    await open();
+    otherSaves("Three rooms");
+    await typeNote("Two rooms");
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(conflictOf(3)).toBe(true);
+    await typeGeneral("Gate is red");
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions", "identification"]);
+    await press(3, "Discard mine");
+    await wait(30_000);
+    expect(names()).toHaveLength(2);
+    expect(storedNote()).toBe("Three rooms");
+  });
+
+  it("saveMineOnTop_isSavedWithoutAPress", async () => {
+    await open();
+    otherSaves("Three rooms");
+    await typeNote("Two rooms");
+    await wait(30_000);
+    await press(3, "Save mine on top");
+    await wait(5_000);
+    expect(names()).toHaveLength(2);
+    expect(server.sent[1].body.expectedVersion).toBe(2);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("olderDraftWithNothingDifferent_isDropped", async () => {
+    await edit("dimensions", { [NOTE_1]: "Two rooms" });
+    otherSaves("Two rooms");
+    // The draft was typed while nobody was signed in to the store yet: it is A's.
+    await open();
+    expect(draftOf("dimensions")).toBeNull();
+    expect(conflictOf(3)).toBe(false);
+    await wait(10_000);
+    expect(names()).toEqual([]);
+  });
+
+  it("draftOnANewerVersionThanTheView_isNotDropped", async () => {
+    await act(async () => tabDrafts.set(checklistDraftKey({ ...KEY, group: "dimensions" }), writeChecklistDraft(2, { [NOTE_1]: null }, [])));
+    await open();
+    expect(draftOf("dimensions")).not.toBeNull();
+  });
+
+  it("olderDraft_whileItsSaveIsKept_stays", async () => {
+    const { leave, back } = await open();
+    server.replies = ["storedButLost", "lost", "hold"];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    await leave();
+    await back();
+    expect(draftOf("dimensions")?.version).toBe(1);
+    await wait(5_000);
+    expect(draftOf("dimensions")?.version).toBe(1);
+    await server.sent[2].end();
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("nothingInBrowserStorage", async () => {
+    const written = vi.spyOn(Storage.prototype, "setItem");
+    const databases = vi.fn();
+    const caches = vi.fn();
+    vi.stubGlobal("indexedDB", { open: databases });
+    vi.stubGlobal("caches", { open: caches });
+    const logged = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    await open();
+    server.replies = ["storedButLost", refusal("content.spaces.0.layoutNote")];
+    await typeNote("Two rooms");
+    await wait(30_000);
+    await outOfSight();
+    expect(names().length).toBeGreaterThan(1);
+    expect(written).not.toHaveBeenCalled();
+    expect(databases).not.toHaveBeenCalled();
+    expect(caches).not.toHaveBeenCalled();
+    expect(logged.flatMap((spy) => spy.mock.calls).map(String).join("\n")).not.toContain("Two rooms");
+  });
+});

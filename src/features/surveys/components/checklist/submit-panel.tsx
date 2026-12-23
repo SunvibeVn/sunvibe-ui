@@ -20,13 +20,16 @@ type Failure = { texts: OwnerLeadsKey[]; correlationId?: string };
 /**
  * "Submit for review" under the known gaps of an editable draft (survey-checklist submission spec 6.1, U-1): the button
  * when the read allows it, else the first failing gate. A second click while one is on its way is ignored; a repeat
- * the server already took answers 200 and counts as a success (A-4). Every panel waits for the answer.
+ * the server already took answers 200 and counts as a success (A-4). Every panel waits for the answer. Before it asks,
+ * the page saves what is ready: what still waits is then named in the dialog (survey-checklist AS-D11).
  */
 export function SubmitPanel() {
   const t = useTranslations("OwnerLeads");
-  const { view, userId, leadId, checklistId, locks, submit } = useChecklistPage();
+  const { view, userId, leadId, checklistId, locks, submit, autosave } = useChecklistPage();
   const [guard] = useState(createInFlightGuard);
   const [open, setOpen] = useState(false);
+  /** The page sends what is typed before the dialog asks. */
+  const [preparing, setPreparing] = useState(false);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const unsaved = useUnsavedChanges({ userId, leadId, checklistId });
@@ -38,6 +41,16 @@ export function SubmitPanel() {
     if (failure !== null) failureRef.current?.focus();
   }, [failure]);
   if (state.kind === "hidden") return null;
+
+  const prepare = () =>
+    void guard.run(async () => {
+      setPreparing(true);
+      setFailure(null);
+      const ready = await autosave.sendReady().finally(() => setPreparing(false));
+      if (ready.kind === "no-answer") {
+        setFailure({ texts: [ready.reason === "session" ? "checklist.panel.notSavedSession" : "checklist.panel.notSavedNetwork"] });
+      } else if (submitPanelState(ready.view ?? view).kind === "available") setOpen(true);
+    });
 
   const send = () =>
     void guard.run(async () => {
@@ -72,7 +85,7 @@ export function SubmitPanel() {
         </div>
       )}
       {state.kind === "available" ? (
-        <Button disabled={locks.all || pending} onClick={() => setOpen(true)}>
+        <Button pending={preparing} disabled={locks.all || pending} onClick={prepare}>
           {t("checklist.submit.button")}
         </Button>
       ) : (

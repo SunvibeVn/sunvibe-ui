@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checklistDraftKey } from "./checklist-draft";
+import { checklistDraftKey, writeUnanswered } from "./checklist-draft";
 import { A, B, C, sourced, VISIT } from "./fixtures.test-support";
 import { afterEdit, leadAddressOffer, ownerFormOffer } from "./field-offers";
 import { pageNotices, showsUnsourcedReminder } from "./page-notices";
@@ -183,5 +183,23 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     const other = { ...stored, value: 4, receivedByUserId: C };
     expect(withRelayRule(other, stored, B)).toBe(other);
     expect(withRelayRule(null, stored, B)).toBeNull();
+  });
+});
+
+describe("a save that has no answer yet (survey-checklist AS-D7b)", () => {
+  it("unsaved_saveWithoutAnswer_counts", () => {
+    const unanswered = writeUnanswered({
+      id: "S1",
+      group: "dimensions",
+      body: { expectedVersion: 1, correction: null, content: { spaces: [] } },
+      cascade: false,
+      pressed: false,
+      sent: { edits: { "dimensions/x": 1 }, created: [] },
+      versions: { dimensions: 1 },
+      notBefore: 0,
+    });
+    expect(hasUnsavedChanges(["", ""])).toBe(false);
+    expect(hasUnsavedChanges(["", ""], "")).toBe(false);
+    expect(hasUnsavedChanges(["", ""], unanswered)).toBe(true);
   });
 });

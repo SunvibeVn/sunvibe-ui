@@ -23,7 +23,8 @@ import { createListFlash } from "./list-flash";
  * text (`writeFormDraft`), the change dialog with the appointment version it was typed for.
  * `checklistIntake`: the intake declaration of a checklist start by someone other than the performer.
  * `checklist:<checklistId>:<group>`: the edits of one checklist group (`checklist-draft.ts` in surveys); with
- * `:correction` behind it, the correction typed for their save.
+ * `:correction` behind it, the correction typed for their save. `checklist:<checklistId>:unanswered`: the save of a
+ * group that was sent and has no answer yet.
  */
 export type DraftForm =
   | "activity"

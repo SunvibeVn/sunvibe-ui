@@ -43,6 +43,12 @@ describe("saveFailureEvent (spec 6.3 for a panel)", () => {
     // The page stays on screen while the session cannot be restored (SV-191), so the panel says what happened.
     expect(saveFailureEvent({ kind: "unavailable" })).toEqual({ type: "failed", reason: "session" });
   });
+
+  it("failure_refusedForGood_isNotALostConnection", () => {
+    // A 413 or an unknown 422 has the class of a lost connection, and no try helps (survey-checklist AS-D7c).
+    expect(saveFailureEvent({ kind: "retry" }, true)).toEqual({ type: "failed", reason: "refused" });
+    expect(saveFailureEvent({ kind: "stale", staleGroup: null }, true)).toEqual({ type: "failed", reason: "stale", staleGroup: null });
+  });
 });
 
 describe("compareRows (W16-27: a 409 shows both versions)", () => {

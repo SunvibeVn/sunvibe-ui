@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChecklistContent, ChecklistGroupPath } from "../../types";
-import { cascadeReasons, type CorrectionReason, correctionReasons } from "./correction-rule";
+import { cascadeReasons, type CorrectionReason, correctionReasons, recordedUnder } from "./correction-rule";
 import { A, B, C, emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, VISIT, viewOf } from "./fixtures.test-support";
 import { toGroupInput, type GroupEdits } from "./group-input";
 import { unitKey } from "./units";
@@ -362,5 +362,52 @@ describe("correctionReasons: W16-46, W16-47 (entries removed and put back)", () 
     } as never;
     const next = sourced("VALUE", { addressText: "2 A", provinceCode: "48", wardCode: "1", latitude: null, longitude: null }, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: A });
     expect(kinds(reasons("identification", content, { "identification/observedAddress": next }, A))).toEqual(["entered-by:Chi Manager"]);
+  });
+});
+
+describe("under whose name a value is recorded (survey-checklist AS-D5, the server's MetaRules)", () => {
+  const area = unitKey.spaceField("dimensions", P1, "area");
+  const under = (key: string, value: unknown, viewer = B) => recordedUnder(key, value, viewer, VISIT);
+  const told = (receiver: string) => sourced("VALUE", 30, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: receiver });
+
+  it("recordedUnder_onSiteValue_isThePerformer", () => {
+    expect(under(area, sourced("VALUE", 30, "MEASURED"))).toBe(A);
+    expect(under("parts/accessRoute", plain("VALUE", "Lane"))).toBe(A);
+    expect(under("parts/sharedAreas", { ...plain("NOT_APPLICABLE"), naReason: "Nothing is shared" })).toBe(A);
+    expect(under(unitKey.space(P1), { spaceId: P1, code: "R1", location: "Floor 1", description: null })).toBe(A);
+    expect(under(unitKey.hazardList, { state: "VALUE", naReason: null })).toBe(A);
+  });
+
+  it("recordedUnder_ownerStated_isTheReceiver", () => {
+    expect(under(area, told(C))).toBe(C);
+    expect(under(unitKey.sharedItem("ELEVATOR"), { code: "ELEVATOR", presence: "YES", source: "OWNER_STATED", receivedByUserId: C })).toBe(C);
+  });
+
+  it("recordedUnder_hazard_isThePerformer", () => {
+    expect(under(unitKey.hazard("H1"), hazard())).toBe(A);
+    // Also with the owner's fix report that B heard.
+    expect(under(unitKey.hazard("H1"), fixReport("2026-10-21", B, "Welded"))).toBe(A);
+  });
+
+  it("recordedUnder_noteOwnerFormClearedOrRemoved_isNobody", () => {
+    expect(under(unitKey.spaceField("dimensions", P1, "layoutNote"), "Two rooms")).toBeNull();
+    expect(under("identification/generalNote", "Gate is red")).toBeNull();
+    expect(under(unitKey.spaceField("terms", P1, "monthlyRent"), sourced("VALUE", { amount: 1 }, "OWNER_FORM"))).toBeNull();
+    expect(under(area, sourced("UNKNOWN"))).toBeNull();
+    expect(under(unitKey.hazard("H1"), null)).toBeNull();
+  });
+
+  it("recordedUnder_theViewerThemselves_isNobody", () => {
+    expect(under(area, sourced("VALUE", 30, "MEASURED"), A)).toBeNull();
+    expect(under(area, told(B))).toBeNull();
+    // Someone else heard it, whoever made the visit.
+    expect(under(area, told(B), A)).toBe(B);
+  });
+
+  it("recordedUnder_firstFill_isAnsweredToo", () => {
+    // The correction rule asks nothing about a value that was never recorded; its name counts all the same.
+    const edits = { [area]: sourced("VALUE", 30, "MEASURED") };
+    expect(reasons("dimensions", emptyContent(), edits)).toEqual([]);
+    expect(under(area, edits[area])).toBe(A);
   });
 });

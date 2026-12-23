@@ -4,11 +4,17 @@ import { useCallback, useMemo } from "react";
 
 import { useDraft } from "@/features/lead-shared/client";
 
-import { checklistDraftKey, readChecklistDraft, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import {
+  applyUnitChanges,
+  checklistDraftKey,
+  checklistUnansweredKey,
+  readChecklistDraft,
+  readUnanswered,
+  writeChecklistDraft,
+} from "../../lib/checklist/checklist-draft";
 import { metaOfUnits } from "../../lib/checklist/correction-rule";
 import { type GroupEdits, inputOfContent, toGroupInput, type UnitValue, unitsOfInput } from "../../lib/checklist/group-input";
 import { withRelayRule } from "../../lib/checklist/receiver-options";
-import { sameUnit } from "../../lib/checklist/unit-equality";
 import { isPanelLocked } from "../../lib/checklist/page-state";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistInput, ChecklistUnitMeta } from "../../types";
 
@@ -28,7 +34,10 @@ export type Panel<G extends ChecklistGroupPath = ChecklistGroupPath> = {
   metas: Map<string, ChecklistUnitMeta>;
   edits: GroupEdits;
   created: readonly string[];
-  /** The draft was typed on an older version than the screen's: the compare view (spec 6.2). */
+  /**
+   * The draft was typed on an older version than the screen's: the compare view (spec 6.2). Not judged while the page's
+   * own save of this group, or one that changes the other groups too, has no answer (survey-checklist AS-D4).
+   */
   conflict: boolean;
   draftText: string;
   draftVersion: number | null;
@@ -47,6 +56,9 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const key = checklistDraftKey({ userId: page.userId, leadId: page.leadId, checklistId: page.checklistId, group });
   const [text, setText, clearText] = useDraft(key);
   const draft = useMemo(() => readChecklistDraft(text), [text]);
+  const [outText] = useDraft(checklistUnansweredKey(page));
+  const out = useMemo(() => readUnanswered(outText), [outText]);
+  const sent = out?.group === group ? out.sent : null;
   const groupView = page.view.groups?.[group];
   const version = groupView?.version ?? 0;
   const content = groupView?.content as ChecklistContent[G] | undefined;
@@ -63,20 +75,13 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
 
   const setUnits = useCallback(
     (changes: readonly (readonly [string, UnitValue, boolean?])[]) => {
-      const next: GroupEdits = { ...edits };
-      let nextCreated = [...created];
-      for (const [unitKey, raw, isNew] of changes) {
-        const value = withRelayRule(raw, storedUnits.get(unitKey), page.userId);
-        if (storedUnits.has(unitKey) && sameUnit(storedUnits.get(unitKey), value)) delete next[unitKey];
-        else if (!storedUnits.has(unitKey) && value === null && nextCreated.includes(unitKey)) {
-          delete next[unitKey];
-          nextCreated = nextCreated.filter((key) => key !== unitKey);
-        } else next[unitKey] = value;
-        if (isNew && !nextCreated.includes(unitKey)) nextCreated.push(unitKey);
-      }
-      setText(writeChecklistDraft(draftVersion ?? version, next, nextCreated));
+      const ruled = changes.map(
+        ([unitKey, raw, isNew]) => [unitKey, withRelayRule(raw, storedUnits.get(unitKey), page.userId), isNew] as const,
+      );
+      const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
+      setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
     },
-    [edits, storedUnits, created, draftVersion, version, setText, page.userId],
+    [edits, storedUnits, sent, created, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),
@@ -99,7 +104,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
     metas,
     edits,
     created,
-    conflict: draftVersion !== null && draftVersion !== version,
+    conflict: draftVersion !== null && draftVersion !== version && sent === null && out?.cascade !== true,
     draftText: text,
     draftVersion,
     locked: isPanelLocked(page.locks, group),

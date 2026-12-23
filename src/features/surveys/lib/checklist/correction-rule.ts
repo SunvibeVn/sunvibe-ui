@@ -7,7 +7,7 @@ import {
   type ChecklistView,
   type ChecklistVisit,
 } from "../../types";
-import { inputOfContent, type GroupContext, type RentalScope, unitsOfInput } from "./group-input";
+import { inputOfContent, type GroupContext, type RentalScope, type UnitValue, unitsOfInput } from "./group-input";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, unitKey } from "./units";
 
@@ -280,6 +280,22 @@ export function correctionReasons<G extends ChecklistGroupPath>(
 ): CorrectionReason[] {
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
   return compare(group, content, stored, unitsOfInput(group, input), viewerUserId, visit);
+}
+
+/**
+ * The user, other than the viewer, under whose name `value` would be recorded if it were stored now; else null
+ * (survey-checklist AS-D5). It follows the server's `MetaRules.next`: nobody for a note, a value from the owner's form
+ * and a cleared or removed unit; the receiver for an owner statement; else, and for every hazard, who made the visit.
+ */
+export function recordedUnder(key: string, value: UnitValue, viewerUserId: string, visit: ChecklistVisit | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const parsed = parseUnitKey(key);
+  if ((parsed?.kind === "field" || parsed?.kind === "spaceField") && NOTES.has(parsed.field)) return null;
+  const unit = (typeof value === "object" ? value : {}) as Sourced;
+  if (unit.state === "UNKNOWN" || unit.source === "OWNER_FORM") return null;
+  const stated = parsed?.kind !== "hazard" && unit.source === "OWNER_STATED";
+  const userId = (stated ? unit.receivedByUserId : visit?.performedByUserId) ?? null;
+  return userId === viewerUserId ? null : userId;
 }
 
 /** The G1 spaces and scope of the checklist on screen. */
