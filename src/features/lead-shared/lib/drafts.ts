@@ -56,7 +56,7 @@ export type DraftStore = {
   clear(key: DraftKey, submitted?: string): void;
   /** Drops every draft not owned by `userId`; `null` drops them all. */
   resetFor(userId: string | null): void;
-  /** Drops every draft whose key matches (a lead's checklist drafts after a 404). */
+  /** Drops every draft whose key matches (everything typed for a lead after a 404). */
   clearMatching(match: (key: DraftKey) => boolean): void;
   /** Called after each change that added, changed or removed a draft. */
   subscribe(listener: () => void): () => void;

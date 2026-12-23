@@ -38,7 +38,7 @@ export function CheckpointView({ takeoverNo, onClose }: { takeoverNo: number; on
       }
       const failure = error ?? { kind: "retry" as const };
       const step = checkpointFailure(failure);
-      if (step === "leave") void fail(failure);
+      if (step === "leave") void fail(failure, "record");
       else if (step === "inline") {
         setLoad(failure.correlationId === undefined ? { state: "error" } : { state: "error", correlationId: failure.correlationId });
       }

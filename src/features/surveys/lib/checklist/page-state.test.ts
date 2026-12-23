@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createTabMemory } from "@/features/lead-shared/client";
+import { createTabMemory, type DraftKey } from "@/features/lead-shared/client";
 
-import { checklistDraftKey } from "./checklist-draft";
+import { checklistCorrectionKey, checklistDraftKey } from "./checklist-draft";
 import { emptyContent, viewOf } from "./fixtures.test-support";
 import {
   checkpointFailure,
   createAnswerGate,
   forgetChecklist,
-  forgetLeadChecklists,
+  forgetLeadDrafts,
   isPanelLocked,
   lockAll,
   lockGroup,
@@ -104,16 +104,38 @@ describe("checkpointFailure (security M2: a 404 on a snapshot leaves like any 40
   });
 });
 
-describe("forgetLeadChecklists (security M3: a 404 on a start drops the intake and checklist drafts of the lead)", () => {
-  it("drops the intake draft and every checklist draft of the lead, nothing else", () => {
-    const memory = createTabMemory();
-    const intake = { userId: "u1", leadId: "L1", form: "checklistIntake" as const };
-    const group = checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C9", group: "terms" });
-    const note = { userId: "u1", leadId: "L1", form: "activity" as const };
-    const otherLead = checklistDraftKey({ userId: "u1", leadId: "L2", checklistId: "C2", group: "terms" });
-    for (const key of [intake, group, note, otherLead]) memory.drafts.set(key, "x");
-    forgetLeadChecklists(memory.drafts, { userId: "u1", leadId: "L1" });
-    expect([intake, group, note, otherLead].map((key) => memory.drafts.get(key))).toEqual([undefined, undefined, "x", "x"]);
+describe("forgetLeadDrafts (survey-schedule spec 6.2: a lead that is gone takes everything typed for it)", () => {
+  /** The type names a form that is missing here. */
+  const forms = Object.keys({
+    activity: 0,
+    entryStatus: 0,
+    duplicate: 0,
+    noteKey: 0,
+    assignNote: 0,
+    bulkAssignNote: 0,
+    surveyBook: 0,
+    surveyChange: 0,
+    surveyConfirm: 0,
+    surveyCancel: 0,
+    surveyVisit: 0,
+    surveyResume: 0,
+    surveyRequalify: 0,
+    requirement: 0,
+    checklistIntake: 0,
+  } satisfies Record<Exclude<DraftKey["form"], `checklist:${string}`>, 0>) as DraftKey["form"][];
+  const keysOf = (userId: string, leadId: string): DraftKey[] => {
+    const group = { userId, leadId, checklistId: "C9", group: "terms" } as const;
+    return [...forms.map((form) => ({ userId, leadId, form })), checklistDraftKey(group), checklistCorrectionKey(group)];
+  };
+
+  it("drops every form of the lead and user; another lead, another user and the note of the list stay", () => {
+    const { drafts } = createTabMemory();
+    const gone = keysOf("u1", "L1");
+    const stays: DraftKey[] = [...keysOf("u1", "L2"), ...keysOf("u2", "L1"), { userId: "u1", leadId: "", form: "bulkAssignNote" }];
+    for (const key of [...gone, ...stays]) drafts.set(key, "x");
+    forgetLeadDrafts(drafts, { userId: "u1", leadId: "L1" });
+    expect(gone.filter((key) => drafts.get(key) !== undefined)).toEqual([]);
+    expect(stays.filter((key) => drafts.get(key) !== "x")).toEqual([]);
   });
 });
 
