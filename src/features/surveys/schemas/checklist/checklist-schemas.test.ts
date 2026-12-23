@@ -33,6 +33,21 @@ describe("spaceCodeSchema (spec 4.6, Review Focus 5)", () => {
     }
   });
 
+  // 67 plain characters and the 134 marked letters of the alphabet: the set the server accepts, no more.
+  it("spaceCodeSchema_everyCharacterOfTheBasicPlane_onlyTheSetPasses", () => {
+    let accepted = 0;
+    for (let point = 0; point <= 0xffff; point++) {
+      const char = String.fromCharCode(point);
+      if (char.normalize("NFC") === char && spaceCodeSchema.safeParse(`P${char}1`).success) accepted++;
+    }
+    expect(accepted).toBe(67 + 134);
+  });
+
+  it("spaceCodeSchema_phoneNumber_refusedAsTheServerDoes", () => {
+    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("phone");
+    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("phone");
+  });
+
   it("spaceCodeSchema_length_isCountedAfterNfc", () => {
     expect(first(spaceCodeSchema.safeParse("ệ".repeat(20).normalize("NFD")))).toBeNull();
     expect(first(spaceCodeSchema.safeParse("ệ".repeat(21)))).toBe("tooLong");
@@ -78,6 +93,15 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
         [unitKey.space(P2)]: { spaceId: P2, code: "PHÒNG ĐÔI".normalize("NFD"), location: "y", description: null },
       }),
     ).toEqual({ "content.spaces.1.code": "duplicate" });
+  });
+
+  it("keeps two codes that differ only in a mark apart (SV-248)", () => {
+    expect(
+      problems("identification", {
+        [unitKey.space(P1)]: { spaceId: P1, code: "Tầng trên", location: "x", description: null },
+        [unitKey.space(P2)]: { spaceId: P2, code: "Tang tren", location: "y", description: null },
+      }),
+    ).toEqual({});
   });
 
   it("refuses a phone number in a note and over-long text", () => {

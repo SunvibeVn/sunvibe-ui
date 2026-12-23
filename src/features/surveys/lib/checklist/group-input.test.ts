@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CHECKLIST_GROUP_PATHS } from "../../types";
 import { emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, B } from "./fixtures.test-support";
-import { inputOfContent, readUnit, toGroupInput, unitsOfInput } from "./group-input";
+import { inputOfContent, readUnit, toGroupInput, unitsOfInput, saveBody } from "./group-input";
 import { unitKey } from "./units";
 
 const PLAIN = ["naReason", "state", "value"];
@@ -242,5 +242,21 @@ describe("unitsOfInput and readUnit", () => {
     const terms = unitsOfInput("terms", toGroupInput("terms", content.terms, {}, ctx));
     expect(terms.has(unitKey.override(P1, "water"))).toBe(true);
     expect(terms.get(unitKey.override(P1, "water"))).toBeNull();
+  });
+});
+
+describe("saveBody", () => {
+  // SV-248: the server refuses a no-break space in a code, also at its edge, where a paste may leave one.
+  it("sends the code of a space as it was checked: NFC, without spaces at its edges", () => {
+    const typed = { spaceId: P1, code: "\u00A0Phòng 101\uFEFF ".normalize("NFD"), location: "Floor 1", description: null };
+    const content = toGroupInput("identification", emptyContent("PARTS").identification as never, { [unitKey.space(P1)]: typed }, {
+      spaces: [P1, P2],
+      scope: "PARTS",
+    });
+
+    const body = saveBody("identification", content, { expectedVersion: 3, correction: null }, {} as never);
+
+    expect(body.content.spaces?.map((space) => space.code)[0]).toBe("Phòng 101");
+    expect(body.expectedVersion).toBe(3);
   });
 });

@@ -13,6 +13,8 @@ import type {
   ChecklistOtherItemInput,
   ChecklistSaveBody,
 } from "../../types";
+import { cleanText } from "../../schemas/survey/survey-text";
+
 import { CHARGES, COMMON_TERMS, parseUnitKey, unitKey } from "./units";
 
 // The request body of a group save (survey-checklist A-4, spec 6.2 Drafts): the latest loaded content without `meta`
@@ -335,7 +337,12 @@ const SAVE_BODY: {
   ) => ChecklistSaveBody[G];
 } = {
   // Only a G1 save can change the other groups, so only it says which versions of them it was made on (A-12).
-  identification: (content, head, otherGroupVersions) => ({ ...head, content, otherGroupVersions }),
+  // The codes go out as they were checked: the server refuses a no-break space that a paste left at the edge of one.
+  identification: (content, head, otherGroupVersions) => ({
+    ...head,
+    content: { ...content, spaces: content.spaces?.map((space) => ({ ...space, code: cleanText(space.code) })) },
+    otherGroupVersions,
+  }),
   parts: groupBody,
   dimensions: groupBody,
   condition: groupBody,
