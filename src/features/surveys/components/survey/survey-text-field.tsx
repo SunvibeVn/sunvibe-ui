@@ -1,12 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, formatLocalInput } from "@/lib/format/vietnam-time";
+
+import { sameUnit } from "../../lib/checklist/unit-equality";
 
 type SurveyTextFieldProps = {
   id: string;
@@ -29,6 +31,8 @@ type SurveyTextFieldProps = {
  * One labelled text, textarea, date or date-time control of a survey dialog, with its message. A date or date-time
  * also shows its value as `dd/MM/yyyy (HH:mm)` under the input, since the browser draws it in its own locale (W15-38).
  * The browser keeps no form history of this text (`survey BR-4`).
+ * A text box shows what was typed while `value` means the same (spaces around it, a Mac's letters): a parent that drops
+ * the space of "abc " does not take it from under the next letter, nor from a word being composed (survey-checklist AS-6).
  */
 export function SurveyTextField({
   id,
@@ -44,6 +48,12 @@ export function SurveyTextField({
   max,
 }: SurveyTextFieldProps) {
   const t = useTranslations("OwnerLeads");
+  const [raw, setRaw] = useState(value);
+  const inBox = type === "text" && sameUnit(raw, value) ? raw : value;
+  const change = (typed: string) => {
+    setRaw(typed);
+    onChange(typed);
+  };
   const shown = type === "datetime-local" ? formatLocalInput(value) : type === "date" ? formatDate(value) : "";
   const shownId = `${id}-shown`;
   const describe =
@@ -56,13 +66,13 @@ export function SurveyTextField({
           <Input
             id={id}
             type={type}
-            value={value}
+            value={inBox}
             max={max}
             autoComplete="off"
             invalid={error !== undefined}
             aria-describedby={describe}
             aria-required={required || undefined}
-            onChange={(event) => onChange(event.target.value)}
+            onChange={(event) => change(event.target.value)}
           />
           {shown !== "" && (
             <p id={shownId} className="mt-1 text-xs text-slate-600">
@@ -75,11 +85,11 @@ export function SurveyTextField({
           id={id}
           rows={rows}
           autoComplete="off"
-          value={value}
+          value={inBox}
           invalid={error !== undefined}
           aria-describedby={describe}
           aria-required={required || undefined}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => change(event.target.value)}
         />
       )}
     </FormField>
