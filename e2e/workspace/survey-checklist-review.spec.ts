@@ -312,7 +312,7 @@ test.describe("Checklist submission and review (survey-checklist submission W18b
 
     // SV-089 (a): the Review tab with its photos and its decision form at phone width, with the keyboard.
     await expect(panel(leader, "Submitted photos").getByRole("checkbox", { name: KITCHEN_MARK }).first()).toBeVisible({ timeout: 20_000 });
-    await expectPhoneReady(leader);
+    await expectPhoneReady(leader, panel(leader, "Submitted photos"), panel(leader, "Decision"));
   });
 
   test("Review Focus 2: a refusal whose read ends the review keeps the form, read-only, with the reason", async () => {

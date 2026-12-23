@@ -100,6 +100,7 @@ export function ReviewTab({ form, onChange, chain, onRetryChain }: ReviewTabProp
     if (!blocked) {
       setFailure(null);
       setStopped(0);
+      setTried(false);
     }
   }
 

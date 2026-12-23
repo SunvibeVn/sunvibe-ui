@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 import { DESKTOP, PHONE } from "./staff";
 
@@ -32,11 +32,11 @@ async function expectNothingPastTheEdge(page: Page): Promise<void> {
   expect(past).toEqual([]);
 }
 
-/** Tab from the first control of the main area: each stop is on screen, not covered, and not back up the page. */
-async function expectFocusGoesDown(page: Page): Promise<void> {
-  await page.evaluate((controls) => {
-    const first = [...document.querySelectorAll<HTMLElement>(`main :is(${controls})`)].find((control) => control.checkVisibility());
-    first?.focus();
+/** Tab from the first control of `scope`: each stop is on screen, not covered, and not back up the page. */
+async function expectFocusGoesDown(page: Page, scope: Locator): Promise<void> {
+  await scope.evaluate((root, controls) => {
+    const usable = (control: HTMLElement) => control.checkVisibility() && !control.matches(":disabled") && control.tabIndex >= 0;
+    [...root.querySelectorAll<HTMLElement>(controls)].find(usable)?.focus();
   }, CONTROLS);
   const stop = () =>
     page.evaluate(() => {
@@ -55,6 +55,8 @@ async function expectFocusGoesDown(page: Page): Promise<void> {
         top: box.top + window.scrollY,
         bottom: box.bottom + window.scrollY,
         left: box.left,
+        // The map orders its own controls: marker first, then the zoom buttons above it.
+        map: focused.closest(".leaflet-container") !== null,
       };
     });
 
@@ -67,17 +69,20 @@ async function expectFocusGoesDown(page: Page): Promise<void> {
     if (next === null) break;
     expect(next, next.name).toMatchObject({ onScreen: true, covered: false });
     // Up is right only for the next column of a grid.
-    const goesUp = next.bottom <= previous.top && next.left <= previous.left;
+    const goesUp = !(previous.map && next.map) && next.bottom <= previous.top && next.left <= previous.left;
     expect(goesUp, `${previous.name} → ${next.name} goes back up`).toBe(false);
     previous = next;
   }
   expect(walked).toBeGreaterThan(0);
 }
 
-/** Checks the page on screen at phone width, then gives it its desktop size back. */
-export async function expectPhoneReady(page: Page): Promise<void> {
+/**
+ * Checks the page on screen at phone width, then gives it its desktop size back. The keyboard walks from the top of the
+ * main area and from the start of each part in `walkFrom`, `TAB_STEPS` stops each.
+ */
+export async function expectPhoneReady(page: Page, ...walkFrom: Locator[]): Promise<void> {
   await page.setViewportSize(PHONE);
   await expectNothingPastTheEdge(page);
-  await expectFocusGoesDown(page);
+  for (const scope of [page.getByRole("main"), ...walkFrom]) await expectFocusGoesDown(page, scope);
   await page.setViewportSize(DESKTOP);
 }

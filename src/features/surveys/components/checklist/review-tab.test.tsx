@@ -81,4 +81,16 @@ describe("ReviewTab, a review that ended and opens again (SV-089 c)", () => {
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: /^Notes/ }).value).toBe("Clean and dry");
     expect(document.activeElement).toBe(document.body);
   });
+
+  it("reopened_theProblemsOfAnEarlierTryAreGoneToo", () => {
+    const problem = "Check the marked fields, including the reason of each photo marked Not accepted.";
+    const { rerender } = render(at({}));
+    // An outcome with nothing said about what is needed.
+    fireEvent.click(screen.getByRole("radio", { name: "Needs changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send decision" }));
+    expect(screen.getByText(problem)).toBeTruthy();
+    rerender(at({ canReview: false }));
+    rerender(at({}));
+    expect(screen.queryByText(problem)).toBeNull();
+  });
 });

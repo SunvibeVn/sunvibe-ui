@@ -759,6 +759,97 @@ describe("object URL store: another visit's match does not flicker (SV-074 c)", 
     expect(store.get("OTHER", "thumbnail")).toBeUndefined();
   });
 
+  it("seenAgainAfterALongTimeHidden_theOldImageGoesFirst", async () => {
+    // A hidden tab reads no list: an image of hours ago says nothing about now.
+    const { store, revoked } = await shownForAMinute();
+    await vi.advanceTimersByTimeAsync(120_000);
+    store.confirmAccess();
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+  });
+
+  it("toldToWaitLongerThanAMinute_isNotAskedEarlier", async () => {
+    const { store, reads, answer } = setup();
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER", http(429, "RATE_LIMITED", 300));
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    expect(store.get("OTHER", "thumbnail")).toEqual({ state: "waiting", retryAt: 300_000 });
+    await vi.advanceTimersByTimeAsync(240_000);
+    expect(reads).toHaveLength(1);
+  });
+
+  it.each([404, 403])("checkedAgain_%i_theImageGoesAndReadsStop", async (status) => {
+    const { store, reads, revoked, pageFailures, answer } = await shownForAMinute();
+    store.confirmAccess();
+    await answer("OTHER", http(status, status === 404 ? "NOT_FOUND" : "ACCESS_DENIED"));
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(pageFailures).toHaveLength(1);
+    store.request("OTHER", "thumbnail", otherVisit);
+    expect(reads).toHaveLength(0);
+  });
+
+  it("checkedAgain_servingOffMeanwhile_theImageGoesAndTheAnswerIsDropped", async () => {
+    const { store, reads, created, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    store.applyList(list([], false));
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(reads[0].signal.aborted).toBe(true);
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+    expect(revoked).toEqual(created);
+  });
+
+  it("checkedAgain_theLastRowGoes_theImageGoesAndTheAnswerIsDropped", async () => {
+    const { store, reads, created, revoked, answer } = await shownForAMinute();
+    store.confirmAccess();
+    store.release("OTHER");
+    expect(revoked).toEqual(["blob:test/1"]);
+    expect(reads[0].signal.aborted).toBe(true);
+    await answer("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+    expect(revoked).toEqual(created);
+  });
+
+  it("twoRows_everythingRevokedAndReadAgain_eachRowStillCounts", async () => {
+    const { store, answer } = setup();
+    store.retain("OTHER");
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER");
+    store.revokeAll();
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER");
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toMatchObject({ state: "ready" });
+    store.release("OTHER");
+    expect(store.get("OTHER", "thumbnail")).toBeUndefined();
+  });
+
+  it("revokeOtherVisits_dropsOnlyThose", async () => {
+    const { store, revoked, answer } = setup();
+    store.request("M1", "thumbnail");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("M1");
+    await answer("OTHER");
+    store.revokeOtherVisits();
+    expect(revoked).toEqual(["blob:test/2"]);
+    expect(store.get("M1", "thumbnail")).toMatchObject({ state: "ready" });
+  });
+
+  it("sessionReturned_whileCheckedAgain_readsItOnce", async () => {
+    const { store, reads, answer } = setup();
+    store.retain("OTHER");
+    store.request("OTHER", "thumbnail", otherVisit);
+    await answer("OTHER", { ok: false, kind: "unavailable" });
+    await vi.advanceTimersByTimeAsync(60_000);
+    store.confirmAccess();
+    store.sessionReturned();
+    store.request("OTHER", "thumbnail", otherVisit);
+    expect(reads).toHaveLength(1);
+  });
+
   it("twoRowsWithTheSameMatch_oneGoes_theOtherKeepsTheImage", async () => {
     const { store, reads, revoked, answer } = setup();
     for (let row = 0; row < 2; row += 1) {

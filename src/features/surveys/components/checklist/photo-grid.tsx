@@ -155,7 +155,7 @@ export function PhotoGrid({ model, mode }: { model: MediaPanelModel; mode: Photo
           onClose={() => setViewing(null)}
         />
       )}
-      {removingCard !== null && <PhotoRemoveDialog photo={removingCard} onClose={() => setRemoving(null)} />}
+      {removingCard !== null && <PhotoRemoveDialog photo={removingCard} onClose={() => setRemoving((open) => (open === removingCard.id ? null : open))} />}
     </section>
   );
 }

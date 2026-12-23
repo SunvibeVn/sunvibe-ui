@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { A, B } from "../../lib/checklist/fixtures.test-support";
 import { mediaPanelModel } from "../../lib/checklist/media-panel-model";
 import type { MediaItem } from "../../types";
 
+import type { MediaCommandOutcome } from "./media-context";
 import { inChecklist, mediaController, PHOTO_VIEW, photoItem, photoList } from "./media-fixtures.test-support";
 import { PhotoGrid } from "./photo-grid";
 
@@ -25,11 +26,11 @@ const photo = (overrides: Partial<MediaItem> = {}): MediaItem => ({
 });
 
 /** The grid as this list shows it. */
-function gridOf(items: MediaItem[]) {
+function gridOf(items: MediaItem[], remove?: () => Promise<MediaCommandOutcome>) {
   const list = photoList({ items });
   const model = mediaPanelModel(PHOTO_VIEW, list, A);
   const itemOf = (id: string) => items.find((item) => item.id === id) ?? null;
-  return inChecklist(<PhotoGrid model={model} mode="edit" />, mediaController({ list, model, itemOf }));
+  return inChecklist(<PhotoGrid model={model} mode="edit" />, mediaController({ list, model, itemOf, ...(remove === undefined ? {} : { remove }) }));
 }
 
 function openRemove(items: MediaItem[]) {
@@ -52,6 +53,21 @@ describe("PhotoGrid, the Remove dialog follows the list (SV-074)", () => {
     expect(within(dialog).getByText(/Anh Sale/)).toBeTruthy();
     view.rerender(gridOf([{ ...other, uploadedByName: undefined }]));
     expect(within(screen.getByRole("dialog")).queryByText(/Anh Sale/)).toBeNull();
+  });
+
+  it("anAnswerForAPhotoThatIsGone_leavesTheDialogOfAnotherOpen", async () => {
+    let answer!: (outcome: MediaCommandOutcome) => void;
+    const remove = () => new Promise<MediaCommandOutcome>((resolve) => (answer = resolve));
+    const second = photo({ id: "M2", mediaNo: 2 });
+    const view = render(gridOf([photo(), second], remove));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }));
+    // The list says it first, so that dialog closes; the next one opens before the answer of the removal.
+    view.rerender(gridOf([second], remove));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await act(async () => answer({ kind: "done" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("photoGoneFromTheList_closesForGood", () => {

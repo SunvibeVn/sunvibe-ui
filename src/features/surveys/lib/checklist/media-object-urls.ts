@@ -21,6 +21,8 @@ const DEFAULT_WAIT_MS = 15_000;
 export const IMAGE_RETRY_MS = [5_000, 15_000, 45_000] as const;
 /** How long a list keeps the image of another visit's matching photo before it is read again. */
 export const OTHER_VISIT_RECHECK_MS = 60_000;
+/** A photo of another visit older than this is no longer shown while it is read again: the tab was hidden, or asleep. */
+export const OTHER_VISIT_KEEP_MS = 180_000;
 /** The waits after an image said serving is off while the lists say it is on, one more step per time. */
 export const SERVING_COOLDOWN_MS = [15_000, 30_000, 60_000, 120_000, 300_000] as const;
 
@@ -164,13 +166,15 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
   /**
    * Another visit's matching photo a minute old is read again, so a hold or removal of it shows (SM-FE-04); checked on
    * every list answer, a 204 included. What it shows stays meanwhile (SV-074 c), for one minute at most: a read with no
-   * end by then goes with its image, and the part showing it asks again. True when one went.
+   * end by then goes with its image, and the part showing it asks again. So does one from before the tab was hidden. A
+   * photo the server told to wait keeps its own time. True when one went.
    */
   function recheckOtherVisit(): boolean {
     let any = false;
     for (const [mediaId, since] of [...otherVisit]) {
-      if (deps.now() - since < OTHER_VISIT_RECHECK_MS) continue;
-      if (readAgainBehind(mediaId)) {
+      const age = deps.now() - since;
+      if (age < OTHER_VISIT_RECHECK_MS || waits(mediaId)) continue;
+      if (age < OTHER_VISIT_KEEP_MS && readAgainBehind(mediaId)) {
         otherVisit.set(mediaId, deps.now());
         continue;
       }
@@ -180,6 +184,12 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     }
     pump();
     return any;
+  }
+
+  /** Nothing of the photo shows, and each of its reads has a time to start again. */
+  function waits(mediaId: string): boolean {
+    const mine = [...entries.values()].filter((entry) => entry.mediaId === mediaId);
+    return mine.length > 0 && mine.every((entry) => entry.state === "waiting");
   }
 
   /** Queues a read of each image of the photo behind what it shows; false when one has nothing settled to show. */
@@ -422,6 +432,13 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
       revokeMedia(mediaId);
       changed();
     },
+    /** `canHold` is gone: a photo of another visit may be a held one, so each goes and is asked for again (SM-FE-07). */
+    revokeOtherVisits(): void {
+      const mine = [...otherVisit.keys()];
+      otherVisit.clear();
+      for (const mediaId of mine) revokeMedia(mediaId);
+      if (mine.length > 0) changed();
+    },
     /** Revokes every URL; `block` keeps reads off until a list read confirms access (403, 404, pagehide). */
     revokeAll,
     /** A list read answered 204 (unchanged): the viewer still sees the lead. */
@@ -433,7 +450,7 @@ export function createObjectUrlStore(deps: ObjectUrlDeps) {
     },
     /** The session is back after an outage the page stayed through (SV-191): images that got no answer are read again. */
     sessionReturned(): void {
-      const missed = [...entries].filter(([, entry]) => entry.missed);
+      const missed = [...entries].filter(([, entry]) => entry.missed && !entry.rechecking);
       if (missed.length === 0) return;
       for (const [key] of missed) revokeEntry(key);
       epoch += 1;

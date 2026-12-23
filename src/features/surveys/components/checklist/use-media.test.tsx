@@ -9,6 +9,8 @@ import { useMedia as useMediaAndRows } from "./use-media";
 
 const api = vi.hoisted(() => ({ listMedia: vi.fn(), createMedia: vi.fn(), uploadMediaContent: vi.fn(), removeMedia: vi.fn() }));
 vi.mock("../../services/media-api", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
+const images = vi.hoisted(() => ({ getMediaImage: vi.fn() }));
+vi.mock("../../services/media-image-client", async (importOriginal) => ({ ...(await importOriginal<object>()), ...images }));
 vi.mock("../../services/media-upload-transport", () => ({ uploadMediaContent: api.uploadMediaContent }));
 vi.mock("../../lib/content-hash", async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -392,6 +394,26 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     await advance(0);
     expect(result.current.list).toMatchObject({ canHold: true, items: [{ caption: "Front gate" }] });
     expect(lands).toHaveLength(2);
+  });
+
+  it("canHold is gone: the match of another visit goes with it, and is asked for again (SV-074)", async () => {
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:test/1", revokeObjectURL: vi.fn() }));
+    images.getMediaImage.mockReset().mockResolvedValue({ ok: true, status: 200, replayed: false, data: new Blob(["x"], { type: "image/jpeg" }) });
+    api.listMedia.mockResolvedValueOnce(answer(photoList({ canHold: true })));
+    const { result } = await mounted();
+    act(() => {
+      result.current.retainImage("OTHER");
+      result.current.requestImage("OTHER", "thumbnail", { otherVisit: true });
+    });
+    await advance(0);
+    expect(result.current.image("OTHER", "thumbnail")).toEqual({ state: "ready", url: "blob:test/1" });
+
+    api.listMedia.mockResolvedValue(answer(photoList({ canHold: false })));
+    act(() => result.current.reloadList());
+    await advance(0);
+    expect(result.current.list?.canHold).toBe(false);
+    expect(result.current.image("OTHER", "thumbnail")).toBeUndefined();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test/1");
   });
 
   it("two list reads at once: the older one does not bring back what the newer one took away (SV-074)", async () => {

@@ -123,6 +123,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     // Without `canHold` the server sent none of it.
     if (shown?.canHold !== true) return;
     for (const mediaId of heldMediaIds(shown)) imagesRef.current?.revokeMedia(mediaId);
+    imagesRef.current?.revokeOtherVisits();
     listRef.current = withoutHeldDetails(shown);
     setList(listRef.current);
   }, []);
@@ -163,7 +164,10 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
       const decision = listDecision({ view: viewRef.current, list: listRef.current }, result.data);
       if (decision.apply) {
         // A read still on its way was sent before this answer: it must not bring the held details back (SV-074).
-        if (heldDetailsLost(listRef.current, result.data)) refusalsRef.current += 1;
+        if (heldDetailsLost(listRef.current, result.data)) {
+          refusalsRef.current += 1;
+          imagesRef.current?.revokeOtherVisits();
+        }
         listRef.current = result.data;
         // Serving off, or a photo no longer servable: its object URLs go before the list shows (spec 6.2).
         imagesRef.current?.applyList(result.data);
