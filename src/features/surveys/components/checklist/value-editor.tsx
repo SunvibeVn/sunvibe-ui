@@ -323,7 +323,8 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
               { value: "yes", label: t("checklist.values.noneObserved") },
               { value: "no", label: t("checklist.fields.somethingSeen") },
             ]}
-            onChange={(next) => onChange({ noneObserved: next === "yes", note: next === "no" ? (v.note ?? "") : null })}
+            // No choice is no answer yet: "nothing seen" is a result of its own (BR-16).
+            onChange={(next) => onChange({ noneObserved: next === null ? null : next === "yes", note: next === "no" ? (v.note ?? "") : null })}
             error={error("noneObserved")}
             disabled={disabled}
             placeholder={choose}

@@ -313,6 +313,25 @@ describe("ValueEditor, the note of a choice (survey-checklist SV-448)", () => {
   });
 
   it.each([
+    ["something seen", { noneObserved: false, note: "gate closes at 23:00" }],
+    ["none seen", { noneObserved: true, note: null }],
+  ])("observation_%s_takenBack_isNoAnswer", (_, start) => {
+    const editor = edit({ kind: "observation" }, start);
+    choose("Field", NOTHING_CHOSEN);
+    expect(screen.getByLabelText<HTMLSelectElement>("Field").value).toBe("");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(editor.value()).toEqual({ noneObserved: null, note: null });
+  });
+
+  it("observation_eitherAnswer_writesWhatItWroteBefore", () => {
+    const editor = edit({ kind: "observation" }, { noneObserved: false, note: "gate closes at 23:00" });
+    choose("Field", V.noneObserved);
+    expect(editor.value()).toEqual({ noneObserved: true, note: null });
+    choose("Field", F.somethingSeen);
+    expect(editor.value()).toEqual({ noneObserved: false, note: "" });
+  });
+
+  it.each([
     ["charge", { kind: "charge" } as const, { basis: "AMOUNT", amount: null, chargeUnit: null, note: "with water" }, V.chargeBasis.INCLUDED, F.chargeNote, "with water"],
     ["pets", { kind: "pets" } as const, { policy: "CONDITIONAL", note: "small dogs" }, V.pets.ALLOWED, F.petsNote, "small dogs"],
   ])("%s_anotherChoice_keepsTheNoteItStillShows", (_, kind, start, option, label, text) => {
