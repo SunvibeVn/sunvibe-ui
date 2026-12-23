@@ -5,7 +5,7 @@ export default defineConfig({
   testDir: __dirname,
   testMatch: "cut-connection.ts",
   workers: 1,
-  timeout: 10_000,
+  timeout: 30_000,
   outputDir: process.env.FORWARD_OUTPUT_DIR,
   reporter: [["list"], ["json", { outputFile: `${process.env.FORWARD_OUTPUT_DIR}.json` }]],
   // As in playwright.config.ts: no commit message, author or diff in the report, only what the run itself writes.

@@ -9,6 +9,7 @@ import {
   expectSignedInAccount,
   isApiRequest,
   logOutButton,
+  MAIL_SENT_TIMEOUT_MS,
   MOVE_ON_TIMEOUT_MS,
   REFRESH_PATH,
   signInWith,
@@ -66,7 +67,7 @@ async function startSignUp(page: Page, address: string): Promise<void> {
   await page.goto("/sign-up");
   await page.getByLabel("Email", { exact: true }).fill(address);
   await page.getByRole("button", { name: "Send verification code" }).click();
-  await expect(page).toHaveURL(/\/sign-up\/verify$/, { timeout: MOVE_ON_TIMEOUT_MS });
+  await expect(page).toHaveURL(/\/sign-up\/verify$/, { timeout: MAIL_SENT_TIMEOUT_MS });
 }
 
 test.describe.serial("an account made by email", () => {

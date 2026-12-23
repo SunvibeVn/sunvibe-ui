@@ -16,13 +16,14 @@ import { FORWARD_FAILED } from "./support/forward-request";
 const FIXTURE = path.join(__dirname, "fixtures", "forward-request");
 const CLI = path.join(path.dirname(require.resolve("@playwright/test/package.json")), "cli.js");
 
-/** Runs the fixture to its end and returns its exit code and everything it printed. */
+/** Runs the fixture to its end, or stops it after 45 s, and returns its exit code and everything it printed. */
 function runFixture(variables: Record<string, string>): Promise<{ code: number | null; printed: string }> {
   // Without the variables this run's own worker and command line set.
-  const inherited = Object.entries(process.env).filter(([name]) => !/^(TEST_|PW_?|PLAYWRIGHT_(?!BROWSERS_PATH))/.test(name));
+  const inherited = Object.entries(process.env).filter(([name]) => !/^(TEST_|PW_|PWDEBUG|PWTEST_|PLAYWRIGHT_(?!BROWSERS_PATH))/.test(name));
   const child = spawn(process.execPath, [CLI, "test", "-c", FIXTURE], {
     env: { ...Object.fromEntries(inherited), ...variables } as NodeJS.ProcessEnv,
     windowsHide: true,
+    timeout: 45_000,
   });
   let printed = "";
   child.stdout.on("data", (chunk) => (printed += chunk));
@@ -34,6 +35,8 @@ function runFixture(variables: Record<string, string>): Promise<{ code: number |
 }
 
 test("a forwarded request without an answer leaves only the fixed text behind @production", async ({}, testInfo) => {
+  // A browser of its own starts inside; that takes seconds on a busy machine.
+  test.setTimeout(60_000);
   const token = `made-up-${randomUUID()}`;
   const received: (string | undefined)[] = [];
   const server = createServer((request, response) => {

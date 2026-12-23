@@ -112,6 +112,8 @@ export const logOutButton = (page: Page) => page.getByRole("button", { name: "Lo
  * a call (15 s, `PUBLIC_API_TIMEOUT_MS`), so a slow answer alone does not fail the test (SV-417).
  */
 export const MOVE_ON_TIMEOUT_MS = 20_000;
+/** The same after a click that sends an email: the app waits up to 30 s for that call (`EMAIL_SEND_TIMEOUT_MS`). */
+export const MAIL_SENT_TIMEOUT_MS = 35_000;
 
 /** Waits until the page shows the signed-in `/account`; the failure names the address the page stopped at. */
 export async function expectSignedInAccount(page: Page): Promise<void> {
