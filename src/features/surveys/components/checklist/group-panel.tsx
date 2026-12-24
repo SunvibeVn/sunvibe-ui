@@ -20,10 +20,11 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import type { CorrectionReason } from "../../lib/checklist/correction-rule";
+import { receiverNames } from "../../lib/checklist/receiver-options";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
 import { movedProblems } from "../../lib/checklist/unit-path";
 import type { ChecklistProblems } from "../../schemas/checklist";
-import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistGroupPath } from "../../types";
+import { CHECKLIST_GROUP_NAME, type ChecklistContent, type ChecklistCorrectionInput, type ChecklistGroupPath } from "../../types";
 
 import { type CommandOutcome, useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
@@ -100,6 +101,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
   const name = CHECKLIST_GROUP_NAME[panel.group];
   const codes = page.spaceCodes;
+  const risks = (panel.content as ChecklistContent["safety"] | undefined)?.hazards?.value ?? [];
+  const nameOf = receiverNames(page.view.leadStaff ?? [], panel.metas.values(), risks);
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const correcting = state.status === "correction";
@@ -260,7 +263,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
             {t("checklist.panel.conflict")}
           </p>
           <ul className="space-y-2 text-sm">
-            {compareRows(panel.edits, panel.storedUnits, codes, t).map((row) => (
+            {compareRows(panel.edits, panel.storedUnits, codes, t, nameOf, panel.created).map((row) => (
               <li key={row.key} className="rounded-lg bg-white px-3 py-2">
                 <p className="font-medium text-slate-900">{row.label}</p>
                 <p className="break-words text-slate-700">

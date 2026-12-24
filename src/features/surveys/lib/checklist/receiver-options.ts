@@ -16,6 +16,21 @@ export function receiverOptions(leadStaff: readonly ChecklistStaffMember[], view
   return [{ userId: viewerUserId, me: true, name: me?.name ?? null }, ...others];
 }
 
+/** The name of a receiver: from the lead's staff, else as the stored risk names them (they may have left the staff). */
+export function receiverNames(
+  leadStaff: readonly ChecklistStaffMember[],
+  metas: Iterable<ChecklistUnitMeta>,
+  risks: readonly { receivedByUserId?: string | null; receivedByName?: string | null }[],
+): (userId: string | null) => string | null {
+  const names = new Map<string | null, string>();
+  for (const { receivedByUserId, receivedByName } of risks) if (receivedByName) names.set(receivedByUserId ?? null, receivedByName);
+  for (const { lastSource, observedByUserId, observedByName } of metas) {
+    if (lastSource === "OWNER_STATED" && observedByName) names.set(observedByUserId ?? null, observedByName);
+  }
+  for (const member of leadStaff) if (member.name) names.set(member.userId ?? null, member.name);
+  return (userId) => (userId === null ? null : (names.get(userId) ?? null));
+}
+
 type Statement = {
   source?: string | null;
   status?: string;

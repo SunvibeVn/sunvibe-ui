@@ -85,7 +85,12 @@ export type FixReport = { status?: string; ownerReportedOn?: string | null; rela
 /** The line of the owner's fix report of a risk, heard by `receiver`; null for a risk without one (W16-45). */
 export function fixReportText(risk: FixReport | null | undefined, receiver: string | null | undefined, t: OwnerLeadsTranslate): string | null {
   if (risk?.status !== "OWNER_REPORTED_FIXED" || !risk.ownerReportedOn) return null;
-  const origin = { kind: "owner", date: risk.ownerReportedOn, name: receiver ?? null, relay: risk.relayBasis ?? null } as const;
+  return ownerSaidText({ date: risk.ownerReportedOn, name: receiver, relay: risk.relayBasis }, t);
+}
+
+/** The line of what the owner said on a date, and who heard it. */
+export function ownerSaidText(said: { date: string; name?: string | null; relay?: string | null }, t: OwnerLeadsTranslate): string {
+  const origin = { kind: "owner", date: said.date, name: said.name ?? null, relay: said.relay ?? null } as const;
   return originText(origin, t, (value) => value?.trim() || t("checklist.provenance.unknownName"));
 }
 
