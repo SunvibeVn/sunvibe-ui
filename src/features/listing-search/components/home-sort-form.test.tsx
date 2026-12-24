@@ -92,6 +92,7 @@ describe("HomeSortForm", () => {
       root = null;
       container.remove();
       vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     });
 
     /** A choice as a browser makes it: only on an enabled select; the value, then `input`, then `change`. */
@@ -118,6 +119,8 @@ describe("HomeSortForm", () => {
     it("homeSortForm_serverHtml_disabledUntilHydrated: no choice is taken that nothing would answer", async () => {
       expect(sortSelect().disabled).toBe(true);
 
+      // React reports an attribute that differs on the console, a text or an element that differs as a recoverable error.
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
       const onRecoverableError = vi.fn();
       await act(async () => {
         root = hydrateRoot(container, hole(), { onRecoverableError });
@@ -126,6 +129,7 @@ describe("HomeSortForm", () => {
       expect(sortSelect().disabled).toBe(false);
       expect(sortSelect().value).toBe("");
       expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
     });
   });
 });

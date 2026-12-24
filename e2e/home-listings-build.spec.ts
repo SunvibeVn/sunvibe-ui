@@ -497,6 +497,8 @@ test.describe("the home list on a production build with a stub API (listing-sear
     }
 
     const isFocused = (target: Locator) => target.evaluate((element) => element === document.activeElement);
+    // The order box is in the tab order once it is hydrated.
+    await expect(block.getByLabel(ORDER, { exact: true }), "the order box is ready").toBeEnabled(SETTLE);
     await page.getByRole("link", { name: "đăng nhập", exact: true }).focus();
     await page.keyboard.press("Tab");
     expect(await isFocused(block.getByRole("link", { name: "43space kiểm tra những gì?", exact: true })), "the trust link").toBe(true);
@@ -619,6 +621,7 @@ test.describe("the home list on a production build with a stub API (listing-sear
     const top = await page.evaluate(() => window.scrollY);
 
     const release = await hold(page, (url) => url.pathname === "/" && url.searchParams.get("sort") === "rent-asc");
+    await expect(order, "the order box is ready").toBeEnabled(SETTLE);
     await order.focus();
     await order.selectOption("rent-asc");
     await expect(block.getByText(LOADING, { exact: true }), "(0) the step waits").toBeVisible();
