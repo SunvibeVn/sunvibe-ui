@@ -9,7 +9,7 @@ import { useFocusHandover, useFormDraft, useSessionReturn } from "@/features/lea
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type PressedPlan, pressedPlan } from "../../lib/checklist/autosave-flow";
-import { autosaveText } from "../../lib/checklist/autosave-text";
+import { autosaveText, sessionText } from "../../lib/checklist/autosave-text";
 import {
   checklistCorrectionKey,
   correctedEdits,
@@ -29,6 +29,7 @@ import { CHECKLIST_GROUP_NAME, type ChecklistContent, type ChecklistCorrectionIn
 import { type CommandOutcome, useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import { useAboveSaveBar } from "./use-above-save-bar";
+import { useOutageCause } from "./use-outage-cause";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
 
@@ -186,15 +187,16 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     setState((prev) => panelEvent({ ...prev, status: "idle" }, event));
   };
 
+  const outageCause = useOutageCause();
   const autoText = auto === undefined ? null : autosaveText(auto);
   // What stops every save comes before the end of a pressed Save; what an edit waits for comes after it.
   const autoSpeaks = state.status !== "saving" && autoText !== null && (auto?.state !== "waiting" || handedOver || state.status === "idle");
   const said = handedOver && !dirty ? idle() : state;
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
-  else if (autoSpeaks) status = t(autoText.key, { count: autoText.count ?? 0 });
+  else if (autoSpeaks) status = auto?.state === "session" ? t(sessionText(outageCause)) : t(autoText.key, { count: autoText.count ?? 0 });
   else if (said.status === "failed" && said.reason === "network") status = t("checklist.panel.notSavedNetwork");
-  else if (said.status === "failed" && said.reason === "session") status = t("checklist.panel.notSavedSession");
+  else if (said.status === "failed" && said.reason === "session") status = t(sessionText(outageCause));
   else if (said.status === "failed" && said.reason === "refused") status = t("checklist.panel.notSavedRefused");
   else if (said.status === "failed" && said.reason === "stale")
     status = t("checklist.panel.notSaved", {

@@ -1,3 +1,4 @@
+import type { SessionSnapshot } from "@/features/auth/client";
 import type { OwnerLeadsKey } from "@/features/lead-shared";
 
 import type { Held, HeldReason } from "./autosave-flow";
@@ -18,6 +19,10 @@ const STATE_KEY = {
   network: "checklist.panel.notSavedNetwork",
   refused: "checklist.panel.notSavedRefused",
 } as const satisfies Record<string, OwnerLeadsKey>;
+
+/** The session is not back. After a refusal only "Try again" tries, so the sentence does not ask to wait (AS-D8). */
+export const sessionText = (cause: SessionSnapshot["cause"]) =>
+  cause === "refused" ? ("checklist.panel.notSavedSessionRefused" as const) : ("checklist.panel.notSavedSession" as const);
 
 /**
  * What a group says about the saves the page makes by itself (survey-checklist autosave spec, section 5); null: nothing

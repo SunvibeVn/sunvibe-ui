@@ -17,7 +17,7 @@ const textOf = (state: State, of: Held | null = null) => {
 describe("what a group says about its automatic saves (survey-checklist autosave spec, section 5)", () => {
   it.each([
     ["sending", null, "Saving…"],
-    ["session", null, "Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save."],
+    ["session", null, "Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above."],
     ["network", null, "Not saved yet. We keep trying while this page is on screen."],
     ["refused", null, "Not saved: the server did not accept this group. Choose Save to try again."],
     ["waiting", held("correction"), "Not saved yet: a change needs a correction. Choose Save."],
