@@ -1535,6 +1535,64 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(conflictOf(3)).toBe(false);
   });
 
+  it.each(NOT_ACCEPTED)("answerLost_valuePutBack_thenNotAccepted_%s_isComparedWithWhatIsStored", async (_status, reply) => {
+    await putBackAfterALostAnswer();
+    server.replies = [reply];
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: A")).toBeTruthy();
+  });
+
+  it("answerLost_valuePutBack_thenNotAccepted_andTheReadFails_nothingIsDropped", async () => {
+    await putBackAfterALostAnswer();
+    const [, , [, ineligible]] = NOT_ACCEPTED;
+    server.replies = [ineligible, ineligible];
+    server.readReply = "lost";
+    await wait(4_000);
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(autosave("dimensions")).toMatchObject({ state: "network" });
+    server.readReply = "ok";
+    await wait(20_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("answerLost_thenNotAccepted_otherContentStored_saveMineOnTopGoesByItself", async () => {
+    await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await wait(24_000);
+    expect(names()).toHaveLength(2);
+    expect(conflictOf(3)).toBe(true);
+    await press(3, "Save mine on top");
+    await wait(5_000);
+    expect(names()).toHaveLength(3);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pressedSave_behindANotAcceptedRepeat_ofANewerGroup_isGivenUp", async () => {
+    server.view = measuredByB();
+    await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await edit("dimensions", { [AREA_1]: sourced("VALUE", 42, "MEASURED") });
+    await press(3);
+    expect(names()).toHaveLength(2);
+    expect(correctionBox()).toBeNull();
+    expect(conflictOf(3)).toBe(true);
+    expect(Object.keys(draftOf("dimensions")?.edits ?? {}).sort()).toEqual([AREA_1, NOTE_1].sort());
+  });
+
   it.each(NOT_ACCEPTED)("firstSend_notAccepted_%s_isNotReadFirst", async (_status, reply, state) => {
     await open();
     const reads = server.reads;

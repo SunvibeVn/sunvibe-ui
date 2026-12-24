@@ -10,7 +10,7 @@ import { listFlash, tabDrafts, useDraftSessionSync, useSessionReturn } from "@/f
 
 import { type ChecklistUiError, toChecklistUiError } from "../../lib/checklist-ui-error";
 import type { SavePlan } from "../../lib/checklist/autosave-flow";
-import { afterNoAnswer, isUnanswered, type RetryState } from "../../lib/checklist/autosave-state";
+import { afterNoAnswer, isNotAccepted, isUnanswered, type RetryState } from "../../lib/checklist/autosave-state";
 import {
   type ChecklistDraft,
   checklistCorrectionKey,
@@ -666,6 +666,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         if (!(await endByARead(save, result, readResult()))) return noAnswer({ kind: "retry" });
       } else if (stillKept && sender === "again" && step.kind === "reload") {
         if (!(await endByARead(save, result, readAfter(failure, step.message)))) return noAnswer({ kind: "retry" });
+      } else if (stillKept && sender === "again" && isNotAccepted(result)) {
+        if (!(await endByARead(save, result, readResult()))) return noAnswer({ kind: "retry" });
+        await handlePageFailure(failure);
+        // The group is newer: the person chooses between the versions, and the refusal holds nothing of that choice.
+        const now = viewRef.current?.groups?.[save.group]?.version ?? 0;
+        if ((draftOf(save.group)?.version ?? now) < now) return failed({ kind: "stale" }, { kind: "refused", error: { kind: "stale" }, group: save.group });
       } else if (stillKept) {
         forgetKept();
         await handlePageFailure(failure);
@@ -673,7 +679,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter],
+    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf],
   );
 
   const sendSave = useCallback(
