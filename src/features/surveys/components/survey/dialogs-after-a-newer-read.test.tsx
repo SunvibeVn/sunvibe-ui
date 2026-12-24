@@ -87,7 +87,7 @@ describe("the booking dialog after a newer read", () => {
   afterEach(() => void vi.unstubAllGlobals());
   const done = { onClose: () => undefined, onSaved: () => undefined };
 
-  it("bookDialog_theLeadIsReassigned_theOwnersWordIsTickedAgain", async () => {
+  it("bookDialog_theLeadIsReassigned_theOwnersWordIsAskedForAgain", async () => {
     const dialog = <BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null }} {...done} />;
     vi.mocked(bookSurvey).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
     const read = await open(dialog);

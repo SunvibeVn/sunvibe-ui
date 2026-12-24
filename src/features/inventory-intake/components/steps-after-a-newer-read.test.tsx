@@ -120,4 +120,20 @@ describe("the steps of the intake after a newer read", () => {
     await press(m.suspensions.add);
     expect(vi.mocked(addSuspension).mock.calls.map(([, body]) => body.unitId)).toEqual(["U1", "U1"]);
   });
+
+  it("suspensionsPanel_theWholeLeadIsChosenAfterTheUnitIsGone_theFieldStaysAndSaysSo", async () => {
+    const read = renderIntake(<SuspensionsPanel />, { assignee: false, manager: true });
+    const unit = () => select(document.body, new RegExp(m.suspensions.appliesTo));
+    pick(unit(), "U1");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Waiting for the owner" } });
+    read({ ...BLOCK, version: 1, readiness: { units: [] } });
+    pick(unit(), "");
+    expect([...unit().options].map((option) => option.textContent)).toEqual([m.suspensions.wholeLead, "A-101"]);
+    expect([unit().value, unit().getAttribute("aria-describedby")]).toEqual(["", null]);
+    await press(m.suspensions.add);
+    expect(vi.mocked(addSuspension).mock.calls[0][1]).not.toHaveProperty("unitId");
+    pick(unit(), "U1");
+    await press(m.suspensions.add);
+    expect(vi.mocked(addSuspension).mock.calls[1][1]).toMatchObject({ unitId: "U1" });
+  });
 });

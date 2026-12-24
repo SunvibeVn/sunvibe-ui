@@ -106,6 +106,14 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
     expect([sent(1).photoConsent, sent(1).exteriorPhotoConsent]).toEqual([true, true]);
   });
 
+  it("draftEditForm_afterAnError_aSelectDoesNotGoToItsFirstOption", async () => {
+    vi.mocked(updateDraft).mockResolvedValue({ ok: false, kind: "network" });
+    renderForm();
+    type(field(e.interior), "no");
+    await saveOnce();
+    expect([field(e.interior).value, sent().photoConsent]).toEqual(["no", false]);
+  });
+
   it("draftEditForm_shows_fieldsOfTheDraft: the type as text, the period, the advertising statement and every field", async () => {
     renderForm();
 

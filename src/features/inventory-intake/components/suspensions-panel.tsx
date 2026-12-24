@@ -47,8 +47,10 @@ function SuspensionForm() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, busy } = useIntake();
   const run = useIntakeCommand();
-  /** The unit to suspend, null for the whole lead. It stays in the list when a newer read no longer names it. */
-  const [chosen, setChosen] = useState<SuspendableUnit | null>(null);
+  /** The unit to suspend, "" for the whole lead. */
+  const [unitId, setUnitId] = useState("");
+  /** The unit picked last: it stays in the list when a newer read no longer names it, also while the whole lead is chosen. */
+  const [picked, setPicked] = useState<SuspendableUnit | null>(null);
   const [reason, setReason] = useState("");
   const unitField = useId();
   const reasonField = useId();
@@ -56,14 +58,15 @@ function SuspensionForm() {
   const [state, dispatch, pending] = useActionState(async (): Promise<AddState> => {
     const problem = suspensionProblem(reason);
     if (problem !== null) return { ...COMMAND_IDLE, problem };
-    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId: chosen?.unitId ?? "", reason }, block)), apply);
+    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId, reason }, block)), apply);
     return { ...outcome, problem: null };
   }, INITIAL);
   useIntakeLock("suspension", pending);
 
   const named = suspendableUnits(block);
-  const gone = chosen !== null && !named.some((unit) => unit.unitId === chosen.unitId) ? chosen : null;
-  const units = gone === null ? named : [...named, gone];
+  const unlisted = picked !== null && !named.some((unit) => unit.unitId === picked.unitId) ? picked : null;
+  const units = unlisted === null ? named : [...named, unlisted];
+  const gone = unlisted?.unitId === unitId ? unlisted : null;
   const reasonError = state.problem === null ? undefined : t(`text.${state.problem}`);
 
   return (
@@ -78,9 +81,13 @@ function SuspensionForm() {
           >
             <Select
               id={unitField}
-              value={chosen?.unitId ?? ""}
+              value={unitId}
               aria-describedby={describedBy(unitField, undefined, gone !== null)}
-              onChange={(event) => setChosen(units.find((unit) => unit.unitId === event.target.value) ?? null)}
+              onChange={(event) => {
+                const { value } = event.target;
+                setUnitId(value);
+                setPicked((last) => units.find((unit) => unit.unitId === value) ?? last);
+              }}
             >
               <option value="">{t("suspensions.wholeLead")}</option>
               {units.map((unit) => (
