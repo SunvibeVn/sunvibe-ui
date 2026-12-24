@@ -280,6 +280,12 @@ function otherSaves(text: string) {
 }
 const STALE: Reply = { status: 409, body: { code: "CHECKLIST_CONCURRENT_MODIFICATION", errors: [{ field: "expectedVersion", message: "x" }] } };
 const refusal = (...fields: string[]): Reply => ({ status: 400, body: { code: "VALIDATION_FAILED", errors: fields.map((field) => ({ field, message: "x" })) } });
+/** A save the server does not take, and what the status of its group is then. */
+const NOT_ACCEPTED: [status: string, reply: Reply, state: string][] = [
+  ["400", refusal(), "waiting"],
+  ["413", { status: 413 }, "refused"],
+  ["422", { status: 422, body: { code: "SURVEYOR_INELIGIBLE" } }, "waiting"],
+];
 
 /** Another tab of the browser signs in as B; this tab restores that sign-in until `server.releaseRefresh`. */
 async function otherUserSignsIn() {
@@ -1471,6 +1477,85 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(kept()).toBeNull();
     expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
     expect(conflictOf(3)).toBe(true);
+  });
+
+  it("answerLost_valuePutBack_thenForbidden_nothingIsSentBeforeAReadSucceeds", async () => {
+    await putBackAfterALostAnswer();
+    server.replies = [{ status: 403, body: { code: "ACCESS_DENIED" } }];
+    server.readReply = "lost";
+    await wait(600_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    server.readReply = "ok";
+    await readNow();
+    await wait(10_000);
+    expect(names()).toHaveLength(3);
+    expect(server.sent[2].body).toEqual(server.sent[0].body);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+  });
+
+  /** From now on each repeat is refused, and the read after it answers 503. */
+  async function refusedRepeats() {
+    await putBackAfterALostAnswer();
+    server.always = { status: 409, body: { code: "CHECKLIST_TAKEOVER_REQUIRED" } };
+    server.readReply = { status: 503 };
+  }
+
+  it("refusedRepeat_outOfSight_oneTryThenNone", async () => {
+    await refusedRepeats();
+    await wait(24_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    await outOfSight();
+    expect(names()).toHaveLength(4);
+    await wait(300_000);
+    expect(names()).toHaveLength(4);
+    expect(kept()).not.toBeNull();
+  });
+
+  it.each(NOT_ACCEPTED)("answerLost_thenNotAccepted_%s_nothingStored_groupIsHeld", async (_status, reply, state) => {
+    await open();
+    server.replies = ["lost", reply];
+    await typeNote("Two rooms");
+    await wait(120_000);
+    expect(times()).toEqual([5_000, 10_000]);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+    expect(autosave("dimensions")?.state).toBe(state);
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it.each(NOT_ACCEPTED)("firstSend_notAccepted_%s_isNotReadFirst", async (_status, reply, state) => {
+    await open();
+    const reads = server.reads;
+    server.readReply = "hold";
+    server.replies = [reply];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    expect(server.reads).toBe(reads);
+    expect(kept()).toBeNull();
+    expect(autosave("dimensions")?.state).toBe(state);
+  });
+
+  it("saveOut_valueSetBackOnANewerScreen_compareViewShowsIt", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Attic");
+    await wait(5_000);
+    // The save is stored, and someone else saves after it: a read shows theirs before the answer.
+    const content = structuredClone(server.view.groups?.dimensions?.content) as { spaces: Json[] };
+    content.spaces[0].layoutNote = "Attic";
+    const stored = changed(server.view, "dimensions", content);
+    server.view = stored;
+    otherSaves("Cellar");
+    await readNow();
+    await typeNote("Attic room");
+    await typeNote("Attic");
+    await server.sent[0].end({ status: 200, body: stored });
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Attic" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: Cellar")).toBeTruthy();
+    expect(region(3).getByText("Yours: Attic")).toBeTruthy();
   });
 
   it("refusedAsStale_theReadNamesATime_nothingIsSentBefore", async () => {

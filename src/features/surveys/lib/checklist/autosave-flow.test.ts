@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChecklistContent, ChecklistGroupPath, ChecklistView } from "../../types";
+import { applyUnitChanges } from "./checklist-draft";
 import { automaticPlan, bodyIsStored, type GroupAtHand, pressedPlan, type RefusedEdits, refusedEdits, type SavePlan } from "./autosave-flow";
 import { A, B, C, emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
 import { FULL_INPUT, fullContent } from "./full-checklist.test-support";
-import type { GroupEdits } from "./group-input";
+import { contextOf } from "./correction-rule";
+import { type GroupEdits, inputOfContent, unitsOfInput } from "./group-input";
 import { unitKey } from "./units";
 
 const NOTE_1 = unitKey.spaceField("dimensions", P1, "layoutNote");
@@ -176,6 +178,31 @@ describe("what goes by itself (survey-checklist AS-D2)", () => {
     expect(sentKeys(plan)).toEqual([RISK, LIST]);
     expect((plan.save?.body.content as { hazards: unknown }).hazards).toEqual({ state: "VALUE", value: [], naReason: null });
     expect(plan.held).toBeNull();
+  });
+});
+
+describe("a choice for the risks that a new risk took back (survey-checklist AS-7e)", () => {
+  /** A risk is stored; "None seen" is chosen, a risk added, and that risk removed again. */
+  function takenBack(view: ChecklistView) {
+    const content = view.groups?.safety?.content;
+    const storedUnits = unitsOfInput("safety", inputOfContent("safety", content, contextOf(view)));
+    const none = applyUnitChanges({ edits: {}, created: [] }, [[RISK, null], [LIST, { state: "VALUE", naReason: null }]], { storedUnits, sent: null });
+    const added = applyUnitChanges(none, [[RISK_2, risk("H2") as never, true]], { storedUnits, sent: null });
+    return applyUnitChanges(added, [[RISK_2, null]], { storedUnits, sent: null }).edits;
+  }
+  const byOther = stored((content) => {
+    content.safety.hazards = { state: "VALUE", naReason: null, meta: byB, value: [{ ...risk("H1"), meta: byB }] } as never;
+  });
+
+  it.each([
+    ["noChoiceMade", () => ({ [RISK]: null })],
+    ["choiceTakenBack", takenBack],
+  ])("pressed_choiceTakenBack_riskRemoved_sendsTheList: %s", (_name, editsOf) => {
+    const view = withRisks("H1");
+    const plan = pressedPlan(at("safety", editsOf(view), { view }), null);
+    expect(plan).toMatchObject({ kind: "send", input: { hazards: { state: "VALUE", value: [] } } });
+    // Another person recorded the risk: the correction is asked for first.
+    expect(pressedPlan(at("safety", editsOf(byOther), { view: byOther }), null).kind).toBe("correction");
   });
 });
 
