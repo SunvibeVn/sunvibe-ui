@@ -249,7 +249,10 @@ describe("SearchPageSection", () => {
     expect(Array.from(container.querySelectorAll("button"), (button) => button.textContent?.trim())).toEqual(["Áp dụng"]);
     const text = container.textContent?.toLowerCase() ?? "";
     for (const word of ["bản đồ", "liên hệ", "gọi", "zalo", "đặt lịch", "nổi bật", "gọi lại"]) expect(text, word).not.toContain(word);
-    expect(container.querySelectorAll("h1, h2, h3").length).toBe(1);
+    // listing-search E07-S9 spec 3.8 (S9-AC-59a): the `h1`, then one `h2` a card, no level skipped.
+    expect(container.querySelectorAll("h1, h2, h3").length).toBe(21);
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelectorAll("h2")).toHaveLength(20);
   });
 
   it("searchPageSection_filterPanel_detailsClosed", async () => {

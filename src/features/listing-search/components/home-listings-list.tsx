@@ -11,7 +11,7 @@ import { HOME_LISTINGS_ID, type HomeSearch, homeHref, parseHomeSearch } from "..
 import { loadHomeCatalog, loadHomeListings } from "../lib/home-search.server";
 import { listingCardModel } from "../lib/listing-card-model";
 import { SEARCH_PATH, queryTextOf } from "../lib/search-state";
-import type { ListingSearchTranslate, PublicListingCard } from "../types";
+import type { ListingSearchTranslate, PlaceCatalog, PublicListingCard } from "../types";
 
 import { ListingResultCard } from "./listing-result-card";
 
@@ -31,9 +31,14 @@ function countLine(s: ListingSearchTranslate, count: number, countCapped: boolea
  * would throw while rendering and reach the route's error boundary; the block shows the failure instead (E07S13-D4:
  * every failure is the `failed` state).
  */
-function readableCards(cards: PublicListingCard[], t: ListingDetailTranslate, s: ListingSearchTranslate): boolean {
+function readableCards(
+  cards: PublicListingCard[],
+  catalog: PlaceCatalog,
+  s: ListingSearchTranslate,
+  t: ListingDetailTranslate,
+): boolean {
   try {
-    for (const card of cards) listingCardModel(card, t, s);
+    for (const card of cards) listingCardModel(card, catalog, s, t);
     return true;
   } catch {
     return false;
@@ -107,14 +112,14 @@ export async function HomeListingsList({ searchParams }: { searchParams: Promise
   const t: ListingDetailTranslate = await getTranslations("ListingDetail");
   const home = await getTranslations("Home");
   const { page, totalPages, list } = state;
-  if (!readableCards(list.cards, t, s)) return <Failed s={s} searchParams={query} />;
+  if (!readableCards(list.cards, catalog.catalog, s, t)) return <Failed s={s} searchParams={query} />;
   return (
     <div className="mt-4">
       <p className={COUNT_LINE}>{countLine(s, list.count, list.countCapped)}</p>
       <ul className="grid grid-cols-1 gap-6 tablet:grid-cols-3 tablet:max-compact:grid-cols-2">
         {list.cards.map((card) => (
           <li key={card.code}>
-            <ListingResultCard card={card} t={t} s={s} />
+            <ListingResultCard card={card} catalog={catalog.catalog} headingLevel={3} s={s} t={t} />
           </li>
         ))}
       </ul>

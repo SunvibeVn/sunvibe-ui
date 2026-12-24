@@ -88,7 +88,14 @@ export async function SearchPageSection({
             <SearchSortForm applied={applied} />
           </div>
           {outcome.kind === "shown" ? (
-            <SearchResultsList list={outcome.list} applied={applied} totalPages={outcome.totalPages} s={s} t={t} />
+            <SearchResultsList
+              list={outcome.list}
+              applied={applied}
+              catalog={outcome.catalog}
+              totalPages={outcome.totalPages}
+              s={s}
+              t={t}
+            />
           ) : (
             <SearchEmptyNotice filtered={filtered} applied={applied} s={s} t={t} />
           )}

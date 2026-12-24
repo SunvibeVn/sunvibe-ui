@@ -431,7 +431,19 @@
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
-      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
+      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}",
+      "area": "{area} m²",
+      "bedrooms": "{count} phòng ngủ",
+      "bathrooms": "{count} phòng tắm",
+      "noSharedLandlord": "Không chung chủ",
+      "flexibleHours": "Giờ giấc tự do",
+      "petsAllowed": "Cho phép thú cưng",
+      "rentUnit": "vnd/tháng",
+      "details": "Xem chi tiết",
+      "open": "Xem chi tiết {title}",
+      "code": "Mã căn hộ {code}",
+      "figures": "Thông số căn hộ",
+      "conditions": "Điều kiện sinh hoạt"
     },
     "search": {
       "title": "Tin cho thuê",

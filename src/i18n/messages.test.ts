@@ -741,6 +741,19 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
       card: {
         noPhoto: "Chưa có ảnh",
         confirmed: "Người cho thuê xác nhận còn trống ngày {date}",
+        // listing-search E07-S9 spec 6.2 (BR-7): the card's figures, conditions, rent unit, link and accessible names.
+        area: "{area} m²",
+        bedrooms: "{count} phòng ngủ",
+        bathrooms: "{count} phòng tắm",
+        noSharedLandlord: "Không chung chủ",
+        flexibleHours: "Giờ giấc tự do",
+        petsAllowed: "Cho phép thú cưng",
+        rentUnit: "vnd/tháng",
+        details: "Xem chi tiết",
+        open: "Xem chi tiết {title}",
+        code: "Mã căn hộ {code}",
+        figures: "Thông số căn hộ",
+        conditions: "Điều kiện sinh hoạt",
       },
       // listing-search E07-S8 spec 6.2: the search page (BR-3, BR-4, BR-5, BR-6, BR-8, BR-9, BR-10; ASSUMPTION texts of
       // E07S8-D13 from `filters` on).
@@ -799,7 +812,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3 + 1);
+    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );
