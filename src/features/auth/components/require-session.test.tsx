@@ -500,6 +500,7 @@ describe("a page that stays tries the session again by itself (survey-checklist 
     await outage(refused(429, { retryAfterSeconds: 60 * 24 * 3600 }));
     const timers = vi.spyOn(globalThis, "setTimeout");
     await online();
+    expect(timers).toHaveBeenCalled();
     expect(timers.mock.calls.every(([, ms]) => (ms ?? 0) <= 2 ** 31 - 1)).toBe(true);
     await passes(1_000);
     expect(tries()).toBe(0);

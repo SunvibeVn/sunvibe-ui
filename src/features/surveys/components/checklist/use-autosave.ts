@@ -396,7 +396,8 @@ function createSaver() {
         if (failed !== null) return failed;
       } while (atOnce.has(group));
     }
-    if (!maySend()) return "session";
+    // The session is back and only the read that follows it is out: nothing asks for "Try again" any more.
+    if (!maySend()) return page?.signedIn === true ? "network" : "session";
     return page?.commands.kept() ? "network" : null;
   }
 

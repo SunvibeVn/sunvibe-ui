@@ -2300,6 +2300,24 @@ describe("useAutosave: the session and another device (survey-checklist AS-17, A
     expect(storedNote()).toBe("Two rooms");
   });
 
+  it("sendReady_beforeTheReadThatFollowsTheSession_doesNotBlameTheSession", async () => {
+    await open();
+    Object.assign(server, { refresh: "down", tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    Object.assign(server, { refresh: "ok", readReply: "hold" });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    await flush();
+    let ended: Awaited<ReturnType<ChecklistController["autosave"]["sendReady"]>> | null = null;
+    await act(async () => void page().autosave.sendReady().then((result) => (ended = result)));
+    // The session is back and its button is gone: only the read is still out.
+    expect(ended).toEqual({ kind: "no-answer", reason: "network" });
+    server.readReply = "ok";
+    await releaseReads();
+    await wait(5_000);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("sessionUnreachable_saysThatThePageTries_andItDoes", async () => {
     await open();
     Object.assign(server, { refresh: "down", tokenValid: false });
