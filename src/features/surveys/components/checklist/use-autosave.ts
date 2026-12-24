@@ -390,7 +390,7 @@ function createSaver() {
       const draft = draftOf(group);
       const now = view.groups?.[group];
       if (draft === null || kept?.group === group || draft.version >= (now?.version ?? 0)) continue;
-      const { edits, dropped } = rebaseDraft(draft, group, now?.content, contextOf(view));
+      const { edits, dropped } = rebaseDraft(draft, group, now?.content, contextOf(view), page.key.userId);
       if (Object.keys(edits).length === 0 && dropped.length === 0) tabDrafts.clear(checklistDraftKey({ ...page.key, group }));
     }
   }

@@ -4,7 +4,7 @@ import type { OwnerLeadsKey } from "@/features/lead-shared";
 import en from "@/i18n/messages/en.json";
 
 import { B, C, ownerMeta, siteMeta, VISIT } from "./fixtures.test-support";
-import { formatProvenance, provenanceLine } from "./provenance-line";
+import { fixReportText, formatProvenance, provenanceLine } from "./provenance-line";
 
 const translator = createTranslator({ locale: "en", messages: en, namespace: "OwnerLeads" });
 const t = (key: OwnerLeadsKey, values?: Record<string, string | number>) => translator(key, values);
@@ -13,6 +13,21 @@ const read = (...args: Parameters<typeof provenanceLine>) => formatProvenance(pr
 const CORRECTIONS = [
   { saveId: "77", group: "DIMENSIONS" as const, units: [], reason: "Remeasured the room", basis: { confirmedOn: "2026-10-24", text: "x" }, actorUserId: B, actorName: "Binh Leader", savedAt: "2026-10-24T03:00:00Z" },
 ];
+
+describe("the line of an owner's fix report (W16-45)", () => {
+  const report = { status: "OWNER_REPORTED_FIXED", ownerReportedOn: "2026-10-20", relayBasis: "Call note of 20/10" };
+
+  it("fixReport_saysWhoHeardIt_andHowItWasPassedOn", () => {
+    expect(fixReportText(report, "Chi Manager", t)).toBe("Owner said on 20/10/2026 (heard by Chi Manager; passed on: Call note of 20/10)");
+    expect(fixReportText({ ...report, relayBasis: null }, "Chi Manager", t)).toBe("Owner said on 20/10/2026 (heard by Chi Manager)");
+    expect(fixReportText(report, null, t)).toContain(en.OwnerLeads.checklist.provenance.unknownName);
+  });
+
+  it("riskWithoutAReport_saysNothing", () => {
+    expect(fixReportText({ ...report, status: "OPEN" }, null, t)).toBeNull();
+    expect(fixReportText(undefined, null, t)).toBeNull();
+  });
+});
 
 describe("provenanceLine (spec 6.2)", () => {
   it("reads an on-site value as seen at the survey by the performer, then who entered it", () => {

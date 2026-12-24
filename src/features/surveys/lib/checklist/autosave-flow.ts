@@ -14,6 +14,7 @@ import { otherGroupVersions } from "./answer-merge";
 import type { ChecklistDraft, SentEdits } from "./checklist-draft";
 import { cascadeReasons, contextOf, type CorrectionReason, correctionReasons, g1Cascades, recordedUnder } from "./correction-rule";
 import { type GroupContext, type GroupEdits, inputOfContent, saveBody, toGroupInput, type UnitValue, unitsOfInput } from "./group-input";
+import { statedAsStored } from "./receiver-options";
 import { sameUnit } from "./unit-equality";
 import { unitPath } from "./unit-path";
 import { parseUnitKey, unitKey } from "./units";
@@ -67,11 +68,11 @@ function groupOf<G extends ChecklistGroupPath>({ group, view, rules }: GroupAtHa
   return {
     stored,
     inputWith,
-    /** The page's checks; units left as stored keep their receiver and relay basis (A-18). */
+    /** The page's checks; a statement or fix report left as stored keeps its receiver and relay basis (A-18). */
     problemsOf(input: ChecklistInput[G]): ChecklistProblems {
       const unchangedPaths = new Set<string>();
       for (const [key, value] of unitsOfInput(group, input)) {
-        if (!stored.has(key) || !sameUnit(stored.get(key), value)) continue;
+        if (!statedAsStored(stored.get(key), value)) continue;
         const path = unitPath(group, input, key);
         if (path !== null) unchangedPaths.add(path);
       }
@@ -205,7 +206,7 @@ export function automaticPlan<G extends ChecklistGroupPath>(
 
   const checked = Object.keys(going).length;
   if (gate.focused && !gate.leaving) {
-    hold("other", (key, value) => recordedUnder(key, value, rules.viewerUserId, view.visit) !== null);
+    hold("other", (key, value) => recordedUnder(key, value, rules.viewerUserId, view.visit, page.stored.get(key)) !== null);
   }
   if (group === "safety") {
     if (risksWithoutAChoice(edits, page.stored, page.inputWith(edits) as ChecklistInput["safety"])) {

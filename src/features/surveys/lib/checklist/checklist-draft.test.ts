@@ -25,7 +25,7 @@ import {
   writeUnanswered,
 } from "./checklist-draft";
 import type { ChecklistGroupPath } from "../../types";
-import { B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
+import { A, B, C, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
 import { inputOfContent, toGroupInput, unitsOfInput } from "./group-input";
 import { unitKey } from "./units";
 
@@ -160,11 +160,11 @@ describe("a statement that the newer content holds already (survey-checklist A-1
   });
 
   /** The user's own G1 save (screen version 2, answer 3) over a draft of G5; `named` and `left` are what it makes of it. */
-  function cascade(version: number, edit: Record<string, unknown>, before = viewOf(newer, 2)) {
+  function cascade(version: number, edit: Record<string, unknown>, { before = viewOf(newer, 2), viewer = A } = {}) {
     const { drafts } = createTabMemory();
     const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group });
     drafts.set(keyOf("safety"), writeChecklistDraft(version, { [HAZARD]: edit }, []));
-    const named = rebaseOtherDrafts(drafts, keyOf, [before], viewOf(newer, 3), before);
+    const named = rebaseOtherDrafts(drafts, keyOf, [before], viewOf(newer, 3), viewer);
     return { named, left: readChecklistDraft(drafts.get(keyOf("safety")) ?? "") };
   }
 
@@ -178,6 +178,12 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
   });
 
+  it("cascade_relayTextOverAnotherPersonsReport_isNamed_butNotInAnOpenConflict", () => {
+    const edit = reported("Her message");
+    expect(cascade(2, edit, { viewer: C })).toEqual({ named: { safety: [{ key: HAZARD, spaceId: null, relay: "Her message" }] }, left: null });
+    expect(cascade(1, edit, { viewer: C })).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
   it("cascade_relayTextOfARiskInTheRemovedSpace_followsTheRisk", () => {
     const GONE = "01JE2EGONE0000000000000001";
     const inTheSpace = emptyContent("PARTS");
@@ -185,15 +191,15 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     inTheSpace.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...reported("Told in the office"), spaceId: GONE, meta: siteMeta() }] } as never;
     const edit = { ...reported("Told in the office by phone"), spaceId: GONE };
     const detached = { [HAZARD]: { ...edit, spaceId: null } };
-    expect(cascade(2, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 3, edits: detached, created: [] } });
+    expect(cascade(2, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 3, edits: detached, created: [] } });
     // In an open conflict too: the person has not chosen yet.
-    expect(cascade(1, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 1, edits: detached, created: [] } });
+    expect(cascade(1, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 1, edits: detached, created: [] } });
   });
 
   it("cascade_moveToTheRemovedSpaceUndone_namesItsRelayText", () => {
     // The move to another space was the whole change: without it the statement is the stored one and its box is closed.
     const moved = { ...reported("Her message"), spaceId: "01JE2EGONE0000000000000001" };
-    expect(cascade(2, moved)).toEqual({ named: { safety: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] }, left: null });
+    expect(cascade(2, moved, { viewer: C })).toEqual({ named: { safety: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] }, left: null });
   });
 
   it("notKept_nextOnes_joinTheTextsNotDismissed", () => {
@@ -210,13 +216,65 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     expect(rebaseDraft({ version: 1, created: [], edits }, "terms", newer.terms, PARTS)).toEqual({ edits, dropped: [] });
   });
 
+  it.each([
+    ["field", "terms", HOUSE_RULES, rules],
+    ["item", "amenities", BED, bed],
+    ["fix report", "safety", HAZARD, reported],
+  ] as const)("rebase_own_%s_theTextStaysAnEdit", (_name, group, key, unit) => {
+    // The content names A as the one who entered it.
+    const rebased = (relayBasis: string | null) =>
+      rebaseDraft({ version: 1, created: [], edits: { [key]: unit(relayBasis) } }, group, newer[group] as never, PARTS, A);
+    expect(rebased("Her message")).toEqual({ edits: { [key]: unit("Her message") }, dropped: [] });
+    expect(rebased("")).toEqual({ edits: { [key]: unit("") }, dropped: [] });
+    // Emptied by the page, not by the person: the stored text is back.
+    expect(rebased(null)).toEqual({ edits: {}, dropped: [] });
+  });
+
+  it("rebase_anotherPersonsReport_theOtherEditOfTheRiskStays_withTheStoredText", () => {
+    const longer = (relayBasis: string | null) => ({ ...reported(relayBasis), description: "Loose rail on the stairs" });
+    const rebased = (relayBasis: string | null) =>
+      rebaseDraft({ version: 1, created: [], edits: { [HAZARD]: longer(relayBasis) } }, "safety", newer.safety, PARTS, C);
+    expect(rebased("Her message")).toEqual({ edits: { [HAZARD]: longer("Told in the office") }, dropped: [HAZARD], relayOnly: [HAZARD] });
+    expect(rebased("Told in the office")).toEqual({ edits: { [HAZARD]: longer("Told in the office") }, dropped: [] });
+  });
+
+  it("answer_moveUndoneByTheAnswer_leavesNoHiddenEdit", () => {
+    // Nothing of the edit is left on screen: the risk stands where it stood, and its text is another person's.
+    const moved = { ...reported("Her message"), spaceId: "01JE2EGONE0000000000000001" };
+    const after = draftAfterAnswer({ version: 1, edits: { [HAZARD]: moved }, created: [] }, { edits: {}, created: [] }, "safety", viewOf(newer, 2), C);
+    expect(after).toEqual({ draft: null, dropped: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] });
+  });
+
+  it("saveRefused_statementPutBackMeanwhile_isNoEdit", () => {
+    const units = new Map<string, unknown>([[HOUSE_RULES, rules("Told in the office")]]);
+    const left = (relayBasis: string | null, value?: string) => dropSettledEdits({ edits: { [HOUSE_RULES]: rules(relayBasis, value) }, created: [] }, units).edits;
+    expect(left(null)).toEqual({});
+    expect(left("Told in the office, then by phone")).toEqual({ [HOUSE_RULES]: rules("Told in the office, then by phone") });
+    expect(left("")).toEqual({ [HOUSE_RULES]: rules("") });
+    expect(left(null, "No pets")).toEqual({ [HOUSE_RULES]: rules(null, "No pets") });
+  });
+
+  it("saveRefused_theStatementStoredMeanwhileWithoutAText_aTypedTextStaysForTheCompareView", () => {
+    // Someone else, who heard it themselves, stored the same statement: the text is named when the person chooses.
+    const units = new Map<string, unknown>([[HOUSE_RULES, rules(null)]]);
+    const typed = { [HOUSE_RULES]: rules("Her message") };
+    expect(dropSettledEdits({ edits: typed, created: [] }, units).edits).toEqual(typed);
+  });
+
+  it("saveRefused_reportPutBackMeanwhile_theOtherEditOfTheRiskHasTheStoredText", () => {
+    const units = new Map<string, unknown>([[HAZARD, reported("Told in the office")]]);
+    const longer = { description: "Loose rail on the stairs" };
+    const { edits } = dropSettledEdits({ edits: { [HAZARD]: { ...reported(null), ...longer } }, created: [] }, units);
+    expect(edits).toEqual({ [HAZARD]: { ...reported("Told in the office"), ...longer } });
+  });
+
   it("answer_relayTextTypedOn_stays", () => {
     // AS-D4: what was typed since the save stays, also when only this text went on.
     const sent: SentEdits = { edits: { [HOUSE_RULES]: rules("Told in") }, created: [] };
     const content = emptyContent("PARTS");
     Object.assign(content.terms.common ?? {}, { houseRules: { ...rules("Told in"), meta: siteMeta() } });
     const typedOn = { [HOUSE_RULES]: rules("Told in the office") };
-    const after = draftAfterAnswer({ version: 1, edits: typedOn, created: [] }, sent, "terms", viewOf(content, 2));
+    const after = draftAfterAnswer({ version: 1, edits: typedOn, created: [] }, sent, "terms", viewOf(content, 2), A);
     expect(after).toEqual({ draft: { version: 2, edits: typedOn, created: [] }, dropped: [] });
   });
 });

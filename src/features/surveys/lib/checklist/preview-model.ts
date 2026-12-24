@@ -13,7 +13,7 @@ import {
 import { metaOfUnits } from "./correction-rule";
 import { effectiveTermsBySpace } from "./effective-terms-view";
 import { type GroupContext, inputOfContent, type RentalScope, unitsOfInput } from "./group-input";
-import { formatProvenance, provenanceLine } from "./provenance-line";
+import { type FixReport, fixReportText, formatProvenance, provenanceLine } from "./provenance-line";
 import { readinessView } from "./readiness-view";
 import { typeScopeWarning } from "./type-scope-model";
 import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
@@ -49,15 +49,8 @@ function entryText(key: string, value: Json, t: OwnerLeadsTranslate, names: Map<
         t(`checklist.values.status.${(value.status ?? "OPEN") as "OPEN"}`),
       ];
       if (typeof value.statusNote === "string" && value.statusNote.trim()) parts.push(value.statusNote);
-      if (value.status === "OWNER_REPORTED_FIXED" && typeof value.ownerReportedOn === "string") {
-        const name = names.get(String(value.hazardId)) ?? null;
-        parts.push(
-          t("checklist.provenance.owner", {
-            date: value.ownerReportedOn.split("-").reverse().join("/"),
-            name: name?.trim() || t("checklist.provenance.unknownName"),
-          }),
-        );
-      }
+      const report = fixReportText(value as FixReport, names.get(String(value.hazardId)), t);
+      if (report !== null) parts.push(report);
       return { label: t("checklist.fields.hazards"), text: parts.join(" · ") };
     }
     case "sharedItem":

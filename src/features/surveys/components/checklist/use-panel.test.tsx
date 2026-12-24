@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 
+import { checklistDraftKey, checklistUnansweredKey, writeChecklistDraft, writeUnanswered } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, ownerMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
@@ -36,9 +37,9 @@ const REPORTED = {
 };
 
 /** House rules (G8) and a risk's fix report (G5) that B heard, edited by A one change after the other. */
-function open(group: "terms" | "safety", key: string) {
+function open(group: "terms" | "safety", key: string, enteredBy = B) {
   const content = emptyContent("PARTS");
-  const meta = ownerMeta(B, "2026-10-20", B);
+  const meta = ownerMeta(B, "2026-10-20", enteredBy);
   Object.assign(content.terms.common ?? {}, { houseRules: { ...HEARD, meta } });
   content.safety.hazards = { state: "VALUE", naReason: null, meta, value: [{ ...REPORTED, meta }] } as never;
   const view = viewOf(content);
@@ -49,6 +50,7 @@ function open(group: "terms" | "safety", key: string) {
   const unit = () => result.current.units.get(key) as Record<string, unknown>;
   return {
     unit,
+    page,
     edits: () => result.current.edits,
     /** A page that is left stays mounted and hidden; Back shows it again. */
     show: (visible: boolean) => {
@@ -92,7 +94,7 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     panel.edit({ value: "No smoking" });
     next.focus();
     panel.edit({ value: "No pets", confirmedOn: "2026-10-23" });
-    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: null });
   });
 
   it("relay_reportPutBack_anotherFieldOfTheRisk_leavesTheReportAsStored", () => {
@@ -128,7 +130,61 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     panel.show(false);
     panel.show(true);
     panel.edit({ value: "No pets" });
-    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: null });
+  });
+
+  it("relay_ownStatement_opensWithTheStoredText_andAnotherOnesEmpty", () => {
+    const change = (enteredBy: string) => {
+      tabDrafts.resetFor(null);
+      const panel = open("terms", RULES, enteredBy);
+      panel.edit({ value: "No pets" });
+      return panel.unit().relayBasis;
+    };
+    expect(change(A)).toBe("Told in the office");
+    expect(change(B)).toBeNull();
+  });
+
+  it("relay_ownStatement_theTextAlone_isAnEdit", () => {
+    const panel = open("terms", RULES, A);
+    panel.edit({ relayBasis: "Told in the office, then by phone" });
+    expect(panel.edits()).toEqual({ [RULES]: { ...HEARD, relayBasis: "Told in the office, then by phone" } });
+  });
+
+  it("relay_ofARiskThatNamesTheUser_meAndBackWhileItsTextIsOnTheWay_isEmpty", () => {
+    // The risk names A for another change of it: the stored words can be someone else's.
+    const panel = open("safety", RISK, A);
+    const sent = { ...REPORTED, relayBasis: "Her message" };
+    const save = { id: "S1", group: "safety", body: {}, cascade: false, pressed: true, sent: { edits: { [RISK]: sent }, created: [] }, versions: { safety: 1 }, notBefore: 0 };
+    panel.edit({ relayBasis: "Her message" });
+    act(() => tabDrafts.set(checklistUnansweredKey(panel.page), writeUnanswered(save as never)));
+    panel.edit({ receivedByUserId: A, relayBasis: null });
+    panel.edit({ receivedByUserId: B });
+    expect(panel.unit()).toEqual({ ...REPORTED, relayBasis: null });
+  });
+
+  it.each(["its own", "a cascading"])("relay_openConflictBehind_%s_saveWithoutAnAnswer_staysWhenAnotherFieldChanges", (kind) => {
+    // The compare view is away until the answer; the text still waits for the choice in it.
+    const panel = open("safety", RISK);
+    const typed = { ...REPORTED, relayBasis: "Her message" };
+    const cascade = kind === "a cascading";
+    const group = cascade ? "identification" : "safety";
+    const sent = { edits: cascade ? {} : { [RISK]: { ...typed, ownerReportedOn: "2026-10-21" } }, created: [] };
+    const save = { id: "S1", group, body: {}, cascade, pressed: true, sent, versions: { [group]: 0 }, notBefore: 0 };
+    act(() => {
+      tabDrafts.set(checklistDraftKey({ ...panel.page, group: "safety" }), writeChecklistDraft(0, { [RISK]: typed }, []));
+      tabDrafts.set(checklistUnansweredKey(panel.page), writeUnanswered(save as never));
+    });
+    panel.edit({ description: "Loose rail on the stairs" });
+    expect(panel.unit()).toEqual({ ...typed, description: "Loose rail on the stairs" });
+  });
+
+  it("relay_putBackWhileTheScreenIsOlderThanTheDraft_leavesNoHiddenText", () => {
+    // The page was opened again and its first read is older than the answer the draft stands on: no conflict.
+    const panel = open("safety", RISK);
+    const typed = { ...REPORTED, ownerReportedOn: "2026-10-21", relayBasis: "Her message" };
+    act(() => tabDrafts.set(checklistDraftKey({ ...panel.page, group: "safety" }), writeChecklistDraft(9, { [RISK]: typed }, [])));
+    panel.edit({ ownerReportedOn: REPORTED.ownerReportedOn });
+    expect(panel.edits()).toEqual({});
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {

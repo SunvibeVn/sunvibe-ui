@@ -455,6 +455,8 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(deposit).toContainText(
       `Owner said on ${shown(vietnamToday())} (heard by ${fixture.sale.name}; passed on: Sale's handover note)`,
     );
+    // The leader entered it, so the box stays open for them to go on (W16-45).
+    await expect(deposit.getByRole("textbox", { name: "How it reached you" })).toHaveValue("Sale's handover note");
 
     // W16-46: the SALE's air conditioner removed with a correction, ticked again: the server asks again.
     const g6 = panel(leader, "G6 Amenities and furniture");

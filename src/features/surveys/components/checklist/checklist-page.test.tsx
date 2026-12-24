@@ -306,11 +306,11 @@ function withoutP2(): ChecklistView {
 const group = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
 const compared = (no: number) => group(no).getAllByRole("listitem").filter((item) => item.textContent?.includes("Yours")).map((item) => [...item.querySelectorAll("p")].map((line) => line.textContent));
 
-/** An owner fix report that B heard, and `view` after someone else saved it with another word on how it reached them. */
+/** An owner fix report that B heard, and `view` after `enteredBy` saved it with another word on how it reached them. */
 const reported = (relayBasis: string) => ({ ...hazard(P1), status: "OWNER_REPORTED_FIXED", statusNote: "Fixed", ownerReportedOn: "2026-10-20", receivedByUserId: B, relayBasis });
-function savedMeanwhile(view: ChecklistView): ChecklistView {
+function savedMeanwhile(view: ChecklistView, enteredBy = B): ChecklistView {
   const content = emptyContent("PARTS");
-  content.safety.hazards = { state: "VALUE", value: [{ ...reported("Told in the office"), meta: siteMeta() }], naReason: null } as never;
+  content.safety.hazards = { state: "VALUE", value: [{ ...reported("Told in the office"), meta: siteMeta({ enteredByUserId: enteredBy }) }], naReason: null } as never;
   const { groups } = viewOf(content);
   return { ...view, groups: { ...groups, safety: { ...groups?.safety, version: 2 } } } as ChecklistView;
 }
@@ -355,6 +355,34 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   });
 
+  it("openConflict_anotherFieldOfTheRiskChanges_theTextIsStillShownAndNamed", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    await openChecklist();
+    fireEvent.change(group(5).getByLabelText(/^Description/), { target: { value: "Loose railing upstairs" } });
+    expect(compared(5)[0][2]).toBe("Yours: Loose railing upstairs · How it reached you: Her message");
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    expect(group(5).getByLabelText<HTMLTextAreaElement>(/^Description/).value).toBe("Loose railing upstairs");
+  });
+
+  it("saveMine_ownStatement_theTypedTextStaysAnEdit_andNeedsACorrection", async () => {
+    // jsdom lays nothing out: it has no scrollIntoView.
+    Element.prototype.scrollIntoView = () => undefined;
+    // Saved by A meanwhile, in another tab: the box is theirs to go on with.
+    server.view = savedMeanwhile(VIEW, A);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    await openChecklist();
+    expect(compared(5)).toEqual([
+      ["P1 · Risks", "Saved now: Loose railing · How it reached you: Told in the office", "Yours: Loose railing · How it reached you: Her message"],
+    ]);
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).queryByText(/^Not kept:/)).toBeNull();
+    expect(group(5).getByRole<HTMLTextAreaElement>("textbox", { name: /^How it reached you/ }).value).toBe("Her message");
+    await act(async () => void fireEvent.click(group(5).getByRole("button", { name: "Save" })));
+    expect(group(5).getByRole("group", { name: "Correction" })).toBeTruthy();
+  });
+
   it("notKept_aTypedText_staysThroughASaveAndThePreview_untilDismissed", async () => {
     server.view = savedMeanwhile(VIEW);
     typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message"), "safety/egress": plain("VALUE", "Two exits") });
@@ -379,7 +407,7 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
   it("ownG1Save_aTextTypedOnOverTheOwnStatement_staysAnUnsavedChange", async () => {
     // Left by a save of G5 that went out while they were still typing: the same statement, on the version on screen.
     const withReport = (view: ChecklistView): ChecklistView =>
-      ({ ...view, groups: { ...view.groups, safety: { ...VIEW.groups?.safety, content: savedMeanwhile(VIEW).groups?.safety?.content } } }) as ChecklistView;
+      ({ ...view, groups: { ...view.groups, safety: { ...VIEW.groups?.safety, content: savedMeanwhile(VIEW, A).groups?.safety?.content } } }) as ChecklistView;
     server.view = withReport(VIEW);
     const typedOn = { [unitKey.hazard(HAZARD)]: reported("Told in the office by phone") };
     typed("safety", typedOn);
@@ -1577,6 +1605,25 @@ describe("ChecklistPage sends one command at a time (survey-checklist AS-D3)", {
     });
     expect(result.current.locks).toEqual(free);
     await act(async () => expect(await result.current.turn("dimensions", async ({ view }) => view.id, () => undefined)).toBe(VIEW.id));
+  });
+
+  it("leadGone_dropsWhatIsNamedAsNotKept", async () => {
+    const inside = ({ children }: { children: ReactNode }) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <SurveyCallsProvider value={calls}>{children}</SurveyCallsProvider>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    const { result } = renderHook(() => useChecklist(VIEW.leadId ?? "", VIEW.id ?? ""), { wrapper: inside });
+    await waitFor(() => expect(result.current?.load.state).toBe("ready"));
+    // A name without a text stays when the page is only hidden, so nothing but the leaving takes it away.
+    act(() => result.current.addNotKept("safety", [{ key: unitKey.hazard(HAZARD), spaceId: null }]));
+    expect(result.current.notKept.safety).toHaveLength(1);
+    server.gone = true;
+    await act(async () => void result.current.reload());
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(result.current.notKept).toEqual({});
   });
 
   it("submit_dropsTheTextNamedAsNotKept", async () => {

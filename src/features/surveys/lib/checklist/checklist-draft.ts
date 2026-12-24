@@ -7,9 +7,9 @@ import {
   type ChecklistSaveBody,
   type ChecklistView,
 } from "../../types";
-import { contextOf, type CorrectionReason } from "./correction-rule";
+import { contextOf, type CorrectionReason, metaOfUnits } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, type UnitValue, unitsOfInput } from "./group-input";
-import { relayOf, sameStatement } from "./receiver-options";
+import { enteredBy, relayOf, sameStatement, withRelayRule } from "./receiver-options";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
 
@@ -169,9 +169,15 @@ export function applyUnitChanges(
 
 const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
 
-/** Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). */
+/**
+ * Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). A
+ * statement put back meanwhile has its stored text again, where nobody typed one (`settleRelay`).
+ */
 export function dropSettledEdits(draft: SentEdits, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
-  const edits = Object.fromEntries(Object.entries(draft.edits).filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
+  const settled = Object.entries(draft.edits).map(
+    ([key, value]) => [key, relayOf(value) === null ? withRelayRule(value, storedUnits.get(key), "", true) : value] as const,
+  );
+  const edits = Object.fromEntries(settled.filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
   return { edits, created: withEdits(draft.created, edits) };
 }
 
@@ -229,19 +235,21 @@ function detachSavedHazard(parsed: ReturnType<typeof parseUnitKey>, value: unkno
 /**
  * The draft over newer content (after a 409, a G1 removal or a scope switch): edits of units that no longer exist, of
  * a space G1 no longer has, or that the scope no longer allows are dropped and named in `dropped` ("Not kept: ...");
- * edits the newer content already holds are dropped silently. An owner statement it holds with another "How it reached
- * you" is not the user's change any more (W16-45: the box is closed), so their text is not kept and named, unless it was
- * `typedOver` that very statement: after the user's own save such a text stays (AS-D4). Who entered the statement is not
- * asked yet (amendment of 2026-12-24).
+ * edits the newer content already holds are dropped silently. Of an owner statement it holds with another "How it reached
+ * you", the user's text stays an edit when the statement names `viewerUserId` as the one who entered it. Over another
+ * person's the box is closed (W16-45): the text is not kept and named. `waits`: the draft is in a conflict the user has
+ * not settled, so nothing is said about its texts yet.
  */
 export function rebaseDraft<G extends ChecklistGroupPath>(
   draft: ChecklistDraft,
   group: G,
   content: ChecklistContent[G] | undefined,
   ctx: GroupContext,
-  typedOver: (key: string, typed: unknown) => boolean = () => false,
+  viewerUserId: string | null = null,
+  waits = false,
 ): { edits: GroupEdits } & NotKept {
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
+  const metas = metaOfUnits(group, content);
   const created = new Set(draft.created);
   const edits: GroupEdits = {};
   const dropped: string[] = [];
@@ -269,14 +277,16 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
       continue;
     }
     if (exists && sameUnit(stored.get(key), value)) continue;
-    if (exists && sameStatement(stored.get(key), value) && !typedOver(key, typed)) {
-      if (relayOf(value)?.trim()) {
-        dropped.push(key);
-        relayOnly.push(key);
-      }
+    if (!exists || waits || !sameStatement(stored.get(key), value)) {
+      edits[key] = value;
       continue;
     }
-    edits[key] = value;
+    const settled = withRelayRule(value, stored.get(key), viewerUserId ?? "", enteredBy(metas.get(key), viewerUserId));
+    if (relayOf(value)?.trim() && !sameUnit(relayOf(value), relayOf(settled))) {
+      dropped.push(key);
+      relayOnly.push(key);
+    }
+    if (!sameUnit(stored.get(key), settled)) edits[key] = settled;
   }
   return { edits, dropped, ...(relayOnly.length > 0 && { relayOnly }) };
 }
@@ -290,6 +300,7 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   sent: SentEdits,
   group: G,
   answer: ChecklistView,
+  viewerUserId: string | null = null,
 ): { draft: ChecklistDraft | null; dropped: DroppedEdit[] } {
   if (draft === null) return { draft: null, dropped: [] };
   const since = Object.fromEntries(
@@ -297,7 +308,7 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   );
   const content = answer.groups?.[group]?.content as ChecklistContent[G] | undefined;
   const ctx = contextOf(answer);
-  const { edits, ...notKept } = rebaseDraft({ ...draft, edits: since }, group, content, ctx, () => true);
+  const { edits, ...notKept } = rebaseDraft({ ...draft, edits: since }, group, content, ctx, viewerUserId);
   const names = droppedEdits(notKept, since);
   if (Object.keys(edits).length === 0) return { draft: null, dropped: names };
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
@@ -309,8 +320,7 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
  * A draft of another group after the user's G1 removal or scope switch (spec 6.2): rebased on the answer's content.
  * A draft typed on the version the screen showed moves to the answer's version; a draft already older than the screen
  * (an unresolved conflict) keeps its version, so its compare view stays until the user chooses "Save mine on top" or
- * "Discard mine". `before`: the units on screen before the answer. A text typed over one of them stays; that of a move
- * which the removed space undid is named as not kept.
+ * "Discard mine".
  */
 export function rebaseAfterCascade<G extends ChecklistGroupPath>(
   draft: ChecklistDraft,
@@ -319,31 +329,26 @@ export function rebaseAfterCascade<G extends ChecklistGroupPath>(
   ctx: GroupContext,
   screenVersion: number,
   answerVersion: number,
-  before: ReadonlyMap<string, unknown> = new Map(),
+  viewerUserId: string | null = null,
 ): { draft: ChecklistDraft } & NotKept {
-  const { edits, ...notKept } = rebaseDraft(
-    draft,
-    group,
-    content,
-    ctx,
-    (key, typed) => draft.version !== screenVersion || sameStatement(before.get(key), typed),
-  );
-  const version = draft.version === screenVersion ? answerVersion : draft.version;
+  const waits = draft.version !== screenVersion;
+  const { edits, ...notKept } = rebaseDraft(draft, group, content, ctx, viewerUserId, waits);
+  const version = waits ? draft.version : answerVersion;
   return { draft: { version, edits, created: draft.created }, ...notKept };
 }
 
 /**
  * The other groups' drafts after the user's G1 save removed a space or switched the scope (spec 6.2): each rebased on
  * the answer with `rebaseAfterCascade` against the newest version any of `screens` showed (the screen when the save
- * was sent and when its answer arrived), so a conflict that appeared meanwhile stays. `before`: the checklist on screen
- * before the answer. Returns the dropped edits per group ("Not kept: ...").
+ * was sent and when its answer arrived), so a conflict that appeared meanwhile stays. Returns the dropped edits per group
+ * ("Not kept: ...").
  */
 export function rebaseOtherDrafts(
   store: Pick<DraftStore, "get" | "set">,
   keyOf: (group: ChecklistGroupPath) => DraftKey,
   screens: readonly (ChecklistView | null)[],
   answer: ChecklistView,
-  before: ChecklistView | null = null,
+  viewerUserId: string | null = null,
 ): Partial<Record<ChecklistGroupPath, DroppedEdit[]>> {
   const ctx = contextOf(answer);
   const dropped: Partial<Record<ChecklistGroupPath, DroppedEdit[]>> = {};
@@ -359,7 +364,7 @@ export function rebaseOtherDrafts(
       ctx,
       Math.max(0, ...screens.map((screen) => screen?.groups?.[group]?.version ?? 0)),
       answer.groups?.[group]?.version ?? draft.version,
-      before === null ? undefined : unitsOfInput(group, inputOfContent(group, before.groups?.[group]?.content, contextOf(before))),
+      viewerUserId,
     );
     store.set(key, writeChecklistDraft(rebased.draft.version, rebased.draft.edits, rebased.draft.created));
     if (rebased.dropped.length > 0) dropped[group] = droppedEdits(rebased, draft.edits);

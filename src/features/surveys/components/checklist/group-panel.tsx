@@ -281,6 +281,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.group,
                   panel.content,
                   page.ctx,
+                  page.userId,
                 );
                 page.addNotKept(panel.group, droppedEdits(rebased, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);

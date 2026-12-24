@@ -14,7 +14,7 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { metaOfUnits } from "../../lib/checklist/correction-rule";
 import { type GroupEdits, inputOfContent, toGroupInput, type UnitValue, unitsOfInput } from "../../lib/checklist/group-input";
-import { settleRelay, type TypedRelay } from "../../lib/checklist/receiver-options";
+import { enteredBy, settleRelay, statedAsStored, type TypedRelay } from "../../lib/checklist/receiver-options";
 import { isPanelLocked } from "../../lib/checklist/page-state";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistInput, ChecklistUnitMeta } from "../../types";
 
@@ -91,7 +91,13 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const setUnits = useCallback(
     (changes: readonly (readonly [string, UnitValue, boolean?])[]) => {
       const ruled = changes.map(([unitKey, raw, isNew]) => {
-        const { unit, typed } = settleRelay(raw, storedUnits.get(unitKey), page.userId, typedRelays.current.get(unitKey));
+        const stored = storedUnits.get(unitKey);
+        const { unit, typed } = settleRelay(raw, stored, page.userId, typedRelays.current.get(unitKey), {
+          current: units.get(unitKey),
+          mine: enteredBy(metas.get(unitKey), page.userId),
+          inFlight: sent !== null && Object.hasOwn(sent.edits, unitKey) && !statedAsStored(stored, sent.edits[unitKey]),
+          inConflict: draftVersion !== null && draftVersion < version,
+        });
         // Without a focused field nothing would say that it was left (a select clicked in some browsers).
         const inField = document.activeElement?.matches("input, select, textarea, button") === true;
         if (typed !== undefined && inField) typedRelays.current.set(unitKey, typed);
@@ -101,7 +107,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
       setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
     },
-    [edits, storedUnits, sent, created, draftVersion, version, setText, page.userId],
+    [edits, storedUnits, units, metas, sent, created, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),
