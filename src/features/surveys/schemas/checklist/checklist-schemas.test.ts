@@ -44,8 +44,8 @@ describe("spaceCodeSchema (spec 4.6, Review Focus 5)", () => {
   });
 
   it("spaceCodeSchema_phoneNumber_refusedAsTheServerDoes", () => {
-    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("phone");
-    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("phone");
+    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("codePhone");
+    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("codePhone");
   });
 
   it("spaceCodeSchema_length_isCountedAfterNfc", () => {

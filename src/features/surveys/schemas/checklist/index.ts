@@ -1,16 +1,17 @@
 import { z } from "zod";
 
-import { containsPhoneNumber, containsPhoneNumberStart } from "@/lib/text/phone-in-text";
+import { containsPhoneNumberStart } from "@/lib/text/phone-in-text";
 
 import type { ChecklistGroupPath, ChecklistInput } from "../../types";
 import { basisDateProblem, cleanText, isIsoDate, optionalText, requiredText, type SurveyProblem } from "../survey/survey-text";
+import { codeHoldsPhoneNumber, hasLetterOrDigit, spaceCodeKey } from "./space-code-policy";
 
 // The checks of template LONG_TERM_RENT v1 the page runs before a save (survey-checklist spec 4.6, A-6, A-7, A-11,
 // A-18, D-1), so a refusal shows at its field first; the server stays the authority (TemplateV1Rules). Problems are
 // keyed by the server's JSON path (`content.spaces.1.code`), so a server 400 and a page check land on the same field.
 
 /** What is wrong with one checklist field; `server` for a path the server refused (its text is never shown). */
-export type ChecklistProblem = SurveyProblem | "codeChars" | "duplicate" | "tooMany" | "server";
+export type ChecklistProblem = SurveyProblem | "codeChars" | "codeNoLetterOrDigit" | "codePhone" | "duplicate" | "tooMany" | "server";
 
 /** JSON path (from `content.`) -> its first problem; `{}` when the body is fine. */
 export type ChecklistProblems = Record<string, ChecklistProblem>;
@@ -29,13 +30,14 @@ export type ChecklistRules = {
 /** The characters of a space code, as the server's TemplateV1Rules: A-Z with or without Vietnamese marks, digits, space . _ / - */
 const SPACE_CODE = /^[A-Za-z0-9 ._/ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ-]*$/;
 
-/** A space code (survey-checklist US-1 AC-3): 1..20 of those characters, counted in NFC (SV-248), and no phone number. */
+/** A space code (survey-checklist US-1 AC-3): 1..20 of those characters, counted in NFC (SV-248), at least one letter or digit, no phone number. */
 export const spaceCodeSchema = z
   .string()
   .refine((value) => cleanText(value) !== "", { error: "required" })
   .refine((value) => cleanText(value).length <= 20, { error: "tooLong" })
   .refine((value) => SPACE_CODE.test(cleanText(value)), { error: "codeChars" })
-  .refine((value) => !containsPhoneNumber(cleanText(value)), { error: "phone" });
+  .refine(hasLetterOrDigit, { error: "codeNoLetterOrDigit" })
+  .refine((value) => !codeHoldsPhoneNumber(value), { error: "codePhone" });
 
 const MIN_DATE = "2000-01-01";
 const MONEY_MAX = 999_999_999_999_999;
@@ -201,7 +203,7 @@ const CHECKS: Record<ChecklistGroupPath, GroupCheck> = {
       const code = spaceCodeSchema.safeParse(String(space.code ?? ""));
       if (!code.success) c.add(`${path}.code`, code.error.issues[0].message as ChecklistProblem);
       else {
-        const key = cleanText(String(space.code)).toLowerCase();
+        const key = spaceCodeKey(String(space.code));
         if (codes.has(key)) c.add(`${path}.code`, "duplicate");
         codes.add(key);
       }

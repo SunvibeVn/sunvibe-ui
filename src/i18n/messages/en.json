@@ -1356,7 +1356,9 @@
       },
       "problems": {
         "codeChars": "Use only letters A-Z with or without Vietnamese marks, digits, space, dot, dash, slash or underscore.",
-        "duplicate": "Another space has this code.",
+        "codeNoLetterOrDigit": "Use at least one letter or digit.",
+        "codePhone": "This code looks like it holds a phone number. Write another code.",
+        "duplicate": "Another space already has this code. Upper or lower case, extra spaces and the place of a tone mark make no difference.",
         "tooMany": "There are too many entries here.",
         "notAllowed": "Leave this empty: it is only for someone else's statement.",
         "server": "The server did not accept this value."
