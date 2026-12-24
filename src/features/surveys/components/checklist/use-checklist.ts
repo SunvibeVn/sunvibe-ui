@@ -286,7 +286,6 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     },
     [pageKey, kept],
   );
-  const forgetKept = useCallback(() => setKept(null), [setKept]);
   const retry = useCallback((): RetryState | null => {
     const save = kept();
     if (save === null) return null;
@@ -316,6 +315,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     },
     [pageKey, pageDrafts],
   );
+  /** The kept save has ended and was not stored: what was put back meanwhile is no edit any more (AS-D4). */
+  const forgetKept = useCallback(() => {
+    const group = kept()?.group;
+    setKept(null);
+    if (group === undefined) return;
+    const [draft, view] = [draftOf(group), sendView()];
+    if (draft === null || view === null) return;
+    const stored = unitsOfInput(group, inputOfContent(group, view.groups?.[group]?.content, contextOf(view)));
+    setDraft(group, { version: draft.version, ...dropSettledEdits(draft, stored) });
+  }, [kept, setKept, draftOf, sendView, setDraft]);
 
   const holdAll = useCallback(() => {
     allHolds.current += 1;
@@ -563,18 +572,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       }
       if (failure.kind === "unavailable" || failure.kind === "signed-out") return noAnswer(failure);
       if (stillKept) {
-        setKept(null);
-        const [draft, view] = [draftOf(save.group), sendView()];
-        if (draft !== null && view !== null) {
-          const stored = unitsOfInput(save.group, inputOfContent(save.group, view.groups?.[save.group]?.content, contextOf(view)));
-          setDraft(save.group, { version: draft.version, ...dropSettledEdits(draft, stored) });
-        }
+        forgetKept();
         await handlePageFailure(failure);
       }
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, retry, applySaved, draftOf, setDraft, sendView, handlePageFailure],
+    [checklistId, kept, setKept, retry, applySaved, forgetKept, handlePageFailure],
   );
 
   const sendSave = useCallback(

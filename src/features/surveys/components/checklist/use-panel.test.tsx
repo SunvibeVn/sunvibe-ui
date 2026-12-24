@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 
+import { checklistUnansweredKey, writeUnanswered } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, ownerMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
@@ -49,6 +50,7 @@ function open(group: "terms" | "safety", key: string, enteredBy = B) {
   const unit = () => result.current.units.get(key) as Record<string, unknown>;
   return {
     unit,
+    page,
     edits: () => result.current.edits,
     /** A page that is left stays mounted and hidden; Back shows it again. */
     show: (visible: boolean) => {
@@ -146,6 +148,18 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     const panel = open("terms", RULES, A);
     panel.edit({ relayBasis: "Told in the office, then by phone" });
     expect(panel.edits()).toEqual({ [RULES]: { ...HEARD, relayBasis: "Told in the office, then by phone" } });
+  });
+
+  it("relay_ofARiskThatNamesTheUser_meAndBackWhileItsTextIsOnTheWay_isEmpty", () => {
+    // The risk names A for another change of it: the stored words can be someone else's.
+    const panel = open("safety", RISK, A);
+    const sent = { ...REPORTED, relayBasis: "Her message" };
+    const save = { id: "S1", group: "safety", body: {}, cascade: false, pressed: true, sent: { edits: { [RISK]: sent }, created: [] }, versions: { safety: 1 }, notBefore: 0 };
+    panel.edit({ relayBasis: "Her message" });
+    act(() => tabDrafts.set(checklistUnansweredKey(panel.page), writeUnanswered(save as never)));
+    panel.edit({ receivedByUserId: A, relayBasis: null });
+    panel.edit({ receivedByUserId: B });
+    expect(panel.unit()).toEqual({ ...REPORTED, relayBasis: null });
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {

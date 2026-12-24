@@ -254,6 +254,13 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     expect(left(null, "No pets")).toEqual({ [HOUSE_RULES]: rules(null, "No pets") });
   });
 
+  it("saveRefused_reportPutBackMeanwhile_theOtherEditOfTheRiskHasTheStoredText", () => {
+    const units = new Map<string, unknown>([[HAZARD, reported("Told in the office")]]);
+    const longer = { description: "Loose rail on the stairs" };
+    const { edits } = dropSettledEdits({ edits: { [HAZARD]: { ...reported(null), ...longer } }, created: [] }, units);
+    expect(edits).toEqual({ [HAZARD]: { ...reported("Told in the office"), ...longer } });
+  });
+
   it("answer_relayTextTypedOn_stays", () => {
     // AS-D4: what was typed since the save stays, also when only this text went on.
     const sent: SentEdits = { edits: { [HOUSE_RULES]: rules("Told in") }, created: [] };

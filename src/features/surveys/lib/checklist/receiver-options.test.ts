@@ -21,11 +21,11 @@ const REPORT = {
 };
 
 /** The edits of one unit after each other, each made of the unit on screen. `mine`: A entered the stored one. */
-function editing(stored: Record<string, unknown>, mine: boolean, { onScreen = stored, inFlight = false } = {}) {
+function editing(stored: Record<string, unknown>, mine: boolean, { onScreen = stored, inFlight = false, inConflict = false } = {}) {
   let unit = onScreen;
   let typed: TypedRelay | undefined;
   return (patch: Record<string, unknown>) => {
-    ({ unit, typed } = settleRelay({ ...unit, ...patch }, stored, A, typed, { current: unit, mine, inFlight }));
+    ({ unit, typed } = settleRelay({ ...unit, ...patch }, stored, A, typed, { current: unit, mine, inFlight, inConflict }));
     return unit;
   };
 }
@@ -195,15 +195,36 @@ describe("what stands in the box (W16-45)", () => {
     expect(edit({ value: 3 })).toBe(HEARD);
   });
 
+  it("own_fixReport_putBackWhileItsSaveIsOut_keepsOnlyWhatTheyTyped", () => {
+    const edit = editing(REPORT, true, { inFlight: true });
+    edit({ ownerReportedOn: "2026-10-21" });
+    // A risk may name them for another change of it, so the stored words may be someone else's.
+    expect(edit({ ownerReportedOn: "2026-10-20" }).relayBasis).toBeNull();
+    // Typed letter by letter up to the very words that are stored: nothing takes them away.
+    edit({ relayBasis: "A call not" });
+    expect(edit({ relayBasis: "A call note" }).relayBasis).toBe("A call note");
+  });
+
+  it("own_anotherSourceInBetween_opensEmpty", () => {
+    const edit = editing(HEARD, true);
+    edit({ source: "OBSERVED_ON_SITE", confirmedOn: null, receivedByUserId: null, relayBasis: null });
+    edit({ source: "OWNER_STATED" });
+    expect(edit({ confirmedOn: "2026-10-24", receivedByUserId: C })).toEqual({ ...HEARD, confirmedOn: "2026-10-24", receivedByUserId: C, relayBasis: null });
+    // The stored statement again, with nothing typed: its text is back.
+    expect(edit({ confirmedOn: "2026-10-20", receivedByUserId: B })).toBe(HEARD);
+  });
+
   it("openConflict_aTextOverAnotherPersonsReport_staysWhenAnotherFieldChanges", () => {
     // B saved the same report meanwhile: the person has not chosen yet.
-    const edit = editing(REPORT, false, { onScreen: { ...REPORT, relayBasis: "Her message" } });
+    const edit = editing(REPORT, false, { onScreen: { ...REPORT, relayBasis: "Her message" }, inConflict: true });
     expect(edit({ description: "Loose rail on the stairs" })).toEqual({ ...REPORT, description: "Loose rail on the stairs", relayBasis: "Her message" });
     expect(edit({ ownerReportedOn: "2026-10-21" }).relayBasis).toBe("Her message");
+    // Put back: the compare view still has it, until the person chooses.
+    expect(edit({ ownerReportedOn: "2026-10-20" }).relayBasis).toBe("Her message");
   });
 
   it("anotherPersons_chosenWholeAgain_holdsNobodysWords", () => {
-    const { typed } = settleRelay(HEARD, HEARD, A, undefined, { current: null, mine: false, inFlight: false });
+    const { typed } = settleRelay(HEARD, HEARD, A, undefined, { current: null, mine: false, inFlight: false, inConflict: false });
     expect(typed).toBeUndefined();
   });
 

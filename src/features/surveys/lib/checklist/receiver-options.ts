@@ -94,8 +94,10 @@ type RelaySituation = {
   current: unknown;
   /** The user entered the stored unit themselves. */
   mine: boolean;
-  /** A save without an answer yet carries another statement in place of the stored one. */
+  /** A save without an answer yet carries another statement, or another text of it, in place of the stored one. */
   inFlight: boolean;
+  /** The draft was typed on an older version, and the person has not chosen in the compare view yet. */
+  inConflict: boolean;
 };
 
 /**
@@ -110,26 +112,25 @@ export function settleRelay<U>(
   stored: unknown,
   viewerUserId: string,
   typed: TypedRelay | undefined,
-  { current, mine, inFlight }: RelaySituation,
+  { current, mine, inFlight, inConflict }: RelaySituation,
 ): { unit: U; typed: TypedRelay | undefined } {
   const unit = withRelayRule(next, stored, viewerUserId, mine);
   const before = typed !== undefined && sameUnit(typed.stored, stored) ? typed : undefined;
   const wasStored = sameStatement(stored, current);
-  /** The stored text is the user's own; of a risk nobody knows. */
-  const ownText = mine && !isReport(unit);
   if (sameStatement(stored, unit)) {
     const text = relayOf(next);
-    // Someone else stored the same statement meanwhile: the text waits for the choice in the compare view.
     const closed = !needsRelayBasis(stored, unit, viewerUserId, mine);
-    const waits = closed && wasStored && Boolean(relayOf(current)?.trim()) && !sameUnit(relayOf(current), relayOf(stored));
-    if (waits) return { unit: next, typed: before };
+    // Someone else stored the same statement meanwhile: the text waits for the choice in the compare view.
+    if (inConflict && closed && text?.trim() && !sameUnit(text, relayOf(stored))) return { unit: next, typed: before };
     const closes = closed && !wasStored && statementOf(current) !== null && text !== null;
     // On the answer of that save this is a change of what it stored: it must not bring the words of someone else along.
-    const bare = inFlight && !ownText && relayOf(unit) === relayOf(stored);
+    // Those of a risk that names the user may be someone else's too, unless they typed them.
+    const bare = inFlight && (mine ? isReport(unit) && text === null : relayOf(unit) === relayOf(stored));
     return { unit: bare ? { ...unit, relayBasis: null } : unit, typed: closes ? { stored, relayBasis: text } : before };
   }
   const opens = statementOf(stored) !== null && statementOf(unit) !== null && (wasStored || statementOf(current) === null);
   const nobodyTyped = relayOf(unit) === null || relayOf(unit) === relayOf(stored);
   if (!opens || !nobodyTyped || (unit as Statement).receivedByUserId === viewerUserId) return { unit, typed: undefined };
-  return { unit: { ...unit, relayBasis: before?.relayBasis ?? (ownText ? relayOf(stored) : null) }, typed: undefined };
+  const ownText = wasStored && mine && !isReport(unit) ? relayOf(stored) : null;
+  return { unit: { ...unit, relayBasis: before?.relayBasis ?? ownText }, typed: undefined };
 }

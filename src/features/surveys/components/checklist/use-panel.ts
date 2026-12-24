@@ -14,7 +14,7 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { metaOfUnits } from "../../lib/checklist/correction-rule";
 import { type GroupEdits, inputOfContent, toGroupInput, type UnitValue, unitsOfInput } from "../../lib/checklist/group-input";
-import { enteredBy, sameStatement, settleRelay, type TypedRelay } from "../../lib/checklist/receiver-options";
+import { enteredBy, settleRelay, statedAsStored, type TypedRelay } from "../../lib/checklist/receiver-options";
 import { isPanelLocked } from "../../lib/checklist/page-state";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistInput, ChecklistUnitMeta } from "../../types";
 
@@ -72,6 +72,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const units = useMemo(() => unitsOfInput(group, input), [group, input]);
   const metas = useMemo(() => metaOfUnits(group, content), [group, content]);
   const draftVersion = draft?.version ?? null;
+  const conflict = draftVersion !== null && draftVersion !== version && sent === null && out?.cascade !== true;
 
   /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
   const typedRelays = useRef(new Map<string, TypedRelay>());
@@ -95,7 +96,8 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
         const { unit, typed } = settleRelay(raw, stored, page.userId, typedRelays.current.get(unitKey), {
           current: units.get(unitKey),
           mine: enteredBy(metas.get(unitKey), page.userId),
-          inFlight: sent !== null && Object.hasOwn(sent.edits, unitKey) && !sameStatement(stored, sent.edits[unitKey]),
+          inFlight: sent !== null && Object.hasOwn(sent.edits, unitKey) && !statedAsStored(stored, sent.edits[unitKey]),
+          inConflict: conflict,
         });
         // Without a focused field nothing would say that it was left (a select clicked in some browsers).
         const inField = document.activeElement?.matches("input, select, textarea, button") === true;
@@ -106,7 +108,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
       setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
     },
-    [edits, storedUnits, units, metas, sent, created, draftVersion, version, setText, page.userId],
+    [edits, storedUnits, units, metas, sent, created, conflict, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),
@@ -129,7 +131,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
     metas,
     edits,
     created,
-    conflict: draftVersion !== null && draftVersion !== version && sent === null && out?.cascade !== true,
+    conflict,
     draftText: text,
     draftVersion,
     locked: isPanelLocked(page.locks, group),

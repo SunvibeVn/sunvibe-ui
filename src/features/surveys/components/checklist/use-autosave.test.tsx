@@ -767,7 +767,7 @@ describe("useAutosave: how a statement reached the person, on a phone (survey-ch
     expect(box()?.getAttribute("aria-invalid")).toBe("true");
   });
 
-  it.each(["isStored", "isRefused"])("phone_anotherPersonsStatementPutBackDuringTheSave_theirWordsAreNotSent: %s", async (end) => {
+  it.each(["isStored", "isRefused", "hasThree5xx", "findsAReadOnlyPage"])("phone_anotherPersonsStatementPutBackDuringTheSave_theirWordsAreNotSent: %s", async (end) => {
     server.view = storedWith((content) => {
       Object.assign(content.terms.common ?? {}, { houseRules: { ...heard("Told in the office"), confirmedOn: "2026-10-19", meta: ownerMeta(B, "2026-10-19", B) } });
     });
@@ -785,8 +785,18 @@ describe("useAutosave: how a statement reached the person, on a phone (survey-ch
     await inSight();
     await said("2026-10-19");
     expect(box()).toBeNull();
-    await server.sent[0].end(end === "isStored" ? "ok" : refusal("content"));
-    if (end === "isRefused") {
+    if (end === "hasThree5xx") server.always = { status: 500 };
+    await server.sent[0].end(end === "isStored" ? "ok" : end === "isRefused" ? refusal("content") : { status: 500 });
+    if (end === "hasThree5xx") await wait(40_000);
+    if (end === "findsAReadOnlyPage") {
+      server.view = { ...server.view, version: 2, editable: false, readOnlyReason: "NOT_ASSIGNEE" } as ChecklistView;
+      await readNow();
+      expect(kept()).toBeNull();
+      expect(draftOf("terms")).toBeNull();
+      return;
+    }
+    if (end !== "isStored") {
+      expect(kept()).toBeNull();
       // The stored statement is B's still, and nothing of it is changed.
       expect(draftOf("terms")).toBeNull();
       expect(box()).toBeNull();
