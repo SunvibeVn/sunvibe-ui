@@ -245,6 +245,15 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     expect(after).toEqual({ draft: null, dropped: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] });
   });
 
+  it("saveRefused_statementPutBackMeanwhile_isNoEdit", () => {
+    const units = new Map<string, unknown>([[HOUSE_RULES, rules("Told in the office")]]);
+    const left = (relayBasis: string | null, value?: string) => dropSettledEdits({ edits: { [HOUSE_RULES]: rules(relayBasis, value) }, created: [] }, units).edits;
+    expect(left(null)).toEqual({});
+    expect(left("Told in the office, then by phone")).toEqual({ [HOUSE_RULES]: rules("Told in the office, then by phone") });
+    expect(left("")).toEqual({ [HOUSE_RULES]: rules("") });
+    expect(left(null, "No pets")).toEqual({ [HOUSE_RULES]: rules(null, "No pets") });
+  });
+
   it("answer_relayTextTypedOn_stays", () => {
     // AS-D4: what was typed since the save stays, also when only this text went on.
     const sent: SentEdits = { edits: { [HOUSE_RULES]: rules("Told in") }, created: [] };

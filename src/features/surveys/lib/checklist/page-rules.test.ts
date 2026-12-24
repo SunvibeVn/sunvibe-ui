@@ -194,7 +194,7 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     return (patch: Record<string, unknown>, storedNow = stored) => {
       // Without an edit the unit on screen is the stored one.
       const current = unit === stored ? storedNow : unit;
-      ({ unit, typed } = settleRelay({ ...unit, ...patch }, storedNow, viewer, typed, { current, mine: false }));
+      ({ unit, typed } = settleRelay({ ...unit, ...patch }, storedNow, viewer, typed, { current, mine: false, inFlight: false }));
       return unit;
     };
   }

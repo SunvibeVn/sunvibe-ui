@@ -2,8 +2,8 @@ import type { ChecklistStaffMember, ChecklistUnitMeta } from "../../types";
 import { sameUnit } from "./unit-equality";
 
 // Who heard the owner (survey-checklist BR-21, BR-25, A-25): the receiver is picked from the lead's staff only, with
-// "Me" as one option and nothing preselected; "How it reached you" is asked when someone else heard it. When its box is open and what stands in it: W16-45 with
-// the amendment of 2026-12-24.
+// "Me" as one option and nothing preselected; "How it reached you" is asked when someone else heard it. When its box
+// is open and what stands in it: W16-45 with the amendment of 2026-12-24.
 
 export type ReceiverOption = { userId: string; me: boolean; name: string | null };
 
@@ -88,30 +88,48 @@ export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string,
 /** What a person typed at "How it reached you" for a statement that is put back to `stored` for now. */
 export type TypedRelay = { stored: unknown; relayBasis: string };
 
+/** What `settleRelay` needs to know beside the units themselves. */
+type RelaySituation = {
+  /** The unit on screen. */
+  current: unknown;
+  /** The user entered the stored unit themselves. */
+  mine: boolean;
+  /** A save without an answer yet carries another statement in place of the stored one. */
+  inFlight: boolean;
+};
+
 /**
- * `withRelayRule` for one edit after another. `current` is the unit on screen: only the first change of the stored
- * statement empties the box, unless the user entered it themselves (`mine`) or has typed in it. A risk names who last
- * changed anything of it, so the box of its report is emptied for everyone. An edit can pass through the stored value on
- * its way (36 to 3 to 35): the box closes there and opens again with what the person typed. `typed` is kept by the panel
- * only, never in the draft: what is not on screen is not sent.
+ * `withRelayRule` for one edit after another. Only the first change of the stored statement empties the box, unless it
+ * is `mine` or the person has typed in it. A risk names who last changed anything of it, so the box of its report is
+ * emptied for everyone. An edit can pass through the stored value on its way (36 to 3 to 35): the box closes there and
+ * opens again with what the person typed. `typed` is kept by the panel only, never in the draft: what is not on screen
+ * is not sent.
  */
 export function settleRelay<U>(
   next: U,
   stored: unknown,
   viewerUserId: string,
   typed: TypedRelay | undefined,
-  { current, mine }: { current: unknown; mine: boolean },
+  { current, mine, inFlight }: RelaySituation,
 ): { unit: U; typed: TypedRelay | undefined } {
   const unit = withRelayRule(next, stored, viewerUserId, mine);
   const before = typed !== undefined && sameUnit(typed.stored, stored) ? typed : undefined;
   const wasStored = sameStatement(stored, current);
+  /** The stored text is the user's own; of a risk nobody knows. */
+  const ownText = mine && !isReport(unit);
   if (sameStatement(stored, unit)) {
     const text = relayOf(next);
-    const closes = !wasStored && text !== null && !needsRelayBasis(stored, unit, viewerUserId, mine);
-    return { unit, typed: closes ? { stored, relayBasis: text } : before };
+    // Someone else stored the same statement meanwhile: the text waits for the choice in the compare view.
+    const closed = !needsRelayBasis(stored, unit, viewerUserId, mine);
+    const waits = closed && wasStored && Boolean(relayOf(current)?.trim()) && !sameUnit(relayOf(current), relayOf(stored));
+    if (waits) return { unit: next, typed: before };
+    const closes = closed && !wasStored && statementOf(current) !== null && text !== null;
+    // On the answer of that save this is a change of what it stored: it must not bring the words of someone else along.
+    const bare = inFlight && !ownText && relayOf(unit) === relayOf(stored);
+    return { unit: bare ? { ...unit, relayBasis: null } : unit, typed: closes ? { stored, relayBasis: text } : before };
   }
   const opens = statementOf(stored) !== null && statementOf(unit) !== null && (wasStored || statementOf(current) === null);
-  if (!opens || relayOf(unit) !== relayOf(stored) || (unit as Statement).receivedByUserId === viewerUserId) return { unit, typed: undefined };
-  if (before !== undefined) return { unit: { ...unit, relayBasis: before.relayBasis }, typed: undefined };
-  return { unit: mine && !isReport(unit) ? unit : { ...unit, relayBasis: null }, typed: undefined };
+  const nobodyTyped = relayOf(unit) === null || relayOf(unit) === relayOf(stored);
+  if (!opens || !nobodyTyped || (unit as Statement).receivedByUserId === viewerUserId) return { unit, typed: undefined };
+  return { unit: { ...unit, relayBasis: before?.relayBasis ?? (ownText ? relayOf(stored) : null) }, typed: undefined };
 }

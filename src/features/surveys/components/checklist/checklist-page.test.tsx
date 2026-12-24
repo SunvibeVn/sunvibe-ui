@@ -355,6 +355,17 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   });
 
+  it("openConflict_anotherFieldOfTheRiskChanges_theTextIsStillShownAndNamed", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    await openChecklist();
+    fireEvent.change(group(5).getByLabelText(/^Description/), { target: { value: "Loose railing upstairs" } });
+    expect(compared(5)[0][2]).toBe("Yours: Loose railing upstairs · How it reached you: Her message");
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    expect(group(5).getByLabelText<HTMLTextAreaElement>(/^Description/).value).toBe("Loose railing upstairs");
+  });
+
   it("saveMine_ownStatement_theTypedTextStaysAnEdit_andNeedsACorrection", async () => {
     // jsdom lays nothing out: it has no scrollIntoView.
     Element.prototype.scrollIntoView = () => undefined;

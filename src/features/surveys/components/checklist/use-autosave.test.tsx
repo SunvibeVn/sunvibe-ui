@@ -767,6 +767,80 @@ describe("useAutosave: how a statement reached the person, on a phone (survey-ch
     expect(box()?.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it.each(["isStored", "isRefused"])("phone_anotherPersonsStatementPutBackDuringTheSave_theirWordsAreNotSent: %s", async (end) => {
+    server.view = storedWith((content) => {
+      Object.assign(content.terms.common ?? {}, { houseRules: { ...heard("Told in the office"), confirmedOn: "2026-10-19", meta: ownerMeta(B, "2026-10-19", B) } });
+    });
+    server.stamp = (content) => {
+      const common = content.common as Json;
+      return { ...content, common: { ...common, houseRules: { ...(common.houseRules as Json), meta: ownerMeta(B, "2026-10-20", A) } } };
+    };
+    await open();
+    const said = (value: string) => act(async () => void fireEvent.change(region(8).getByLabelText(/^Date the owner said it/), { target: { value } }));
+    await said("2026-10-20");
+    await type("Her message");
+    server.replies = ["hold"];
+    await outOfSight();
+    expect(names()).toEqual(["terms"]);
+    await inSight();
+    await said("2026-10-19");
+    expect(box()).toBeNull();
+    await server.sent[0].end(end === "isStored" ? "ok" : refusal("content"));
+    if (end === "isRefused") {
+      // The stored statement is B's still, and nothing of it is changed.
+      expect(draftOf("terms")).toBeNull();
+      expect(box()).toBeNull();
+      return;
+    }
+    expect(box()?.value).toBe("");
+    await act(async () => note().focus());
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    // The older date asks for a correction, and before that Save asks for the text.
+    expect(autosave("terms")).toMatchObject({ state: "waiting" });
+    await press(8);
+    expect(names()).toHaveLength(1);
+    expect(box()?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("phone_halfTextOfAFixReport_isStored_andFinishedInTheOpenBox", async () => {
+    const RISK = unitKey.hazard("H1");
+    const report = {
+      hazardId: "H1",
+      spaceId: null,
+      previous: null,
+      description: "Loose rail",
+      severity: "MINOR",
+      status: "OWNER_REPORTED_FIXED",
+      statusNote: "Fixed",
+      ownerReportedOn: "2026-10-20",
+      receivedByUserId: B,
+      relayBasis: null,
+    };
+    const relay = () => region(5).queryByRole<HTMLTextAreaElement>("textbox", { name: /^How it reached you/ });
+    const typeRelay = (value: string) => act(async () => void fireEvent.change(relay() as HTMLElement, { target: { value } }));
+    server.stamp = (content) => {
+      const hazards = content.hazards as { value: Json[] };
+      return { ...content, hazards: { ...hazards, meta: siteMeta(), value: hazards.value.map((risk) => ({ ...risk, meta: siteMeta() })) } };
+    };
+    await open();
+    await edit("safety", { [unitKey.hazardList]: { state: "VALUE", naReason: null }, [RISK]: report }, [RISK]);
+    await act(async () => relay()?.focus());
+    await typeRelay("Her mess");
+    // A made the visit, but B heard the owner: it waits while the person is in the group.
+    await wait(10_000);
+    expect(names()).toEqual([]);
+    server.replies = ["hold"];
+    await outOfSight();
+    await inSight();
+    await typeRelay("Her message");
+    await server.sent[0].end();
+    expect(relay()?.value).toBe("Her message");
+    await wait(10_000);
+    expect(names()).toEqual(["safety"]);
+    expect(autosave("safety")).toEqual({ state: "waiting", held: { reason: "correction", count: 1 } });
+  });
+
   it("draftOnAnOlderVersion_overOnesOwnText_staysAConflict", async () => {
     // AS-D12 lets a draft go that says nothing else; this text says something, and it is the person's own.
     server.view = storedWith((content) => {

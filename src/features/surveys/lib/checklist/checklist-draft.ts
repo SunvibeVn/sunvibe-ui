@@ -169,9 +169,17 @@ export function applyUnitChanges(
 
 const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
 
-/** Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). */
+/**
+ * Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). So
+ * does a statement put back meanwhile, whose text nobody typed (`settleRelay`).
+ */
 export function dropSettledEdits(draft: SentEdits, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
-  const edits = Object.fromEntries(Object.entries(draft.edits).filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
+  const edits = Object.fromEntries(
+    Object.entries(draft.edits).filter(([key, value]) => {
+      const stored = storedUnits.get(key);
+      return !sameUnit(stored, withRelayRule(value, stored, "", true));
+    }),
+  );
   return { edits, created: withEdits(draft.created, edits) };
 }
 
