@@ -28,9 +28,10 @@ import type { PublicListingList } from "../types";
 import { SearchFilterForm } from "./search-filter-form";
 import { SearchPageSection } from "./search-page-section";
 import { SearchSortForm } from "./search-sort-form";
+import { SearchTargetProvider } from "./search-target-provider";
 
-/** The two client forms, as the route hands them in from the feature's client entry. */
-const FORMS = { Filter: SearchFilterForm, Sort: SearchSortForm };
+/** The two client forms and their provider, as the route hands them in from the feature's client entry. */
+const FORMS = { Filter: SearchFilterForm, Sort: SearchSortForm, Target: SearchTargetProvider };
 
 // The body of the search page (listing-search E07-S8 spec 3.4; BR-4, BR-5, BR-8, BR-9; E07S8-D12, D13; S8-AC-12): in
 // order the title, the trust link, the filter panel, the chips when a filter applies, the count line with the order
@@ -44,11 +45,20 @@ const EMPTY_ALL = "Hiện chưa có tin cho thuê nào trên 43space.";
 const WARDS = [HOA_VANG, SON_TRA, HAI_CHAU];
 
 function shown(applied: AppliedSearch, list: PublicListingList = listOf(cards(20), { count: 57, hasNext: true }), totalPages = 3): Settled {
-  return { kind: "shown", applied, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [], list, totalPages };
+  return {
+    kind: "shown",
+    applied,
+    rentIgnored: false,
+    provinces: [DA_NANG, HA_NOI],
+    provinceWards: applied.province ? WARDS : [],
+    catalog: { provinces: [DA_NANG, HA_NOI], wardsByProvince: new Map([["48", WARDS]]) },
+    list,
+    totalPages,
+  };
 }
 
 function empty(applied: AppliedSearch): Settled {
-  return { kind: "empty", applied, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [] };
+  return { kind: "empty", applied, rentIgnored: false, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [] };
 }
 
 /** The page body of one search, as the route renders it; given to `rerender`, the next search in the same page. */
@@ -160,10 +170,12 @@ describe("SearchPageSection", () => {
 
   it("searchPageSection_titleAndTrustLink", async () => {
     const cases: [AppliedSearch, string][] = [
-      [appliedOf(), "Tin cho thuê dài hạn"],
-      [appliedOf({ province: DA_NANG }), "Tin cho thuê dài hạn tại Đà Nẵng"],
-      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU] }), "Tin cho thuê dài hạn tại Phường Hải Châu, Đà Nẵng"],
-      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU, SON_TRA] }), "Tin cho thuê dài hạn"],
+      [appliedOf(), "Tin cho thuê"],
+      [appliedOf({ province: DA_NANG }), "Tin cho thuê tại Đà Nẵng"],
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU] }), "Tin cho thuê tại Phường Hải Châu, Đà Nẵng"],
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU, SON_TRA] }), "Tin cho thuê"],
+      // listing-search E07-S9 spec 3.7 point 5: with a rent the main title.
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU], rentFrom: 5_000_000 }), "Tin cho thuê"],
     ];
     for (const [applied, title] of cases) {
       const { unmount } = await show(shown(applied));
@@ -209,7 +221,7 @@ describe("SearchPageSection", () => {
     expect(screen.queryByText(EMPTY_ALL)).toBeNull();
     expect(container.querySelector("nav")).toBeNull();
     expect(container.querySelector('a[href^="/properties/"]')).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Tin cho thuê dài hạn tại Phường Sơn Trà, Đà Nẵng");
+    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Tin cho thuê tại Phường Sơn Trà, Đà Nẵng");
   });
 
   it("searchPageSection_emptyAll_countZeroOrderInUse", async () => {
@@ -238,7 +250,10 @@ describe("SearchPageSection", () => {
     expect(Array.from(container.querySelectorAll("button"), (button) => button.textContent?.trim())).toEqual(["Áp dụng"]);
     const text = container.textContent?.toLowerCase() ?? "";
     for (const word of ["bản đồ", "liên hệ", "gọi", "zalo", "đặt lịch", "nổi bật", "gọi lại"]) expect(text, word).not.toContain(word);
-    expect(container.querySelectorAll("h1, h2, h3").length).toBe(1);
+    // listing-search E07-S9 spec 3.8 (S9-AC-59a): the `h1`, then one `h2` a card, no level skipped.
+    expect(container.querySelectorAll("h1, h2, h3").length).toBe(21);
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    expect(container.querySelectorAll("h2")).toHaveLength(20);
   });
 
   it("searchPageSection_filterPanel_detailsClosed", async () => {
@@ -337,8 +352,9 @@ describe("SearchPageSection", () => {
     }
   });
 
-  it("searchPageSection_controls_onlyPlaceAndOrder", async () => {
-    // S8-AC-13a: the place and the order are the only choices; no price, area, room or free-text field.
+  it("searchPageSection_controls_placeRentAndOrder", async () => {
+    // S8-AC-13a as listing-search E07-S9 spec 3.7 point 1 changes it: the place, the two rents and the order are the only
+    // choices; no suggested range, area, room or free-text field.
     const { container } = await show(shown(appliedOf({ province: DA_NANG, wards: [HAI_CHAU] })));
 
     const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
@@ -348,8 +364,88 @@ describe("SearchPageSection", () => {
       ["checkbox", "Xã Hòa Vang"],
       ["checkbox", "Phường Sơn Trà"],
       ["checkbox", "Phường Hải Châu"],
+      ["text", "Từ"],
+      ["text", "Đến"],
     ]);
     expect(container.querySelector("textarea, [contenteditable]")).toBeNull();
     expect(screen.getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Áp dụng"]);
+  });
+
+  // listing-search E07-S9 spec 3.7 point 3 (US-3 AC-6, E-2): an inverted pair in the address is said above the results, in a
+  // plain paragraph, so the count line stays the page's one status.
+  it("searchPageSection_rentIgnored_sentenceAboveResults", async () => {
+    const IGNORED = "Khoảng giá không hợp lệ nên đã được bỏ qua.";
+    for (const outcome of [{ ...shown(appliedOf({ province: DA_NANG })), rentIgnored: true }, { ...empty(appliedOf()), rentIgnored: true }]) {
+      const { unmount } = await show(outcome);
+
+      const sentence = exact(IGNORED);
+      expect(sentence.tagName).toBe("P");
+      expect(sentence.getAttribute("role")).toBeNull();
+      expect(sentence.closest("[role], [aria-live]")).toBeNull();
+      const statuses = screen.getAllByRole("status");
+      expect(statuses).toHaveLength(1);
+      expect(inOrder(sentence, statuses[0])).toBe(true);
+      unmount();
+    }
+
+    await show(shown(appliedOf({ province: DA_NANG })));
+    expect(screen.queryByText(IGNORED)).toBeNull();
+  });
+
+  // spec 3.7 points 4 and 6 (BR-9, E-3): a rent alone is a filter: with cards its chip and "Xóa mọi bộ lọc" above the count
+  // line; without, the sentence for filters with them.
+  it("searchPageSection_rentOnly_chipAndFilteredSentence", async () => {
+    const applied = appliedOf({ rentFrom: 5_000_000, rentTo: 8_000_000 });
+    const withCards = await show(shown(applied));
+    const chips = screen.getByRole("list", { name: "Bộ lọc đang áp" });
+    expect(within(chips).getByRole("link", { name: "Bỏ bộ lọc Giá từ 5.000.000 ₫ đến 8.000.000 ₫" })).toBeTruthy();
+    const clearAll = screen.getByRole("link", { name: "Xóa mọi bộ lọc" });
+    expect(inOrder(chips, clearAll, screen.getByRole("status"))).toBe(true);
+    withCards.unmount();
+
+    await show(empty(applied));
+    exact(EMPTY);
+    expect(screen.queryByText(EMPTY_ALL)).toBeNull();
+    expect(screen.getByRole("link", { name: "Bỏ bộ lọc Giá từ 5.000.000 ₫ đến 8.000.000 ₫" })).toBeTruthy();
+    expect(inOrder(screen.getByRole("status"), screen.getByText(EMPTY))).toBe(true);
+  });
+
+  // spec 3.7, the first small repair (SV-391 item 6): on phones "Bộ lọc" has a chevron that turns when the panel is open.
+  it("searchPageSection_filterPanel_chevronFollowsState", async () => {
+    const { container } = await show(shown(appliedOf({ province: DA_NANG })));
+
+    const panel = container.querySelector("details") as HTMLDetailsElement;
+    const summary = panel.querySelector(":scope > summary") as HTMLElement;
+    const icons = summary.querySelectorAll("svg");
+    expect(icons).toHaveLength(1);
+    expect(icons[0].getAttribute("aria-hidden")).toBe("true");
+    expect(summary.textContent?.trim()).toBe("Bộ lọc");
+    // The turn follows the `open` state of its own panel, through the panel's group.
+    expect(panel.classList.contains("group")).toBe(true);
+    expect(icons[0].classList.contains("group-open:rotate-180")).toBe(true);
+    const css = await utilitiesOf(icons[0].getAttribute("class") ?? "");
+    expect(css).toMatch(/\.group\)?:is\(\[open\]/);
+    expect(css).toContain("rotate: 180deg");
+  });
+
+  // spec 3.7 "Two quick choices" (E07S9-D7, P4): both forms inside the one provider of the search they build on, in every
+  // state that has a list answer.
+  it("searchPageSection_forms_insideOneTarget", async () => {
+    function Target({ children }: { children: ReactNode }) {
+      return <div data-testid="target">{children}</div>;
+    }
+    for (const outcome of [shown(appliedOf({ province: DA_NANG })), empty(appliedOf({ province: DA_NANG }))]) {
+      const element = await SearchPageSection({ outcome, forms: { ...FORMS, Target } });
+      const { unmount } = render(
+        <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
+          {element}
+        </NextIntlClientProvider>,
+      );
+      const targets = screen.getAllByTestId("target");
+      expect(targets, outcome.kind).toHaveLength(1);
+      expect(targets[0].contains(screen.getByRole("button", { name: "Áp dụng" })), outcome.kind).toBe(true);
+      expect(targets[0].contains(orderSelect()), outcome.kind).toBe(true);
+      unmount();
+    }
   });
 });

@@ -35,6 +35,7 @@ const ALL_FEATURES: PublicListing["features"] = {
   internet: true,
   pets: "ALLOWED",
   noSharedLandlord: true,
+  flexibleHours: true,
 };
 
 describe("listingDetailModel", () => {
@@ -74,6 +75,7 @@ describe("listingDetailModel", () => {
       "Internet",
       "Vật nuôi: được",
       "Không chung chủ",
+      "Giờ giấc tự do",
     ]);
     const other: PublicListing["features"] = {
       ...ALL_FEATURES,
@@ -103,8 +105,24 @@ describe("listingDetailModel", () => {
       internet: false,
       pets: null,
       noSharedLandlord: false,
+      flexibleHours: false,
     };
     expect(listingDetailModel({ ...PUBLIC_LISTING, features: none }, t).features).toEqual([]);
+  });
+
+  it("listingDetailModel_flexibleHoursNotChosen_nothing: without free hours the list has no word of it; with it alone, only 'Giờ giấc tự do' (listing-search E07-S9 spec 3.9)", () => {
+    const without = listingDetailModel({ ...PUBLIC_LISTING, features: { ...ALL_FEATURES, flexibleHours: false } }, t).features;
+    expect(without).not.toContain("Giờ giấc tự do");
+    expect(without.at(-1)).toBe("Không chung chủ");
+    const only: PublicListing["features"] = {
+      ...PUBLIC_LISTING.features,
+      furnishing: null,
+      airConditioner: false,
+      fridge: false,
+      internet: false,
+      flexibleHours: true,
+    };
+    expect(listingDetailModel({ ...PUBLIC_LISTING, features: only }, t).features).toEqual(["Giờ giấc tự do"]);
   });
 
   it("listingDetailModel_updatedLine_liveOnNeverLastConfirmedOn", () => {

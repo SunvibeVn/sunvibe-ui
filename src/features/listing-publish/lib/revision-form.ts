@@ -1,13 +1,13 @@
 import type { ListingFeatures, ListingRevisionContentBody, ListingRevisionDetail } from "../types";
 
 /**
- * The Draft form's values (listing-publish US-2 AC-1, AC-3, spec section 6): the texts as typed and the thirteen
+ * The Draft form's values (listing-publish US-2 AC-1, AC-3, spec section 6): the texts as typed and the fourteen
  * features, an option feature null for "Not stated". No rule of the server is copied here (E06S2-D9, D14, E06S2-P11
  * (1)): the counters are the only check the page makes, and they block nothing.
  */
 export type RevisionFormValues = { title: string; description: string; features: ListingFeatures };
 
-/** The thirteen features of the contract only, whatever else a value carries. */
+/** The fourteen features of the contract only, whatever else a value carries. */
 function featuresOf(features: ListingFeatures): ListingFeatures {
   return {
     furnishing: features.furnishing,
@@ -23,6 +23,7 @@ function featuresOf(features: ListingFeatures): ListingFeatures {
     internet: features.internet,
     pets: features.pets,
     noSharedLandlord: features.noSharedLandlord,
+    flexibleHours: features.flexibleHours,
   };
 }
 

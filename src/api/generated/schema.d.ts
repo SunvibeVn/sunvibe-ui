@@ -587,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the shown listings, filtered by place, in one of three orders */
+        /** One page of the shown listings, filtered by place and rent, in one of three orders */
         get: operations["listPublicListings"];
         put?: never;
         post?: never;
@@ -5172,11 +5172,11 @@ export interface components {
         };
         /** @description A viewed rentable space of G1, as sent; a new space carries a client ULID */
         ChecklistObservedSpaceInput: {
-            /** @description 1..20 characters counted in Unicode NFC: letters A-Z with Vietnamese marks or without, digits, space and . _ / -; unique ignoring case */
+            /** @description 1..20 characters counted in Unicode NFC: letters A-Z with Vietnamese marks or without, digits, space and . _ / -, at least one letter or digit, and nothing that reads as a phone number; unique in the checklist, where case, several spaces for one and the place of a tone mark in its vowels make no other code */
             code: string;
             /** @description 1..500 characters */
             description: string | null;
-            /** @description 1..100 characters */
+            /** @description 1..200 characters */
             location: string;
             /** @description ULID; an id not stored yet is a new space */
             spaceId: string;
@@ -6480,7 +6480,7 @@ export interface components {
         };
         IntakeReadiness: {
             missingForBrokerage?: ("AGREEMENT" | "ADVERTISING_PERMISSION" | "CONFIRMED_TERMS" | "PHOTO_RIGHTS")[];
-            reasons?: ("LEAD_ON_HOLD" | "EVIDENCE_HELD" | "OWNER_NOT_CONFIRMED" | "OWNER_NOT_ELIGIBLE" | "RESTRICTED" | "DUPLICATE" | "REJECTED" | "WITHDRAWN" | "REQUALIFIED" | "INTENT_CHANGED" | "EVIDENCE_GONE")[];
+            reasons?: ("LEAD_ON_HOLD" | "EVIDENCE_HELD" | "OWNER_NOT_CONFIRMED" | "OWNER_NOT_ELIGIBLE" | "OWNER_RECHECK_REQUIRED" | "RESTRICTED" | "DUPLICATE" | "REJECTED" | "WITHDRAWN" | "REQUALIFIED" | "INTENT_CHANGED" | "EVIDENCE_GONE")[];
             /** @description Null with no result */
             sourceRevisionId?: string | null;
             /** @enum {string} */
@@ -6537,7 +6537,7 @@ export interface components {
             intakeId?: string | null;
             /** @enum {string} */
             kind?: "PROPERTY" | "INTAKE";
-            /** @description Null with no checked proof */
+            /** @description Null when one of the two owners is not known */
             ownerMatches?: boolean | null;
             units?: components["schemas"]["OwnerRequestPart"][];
         };
@@ -6715,7 +6715,7 @@ export interface components {
             activity?: components["schemas"]["LeadActivityResponse"];
             lead?: components["schemas"]["OwnerLeadSummaryResponse"];
         };
-        /** @description One page of owner leads, newest first */
+        /** @description One page of owner leads: those whose nextActionAt is now or earlier come first, the longest overdue first, then all others, newest first */
         LeadPageResponse: {
             items?: components["schemas"]["OwnerLeadSummaryResponse"][];
             /**
@@ -6960,6 +6960,8 @@ export interface components {
             balcony: boolean;
             carParking: boolean;
             elevator: boolean;
+            /** @description Free hours: no curfew, and nobody watches comings and goings; false says nothing about the hours */
+            flexibleHours: boolean;
             fridge: boolean;
             /**
              * @description Furniture; null when not stated
@@ -6992,6 +6994,8 @@ export interface components {
             balcony: boolean;
             carParking: boolean;
             elevator: boolean;
+            /** @description Free hours: no curfew, and nobody watches comings and goings; absent or null keeps the draft's stored value */
+            flexibleHours?: boolean | null;
             fridge: boolean;
             /**
              * @description Furniture; null when not stated
@@ -7391,6 +7395,8 @@ export interface components {
             bedrooms: number;
             /** @description The public code, TD- and two groups of four */
             code: string;
+            /** @description True when the live version says that the hours are free: no curfew, and nobody watches comings and goings; false says nothing about the hours */
+            flexibleHours: boolean;
             /**
              * Format: date
              * @description The Vietnam-time date of the latest valid confirmation of the information
@@ -7399,6 +7405,10 @@ export interface components {
             /** @description 0 to 20 fees, E05's order */
             mandatoryFees: components["schemas"]["ListingFee"][];
             monthlyRent: components["schemas"]["ListingRent"];
+            /** @description True when the live version says that the landlord does not live here */
+            noSharedLandlord: boolean;
+            /** @description True when the live version allows pets; false both when it does not and when it does not say */
+            petsAllowed: boolean;
             /**
              * @description Null on a legacy property
              * @enum {string|null}
@@ -7418,7 +7428,7 @@ export interface components {
             wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
         };
         ListingPublicList: {
-            /** @description The page's cards, 0 to 20, newest confirmation first */
+            /** @description The page's cards, 0 to 20, in the order asked for */
             cards: components["schemas"]["ListingPublicCard"][];
             /**
              * Format: int32
@@ -11485,6 +11495,10 @@ export interface operations {
                 province?: string;
                 /** @description Only the listings published in one of these catalog ward codes, sent as ward=a&ward=b; a code given twice counts once */
                 ward?: string[];
+                /** @description Only the listings whose published monthly rent, in VND and without a fee or the deposit, is at least this */
+                rentFrom?: number;
+                /** @description Only the listings whose published monthly rent, in VND and without a fee or the deposit, is at most this */
+                rentTo?: number;
                 /** @description LATEST_CONFIRMED: the latest confirmation first, then the latest put live; RENT_ASC and RENT_DESC: the monthly rent ascending or descending, then as LATEST_CONFIRMED */
                 sort?: "LATEST_CONFIRMED" | "RENT_ASC" | "RENT_DESC";
             };
@@ -11499,7 +11513,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 20 cards of the shown listings in the province and the wards asked, when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists */
+            /** @description Up to 20 cards of the shown listings in the province and the wards asked and with a published monthly rent from rentFrom to rentTo, each when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists; rentFrom above rentTo matches nothing: count 0 */
             200: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -11510,7 +11524,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingPublicList"];
                 };
             };
-            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward or sort), never the value */
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, rentFrom or rentTo is not an integer from 0 to 999999999999999, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward, rentFrom, rentTo or sort), never the value */
             400: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -13051,7 +13065,7 @@ export interface operations {
                     "*/*": components["schemas"]["InventoryCasePage"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16373,7 +16387,7 @@ export interface operations {
                     "*/*": components["schemas"]["LeadPageResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on scope, status, wardCode, page or size */
+            /** @description VALIDATION_FAILED on scope, status, wardCode, page or size; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16561,7 +16575,7 @@ export interface operations {
                     "*/*": components["schemas"]["LeadActivityPageResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on cursor, checked before the lead */
+            /** @description VALIDATION_FAILED on cursor, checked before the lead; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17136,7 +17150,7 @@ export interface operations {
                     "*/*": components["schemas"]["InventorySearchPage"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18185,7 +18199,7 @@ export interface operations {
                     "*/*": components["schemas"]["SurveyOverlapsResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on startAt, durationMinutes or excludeAppointmentId */
+            /** @description VALIDATION_FAILED on startAt, durationMinutes or excludeAppointmentId; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18327,7 +18341,7 @@ export interface operations {
                     "*/*": components["schemas"]["SaleTerritoryResponse"][];
                 };
             };
-            /** @description VALIDATION_FAILED on provinceCode */
+            /** @description VALIDATION_FAILED on provinceCode; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18527,7 +18541,7 @@ export interface operations {
                     "*/*": components["schemas"]["SurveyPageResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on scope, surveyorUserId (only with scope all), page or size */
+            /** @description VALIDATION_FAILED on scope, surveyorUserId (only with scope all), page or size; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19015,7 +19029,7 @@ export interface operations {
                     "*/*": components["schemas"]["ChecklistReviewQueueResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED: page or size */
+            /** @description VALIDATION_FAILED: page or size; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19180,6 +19194,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     saveSurveyChecklistCondition: {
@@ -19263,6 +19288,17 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19438,6 +19474,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     saveSurveyChecklistIdentification: {
@@ -19527,6 +19574,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     listSurveyMedia: {
@@ -19559,7 +19617,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description VALIDATION_FAILED on knownVersion (malformed) */
+            /** @description VALIDATION_FAILED on knownVersion (malformed); MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19914,6 +19972,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     requalifySurveyChecklist: {
@@ -20166,6 +20235,17 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20498,6 +20578,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many group saves of this caller in a short time or at the same time, those of every group and checklist together, or another change of the checklist or its lead ran for too long; nothing was stored, and the same request may be sent again after Retry-After; no entry */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     uploadSurveyMediaContent: {
@@ -20649,7 +20740,7 @@ export interface operations {
                     "image/jpeg": string;
                 };
             };
-            /** @description VALIDATION_FAILED: field variant (not thumbnail, preview or full) or download (not true or false, or not on full) */
+            /** @description VALIDATION_FAILED: field variant (not thumbnail, preview or full) or download (not true or false, or not on full); MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;

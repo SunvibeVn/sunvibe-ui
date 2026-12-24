@@ -10,7 +10,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 // The third runs only against a build, the CI one (switch off): E2E_SERVER=production npm run e2e -- --grep @production.
 // It signs nobody in and sends no cookie.
 
-const TITLE = "Tin cho thuê dài hạn";
+const TITLE = "Tin cho thuê";
 const LOADING = "Đang tải danh sách tin…";
 const EMPTY = "Hiện chưa có tin cho thuê nào.";
 const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";

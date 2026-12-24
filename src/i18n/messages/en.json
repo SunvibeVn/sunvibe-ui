@@ -1747,6 +1747,7 @@
         "EVIDENCE_HELD": "The survey evidence is on hold.",
         "OWNER_NOT_CONFIRMED": "The owner's confirmation no longer stands.",
         "OWNER_NOT_ELIGIBLE": "The owner's account is not eligible.",
+        "OWNER_RECHECK_REQUIRED": "The owner's contact details have to be checked again.",
         "RESTRICTED": "Restricted by a manager.",
         "DUPLICATE": "The lead was closed as a duplicate.",
         "REJECTED": "The lead was declined.",
@@ -3006,8 +3007,10 @@
           "carParking": "Car parking",
           "internet": "Internet",
           "pets": "Pets",
-          "noSharedLandlord": "Landlord does not live here"
+          "noSharedLandlord": "Landlord does not live here",
+          "flexibleHours": "Free hours: no curfew, nobody watches comings and goings"
         },
+        "flexibleHoursNote": "Choose this only when the landlord said so to a 43space staff member. When the live version does not have it yet, write what they said in the private note of a freshness confirmation before you submit, and again in any newer confirmation made before the decision.",
         "options": {
           "FULL": "Fully furnished",
           "BASIC": "Basic furniture",
@@ -3592,7 +3595,7 @@
         "unknown": "Another reason stops it."
       },
       "checks": {
-        "CONTENT_MATCHES_UNIT": "Photos, text, features and terms match the unit (type, rooms, area, features).",
+        "CONTENT_MATCHES_UNIT": "Photos, text, features and terms match the unit (type, rooms, area, features). When \"Free hours\" is chosen, nothing in the text or photos goes against it; when the live version does not have it, the private note of the latest freshness confirmation also says the landlord said so.",
         "TEXT_FOLLOWS_RULES": "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
         "TERMS_MATCH_AGREEMENT": "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",
         "NO_FRAUD_SIGNS": "No sign of a fake listing, or of photos or content taken from elsewhere.",

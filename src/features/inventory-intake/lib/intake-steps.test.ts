@@ -144,6 +144,8 @@ describe("restoration", () => {
   it("result_restorationWhenReasonCalls: stays out of a result that stands", () => {
     expect(restorationView({ ...lost, readiness: { state: "USABLE", reasons: [] } })).toBe("none");
     expect(restorationView({ ...lost, readiness: { state: "SUSPENDED", reasons: ["LEAD_ON_HOLD"] } })).toBe("none");
+    // A recheck of the owner's contact ends by itself (paper owner spec 4.9).
+    expect(restorationView({ ...lost, readiness: { state: "SUSPENDED", reasons: ["OWNER_RECHECK_REQUIRED"] } })).toBe("none");
     expect(restorationView({ ...lost, status: "OWNER_CONFIRMED" })).toBe("none");
   });
 

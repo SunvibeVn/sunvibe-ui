@@ -59,6 +59,7 @@ const DRAFT: ListingRevisionDetail = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   termsSnapshot: null,
   unitSnapshot: null,

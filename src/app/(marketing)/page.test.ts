@@ -73,12 +73,26 @@ describe("the home page (listing-search E07-S13 spec E07S13-D1, D3)", () => {
     const { SearchSection } = await import("@/features/marketing");
     const { HomeSearchPanel } = await import("@/features/listing-search");
 
-    const element = page.default({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+    const searchParams = Promise.resolve({});
+    const element = page.default({ params: Promise.resolve({}), searchParams });
 
     const children: Array<{ type: unknown; props: Record<string, unknown> }> = element.props.children;
     const search = children.find((child) => child.type === SearchSection);
     const form = search?.props.form as { type: unknown; props: Record<string, unknown> } | undefined;
     expect(form?.type).toBe(HomeSearchPanel);
-    expect(form?.props).toEqual({});
+    expect(form?.props).toEqual({ searchParams });
+    expect(form?.props.searchParams).toBe(searchParams);
+  });
+
+  // listing-search E07-S9 spec 3.3, 6.1 (E07S9-D10): the provider of the five steps is the page's root element, around the
+  // same four sections.
+  it("homePage_stepsProviderAroundTheSections", async () => {
+    const page = await loadPage("true");
+    const { HomeSearchProvider } = await import("@/features/listing-search");
+
+    const element = page.default({ params: Promise.resolve({}), searchParams: Promise.resolve({}) });
+
+    expect(element.type).toBe(HomeSearchProvider);
+    expect(element.props.children).toHaveLength(4);
   });
 });

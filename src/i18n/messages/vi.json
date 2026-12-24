@@ -331,7 +331,8 @@
         "ALLOWED": "Vật nuôi: được",
         "NOT_ALLOWED": "Vật nuôi: không được"
       },
-      "noSharedLandlord": "Không chung chủ"
+      "noSharedLandlord": "Không chung chủ",
+      "flexibleHours": "Giờ giấc tự do"
     },
     "updated": "Cập nhật ngày {date}",
     "meta": {
@@ -410,12 +411,9 @@
   },
   "ListingSearch": {
     "home": {
-      "title": "Tin cho thuê dài hạn",
+      "title": "Tin cho thuê",
       "trustLink": "43space kiểm tra những gì?",
       "loading": "Đang tải danh sách tin…",
-      "count": "{count, number} tin",
-      "countCapped": "Hơn 1.000 tin",
-      "order": "Xếp theo: Ngày xác nhận gần nhất",
       "empty": "Hiện chưa có tin cho thuê nào.",
       "failed": "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
       "retry": "Thử lại",
@@ -424,18 +422,49 @@
       "capNote": "Chỉ xem được 1.000 tin đầu ở đây.",
       "previous": "Trang trước",
       "next": "Trang sau",
-      "pages": "Các trang tin cho thuê",
+      "pages": "Phân trang căn hộ",
       "pageSummary": "Trang {page}/{total}",
-      "seeAll": "Xem tất cả và lọc tin"
+      "sort": "Sắp xếp:",
+      "sortLatest": "Mới nhất",
+      "sortRentAsc": "Giá thấp đến cao",
+      "sortRentDesc": "Giá cao đến thấp",
+      "clear": "Xóa bộ lọc",
+      "found": "Tìm thấy {count, number} căn hộ",
+      "foundCapped": "Tìm thấy hơn 1.000 căn hộ",
+      "noMatch": "Chưa có căn hộ phù hợp. Hãy thử khu vực hoặc mức giá khác.",
+      "capNarrow": "Hãy chọn khu vực hoặc khoảng giá để thu hẹp.",
+      "status": "{count, number} căn hộ. Trang {page} trên {total}.",
+      "statusNone": "Không có căn hộ phù hợp.",
+      "statusCapped": "Hơn 1.000 căn hộ. Trang {page} trên {total}.",
+      "statusPastEnd": "{count, number} căn hộ. Trang này không còn tin.",
+      "statusFailed": "Chưa tải được danh sách tin."
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
-      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
+      "area": "{area} m²",
+      "bedrooms": "{count} phòng ngủ",
+      "bathrooms": "{count} phòng tắm",
+      "noSharedLandlord": "Không chung chủ",
+      "flexibleHours": "Giờ giấc tự do",
+      "petsAllowed": "Cho phép thú cưng",
+      "rentUnit": "vnd/tháng",
+      "details": "Xem chi tiết",
+      "open": "Xem chi tiết {title}",
+      "code": "Mã căn hộ {code}",
+      "figures": "Thông số căn hộ",
+      "conditions": "Điều kiện sinh hoạt"
     },
     "search": {
-      "title": "Tin cho thuê dài hạn",
-      "titleProvince": "Tin cho thuê dài hạn tại {province}",
-      "titleWard": "Tin cho thuê dài hạn tại {ward}, {province}",
+      "title": "Tin cho thuê",
+      "titleProvince": "Tin cho thuê tại {province}",
+      "titleWard": "Tin cho thuê tại {ward}, {province}",
+      "rentChipFrom": "Giá từ {from}",
+      "rentChipTo": "Giá đến {to}",
+      "rentChipBoth": "Giá từ {from} đến {to}",
+      "rent": "Giá thuê mỗi tháng, chưa gồm phí bắt buộc khác",
+      "rentFrom": "Từ",
+      "rentTo": "Đến",
+      "rentIgnored": "Khoảng giá không hợp lệ nên đã được bỏ qua.",
       "pageTitle": "{title} | 43space",
       "trustLink": "43space kiểm tra những gì?",
       "sortLatest": "Ngày xác nhận gần nhất",
@@ -464,11 +493,16 @@
       "pageLabel": "Trang {page}"
     },
     "homeForm": {
-      "label": "Tìm tin cho thuê theo nơi",
-      "province": "Tỉnh/thành",
-      "provinceEmpty": "Chọn tỉnh/thành",
-      "ward": "Xã/phường",
-      "wardEmpty": "Chọn xã/phường",
+      "label": "Tìm căn hộ cho thuê",
+      "area": "Khu vực",
+      "areaEmpty": "Lựa chọn khu vực",
+      "areaProvince": "Cả {province}",
+      "price": "Khoảng giá",
+      "priceEmpty": "Lựa chọn khoảng giá",
+      "range1": "Dưới 5 triệu/tháng",
+      "range2": "5 – 8 triệu/tháng",
+      "range3": "8 – 12 triệu/tháng",
+      "range4": "Trên 12 triệu/tháng",
       "submit": "Tìm kiếm"
     },
     "notFound": {
@@ -509,9 +543,6 @@
         "title": "Hỗ trợ thủ tục thuê",
         "description": "Đồng hành cùng bạn trong quá trình thuê nhà."
       }
-    },
-    "listings": {
-      "pageLabel": "Trang {page}"
     }
   }
 }

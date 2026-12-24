@@ -8,6 +8,7 @@ import {
   type FeatureName,
   featureLabelKey,
   isOptionFeature,
+  type ListingKey,
   OPTION_CODES,
   type OptionFeature,
   optionLabelKey,
@@ -45,25 +46,43 @@ function OptionChoice({ name, values, onChange, disabled }: FeaturesProps & { na
   );
 }
 
-/** One yes-feature: a box that says it is there. */
+/**
+ * The line under a yes-feature's box that says when to choose it: only free hours has one (listing-search E07-S9 spec
+ * 3.9, 6.2; listing-publish BR-3).
+ */
+const NOTES: Partial<Record<FeatureName, ListingKey>> = { flexibleHours: "revision.features.flexibleHoursNote" };
+
+/** One yes-feature: a box that says it is there, with its note under it where it has one. */
 function YesBox({ name, values, onChange, disabled }: FeaturesProps & { name: Exclude<FeatureName, OptionFeature> }) {
   const t = useTranslations("ListingPublish");
-  return (
+  const noteId = useId();
+  const note = NOTES[name];
+  const box = (
     <label className="flex items-center gap-2 text-sm text-slate-800">
       <input
         type="checkbox"
         checked={values[name]}
         disabled={disabled}
         onChange={(event) => onChange({ ...values, [name]: event.target.checked })}
+        aria-describedby={note === undefined ? undefined : noteId}
         className={CHOICE_CLASS}
       />
       {t(featureLabelKey(name))}
     </label>
   );
+  if (note === undefined) return box;
+  return (
+    <div className="min-w-0 space-y-1">
+      {box}
+      <p id={noteId} className="pl-6 text-xs text-slate-600">
+        {t(note)}
+      </p>
+    </div>
+  );
 }
 
 /**
- * The thirteen features of a Draft (listing-publish US-2 AC-1, listing BR-3, E06S2-D5): a group of choices per option
+ * The fourteen features of a Draft (listing-publish US-2 AC-1, listing BR-3, E06S2-D5): a group of choices per option
  * feature with "Not stated", a box per yes-feature. Every label is English (E06S2-D17, G2 D-48); the Vietnamese words
  * are the public page's (E07). Controlled: each change answers the whole features.
  */

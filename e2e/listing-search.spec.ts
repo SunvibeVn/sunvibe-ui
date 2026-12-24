@@ -7,7 +7,7 @@ import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
 // /for-sale. Main suite on `next dev`, whose switch is on unless set to "false". Data-independent: the shared database
 // may hold any number of shown listings, so a test waits for a card or an empty sentence, never for a given card. The
 // catalog is the seed migration's (V202610161101): province 48 "Đà Nẵng" and among its wards 20242 "Hải Châu" (WARD),
-// one province, so the home form comes with Đà Nẵng chosen (spec 7.7).
+// one province, so the home form's "Khu vực" lists the wards of Đà Nẵng (listing-search E07-S9 spec 3.2).
 //
 // List reads of the API (E07S8-P5: at most 20 in this file, each opening of / included, since the home block reads the
 // list): rootPage 1, provinceAndWard 3, wardWithoutProvince 1, invalidValues 1, sort 3 (the third only if Back reads
@@ -20,12 +20,12 @@ import { API_UNAVAILABLE_REASON, isApiAvailable } from "./support/api";
 
 test.use({ trace: "off" });
 
-const MAIN_TITLE = "Tin cho thuê dài hạn";
-const PAGE_TITLE = "Tin cho thuê dài hạn | 43space";
+const MAIN_TITLE = "Tin cho thuê";
+const PAGE_TITLE = "Tin cho thuê | 43space";
 const PROVINCE = { code: "48", name: "Đà Nẵng" } as const;
 const WARD = { code: "20242", text: "Phường Hải Châu" } as const;
-const PROVINCE_TITLE = `Tin cho thuê dài hạn tại ${PROVINCE.name}`;
-const WARD_TITLE = `Tin cho thuê dài hạn tại ${WARD.text}, ${PROVINCE.name}`;
+const PROVINCE_TITLE = `Tin cho thuê tại ${PROVINCE.name}`;
+const WARD_TITLE = `Tin cho thuê tại ${WARD.text}, ${PROVINCE.name}`;
 const EMPTY_ALL = "Hiện chưa có tin cho thuê nào trên 43space.";
 const EMPTY_FILTERED = "Không có tin nào khớp bộ lọc của bạn.";
 const TRUST_LINK = "43space kiểm tra những gì?";
@@ -34,7 +34,7 @@ const RENT_ASC = "Giá thấp đến cao";
 const RENT_DESC = "Giá cao đến thấp";
 const SEARCH_LINK = "Tìm căn thuê";
 const NOT_FOUND_HEADING = "Không tìm thấy tin đăng";
-const HOME_FORM = "Tìm tin cho thuê theo nơi";
+const HOME_FORM = "Tìm căn hộ cho thuê";
 /** The count line: "{n} tin" in Vietnamese digits, or "Hơn 1.000 tin". */
 const COUNT_LINE = /^(\d{1,3}(\.\d{3})* tin|Hơn 1\.000 tin)$/;
 /** The first assertion of an opening: the page renders after its reads, which may take up to 10 s each. */
@@ -42,8 +42,8 @@ const SETTLE = { timeout: 20_000 };
 
 const searchMain = (page: Page): Locator => page.getByRole("main");
 
-/** The card links of the search page's results, or of the home block. */
-const cardLinks = (scope: Locator): Locator => scope.locator('a[href^="/properties/"]');
+/** The card links of the search page's results, or of the home block: the title link in each card's heading. */
+const cardLinks = (scope: Locator): Locator => scope.locator(':is(h2, h3) > a[href^="/properties/"]');
 
 /** A settled search page: a card link or one of the two empty sentences. */
 function settled(page: Page): Locator {
@@ -315,23 +315,33 @@ test.describe("the search page with the local API", () => {
     await expect(page.getByRole("heading", { level: 1, name: MAIN_TITLE, exact: true }), "(2) the h1").toBeVisible(SETTLE);
   });
 
-  test("listingSearch_homeForm_opensSearchWithPlace (S8-AC-32, S8-AC-33)", async ({ page }) => {
+  // Replaces listingSearch_homeForm_opensSearchWithPlace (listing-search E07-S9 spec 3.3; BR-20).
+  test("listingSearch_homeForm_searchesInPlace (S9-AC-28, S9-AC-37, S9-AC-56)", async ({ page }) => {
     await page.goto("/");
     const form = page.getByRole("form", { name: HOME_FORM });
+    const block = page.locator("#home-listings");
 
-    // (1) the form in #home-search, the one province chosen with its wards, and "Tìm kiếm".
+    // (1) the form in #home-search, its two boxes and "Tìm kiếm".
     await expect(form, "(1) the form").toBeVisible(SETTLE);
     expect(await form.evaluate((element) => element.closest("#home-search") !== null), "(1) in #home-search").toBe(true);
-    const province = form.getByLabel("Tỉnh/thành", { exact: true });
-    await province.selectOption(PROVINCE.code);
-    const ward = form.getByLabel("Xã/phường", { exact: true });
-    await expect(ward, "(1) the ward field").toBeEnabled(SETTLE);
+    const area = form.getByLabel("Khu vực", { exact: true });
+    const range = form.getByLabel("Khoảng giá", { exact: true });
 
-    // (2) "Tìm kiếm" opens the canonical address of the chosen place, page 1, default order.
-    await ward.selectOption(WARD.code);
+    // (2) "Tìm kiếm" searches the chosen ward and range on the home page: its address, the results row, the boxes.
+    await area.selectOption(`ward:${WARD.code}`);
+    await range.selectOption("range2");
     await form.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
-    await expect(page, "(2) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242$/, SETTLE);
-    await expect(page.getByRole("heading", { level: 1, name: WARD_TITLE, exact: true }), "(2) the title").toBeVisible(SETTLE);
+    await expect(page, "(2) the address").toHaveURL(/\/\?ward=20242&rent-from=5000000&rent-to=7999999$/, SETTLE);
+    await expect(block.getByText(/^Tìm thấy (\d{1,3}(\.\d{3})*|hơn 1\.000) căn hộ$/), "(2) the results row").toBeVisible(SETTLE);
+    await expect(area, "(2) the area").toHaveValue(`ward:${WARD.code}`);
+    await expect(range, "(2) the range").toHaveValue("range2");
+
+    // (3) no cookie, nothing in the tab's storage (BR-13).
+    expect(await page.context().cookies(), "(3) cookies").toEqual([]);
+    expect(
+      await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length })),
+      "(3) storage",
+    ).toEqual({ local: 0, session: 0 });
   });
 
   test("listingSearch_homeBlockAndSearchPageOne_sameCards (S8-AC-39)", async ({ page }) => {

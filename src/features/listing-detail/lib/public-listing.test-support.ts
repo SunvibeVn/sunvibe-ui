@@ -41,6 +41,7 @@ export const PUBLIC_LISTING: PublicListing = {
     internet: true,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   liveOn: "2026-12-01",
   lastConfirmedOn: "2026-12-03",
