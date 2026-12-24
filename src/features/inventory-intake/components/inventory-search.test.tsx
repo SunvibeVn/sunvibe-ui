@@ -48,11 +48,14 @@ describe("InventorySearch: what goes into the address (property-create intake sp
     );
   });
 
-  it.each(["Property code", "Address or name"] as const)("%s: a number parted by slashes is refused at the field, and nothing is asked", async (label) => {
+  it.each([
+    ["Property code", "This looks like it holds a phone number. Check the property code."],
+    ["Address or name", "This looks like it holds a phone number. Search for a shorter part of the address."],
+  ] as const)("%s: a number parted by slashes is refused at the field, and nothing is asked", async (label, message) => {
     await search(label, "0905/123/456");
     expect(asked()).toEqual([]);
     expect(screen.getByRole("textbox", { name: label }).getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("Remove the phone number.")).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
   });
 
   it("a property code and an address are asked for as typed", async () => {
