@@ -99,6 +99,22 @@ describe("searchProblem", () => {
     expect(searchProblem({ propertyCode: "0901234567", q: "" })).toBe("phone");
   });
 
+  it.each(["0901/234/567", "0901_234_567", "0901-234-567-8", "1.0901234567", "+84/901/234/567", "0901\uFF0F234\uFF0F567"])(
+    "keeps a number out of the query string whatever parts its digits: %s",
+    (typed) => {
+      expect(searchProblem({ propertyCode: typed, q: "" })).toBe("phone");
+      expect(searchProblem({ propertyCode: "", q: `Lê Lợi ${typed}` })).toBe("phone");
+    },
+  );
+
+  it.each(["SV-HOU-000123", "DA-APT-001", "SV-APT-1234567"])("lets the code of a property through: %s", (propertyCode) => {
+    expect(searchProblem({ propertyCode, q: "" })).toBeNull();
+  });
+
+  it.each(["120/84 Lê Lợi", "Lô 12-14, đường 3/2", "01/01/2026"])("lets an address through: %s", (q) => {
+    expect(searchProblem({ propertyCode: "", q })).toBeNull();
+  });
+
   it("keeps the text within its limit", () => {
     expect(searchProblem({ propertyCode: "", q: "a".repeat(101) })).toBe("tooLong");
   });

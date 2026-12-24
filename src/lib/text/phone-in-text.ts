@@ -42,6 +42,13 @@ function masked(text: string): string {
 export const containsPhoneNumber = (text: string): boolean => PHONE.test(masked(text));
 
 /**
+ * True when `text` holds a phone number also with a slash, an underscore, a dot or a dash read as a space: for a code or
+ * a search that goes into an address. Free text that is stored has the rule above, the server's.
+ */
+export const containsPhoneNumberInAnyForm = (text: string): boolean =>
+  containsPhoneNumber(text.normalize("NFKC").replace(/[._/-]/g, " "));
+
+/**
  * True when `text` holds what may be the beginning of a phone number that is still being typed (survey-checklist
  * AS-D2). Only an automatic save asks; the server and a pressed Save know complete numbers only. Known limits: other
  * digits of that shape are found too (an amount, a meter reading, a range of rooms or hours), and a number

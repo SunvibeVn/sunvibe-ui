@@ -1,4 +1,4 @@
-import { containsPhoneNumber } from "@/lib/text/phone-in-text";
+import { containsPhoneNumberInAnyForm } from "@/lib/text/phone-in-text";
 
 import type { IntakeBlock, IntakeTargetInput, InventorySearchItem, InventorySearchQuery, InventorySearchUnit } from "../types";
 
@@ -71,11 +71,12 @@ export function targetBody(form: TargetForm, block: IntakeBlock): IntakeTargetIn
   return { mode: "CREATE", ...main, expectedVersion };
 }
 
-/** The text goes into a query string: a phone number must not reach a URL, even to be refused there. */
+/** The text goes into a query string: a phone number, however written, must not reach a URL, even to be refused there. */
 export function searchProblem(input: { propertyCode: string; q: string }): TextProblem | null {
+  const inAddress = (text: string) => (containsPhoneNumberInAnyForm(text) ? "phone" : null);
   const code = input.propertyCode.trim();
-  if (code !== "") return containsPhoneNumber(code) ? "phone" : null;
-  return cleanText(input.q) === "" ? null : textProblem(input.q, QUERY_MAX);
+  if (code !== "") return inAddress(code);
+  return cleanText(input.q) === "" ? null : (textProblem(input.q, QUERY_MAX) ?? inAddress(input.q));
 }
 
 /**
