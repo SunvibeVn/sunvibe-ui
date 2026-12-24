@@ -707,6 +707,35 @@ test.describe("the home list on a production build with a stub API (listing-sear
     ]);
   });
 
+  test("homeSearchBuild_backWhileSortWaits_orderOfTheAddress (SV-470)", async ({ page }) => {
+    // Both entries hold the default order, so Back changes no applied order: it only ends the wait of the sort.
+    const block = homeListings(page);
+    const order = block.getByLabel(ORDER, { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+    await page.goto("/");
+    await expectHydrated(order);
+    await page.getByLabel("Khu vực", { exact: true }).selectOption("ward:20194");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await expect(page, "the second entry").toHaveURL(/\/\?ward=20194$/, SETTLE);
+    await expect(order, "its order box").toBeVisible(SETTLE);
+
+    const release = await hold(page, (url) => url.pathname === "/" && url.searchParams.get("sort") === "rent-desc");
+    await order.selectOption("rent-desc");
+    await expect(block.getByText(LOADING, { exact: true }), "the sort waits").toBeVisible();
+    await page.goBack();
+    await expect(page, "the first entry").toHaveURL(/:\d+\/$/, SETTLE);
+    await expect(cardLinks(block).first(), "its list").toBeVisible(SETTLE);
+    await expect(order, "the order").toHaveValue("");
+
+    // The late answer of the dropped sort changes nothing. The page aborts it once it has begun, so `finished()` would
+    // never return.
+    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE);
+    release();
+    await late;
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["", ""]);
+  });
+
   test("homeSearchBuild_choiceBeforeScripts_carriedOut (E07S9-D7)", async ({ page }) => {
     // The boxes and the order are chosen on the server's HTML, while every script of the page is held.
     const block = homeListings(page);

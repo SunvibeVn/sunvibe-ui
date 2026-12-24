@@ -28,8 +28,9 @@ const orderOf = (value: string) => ORDERS.find((candidate) => valueOf(candidate)
  * the place and the rents, ride as hidden fields; while a search sent from the page has no answer, its place and rents
  * are taken instead, through the page's search target (listing-search E07-S9 spec 3.7 "Two quick choices"). The form
  * is fully controlled, so React's reset after the action keeps the chosen order. The form stays in place across
- * searches: when the address of the applied values changes, it takes the new order. An order chosen before the page's
- * scripts ran is carried out once, as if chosen then.
+ * searches: when the address of the applied values changes, or a wait ends (Back ends it without the order that was
+ * sent), it takes the applied order. An order chosen before the page's scripts ran is carried out once, as if chosen
+ * then.
  */
 export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   const s = useTranslations("ListingSearch");
@@ -38,10 +39,12 @@ export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   const id = useId();
   const address = appliedHref(applied, { page: applied.page });
   const [shownAddress, setShownAddress] = useState(address);
+  const [shownWaiting, setShownWaiting] = useState(target.waiting);
   const [order, setOrder] = useState<SearchOrder>(applied.order);
-  if (shownAddress !== address) {
+  if (shownAddress !== address || shownWaiting !== target.waiting) {
     setShownAddress(address);
-    setOrder(applied.order);
+    setShownWaiting(target.waiting);
+    if (shownAddress !== address || !target.waiting) setOrder(applied.order);
   }
   const [, formAction] = useActionState(
     (_state: null, formData: FormData) =>
