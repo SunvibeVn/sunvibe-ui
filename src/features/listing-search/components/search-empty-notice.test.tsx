@@ -30,6 +30,22 @@ describe("SearchEmptyNotice", () => {
     expect(screen.getByRole("link", { name: "Xóa mọi bộ lọc" }).getAttribute("href")).toBe("/rentals/long-term?sort=rent-desc");
   });
 
+  // listing-search E07-S9 spec 3.7 point 6 (BR-9, E-3): a rent alone is a filter, so the page with no card says the
+  // sentence for filters with the rent's chip, never the sentence for a site without listings.
+  it("searchEmptyNotice_rentOnly_filteredSentence", () => {
+    const { container } = render(
+      <SearchEmptyNotice filtered applied={appliedOf({ rentFrom: 20_000_000, order: "rent-asc" })} s={s} t={t} />,
+    );
+
+    const sentence = screen.getByText(EMPTY);
+    expect(sentence.textContent?.trim()).toBe(EMPTY);
+    expect(screen.queryByText(EMPTY_ALL)).toBeNull();
+    expect(Array.from(container.querySelectorAll("a"), (link) => [link.textContent?.trim(), link.getAttribute("href")])).toEqual([
+      ["Giá từ 20.000.000 ₫", "/rentals/long-term?sort=rent-asc"],
+      ["Xóa mọi bộ lọc", "/rentals/long-term?sort=rent-asc"],
+    ]);
+  });
+
   it("searchEmptyNotice_all_sentenceOnly", () => {
     const { container } = render(<SearchEmptyNotice filtered={false} applied={appliedOf({ order: "rent-asc" })} s={s} t={t} />);
 

@@ -127,6 +127,14 @@ describe("ActivationForm (brokerage-agreement E05-S6, S6-D1, S6-D3, S6-D22, UF-1
     expect(refuseActivation).not.toHaveBeenCalled();
   });
 
+  it("activationForm_afterAnError_theStatementStaysTicked: the box and the time of the call still show what the next press sends", async () => {
+    renderForm();
+    fill();
+    await activateOnce({ ok: false, kind: "network" });
+    expect(statementBox().checked).toBe(true);
+    expect(field(act_.calledAt).value).toBe("2026-11-20T09:30");
+  });
+
   it("activationForm_freeFee_checkLineRenderedAsText: a free fee shows the check line above the fields, its reason as text only", () => {
     const first = renderForm({ ...MODEL, freeFee: { reason: "First unit with Sunvibe" } });
     const line = within(section()).getByText(/^Check against the signed document/);

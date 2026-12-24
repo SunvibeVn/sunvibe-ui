@@ -57,6 +57,7 @@ const CONTENT: ListingRevisionContentBody = {
     internet: true,
     pets: null,
     noSharedLandlord: true,
+    flexibleHours: false,
   },
 };
 

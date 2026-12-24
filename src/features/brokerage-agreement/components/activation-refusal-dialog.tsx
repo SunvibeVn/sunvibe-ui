@@ -35,9 +35,6 @@ type RefusalState = { outcome: ActivationRefusalOutcome | null; round: number };
 
 const INITIAL: RefusalState = { outcome: null, round: 0 };
 
-/** The server's bound on the note, in UTF-16 units as the field counts them (brokerage-agreement S6-D4). */
-const NOTE_MAX = 500;
-
 /**
  * The four reasons, in the order the dialog offers them, with no default choice (E05S6-P9 (f)); the last two compare the
  * record with the original and the owner's word on the call (E05-S11, S11-D7).
@@ -58,7 +55,7 @@ const REFUSAL_TEXT = {
 /**
  * "Refuse activation" of the version awaiting activation (brokerage-agreement US-3 AC-3, S6-D4, S11-D7): one of four
  * reasons, picked by the manager, an optional private note (BR-17), then "Refuse" or "Keep it". It sends one request per click.
- * The note is checked by the server only: its refusal shows on the field. A 204 hands back, so the page reads the
+ * A note too long as sent, and the server's refusal of it, show on the field. A 204 hands back, so the page reads the
  * agreement again and the assigned Sale may open a new draft.
  */
 export function ActivationRefusalDialog({
@@ -79,6 +76,7 @@ export function ActivationRefusalDialog({
 
   /** Set when "Refuse" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   const [state, dispatch, pending] = useActionState(async (prev: RefusalState): Promise<RefusalState> => {
@@ -102,12 +100,12 @@ export function ActivationRefusalDialog({
     dispatch();
   };
 
-  // After a refusal the message takes the focus; the note's own refusal stays on its field.
+  // After a refusal its message takes the focus; else the note, whose error shows on its field.
   useEffect(() => {
     const { outcome } = state;
     if (state.round === 0 || outcome === null || outcome.kind === "recorded") return;
-    if (outcome.kind === "refused" && (outcome.reason === "badNote" || outcome.reason === "reload")) return;
-    messageRef.current?.focus();
+    if (messageRef.current !== null) messageRef.current.focus();
+    else formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
   const { outcome } = state;
@@ -115,8 +113,9 @@ export function ActivationRefusalDialog({
   const close = () => {
     if (!busy) onClose();
   };
-  const badNote = outcome?.kind === "refused" && outcome.reason === "badNote";
-  const noteError = badNote ? t("activation.refusal.errors.badNote") : undefined;
+  let noteError: string | undefined;
+  if (outcome?.kind === "refused" && outcome.reason === "badNote") noteError = t("activation.refusal.errors.badNote");
+  if (outcome?.kind === "refused" && outcome.reason === "noteTooLong") noteError = t("stop.fieldErrors.note");
 
   let message: ReactNode = null;
   if (
@@ -146,7 +145,14 @@ export function ActivationRefusalDialog({
 
   return (
     <Dialog open onClose={close} title={t("activation.refusal.title", { number: versionNo })}>
-      <form action={submit} noValidate className="space-y-4">
+      <form
+        ref={formRef}
+        action={submit}
+        // The reason is controlled: the reset React makes after a form action would clear it on screen only.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {message !== null && (
           <div ref={messageRef} tabIndex={-1} className="outline-none">
             {message}
@@ -176,9 +182,8 @@ export function ActivationRefusalDialog({
             id={noteId}
             name="note"
             rows={3}
-            maxLength={NOTE_MAX}
             value={note}
-            invalid={badNote}
+            invalid={noteError !== undefined}
             aria-describedby={describedBy(noteId, noteError)}
             onChange={(event) => setNote(event.target.value)}
           />

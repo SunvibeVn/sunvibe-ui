@@ -26,6 +26,7 @@ const VALUES: RevisionFormValues = {
     internet: true,
     pets: null,
     noSharedLandlord: true,
+    flexibleHours: false,
   },
 };
 

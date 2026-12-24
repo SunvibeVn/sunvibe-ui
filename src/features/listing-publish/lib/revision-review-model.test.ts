@@ -75,6 +75,7 @@ const REVISION: ListingRevisionDetail = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   termsSnapshot: { source: "IN_EFFECT", pendingStartDate: null, capturedAt: "2026-11-21T02:00:00Z", terms: TERMS },
   unitSnapshot: {
@@ -127,7 +128,9 @@ describe("review page model (listing-publish E06-S4, spec section 6, E06S4-D11, 
       unit: { code: "A-101", ward: "Phường Bến Thành", availabilityKey: "review.availabilities.AVAILABLE", availabilityDiffers: true },
       freshness: { confirmedOn: "Nov 20, 2026", validThrough: "Dec 4, 2026", deadlinePassed: false, latestValid: true },
     });
-    expect(model.checklist.map((item) => t(item.key))[0]).toBe("Photos, text, features and terms match the unit (type, rooms, area, features).");
+    expect(model.checklist.map((item) => t(item.key))[0]).toBe(
+      'Photos, text, features and terms match the unit (type, rooms, area, features). When "Free hours" is chosen, nothing in the text or photos goes against it; when the live version does not have it, the private note of the latest freshness confirmation also says the landlord said so.',
+    );
     expect(model.checklist.map((item) => item.code)).toEqual(REVIEW.checklist);
     expect(model.screen.title).toBe("Phòng trọ gần trường đại học");
     expect(model.screen.description).toBe("Phòng rộng.\nGần chợ.");
@@ -164,6 +167,16 @@ describe("review page model (listing-publish E06-S4, spec section 6, E06S4-D11, 
     expect(other.unit).toEqual({ code: null, ward: null, availabilityKey: null, availabilityDiffers: false });
     expect(other.freshness).toEqual({ confirmedOn: null, validThrough: null, deadlinePassed: false, latestValid: null });
     expect(ready(reviewPageModel(ok({ ...REVIEW, advertising: null }), ok(REVISION))).agreement).toBeNull();
+  });
+
+  it("revisionReviewModel_flexibleHours_labelOnlyWhenChosen: the revision under review lists free hours by its label when chosen, and nothing of it when not (listing-search E07-S9 spec 3.9)", () => {
+    const chosen = ready(reviewPageModel(ok(REVIEW), ok({ ...REVISION, features: { ...REVISION.features, flexibleHours: true } })));
+    expect(chosen.screen.features.map((line) => phraseText(t, line))).toEqual([
+      "Air conditioner",
+      "Free hours: no curfew, nobody watches comings and goings",
+    ]);
+    const notChosen = ready(reviewPageModel(ok(REVIEW), ok(REVISION)));
+    expect(notChosen.screen.features.map((line) => phraseText(t, line))).toEqual(["Air conditioner"]);
   });
 
   it("revisionReviewModel_failures_stateByRule: a session answer hides; the review read's 403 forbids before any 404; a 404 of either is not found; any other failure, with the other read answered or not, is an error", () => {

@@ -42,6 +42,14 @@ function masked(text: string): string {
 export const containsPhoneNumber = (text: string): boolean => PHONE.test(masked(text));
 
 /**
+ * True when `text` holds a phone number once every sign that is neither a letter nor a digit is read as a space: for a
+ * search whose text goes into an address. It finds more than the rule above, dates and lists of numbers too when their
+ * digits add up to a phone number. Text that is stored has the rule above, the server's.
+ */
+export const containsSeparatedPhoneNumber = (text: string): boolean =>
+  containsPhoneNumber(text.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, " "));
+
+/**
  * True when `text` holds what may be the beginning of a phone number that is still being typed (survey-checklist
  * AS-D2). Only an automatic save asks; the server and a pressed Save know complete numbers only. Known limits: other
  * digits of that shape are found too (an amount, a meter reading, a range of rooms or hours), and a number

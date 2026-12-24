@@ -30,6 +30,7 @@ const LIVE: ListingLiveRevision = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   terms: {
     source: "IN_EFFECT",
@@ -81,6 +82,24 @@ describe("live difference model (listing-publish E06-S6, spec section 6, E06S6-D
       "Minimum term: 6 months",
       "Pay every month",
     ]);
+  });
+
+  it("liveDifferenceModel_onlyFlexibleHours_featuresDiffer: when free hours alone differs the changed part is the features, and the live value lists its label only when the live version has it (listing-search E07-S9 spec 3.9)", () => {
+    const featuresOf = (live: ListingLiveRevision) => {
+      const model = liveDifferenceModel(ok({ revisionNo: 3, comparison: "COMPARED", live, changedParts: ["FEATURES"], photos: null }));
+      if (model.kind !== "compared") throw new Error(`expected compared, got ${model.kind}`);
+      expect(model.changedPartKeys.map((key) => t(key))).toEqual(["Features"]);
+      const [features] = model.values;
+      if (features?.part !== "FEATURES" || model.values.length !== 1) throw new Error("expected the features alone");
+      return features.lines.map((line) => phraseText(t, line));
+    };
+
+    expect(featuresOf({ ...LIVE, features: { ...LIVE.features, flexibleHours: true } })).toEqual([
+      "Furniture: Basic furniture",
+      "Air conditioner",
+      "Free hours: no curfew, nobody watches comings and goings",
+    ]);
+    expect(featuresOf(LIVE)).toEqual(["Furniture: Basic furniture", "Air conditioner"]);
   });
 
   it("liveDifferenceModel_photos_idsAndChanges: PHOTOS reads 'Photos' and has no live value of its own; the added and the removed photos stay ids in the answer's order, with whether the cover and the order changed (listing-publish E06-S13, S13-AC-10)", () => {

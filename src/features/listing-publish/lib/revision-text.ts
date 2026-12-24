@@ -38,7 +38,7 @@ function keyOf(table: Readonly<Record<string, ListingKey>>, code: string, other:
 // English (G2 D-48, listing BR-15). `Record` over each generated union: a code without a key fails typecheck; a code
 // this UI does not know reads its `OTHER` text, so it is shown and never dropped (E06S1-P9).
 
-/** The thirteen features of listing BR-3 (E06S2-D5), in the form's order. */
+/** The fourteen features of listing BR-3 (E06S2-D5; listing-search E07S9-D3), in the form's order. */
 export type FeatureName = keyof ListingFeatures;
 /** The features answered by one option of a closed list, or not stated (null). */
 export type OptionFeature = "furnishing" | "washingMachine" | "kitchen" | "pets";
@@ -57,6 +57,7 @@ const FEATURE_LABELS: Record<FeatureName, ListingKey> = {
   internet: "revision.features.labels.internet",
   pets: "revision.features.labels.pets",
   noSharedLandlord: "revision.features.labels.noSharedLandlord",
+  flexibleHours: "revision.features.labels.flexibleHours",
 };
 
 export const FEATURE_NAMES = Object.keys(FEATURE_LABELS) as FeatureName[];

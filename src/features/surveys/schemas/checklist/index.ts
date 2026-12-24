@@ -137,6 +137,7 @@ function money(c: Checker, path: string, value: unknown, min: number): void {
 
 function charge(c: Checker, path: string, value: unknown): void {
   const v = value as Json;
+  if (!v.basis) c.add(`${path}.basis`, "required");
   if (v.basis === "AMOUNT") {
     money(c, `${path}.amount`, v.amount ?? null, 0);
     if (!v.chargeUnit) c.add(`${path}.chargeUnit`, "required");

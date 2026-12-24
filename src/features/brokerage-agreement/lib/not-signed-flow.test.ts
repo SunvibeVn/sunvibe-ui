@@ -72,6 +72,26 @@ describe("submitNotSigned (brokerage-agreement E05-S11, spec sections 4.2 and 6,
     expect((await notSigned({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "failed" });
   });
 
+  it("submitNotSigned_lineBreaks_sentAsOneSpace: a reason of several lines goes as one; one over 500 characters as sent is refused before any request (SV-326)", async () => {
+    const ok = { ok: true, status: 204, replayed: false, data: undefined } as const;
+    const { post } = await notSigned(ok, `${"a".repeat(250)}\n\n\n${"a".repeat(249)}\n`);
+    expect(post.mock.calls[0]?.[1]).toStrictEqual({
+      expectedDataVersion: 7,
+      versionNo: 2,
+      reason: `${"a".repeat(250)} ${"a".repeat(249)}`,
+    });
+
+    const unsent = vi.fn(async () => ok);
+    const reasonText = `${"a".repeat(250)}\n${"a".repeat(250)}`;
+    expect(await submitNotSigned("A1", { versionNo: 2, dataVersion: 7, reasonText }, { recordNotSigned: unsent })).toEqual({
+      kind: "refused",
+      reason: "reasonTooLong",
+    });
+    expect(unsent).not.toHaveBeenCalled();
+    // A blank one is not sent, so its length does not count.
+    expect((await notSigned(ok, " ".repeat(600))).post.mock.calls[0]?.[1]).toStrictEqual({ expectedDataVersion: 7, versionNo: 2 });
+  });
+
   it("submitNotSigned_blankReason_sentWithoutReason: a reason is sent as typed, the server trimming it; a blank one is not sent", async () => {
     const typed = await notSigned({ ok: true, status: 204, replayed: false, data: undefined }, `  ${REASON} `);
     expect(typed.post).toHaveBeenCalledWith("A1", { expectedDataVersion: 7, versionNo: 2, reason: `  ${REASON} ` });

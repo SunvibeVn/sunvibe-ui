@@ -1,9 +1,11 @@
 import { type APIRequestContext, type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 
+import { expectHydrated, isPageScript } from "./support/hydration";
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
 // listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-16, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34,
-// S8-AC-37, S8-AC-39): /rentals, the search page, the home form and the home block's link on a production build, reading the stub
+// S8-AC-37, S8-AC-39) and E07-S9 (spec 3.5 to 3.8; S9-AC-15 to S9-AC-24, S9-AC-32, S9-AC-36, S9-AC-54, S9-AC-61): /rentals,
+// the search page, its price filter, the card, the home form and the home block on a production build, reading the stub
 // (e2e/support/public-listing-stub.ts) on the port of API_BASE_URL: the list with the service key and the visitor IP
 // header, the two catalog paths without them. The allowed command of the writer runs this file with
 // home-listings-build.spec.ts on one build (E07S8-P2):
@@ -37,8 +39,10 @@ const EMPTY_FILTERED = "Không có tin nào khớp bộ lọc của bạn.";
 const SEARCH_CAP = "Chỉ xem được 1.000 tin đầu. Hãy thêm bộ lọc để thu hẹp kết quả.";
 const HOME_CAP = "Chỉ xem được 1.000 tin đầu ở đây.";
 const FAILURE_MESSAGE = "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.";
-const SEE_ALL = "Xem tất cả và lọc tin";
-const HOME_FORM = "Tìm tin cho thuê theo nơi";
+/** The home block's failure sentence (listing-search E07-S9 spec 3.4). */
+const HOME_FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
+const HOME_FORM = "Tìm căn hộ cho thuê";
+const RENT_IGNORED = "Khoảng giá không hợp lệ nên đã được bỏ qua.";
 const RENT_ASC = "Giá thấp đến cao";
 const RENT_DESC = "Giá cao đến thấp";
 const NOT_FOUND_HEADING = "Không tìm thấy tin đăng";
@@ -80,6 +84,9 @@ function card(code: string, urlWords: string, title: string, rent: number): Stub
     mandatoryFees: [],
     title,
     lastConfirmedOn: "2026-12-03",
+    noSharedLandlord: false,
+    flexibleHours: false,
+    petsAllowed: false,
   };
 }
 
@@ -105,7 +112,8 @@ const errorAnswer = (status: number, code: string): ListAnswer => ({
   body: { code, message: "Stub failure.", errors: [], correlationId: "stub" },
 });
 
-const rentText = (amount: number): string => `${new Intl.NumberFormat("vi-VN").format(amount)} ₫/tháng`;
+/** The card's rent (listing-search E07-S9 spec 3.8): all digits with commas, then its unit. */
+const rentText = (amount: number): string => `${new Intl.NumberFormat("en-US").format(amount)} vnd/tháng`;
 const hrefOf = (item: StubCard): string => `/properties/${item.urlWords ? `${item.urlWords}-` : ""}${item.code.toLowerCase()}`;
 
 /** Undoes the HTML escaping React applies to text and attribute values. */
@@ -150,20 +158,37 @@ function locationOf(response: APIResponse): string {
   return `${url.pathname}${url.search}`;
 }
 
-const cardLinks = (scope: Locator): Locator => scope.locator('a[href^="/properties/"]');
+/** The title link of each card: a card has three links to its listing, one of them in its heading (E07-S9 spec 3.8). */
+const cardLinks = (scope: Locator): Locator => scope.locator(':is(h2, h3) > a[href^="/properties/"]');
+
+/** The card that holds the title link of `item`. */
+const cardOf = (scope: Locator, item: StubCard): Locator =>
+  scope.locator("article").filter({ has: scope.page().locator(`:is(h2, h3) > a[href="${hrefOf(item)}"]`) });
 
 /** The text of the selected option of a select. */
 function selectedText(select: Locator): Promise<string> {
   return select.evaluate((element) => (element as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() ?? "");
 }
 
-/** Whether `second` comes after `first` in the document. */
-async function follows(page: Page, first: Locator, second: Locator): Promise<boolean> {
-  const [a, b] = [await first.elementHandle(), await second.elementHandle()];
-  return page.evaluate(
-    ([x, y]) => Boolean(x && y && x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING),
-    [a, b] as const,
-  );
+/** Holds the browser's own requests whose address `matches` until the returned function is called (E07-S9 spec 7.8). */
+async function hold(page: Page, matches: (url: URL) => boolean): Promise<() => void> {
+  let release = (): void => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(matches, async (route) => {
+    await released;
+    // A step that a later step replaced may have been given up by the browser meanwhile: nothing is left to continue.
+    await route.continue().catch(() => {});
+  });
+  return release;
+}
+
+/** The path and query of the canonical link of the page on the screen. */
+async function canonicalPath(page: Page): Promise<string> {
+  const href = await page.locator('link[rel="canonical"]').getAttribute("href");
+  const url = new URL(href ?? "about:blank", "http://origin.test");
+  return `${url.pathname}${url.search}`;
 }
 
 test.use({ trace: "off" });
@@ -415,7 +440,7 @@ test.describe("the search page on a production build with a stub API (listing-se
     await province.focus();
     await page.keyboard.press("ArrowDown");
     await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
-    await expect(main.getByRole("heading", { level: 1, name: "Tin cho thuê dài hạn tại Đà Nẵng", exact: true }), "(1) the title").toBeVisible(SETTLE);
+    await expect(main.getByRole("heading", { level: 1, name: "Tin cho thuê tại Đà Nẵng", exact: true }), "(1) the title").toBeVisible(SETTLE);
     await expect(province, "(1) the focus").toBeFocused();
     await expect(province, "(1) the province").toHaveValue("48");
 
@@ -454,7 +479,7 @@ test.describe("the search page on a production build with a stub API (listing-se
   test("listingSearchBuild_arrowKeysOnOrder_oneSearchPerStep (S8-AC-27b)", async ({ page }) => {
     const main = page.getByRole("main");
     const order = page.getByLabel("Xếp theo", { exact: true });
-    const linkOf = (item: StubCard) => main.locator(`a[href="${hrefOf(item)}"]`);
+    const linkOf = (item: StubCard) => main.locator(`:is(h2, h3) > a[href="${hrefOf(item)}"]`);
     stub.setListAnswers([ok([X])]);
     await page.goto(SEARCH);
     await expect(linkOf(X), "the page").toBeVisible(SETTLE);
@@ -521,30 +546,33 @@ test.describe("the search page on a production build with a stub API (listing-se
     stub.setListAnswers([ok([X, Y])]);
     const beforeA = stub.listReads();
     await page.goto(SEARCH);
-    // (1) DOM: X at its first rent; STUB: one read.
-    await expect(main.locator(`a[href="${hrefOf(X)}"]`).getByText(rentText(X.monthlyRent.amount), { exact: true }), "(1) X").toBeVisible(SETTLE);
+    // (1) DOM: X at its first rent, in its card (listing-search E07-S9 spec 3.8); STUB: one read.
+    await expect(cardOf(main, X).getByText(rentText(X.monthlyRent.amount), { exact: true }), "(1) X").toBeVisible(SETTLE);
     expect(stub.listReads(), "(1) one read").toBe(beforeA + 1);
 
     stub.setListAnswers([ok([{ ...X, monthlyRent: { ...X.monthlyRent, amount: R2 } }])]);
     const beforeB = stub.listReads();
     await page.goto(SEARCH);
     // (2) DOM: the changed answer shows on the next opening; STUB: one more read.
-    await expect(main.locator(`a[href="${hrefOf(X)}"]`).getByText(rentText(R2), { exact: true }), "(2) the new rent").toBeVisible(SETTLE);
+    await expect(cardOf(main, X).getByText(rentText(R2), { exact: true }), "(2) the new rent").toBeVisible(SETTLE);
     await expect(main.locator(`a[href="${hrefOf(Y)}"]`), "(2) Y gone").toHaveCount(0);
     expect(stub.listReads(), "(2) one more read").toBe(beforeB + 1);
   });
 
-  test("listingSearchBuild_homeCatalogFails_noForm200 (S8-AC-34)", async ({ page, request }) => {
+  // Replaces listingSearchBuild_homeCatalogFails_noForm200 (listing-search E07-S9 spec 3.5; S9-AC-32; US-11 AC-5).
+  test("listingSearchBuild_homeCatalogFails_noFormBlockFailed200 (S8-AC-34, S9-AC-32)", async ({ page, request }) => {
     const form = page.getByRole("form", { name: HOME_FORM });
     const block = page.locator("#home-listings");
 
-    // (1) the control: with the catalog answering, the form shows with its one province chosen.
+    // (1) the control: with the catalog answering, the form shows with its two boxes.
     stub.setListAnswers([ok([X, Y])]);
     expect((await page.goto("/"))?.status(), "(1) status").toBe(200);
     await expect(form, "(1) the form").toBeVisible(SETTLE);
-    await expect(form.getByLabel("Tỉnh/thành", { exact: true }), "(1) the province chosen").toHaveValue("48");
+    await expect(form.getByLabel("Khu vực", { exact: true }), "(1) the area box").toBeVisible();
+    await expect(form.getByLabel("Khoảng giá", { exact: true }), "(1) the range box").toBeVisible();
 
-    // (2) an unreadable or empty catalog: the home page answers 200 without a form or a message.
+    // (2) an unreadable or empty catalog: the home page answers 200 without a form or a message of the form, and the
+    // block is Failed in place of its two cards.
     const failures: Array<[string, () => void]> = [
       ["province list 500", () => stub.setProvincesAnswer(errorAnswer(500, "INTERNAL_ERROR"))],
       ["province list dropped", () => stub.setProvincesAnswer("drop")],
@@ -558,10 +586,13 @@ test.describe("the search page on a production build with a stub API (listing-se
       arrange();
       stub.setListAnswers([ok([X, Y])]);
       expect((await page.goto("/"))?.status(), `(2) status, ${name}`).toBe(200);
-      await expect(cardLinks(block), `(2) the block, ${name}`).toHaveCount(2, SETTLE);
+      await expect(block.getByText(HOME_FAILED, { exact: true }), `(2) the block failed, ${name}`).toBeVisible(SETTLE);
+      await expect(cardLinks(block), `(2) no card, ${name}`).toHaveCount(0);
       await expect(page.locator("#home-search"), `(2) the section, ${name}`).toHaveCount(1);
       await expect(page.locator("#home-search form"), `(2) no form, ${name}`).toHaveCount(0);
-      await expect(page.getByText("Chọn tỉnh/thành", { exact: true }), `(2) no field, ${name}`).toHaveCount(0);
+      await expect(page.getByLabel("Khu vực", { exact: true }), `(2) no area box, ${name}`).toHaveCount(0);
+      await expect(page.getByLabel("Khoảng giá", { exact: true }), `(2) no range box, ${name}`).toHaveCount(0);
+      await expect(page.getByText("Lựa chọn khu vực", { exact: true }), `(2) no field, ${name}`).toHaveCount(0);
     }
 
     // (3) RAW: the page does not wait for the catalog: its shell is prerendered.
@@ -571,30 +602,32 @@ test.describe("the search page on a production build with a stub API (listing-se
     expect(home.response.headers()["x-nextjs-prerender"], "(3) x-nextjs-prerender").toBe("1");
   });
 
-  test("listingSearchBuild_homeSeeAll_underCardsAndCapNote (S8-AC-37)", async ({ page }) => {
+  // Replaces listingSearchBuild_homeSeeAll_underCardsAndCapNote (listing-search E07-S9 spec 3.4; S9-AC-54).
+  test("listingSearchBuild_home_noLinkToSearchPage (S9-AC-54; US-11 AC-8, BR-18)", async ({ page }) => {
+    // No link, form or text of the home page leads to the search page, in each state of the block; the trust link stays.
     const block = page.locator("#home-listings");
-    const seeAll = block.getByRole("link", { name: SEE_ALL, exact: true });
-
-    // (1) the shown state: one link to the search page, after the cards.
-    stub.setListAnswers([ok([X, Y])]);
-    await page.goto("/");
-    await expect(cardLinks(block), "(1) the cards").toHaveCount(2, SETTLE);
-    await expect(seeAll, "(1) one link").toHaveCount(1);
-    await expect(seeAll, "(1) its address").toHaveAttribute("href", SEARCH);
-    expect(await follows(page, cardLinks(block).last(), seeAll), "(1) after the cards").toBe(true);
-
-    // (2) page 50 with a capped count: the cap sentence keeps its own element and the link follows it on its line.
-    stub.setListAnswers([ok(twentyCards(), 1000, { countCapped: true })]);
-    await page.goto("/?page=50");
-    const cap = block.getByText(HOME_CAP, { exact: true });
-    await expect(cap, "(2) the cap sentence").toBeVisible(SETTLE);
-    await expect(seeAll, "(2) one link").toHaveCount(1);
-    expect(await follows(page, cap, seeAll), "(2) after the cap sentence").toBe(true);
-    const line = cap.locator("xpath=..");
-    await expect(line.getByRole("link", { name: SEE_ALL, exact: true }), "(2) on the cap line").toHaveCount(1);
+    const states: Array<[string, ListAnswer, Locator]> = [
+      ["/", ok(twentyCards(), 142, { hasNext: true }), block.getByRole("navigation", { name: "Phân trang căn hộ" })],
+      ["/?page=50", ok(twentyCards(), 1000, { countCapped: true }), block.getByText(HOME_CAP, { exact: true })],
+      ["/?ward=20194", ok([], 0), block.getByText("Chưa có căn hộ phù hợp. Hãy thử khu vực hoặc mức giá khác.", { exact: true })],
+      ["/?page=3", ok([], 25), block.getByText("Trang này không còn tin.", { exact: true })],
+      ["/", errorAnswer(500, "INTERNAL_ERROR"), block.getByText(HOME_FAILED, { exact: true })],
+    ];
+    for (const [path, answer, shown] of states) {
+      stub.setListAnswers([answer]);
+      await page.goto(path);
+      await expect(shown, `the state of ${path}`).toBeVisible(SETTLE);
+      await expect(page.locator('a[href^="/rentals"]'), `no link to the search page, ${path}`).toHaveCount(0);
+      await expect(page.locator('form[action^="/rentals"], [formaction^="/rentals"]'), `no form to it, ${path}`).toHaveCount(0);
+      await expect(page.getByText(/Xem tất cả/), `no "see all", ${path}`).toHaveCount(0);
+      await expect(block.getByRole("link", { name: "43space kiểm tra những gì?", exact: true }), `the trust link, ${path}`).toHaveAttribute(
+        "href",
+        "/trust-policy",
+      );
+    }
   });
 
-  test("listingSearchBuild_homeAndSearchPageN_sameQuery (S8-AC-39)", async ({ request }) => {
+  test("listingSearchBuild_homeAndSearchPageN_sameQuery (S8-AC-39, S9-AC-36)", async ({ request }) => {
     for (const n of [1, 3]) {
       stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
       const beforeHome = stub.listReads();
@@ -608,6 +641,305 @@ test.describe("the search page on a production build with a stub API (listing-se
       // STUB: page n of the block and of the unfiltered search page send the identical query.
       expect(home, `the home read of page ${n}`).toEqual([`page=${n}`]);
       expect(search, `the search read of page ${n}`).toEqual(home);
+    }
+
+    // STUB: a ward, a range and an order at page 2, on the home page and on the search page: one and the same query
+    // (listing-search E07-S9 spec 3.5).
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+    const beforeHome = stub.listReads();
+    await raw(request, "/?ward=20242&rent-from=5000000&rent-to=7999999&sort=rent-desc&page=2");
+    const home = stub.listRecords().slice(beforeHome).map((record) => record.query);
+    const beforeSearch = stub.listReads();
+    await raw(request, `${SEARCH}?province=48&ward=20242&rent-from=5000000&rent-to=7999999&sort=rent-desc&page=2`);
+    const search = stub.listRecords().slice(beforeSearch).map((record) => record.query);
+    expect(home, "the filtered home read").toEqual(["page=2&province=48&ward=20242&rentFrom=5000000&rentTo=7999999&sort=RENT_DESC"]);
+    expect(search, "the filtered search read").toEqual(home);
+  });
+
+  test("listingSearchBuild_rentFilter_addressChipTitleQuery (S9-AC-15, S9-AC-19, S9-AC-20, S9-AC-22)", async ({ page }) => {
+    // listing-search E07-S9 spec 3.6, 3.7: two typed amounts beside an applied province and "Áp dụng": the address in
+    // the canonical order, the rent chip, "Tin cho thuê" as the title (a rent is applied), the list query of exactly
+    // the applied values, the amounts written "5.000.000"; Back returns to the province's search.
+    const main = page.getByRole("main");
+    const title = main.getByRole("heading", { level: 1 });
+    const from = page.getByLabel("Từ", { exact: true });
+    const to = page.getByLabel("Đến", { exact: true });
+    const chips = page.getByRole("list", { name: "Bộ lọc đang áp" });
+    const rentChip = chips.getByRole("link", { name: "Bỏ bộ lọc Giá từ 5.000.000 ₫ đến 8.000.000 ₫", exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(`${SEARCH}?province=48`);
+    await expect(title, "the province's title").toHaveText("Tin cho thuê tại Đà Nẵng", SETTLE);
+    await expect(cardLinks(main), "the page").toHaveCount(2, SETTLE);
+
+    await from.fill("5.000.000");
+    await to.fill("8 000 000");
+    stub.setListAnswers([ok([X])]);
+    const before = markReads();
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    // (1) the address and the list query.
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&rent-from=5000000&rent-to=8000000$/, SETTLE);
+    await expect(cardLinks(main), "(1) the new list").toHaveCount(1, SETTLE);
+    expect(readsAfter(before).list, "(1) the list query").toEqual(["page=1&province=48&rentFrom=5000000&rentTo=8000000"]);
+    // (2) the chip, the title and the tab title, the amounts as applied.
+    await expect(rentChip, "(2) the rent chip").toBeVisible();
+    await expect(chips.getByRole("link", { name: "Bỏ bộ lọc Đà Nẵng", exact: true }), "(2) the province chip").toBeVisible();
+    await expect(title, "(2) the title").toHaveText("Tin cho thuê");
+    await expect(page, "(2) the tab title").toHaveTitle("Tin cho thuê | 43space");
+    await expect(from, "(2) from").toHaveValue("5.000.000");
+    await expect(to, "(2) to").toHaveValue("8.000.000");
+
+    // (3) Back: the province's search, without the rents.
+    await page.goBack();
+    await expect(page, "(3) the address").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expect(title, "(3) the title").toHaveText("Tin cho thuê tại Đà Nẵng", SETTLE);
+    await expect(rentChip, "(3) no rent chip").toHaveCount(0);
+    await expect(from, "(3) from").toHaveValue("");
+    await expect(to, "(3) to").toHaveValue("");
+  });
+
+  test("listingSearchBuild_rentFromAboveTo_sentenceNoRents (S9-AC-17; US-3 AC-6, E-2)", async ({ page }) => {
+    // listing-search E07-S9 spec 3.6, 3.7 point 3: "from" above "to": both are dropped, the sentence stands above the
+    // results, the province stays, the canonical address holds neither; a malformed page leads to page 1 with the
+    // pair, which says the sentence too.
+    const main = page.getByRole("main");
+    const chips = page.getByRole("list", { name: "Bộ lọc đang áp" });
+    const inverted = `${SEARCH}?province=48&rent-from=9000000&rent-to=5000000`;
+
+    stub.setListAnswers([ok([X, Y])]);
+    const before = markReads();
+    expect((await page.goto(inverted))?.status(), "(1) status").toBe(200);
+    await expect(main.getByText(RENT_IGNORED, { exact: true }), "(1) the sentence").toBeVisible(SETTLE);
+    await expect(cardLinks(main), "(1) the cards").toHaveCount(2);
+    expect(readsAfter(before).list, "(1) the list query, no rent").toEqual(["page=1&province=48"]);
+    await expect(chips.getByRole("link", { name: "Bỏ bộ lọc Đà Nẵng", exact: true }), "(1) the province stays").toBeVisible();
+    await expect(chips.getByRole("link", { name: /Giá/ }), "(1) no rent chip").toHaveCount(0);
+    await expect(page.getByLabel("Từ", { exact: true }), "(1) from").toHaveValue("");
+    await expect(page.getByLabel("Đến", { exact: true }), "(1) to").toHaveValue("");
+    expect(await canonicalPath(page), "(1) the canonical address").toBe("/rentals/long-term?province=48");
+
+    // (2) page=99: the browser goes on to page 1 with the pair, which drops it and says the sentence.
+    stub.setListAnswers([ok([X, Y])]);
+    const response = await page.goto(`${inverted}&page=99`, { waitUntil: "commit" });
+    expect(response?.status(), "(2) the first answer").toBe(200);
+    await expect(page, "(2) the address").toHaveURL(/\/rentals\/long-term\?province=48&rent-from=9000000&rent-to=5000000$/, SETTLE);
+    await expect(main.getByText(RENT_IGNORED, { exact: true }), "(2) the sentence").toBeVisible(SETTLE);
+    await expect(cardLinks(main), "(2) the cards").toHaveCount(2, SETTLE);
+    expect(await canonicalPath(page), "(2) the canonical address").toBe("/rentals/long-term?province=48");
+  });
+
+  test("listingSearchBuild_twoQuickChoices_bothApplied (S9-AC-23; SV-391 item 6)", async ({ page }) => {
+    // listing-search E07-S9 spec 3.7 "Two quick choices": a sort sent before the filter's answer keeps the new filter,
+    // and a filter sent before the sort's answer keeps the new order.
+    const main = page.getByRole("main");
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    const apply = page.getByRole("button", { name: "Áp dụng", exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(`${SEARCH}?province=48`);
+    await expect(cardLinks(main), "the page").toHaveCount(2, SETTLE);
+
+    // (1) a ward and "Áp dụng", its request held; then a sort.
+    const releaseFilter = await hold(
+      page,
+      (url) => url.pathname === SEARCH && url.searchParams.get("ward") === "20242" && !url.searchParams.has("sort"),
+    );
+    await page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true }).check();
+    await apply.click();
+    await expect(apply, "(1) the filter waits").toBeDisabled();
+    stub.setListAnswers([ok([X])]);
+    const first = markReads();
+    await order.selectOption({ label: RENT_ASC });
+    releaseFilter();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242&sort=rent-asc$/, SETTLE);
+    await expect(cardLinks(main), "(1) its list").toHaveCount(1, SETTLE);
+    expect(readsAfter(first).list, "(1) its list query").toContain("page=1&province=48&ward=20242&sort=RENT_ASC");
+
+    // (2) a sort, its request held; then a second ward and "Áp dụng".
+    const releaseSort = await hold(
+      page,
+      (url) => url.pathname === SEARCH && url.searchParams.get("sort") === "rent-desc" && url.searchParams.getAll("ward").length === 1,
+    );
+    await order.selectOption({ label: RENT_DESC });
+    await page.getByRole("checkbox", { name: "Phường Thanh Bình", exact: true }).check();
+    stub.setListAnswers([ok([Y])]);
+    const second = markReads();
+    await apply.click();
+    releaseSort();
+    await expect(page, "(2) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20194&ward=20242&sort=rent-desc$/, SETTLE);
+    await expect(main.locator(`:is(h2, h3) > a[href="${hrefOf(Y)}"]`), "(2) its list").toBeVisible(SETTLE);
+    expect(readsAfter(second).list, "(2) its list query").toContain("page=1&province=48&ward=20194&ward=20242&sort=RENT_DESC");
+    expect(await selectedText(order), "(2) the order").toBe(RENT_DESC);
+  });
+
+  test("listingSearchBuild_orderBeforeScripts_carriedOutAddressWins (E07S9-D7)", async ({ page }) => {
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+
+    // (1) The order is chosen on the server's HTML, while every script of the page is held; it is carried out once.
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "(1) the first list").toHaveCount(20, SETTLE);
+    const before = markReads();
+    await order.selectOption("rent-desc");
+    release();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-desc$/, SETTLE);
+    await expect(order, "(1) the order").toHaveValue("rent-desc");
+    await expect.poll(() => readsAfter(before).list, { message: "(1) one list read", ...SETTLE }).toHaveLength(1);
+
+    // (2) A browser may restore what a form held: the first entry, opened again from its address, keeps its own order.
+    await page.goto("/trust-policy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "(2) the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "(2) after Back").toEqual(["?province=48", ""]);
+  });
+
+  test("listingSearchBuild_filtersBeforeScripts_keptAddressWins (E07S9-D7)", async ({ page }) => {
+    const first = page.getByRole("checkbox", { name: "Phường Thanh Bình", exact: true });
+    const second = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    const from = page.getByLabel("Từ", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+
+    // (1) A ward and an amount on the server's HTML, while every script of the page is held: they stay for "Áp dụng".
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "(1) the list").toHaveCount(2, SETTLE);
+    const before = markReads();
+    await first.check();
+    await from.fill("5000000");
+    release();
+    await expectHydrated(from);
+    // Another choice renders the form again.
+    await second.check();
+    await expect(first, "(1) the early ward").toBeChecked();
+    await expect(from, "(1) the early amount").toHaveValue("5000000");
+    expect(readsAfter(before).list, "(1) nothing searched yet").toEqual([]);
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20194&ward=20242&rent-from=5000000$/, SETTLE);
+
+    // (2) A browser may restore what a form held: the first entry, opened again from its address, holds no ward or amount.
+    await page.goto("/trust-policy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "(2) the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expectHydrated(from);
+    expect([await first.isChecked(), await second.isChecked(), await from.inputValue()], "(2) after Back").toEqual([false, false, ""]);
+  });
+
+  test("listingSearchBuild_provinceBeforeScripts_searchedOnceWithoutWards (E07S9-D7)", async ({ page }) => {
+    // The ward belongs to the province that is no longer chosen: it is dropped, as with a change later on.
+    const province = page.getByLabel("Tỉnh/thành", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "the first list").toHaveCount(2, SETTLE);
+    const before = markReads();
+    await page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true }).check();
+    await page.getByLabel("Từ", { exact: true }).fill("5000000");
+    await province.selectOption("");
+    release();
+
+    await expect(page, "the address").toHaveURL(/\/rentals\/long-term\?rent-from=5000000$/, SETTLE);
+    await expect(province, "the province").toHaveValue("");
+    await expect.poll(() => readsAfter(before).list, { message: "one list read", ...SETTLE }).toEqual(["page=1&rentFrom=5000000"]);
+  });
+
+  test("listingSearchBuild_applyBeforeScripts_filtersSent (E07S9-D7)", async ({ page }) => {
+    // The ward, the amount and "Áp dụng", all before any script of the page has run: React carries out the press later.
+    stub.setListAnswers([ok([X, Y])]);
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "the first list").toHaveCount(2, SETTLE);
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    await ward.check();
+    await page.getByLabel("Từ", { exact: true }).fill("5000000");
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    release();
+
+    await expect(page, "the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242&rent-from=5000000$/, SETTLE);
+    await expect(ward, "the ward").toBeChecked();
+    await expect(page.getByLabel("Từ", { exact: true }), "the amount").toHaveValue("5.000.000");
+  });
+
+  test("listingSearchBuild_backWhileSortWaits_orderOfTheAddress (SV-470)", async ({ page }) => {
+    // Two entries with the same applied search, because an inverted pair is dropped: Back from the second while its sort
+    // waits changes no applied value, only ends the wait.
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(`${SEARCH}?province=48`);
+    await expectHydrated(order);
+    await page.getByLabel("Từ", { exact: true }).fill("9000000");
+    await page.getByLabel("Đến", { exact: true }).fill("5000000");
+    const releasePair = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.has("rent-from"));
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    // A ward ticked while the pair waits has not been sent: it stays, and the two amounts go (spec 3.7).
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    await ward.check();
+    releasePair();
+    await expect(page.getByText(RENT_IGNORED, { exact: true }), "the second entry").toBeVisible(SETTLE);
+    await expect(page.getByLabel("Từ", { exact: true }), "the amount").toHaveValue("");
+    await expect(ward, "the ward").toBeChecked();
+
+    const release = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.get("sort") === "rent-desc");
+    await order.selectOption("rent-desc");
+    await page.goBack();
+    await expect(page, "the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expect(order, "the order").toHaveValue("", SETTLE);
+
+    // The late answer of the dropped sort changes nothing. The page aborts it once it has begun, so `finished()` would
+    // never return.
+    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE);
+    release();
+    await late;
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["?province=48", ""]);
+  });
+
+  test("listingSearchBuild_checkedWard_inViewPageNotScrolled (S9-AC-24; SV-391 item 6)", async ({ page }) => {
+    // listing-search E07-S9 spec 3.7 "Two small repairs": a ward list longer than its box, the last ward checked: the box
+    // opens scrolled to it, and the page itself does not scroll.
+    const wards = Array.from({ length: 24 }, (_, index) => ({ code: String(20300 + index), name: `Thử ${index + 1}`, type: "WARD" }));
+    stub.setWardsAnswer("48", { status: 200, body: wards });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${SEARCH}?province=48&ward=20323`);
+    const last = page.getByRole("checkbox", { name: "Phường Thử 24", exact: true });
+
+    // (1) the checked ward, in view inside its box.
+    await expect(last, "(1) checked").toBeChecked(SETTLE);
+    await expect(last, "(1) in view").toBeInViewport(SETTLE);
+    expect(await page.locator("ul").filter({ has: last }).evaluate((box) => box.scrollTop), "(1) the box scrolled").toBeGreaterThan(0);
+    // (2) the page at its top.
+    expect(await page.evaluate(() => window.scrollY), "(2) the page not scrolled").toBe(0);
+  });
+
+  test("listingSearchBuild_cards_pageDataHoldsOnlyTheCard (S9-AC-61; US-7 AC-4, BR-7)", async ({ request }) => {
+    // listing-search E07-S9 spec 3.8: the API sends a card's fees, its date and its type to the web server; the page,
+    // its source and its data hold none of them, and no structured data. The values are ASCII, found nowhere else: every
+    // real type and its label are in the page's messages, so the type is one no message holds.
+    const fee = "Phi gui xe ZQX rieng";
+    const date = "2026-11-27";
+    const type = "TYPE_ZQX_ONLY_IN_THE_STUB";
+    const marked: StubCard = {
+      ...card("TD-EEEE-EEEE", "can-ho-zqx", "Can ho ZQX du lieu trang", 6_600_000),
+      propertyType: type,
+      lastConfirmedOn: date,
+      mandatoryFees: [{ name: fee, basis: "AMOUNT", amount: 150_000, currency: "VND", chargeUnit: "PER_VEHICLE_PER_MONTH" }],
+    };
+    for (const path of ["/", SEARCH]) {
+      stub.setListAnswers([ok([marked])]);
+      const { response, text } = await raw(request, path);
+      const html = unescapeHtml(text);
+      expect(response.status(), `status of ${path}`).toBe(200);
+      // The control: the card is in the answer.
+      expect(html, `the card's title in ${path}`).toContain(marked.title);
+      for (const [name, value] of [
+        ["fee name", fee],
+        ["date", date],
+        ["date as a page writes it", "27/11/2026"],
+        ["type", type],
+      ]) {
+        expect(html, `the ${name} in ${path}`).not.toContain(value);
+      }
+      expect(text, `structured data in ${path}`).not.toContain("application/ld+json");
     }
   });
 });

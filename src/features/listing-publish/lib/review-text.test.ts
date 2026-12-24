@@ -52,7 +52,7 @@ describe("review texts (listing-publish E06-S4, spec section 6, E06S4-P13)", () 
       "The listing is archived.",
     ]);
     expect(CHECKS.map((code) => t(checkKey(code)))).toEqual([
-      "Photos, text, features and terms match the unit (type, rooms, area, features).",
+      'Photos, text, features and terms match the unit (type, rooms, area, features). When "Free hours" is chosen, nothing in the text or photos goes against it; when the live version does not have it, the private note of the latest freshness confirmation also says the landlord said so.',
       "The photos follow the photo rules: nothing they may not show, the right space label, and exterior photos only with consent.",
       "The text follows the listing rules, including what the machine check cannot catch (numbers in words, street names, house numbers, people's names, prices); so do the fee names of the terms.",
       "Rent, deposit and every mandatory fee, with its name, equal the agreement version (compared above).",

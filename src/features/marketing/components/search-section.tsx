@@ -7,15 +7,19 @@ const LINK =
   "whitespace-nowrap underline underline-offset-2 hover:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 /**
- * The room the place form takes, kept while it waits for its catalog read (V9-19 spec 5.3): stacked below 900 px, the
- * box of two 52 px fields (54 px from 760 px) over the button; from 900 px one row of 56 px.
+ * The room the home form takes, kept while it waits for the address and its catalog (listing-search E07-S9 spec 6.3):
+ * its width, and its height at each width. Below 760 px the box of two 52 px fields and its 2 px edge, a 10 px gap and
+ * the 52 px button (168 px); from 760 px the 56 px box of the two fields side by side, a 12 px gap and the 56 px button
+ * (124 px); from 901 px one row of 56 px; on a small phone (at most 350 by 650 px) two 48 px fields, an 8 px gap and a
+ * 48 px button (154 px).
  */
-const FORM_ROOM = "mx-auto w-full max-w-[900px] min-h-[171px] tablet:min-h-[177px] compact:min-h-14";
+const FORM_ROOM =
+  "mx-auto w-[94.5%] max-w-[850.5px] min-h-[168px] tablet:min-h-[124px] compact:min-h-14 [@media(max-width:350px)_and_(max-height:650px)]:min-h-[154px]";
 
 type SearchSectionProps = {
   /** Wraps the account line; the page passes the visitors-only condition (`GuestOnly`). */
   wrapAccount?: (line: ReactNode) => ReactNode;
-  /** The place form (listing-search E07-S8 spec 3.6), between the title and the account line; it may show nothing. */
+  /** The home form (listing-search E07-S9 spec 3.2), between the title and the account line; it may show nothing. */
   form?: ReactNode;
 };
 

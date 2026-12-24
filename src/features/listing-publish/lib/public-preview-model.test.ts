@@ -26,6 +26,7 @@ const FEATURES: ListingFeatures = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 /** The live revision of a shown listing, as the preview answers it. */
@@ -155,6 +156,19 @@ describe("public preview model (listing-publish US-2 AC-3, spec section 6, E06S7
     expect(rows.get(v.labels.type)).toBe("No property type is recorded for the unit.");
     expect(rows.get(v.labels.bedrooms)).toBe("2");
     expect(rows.has(v.labels.unit)).toBe(false);
+  });
+
+  it("publicPreviewModel_flexibleHours_labelOnlyWhenChosen: free hours chosen reads its label last among the features; not chosen, nothing of it (listing-search E07-S9 spec 3.9)", () => {
+    const features = (preview: ListingPublicPreview) => new Map(publicPreviewModel(preview).map(read)).get(v.labels.features);
+    expect(features({ ...LIVE, features: { ...FEATURES, flexibleHours: true } })).toBe(
+      [
+        `${r.features.labels.furnishing}: ${r.features.options.BASIC}`,
+        r.features.labels.airConditioner,
+        `${r.features.labels.kitchen}: ${r.features.options.PRIVATE}`,
+        "Free hours: no curfew, nobody watches comings and goings",
+      ].join("\n"),
+    );
+    expect(features(LIVE)).not.toContain("Free hours");
   });
 
   it("publicPreviewModel_withoutTerms_null: a preview without a terms snapshot gives no terms lines (the terms display shows 'No terms snapshot yet.')", () => {

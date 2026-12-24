@@ -33,7 +33,7 @@ export type ListingFeatures = Schemas["ListingFeatures"];
 export type ListingRevisionProblem = Schemas["ListingRevisionProblem"];
 /** The unit and property fields taken at the submission (E06S2-D12). */
 export type ListingUnitSnapshot = Schemas["ListingUnitSnapshot"];
-/** The body of a save: the whole title, description and thirteen features (E06S2-D4). */
+/** The body of a save: the whole title, description and fourteen features (E06S2-D4). */
 export type ListingRevisionContentBody = Schemas["ListingRevisionContent"];
 
 // Recording the freshness confirmation (listing-publish E06-S3). The three dates and `latest` are null until a valid

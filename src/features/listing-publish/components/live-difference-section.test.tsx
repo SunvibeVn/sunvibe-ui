@@ -43,6 +43,7 @@ const LIVE: ListingLiveRevision = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   terms: {
     source: "IN_EFFECT",
