@@ -207,6 +207,18 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
     ).toEqual({ "content.spaces.0.deposit.value.months": "invalid" });
   });
 
+  it("charge_blankLineChosen_isNoAnswer_inTheCommonTermAndASpaces (SV-455)", () => {
+    const charge = (basis: string | null) => sourced("VALUE", { basis, amount: null, chargeUnit: null, note: "with water" }, "OBSERVED_ON_SITE");
+    const [common, override] = [unitKey.commonTerm("electricity"), unitKey.override(P1, "water")];
+    expect(problems("terms", { [common]: charge(null), [override]: charge(null) })).toEqual({
+      "content.common.electricity.value.basis": "required",
+      "content.spaces.0.chargeOverrides.water.value.basis": "required",
+    });
+    for (const basis of ["INCLUDED", "PROVIDER_TARIFF", "NOT_OFFERED"]) {
+      expect(problems("terms", { [common]: charge(basis), [override]: charge(basis) })).toEqual({});
+    }
+  });
+
   it("checks a hazard's description, status note and owner report", () => {
     const hazard = {
       hazardId: "H1",

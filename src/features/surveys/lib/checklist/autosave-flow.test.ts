@@ -280,6 +280,20 @@ describe("what waits for the person (survey-checklist AS-D5, AS-D6)", () => {
     expect(plan.held).toEqual({ reason: "correction", count: 1 });
   });
 
+  it("automatic_chargeTakenBack_waits_theOthersGo_theStoredOneStays (SV-455)", () => {
+    const charge = (basis: string | null) => sourced("VALUE", { basis, amount: null, chargeUnit: null, note: null }, "OBSERVED_ON_SITE");
+    const [water, rules] = [unitKey.commonTerm("water"), unitKey.commonTerm("houseRules")];
+    const view = stored((content) => {
+      Object.assign(content.terms.common ?? {}, { water: { ...charge("INCLUDED"), meta: siteMeta() } });
+    });
+    const edits = { [water]: charge(null), [rules]: sourced("VALUE", "No shoes", "OBSERVED_ON_SITE") };
+    const plan = automaticPlan(at("terms", edits, { view }), NOW);
+    expect(sentKeys(plan)).toEqual([rules]);
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+    expect(plan.save?.body.content).toMatchObject({ common: { water: { value: { basis: "INCLUDED" } } } });
+    expect(pressedPlan(at("terms", edits, { view }), null)).toMatchObject({ kind: "invalid", problems: { "content.common.water.value.basis": "required" } });
+  });
+
   it("automatic_removedSpaceAndChangedScope_wait_theOthersGo", () => {
     const note = "identification/generalNote";
     for (const [key, value] of [[unitKey.space(P2), null], ["identification/rentalScope", "WHOLE"]] as const) {
