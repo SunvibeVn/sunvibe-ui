@@ -104,6 +104,14 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
     ).toEqual({});
   });
 
+  it("takes a date and a parcel number in the texts of a space (SV-445 is about its code only)", () => {
+    expect(
+      problems("identification", {
+        [unitKey.space(P1)]: { spaceId: P1, code: "P1", location: "Parcel 01/2026/0101", description: "Seen 01/02/2026 101 m from the gate" },
+      }),
+    ).toEqual({});
+  });
+
   it("refuses a phone number in a note and over-long text", () => {
     expect(problems("identification", { "identification/generalNote": "Owner 0905 123 456" })).toEqual({ "content.generalNote": "phone" });
     expect(problems("parts", { "parts/accessRoute": plain("VALUE", "x".repeat(1001)) })).toEqual({ "content.accessRoute.value": "tooLong" });

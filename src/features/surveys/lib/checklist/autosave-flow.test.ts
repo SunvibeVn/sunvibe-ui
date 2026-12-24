@@ -515,3 +515,23 @@ describe("an observation without an answer (survey-checklist BR-16, AS-D2)", () 
     expect(plan).toMatchObject({ kind: "invalid", problems: { "content.accessRestrictions.value.noneObserved": "required" } });
   });
 });
+
+describe("codes of spaces that were stored earlier (survey-checklist US-1 AC-3, amendment SV-445)", () => {
+  const withCodes = (...codes: string[]) =>
+    stored((content) => codes.forEach((code, index) => Object.assign(content.identification.spaces?.[index] ?? {}, { code })));
+
+  it.each([
+    ["Toà A", "Tòa A"],
+    ["-", "01/2026/0101"],
+  ])("anotherGroup_isSavedWhateverTheStoredCodesAre: %j, %j", (one, two) => {
+    const group = at("dimensions", { [NOTE_1]: "Two rooms" }, { view: withCodes(one, two) });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "send" });
+    expect(sentKeys(automaticPlan(group, NOW))).toEqual([NOTE_1]);
+  });
+
+  it("aCode_isSentAsTyped: only the spaces around it go", () => {
+    const edits = { [unitKey.space(P2)]: { spaceId: P2, code: " Nhà  Đôi ", location: "Floor 2", description: null } };
+    const plan = pressedPlan(at("identification", edits), null);
+    expect(plan).toMatchObject({ kind: "send", save: { body: { content: { spaces: [{ code: "P1" }, { code: "Nhà  Đôi" }] } } } });
+  });
+});
