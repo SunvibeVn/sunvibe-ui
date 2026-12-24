@@ -189,6 +189,24 @@ describe("SearchTargetProvider", () => {
     expect(steps).toHaveLength(2);
   });
 
+  it("searchTargetProvider_wardTickedWhileWaiting_staysWhenTheAddressDoes", async () => {
+    // listing-search E07-S9 spec 3.7: the wards take the applied ones when the applied address changes, and an inverted
+    // pair changes none; the amounts take theirs when the answer shows.
+    const applied = appliedOf({ province: DA_NANG });
+    const steps = open(applied);
+    type("Từ", "9.000.000");
+    type("Đến", "1.000.000");
+    await apply();
+    // Awaited: after a synchronous `act` during a wait, the test's React never shows the answer.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("checkbox", { name: "Phường Hải Châu" }));
+    });
+    await act(async () => steps[0].answer(applied));
+
+    expect((screen.getByRole("checkbox", { name: "Phường Hải Châu" }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("textbox", { name: "Từ" }) as HTMLInputElement).value).toBe("");
+  });
+
   it("searchTargetProvider_typedRentNotApplied_sortLeavesItOut", async () => {
     const steps = open(appliedOf({ province: DA_NANG, rentFrom: 2_000_000 }));
 

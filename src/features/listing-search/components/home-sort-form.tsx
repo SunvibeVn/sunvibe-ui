@@ -43,8 +43,9 @@ export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disab
   }
   const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
     setOrder(orderOf(chosen));
-    // After the commit, as in the search page's order form, whose provider is hydrated in the same commit.
-    queueMicrotask(() => element.requestSubmit());
+    // At once, while the box still holds the choice: the answer of an early "Tìm kiếm" may show next, and resets the box.
+    // The page's provider is hydrated before this list, so it knows that search and keeps this one.
+    element.requestSubmit();
   });
   const names: Record<SearchOrder, string> = {
     latest: s("home.sortLatest"),

@@ -868,15 +868,27 @@ test.describe("the search page on a production build with a stub API (listing-se
     await expectHydrated(order);
     await page.getByLabel("Từ", { exact: true }).fill("9000000");
     await page.getByLabel("Đến", { exact: true }).fill("5000000");
+    const releasePair = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.has("rent-from"));
     await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    // A ward ticked while the pair waits has not been sent: it stays, and the two amounts go (spec 3.7).
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    await ward.check();
+    releasePair();
     await expect(page.getByText(RENT_IGNORED, { exact: true }), "the second entry").toBeVisible(SETTLE);
+    await expect(page.getByLabel("Từ", { exact: true }), "the amount").toHaveValue("");
+    await expect(ward, "the ward").toBeChecked();
 
     const release = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.get("sort") === "rent-desc");
     await order.selectOption("rent-desc");
     await page.goBack();
     await expect(page, "the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
     await expect(order, "the order").toHaveValue("", SETTLE);
+
+    // The late answer of the dropped sort changes nothing.
+    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE).catch(() => null);
     release();
+    await late;
+    expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["?province=48", ""]);
   });
 
   test("listingSearchBuild_checkedWard_inViewPageNotScrolled (S9-AC-24; SV-391 item 6)", async ({ page }) => {

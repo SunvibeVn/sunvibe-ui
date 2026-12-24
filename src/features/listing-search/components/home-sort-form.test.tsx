@@ -8,6 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
 
 import { chooseAsBrowser, openServerHtml } from "./early-choice.test-support";
+import { useHomeSearch } from "./home-search-context";
 import { HomeSortForm } from "./home-sort-form";
 import { inHomePage } from "./home-search.test-support";
 import { HomeSummaryProvider } from "./home-summary-provider";
@@ -21,16 +22,27 @@ function sortSelect(): HTMLSelectElement {
   return screen.getByRole("combobox", { name: "Sắp xếp:" }) as HTMLSelectElement;
 }
 
-/** Opens an answer in the block of `HeldBlock`: a step's own, or the one of before on Back. */
+/** Opens an answer on `HeldPage`: a step's own, or the one of before on Back. */
 let show: (answer: Promise<HomeSearch>) => void = () => {};
 
-/** The box as the home block holds it: it stays on the page while a step waits for its answer. */
-function HeldBlock({ first, disabled = false }: { first: HomeSearch; disabled?: boolean }) {
+/**
+ * The box as the home page holds it: it stays on the page while a step waits for its answer, and it is in the list's
+ * Suspense hole, hydrated after the page around it, with the list's status sentence, which changes the page's context in
+ * the commit that hydrates the list.
+ */
+function HeldPage({ first, disabled = false }: { first: HomeSearch; disabled?: boolean }) {
   const [step, setStep] = useState<Promise<HomeSearch> | null>(null);
   useEffect(() => {
     show = setStep;
   }, []);
-  return <HomeSortForm applied={step === null ? first : use(step)} disabled={disabled} />;
+  const applied = step === null ? first : use(step);
+  return (
+    <Suspense fallback={null}>
+      <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
+        <HomeSortForm applied={applied} disabled={disabled} />
+      </HomeSummaryProvider>
+    </Suspense>
+  );
 }
 
 /** Each `push` opens a step that waits. */
@@ -86,13 +98,7 @@ describe("HomeSortForm", () => {
     // Back ends the wait with the search of before.
     const first: HomeSearch = { ...APPLIED, order: "latest" };
     holdSteps();
-    render(
-      inHomePage(
-        <Suspense fallback={null}>
-          <HeldBlock first={first} />
-        </Suspense>,
-      ),
-    );
+    render(inHomePage(<HeldPage first={first} />));
 
     await act(async () => {
       fireEvent.change(sortSelect(), { target: { value: "rent-asc" } });
@@ -103,22 +109,12 @@ describe("HomeSortForm", () => {
     expect(sortSelect().value).toBe("");
   });
 
-  // The order box as the home block holds it: in the list's Suspense hole, with the list's status sentence, which changes
-  // the page's context in the commit that hydrates the list.
   describe("a choice made before the page's scripts ran", () => {
     const FIRST: HomeSearch = { area: null, range: null, order: "latest", page: 1 };
     let opened: ReturnType<typeof openServerHtml>;
     const open = (applied: HomeSearch, disabled = false) => {
       holdSteps();
-      opened = openServerHtml(() =>
-        inHomePage(
-          <Suspense fallback={null}>
-            <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
-              <HeldBlock first={applied} disabled={disabled} />
-            </HomeSummaryProvider>
-          </Suspense>,
-        ),
-      );
+      opened = openServerHtml(() => inHomePage(<HeldPage first={applied} disabled={disabled} />));
     };
     afterEach(() => {
       vi.restoreAllMocks();
@@ -143,6 +139,42 @@ describe("HomeSortForm", () => {
       await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(router.push.mock.calls).toEqual([["/?sort=rent-desc", { scroll: false }]]);
+      expect(sortSelect().value).toBe("rent-desc");
+    });
+
+    it("homeSortForm_searchAnsweredRightAfterTheList_orderKept: a wait may end in the moment after the list is hydrated", async () => {
+      // Whatever the form would leave for that moment runs after the answer here.
+      const later: Array<() => void> = [];
+      vi.stubGlobal("queueMicrotask", (callback: () => void) => later.push(callback));
+      let search: () => void = () => {};
+      function Search() {
+        const steps = useHomeSearch();
+        useEffect(() => {
+          search = () => {
+            const boxes = new FormData();
+            boxes.set("range", "range2");
+            steps.search(boxes, FIRST);
+          };
+        });
+        return null;
+      }
+      const answers: Array<(applied: HomeSearch) => void> = [];
+      router.push.mockImplementation(() => show(new Promise((resolve) => answers.push(resolve))));
+      opened = openServerHtml(() =>
+        inHomePage(
+          <>
+            <Search />
+            <HeldPage first={FIRST} />
+          </>,
+        ),
+      );
+      chooseAsBrowser(sortSelect(), "rent-desc");
+      await opened.hydrate();
+      await act(async () => search());
+      await act(async () => answers.at(-1)?.({ ...FIRST, range: "range2", order: router.push.mock.lastCall?.[0].includes("sort") ? "rent-desc" : "latest" }));
+      await act(async () => later.forEach((callback) => callback()));
+
+      expect(router.push.mock.lastCall?.[0]).toBe("/?rent-from=5000000&rent-to=7999999&sort=rent-desc");
       expect(sortSelect().value).toBe("rent-desc");
     });
 

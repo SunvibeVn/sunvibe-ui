@@ -38,8 +38,9 @@ function scrollToFirstChecked(box: HTMLUListElement) {
  * `router.push`, the typed amounts with it, sent through the page's search target: while a search sent from the page
  * has no answer, the order is that search's (spec 3.7 "Two quick choices"). The form is fully controlled, so React's
  * reset after the action keeps what was chosen while the next page opens. The form stays in place across searches:
- * when the address of the applied values changes, or the wait for a search sent from the page ends (its answer shows,
- * or Back drops it), it takes the applied province, wards and amounts, so a dropped or left-out value never stays.
+ * when the address of the applied values changes, it takes the new province, wards and amounts; when the wait for a
+ * search sent from the page ends (its answer shows, or Back drops it), it takes the applied province and amounts, so a
+ * dropped or left-out value never stays.
  * A choice made before the page's scripts ran counts once they have run: a province searches at once, wards and amounts
  * stay for "Áp dụng" (E07S9-D7). The ward box opens scrolled to the first checked ward. A browser takes the focus from
  * "Áp dụng" while its search opens (the button is disabled then), so the form gives it back once the search is over,
@@ -73,10 +74,11 @@ export function SearchFilterForm({
   if (shownAddress !== address || shownWaiting !== target.waiting) {
     setShownAddress(address);
     setShownWaiting(target.waiting);
-    // A new applied address, or the end of the wait for a search sent from the page.
+    // The wards with a new applied address only: one ticked during a wait has not been sent, and stays.
+    if (shownAddress !== address) setChecked(applied.wards.map((ward) => ward.code));
+    // The rest at the end of the wait for a search sent from the page, too.
     if (shownAddress !== address || !target.waiting) {
       setProvince(appliedProvince);
-      setChecked(applied.wards.map((ward) => ward.code));
       setRentFrom(rentFieldText(applied.rentFrom));
       setRentTo(rentFieldText(applied.rentTo));
     }
