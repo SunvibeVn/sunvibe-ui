@@ -1,6 +1,6 @@
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
-import { type ChecklistProblems, type ChecklistRules, checkGroupInput } from "../../schemas/checklist";
+import { type ChecklistProblems, type ChecklistRules, checkGroupInput, startedNumberPaths } from "../../schemas/checklist";
 import type {
   ChecklistContent,
   ChecklistCorrectionInput,
@@ -14,6 +14,7 @@ import { otherGroupVersions } from "./answer-merge";
 import type { ChecklistDraft, SentEdits } from "./checklist-draft";
 import { cascadeReasons, contextOf, type CorrectionReason, correctionReasons, g1Cascades, recordedUnder } from "./correction-rule";
 import { type GroupContext, type GroupEdits, inputOfContent, saveBody, toGroupInput, type UnitValue, unitsOfInput } from "./group-input";
+import { statedAsStored } from "./receiver-options";
 import { sameUnit } from "./unit-equality";
 import { unitPath } from "./unit-path";
 import { parseUnitKey, unitKey } from "./units";
@@ -51,7 +52,7 @@ export type PressedPlan<G extends ChecklistGroupPath> =
   | { kind: "send"; save: SavePlan; input: ChecklistInput[G] };
 
 /** Why edits wait for the person, in the order in which the page says it (autosave spec, section 5). */
-const HELD_ORDER = ["correction", "cascade", "risks", "group", "invalid", "other"] as const;
+const HELD_ORDER = ["correction", "cascade", "risks", "group", "invalid", "number", "other"] as const;
 export type HeldReason = (typeof HELD_ORDER)[number];
 export type Held = { reason: HeldReason; count: number };
 
@@ -67,11 +68,11 @@ function groupOf<G extends ChecklistGroupPath>({ group, view, rules }: GroupAtHa
   return {
     stored,
     inputWith,
-    /** The page's checks; units left as stored keep their receiver and relay basis (A-18). */
+    /** The page's checks; a statement or fix report left as stored keeps its receiver and relay basis (A-18). */
     problemsOf(input: ChecklistInput[G]): ChecklistProblems {
       const unchangedPaths = new Set<string>();
       for (const [key, value] of unitsOfInput(group, input)) {
-        if (!stored.has(key) || !sameUnit(stored.get(key), value)) continue;
+        if (!statedAsStored(stored.get(key), value)) continue;
         const path = unitPath(group, input, key);
         if (path !== null) unchangedPaths.add(path);
       }
@@ -197,11 +198,15 @@ export function automaticPlan<G extends ChecklistGroupPath>(
   const { owners, orphan } = ownersOf(group, input, Object.keys(going), Object.keys(page.problemsOf(input)));
   if (orphan) hold("group", () => true);
   hold("invalid", (key) => owners.has(key));
+  // A number that is still being typed waits as a complete one does. A text left as stored holds back no other edit.
+  const complete = page.inputWith(going);
+  const started = ownersOf(group, complete, Object.keys(going), startedNumberPaths(group, complete, rules)).owners;
+  hold("number", (key) => started.has(key));
   holdOnAProblem();
 
   const checked = Object.keys(going).length;
   if (gate.focused && !gate.leaving) {
-    hold("other", (key, value) => recordedUnder(key, value, rules.viewerUserId, view.visit) !== null);
+    hold("other", (key, value) => recordedUnder(key, value, rules.viewerUserId, view.visit, page.stored.get(key)) !== null);
   }
   if (group === "safety") {
     if (risksWithoutAChoice(edits, page.stored, page.inputWith(edits) as ChecklistInput["safety"])) {

@@ -35,12 +35,20 @@ function panelCopy(mode: Mode | undefined): { title: string; text: string } {
   return mode === AUTH_ROUTES.login ? LOG_IN_ONLY : WELCOME;
 }
 
+/** The switch stands on the pages that have a mode, while the build has sign-up open. */
+function hasSwitch(mode: Mode | undefined): mode is Mode {
+  return mode !== undefined && publicEnv.signUpOpen;
+}
+
 /** Title and copy in the brand panel. Falls back to a generic welcome on other auth pages. */
 export function AuthPanelCopy() {
-  const copy = panelCopy(useMode());
+  const mode = useMode();
+  const copy = panelCopy(mode);
 
   return (
-    <div>
+    // The floating switch reaches 50px into the panel at `lg`, whose own padding is 48px: 20px more keeps the copy clear of
+    // it (SV-383).
+    <div className={hasSwitch(mode) ? "lg:pr-5" : undefined}>
       <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{copy.title}</h2>
       <p className="mt-2 max-w-xs text-sm leading-relaxed text-ink-muted">{copy.text}</p>
     </div>
@@ -53,7 +61,7 @@ export function AuthPanelCopy() {
  */
 export function AuthModeSwitch({ className = "" }: { className?: string }) {
   const mode = useMode();
-  if (!mode || !publicEnv.signUpOpen) return null;
+  if (!hasSwitch(mode)) return null;
 
   const items = [
     { href: AUTH_ROUTES.login, label: "LOG IN", value: AUTH_ROUTES.login },

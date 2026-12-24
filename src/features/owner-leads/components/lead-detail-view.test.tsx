@@ -310,6 +310,7 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
 const LEAD_FORMS = Object.keys({
   activity: 0,
   entryStatus: 0,
+  entryCallBack: 0,
   duplicate: 0,
   noteKey: 0,
   assignNote: 0,
@@ -685,5 +686,53 @@ describe("LeadDetailView, the notice of a read that failed (SV-158)", { timeout:
     await waitFor(() => expect(document.activeElement).toBe(focusTarget()));
     expect(focusTarget()).not.toBeNull();
     expect(screen.queryByRole("button", { name: en.OwnerLeads.errors.retry })).toBeNull();
+  });
+});
+
+describe("LeadDetailView, the call-back in the Lead block (acquisition-owner-lead-queue-ui DS-4, PD-5)", { timeout: 40_000 }, () => {
+  const block = () => within(screen.getByRole("region", { name: en.OwnerLeads.detail.title }));
+  const json = (status: number, body: unknown) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+  const leadWith = (nextActionAt: string | null, version = 1) => ({ id: LEAD, version, status: "CONTACTED", assignedUserId: USER, nextActionAt });
+  const answerWith = (nextActionAt: string | null) => {
+    server.override = (method, path) => {
+      if (path.endsWith(`/owner-leads/${LEAD}`)) return json(200, { ...leadWith(nextActionAt), requestCode: "SV-E2EA-AA2N", activities: [] });
+      if (method !== "POST" || !path.endsWith("/activities")) return null;
+      const activity = { type: "NOTE_ADDED", occurredAt: "2026-12-24T01:00:00Z", note: "called", actorUserId: USER, nextActionAt: "2099-01-01T03:00:00Z" };
+      return json(201, { activity, lead: leadWith("2099-01-01T03:00:00Z", 2) });
+    };
+  };
+
+  it("leadBlock_callBack_shownWithOverdue", async () => {
+    answerWith("2026-12-01T02:00:00Z");
+    const { unmount } = await openLead();
+    expect(block().getByText("Call back").nextElementSibling?.textContent).toContain("01/12/2026 09:00");
+    expect(block().getByText("Overdue")).toBeTruthy();
+    unmount();
+
+    answerWith("2099-01-01T02:00:00Z");
+    await openLead();
+    expect(block().getByText("Call back").nextElementSibling?.textContent).toBe("01/01/2099 09:00");
+    expect(block().queryByText("Overdue")).toBeNull();
+  });
+
+  it("leadBlock_withoutCallBack_noEntry", async () => {
+    answerWith(null);
+    await openLead();
+    expect(block().getByText("Created")).toBeTruthy();
+    expect(block().queryByText("Call back")).toBeNull();
+    expect(block().queryByText("Overdue")).toBeNull();
+  });
+
+  it("leadBlock_savedNote_showsTheNewTime", async () => {
+    answerWith("2026-12-01T02:00:00Z");
+    await openLead();
+    await press(document.body, en.OwnerLeads.history.add);
+    fireEvent.change(screen.getByLabelText(en.OwnerLeads.history.activityLabel), { target: { value: "called" } });
+    fireEvent.change(screen.getByLabelText("Call back"), { target: { value: "2099-01-01T10:00" } });
+    await press(document.body, en.OwnerLeads.history.save);
+    await screen.findByText(en.OwnerLeads.history.saved);
+    expect(block().getByText("Call back").nextElementSibling?.textContent).toBe("01/01/2099 10:00");
+    expect(block().queryByText("Overdue")).toBeNull();
   });
 });

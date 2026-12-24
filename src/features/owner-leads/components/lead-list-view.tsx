@@ -59,10 +59,15 @@ const NOTHING_OWNED: OwnedSelection = { of: null, leads: NO_SELECTION };
 /** How a bulk assignment ended, for the user and the list URL current when its answer was handled (P-4). */
 type BulkEnded = { userId: string | null; key: string; end: BulkAssignEnd | BulkAssignRefusal };
 
-async function loadLeads(state: ListState): Promise<ListOutcome<LeadPage, LeadUiError>> {
+/** One answer of the list with the time it came: rows kept after a failed read keep their marks (PD-5). */
+type ReadPage = LeadPage & { readAt: number };
+
+async function loadLeads(state: ListState): Promise<ListOutcome<ReadPage, LeadUiError>> {
   const result = await listLeads(toApiQuery(state));
   const error = toLeadUiError(result);
-  return error === null && result.ok ? { kind: "page", page: result.data } : { kind: "error", error: error ?? { kind: "retry" } };
+  return error === null && result.ok
+    ? { kind: "page", page: { ...result.data, readAt: Date.now() } }
+    : { kind: "error", error: error ?? { kind: "retry" } };
 }
 
 function ListSkeleton() {
@@ -288,7 +293,7 @@ function LeadListContent() {
 }
 
 type ListResultsProps = {
-  page: LeadPage;
+  page: ReadPage;
   state: ListState;
   viewer: Viewer;
   filtered: boolean;
@@ -345,8 +350,8 @@ function ListResults({ page, state, viewer, filtered, selection }: ListResultsPr
 
   return (
     <div className="space-y-4">
-      <LeadTable leads={items} selection={selection} />
-      <LeadCards leads={items} selection={selection} />
+      <LeadTable leads={items} readAt={page.readAt} selection={selection} />
+      <LeadCards leads={items} readAt={page.readAt} selection={selection} />
       <Pagination
         page={state.page}
         totalPages={range.totalPages}

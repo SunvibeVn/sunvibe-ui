@@ -43,6 +43,8 @@ const server = {
   version: 3,
   /** Why the lead was closed; the API gives it with the lead and not in the entry that closed it. */
   closeReason: null as string | null,
+  /** The call-back of the lead, which this person holds. */
+  callBack: undefined as string | undefined,
   /** The History, oldest first. */
   history: [] as LeadActivity[],
   /** False: the API before sunvibe-server #167, with only the POST on the History path. */
@@ -75,7 +77,13 @@ const PAGE = 50;
 
 const json = (status: number, body: unknown = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const summary = () => ({ id: LEAD, status: server.status, version: server.version, lastActivityAt: server.history.at(-1)?.occurredAt });
+const summary = () => ({
+  id: LEAD,
+  status: server.status,
+  version: server.version,
+  lastActivityAt: server.history.at(-1)?.occurredAt,
+  ...(server.callBack !== undefined && { nextActionAt: server.callBack, assignedUserId: USER }),
+});
 
 /** Someone else's entry, or an earlier one of this person. */
 const arrives = (note: string): LeadActivity => {
@@ -148,7 +156,8 @@ async function answer(request: Request): Promise<Response> {
     return json(405, { code: "MALFORMED_REQUEST", message: "Request method 'GET' is not supported" });
   }
   if (pathname.endsWith("/status-changes")) {
-    const { toStatus, reason } = (await request.json()) as { toStatus: LeadStatus; reason?: string };
+    const { toStatus, reason, nextActionAt } = (await request.json()) as { toStatus: LeadStatus; reason?: string; nextActionAt?: string };
+    server.callBack = nextActionAt ?? server.callBack;
     server.history.push({ ...entry(server.history.length + 1), type: "STATUS_CHANGED", note: undefined, fromStatus: server.status, toStatus });
     Object.assign(server, { status: toStatus, version: server.version + 1, closeReason: reason ?? null });
     await server.statusGate;
@@ -213,6 +222,7 @@ beforeEach(() => {
     status: "ON_HOLD",
     version: 3,
     closeReason: null,
+    callBack: undefined,
     history: entries(3),
     pages: true,
     survey: {},
@@ -979,5 +989,86 @@ describe("LeadHistory, a note sent again (SV-245)", { timeout: 60_000 }, () => {
     await screen.findByText(H.saved);
     expect(server.keys[1]).not.toBe(server.keys[0]);
     expect(server.history).toHaveLength(4);
+  });
+});
+
+describe("LeadHistory, the call-back (acquisition-owner-lead-queue-ui DS-D2, DS-D4)", { timeout: 60_000 }, () => {
+  const CHOICE = { userId: USER, leadId: LEAD, form: "entryCallBack" } as const;
+  const field = () => screen.getByLabelText<HTMLInputElement>(H.callBack);
+  const pick = (value: string) => fireEvent.change(field(), { target: { value } });
+
+  it("entry_setsACallBack_saysSo", async () => {
+    server.history[1] = { ...entry(2), nextActionAt: "2026-12-24T02:00:00Z" };
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    // On a line of its own under the text; the text of the entry stays as it is.
+    expect(screen.getByText("Call back: 24/12/2026 09:00")).toBeTruthy();
+    expect(rows()).toEqual([["1", en.OwnerLeads.activity.SUBMITTED], ["2", "note 2Call back: 24/12/2026 09:00"], ["3", "note 3"]]);
+  });
+
+  it("entry_endsACallBack_saysSo", async () => {
+    server.history[2] = { ...entry(3), completedNextActionAt: "2026-12-24T02:00:00.123456Z" };
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.getByText("Call-back of 24/12/2026 09:00 done")).toBeTruthy();
+    expect(rows()[1]).toEqual(["2", "note 2"]);
+  });
+
+  /** Opens the row, chooses a call-back and leaves the page. */
+  const chooseAndLeave = async () => {
+    const { unmount } = await openLead();
+    await press(screen.getByLabelText(H.add));
+    pick("2099-01-02T10:00");
+    unmount();
+  };
+
+  it("keptCallBack_pageOpenedAgain_rowOpens", async () => {
+    server.callBack = "2099-01-01T02:00:00Z";
+    await chooseAndLeave();
+    await openLead();
+    expect(field().value).toBe("2099-01-02T10:00");
+  });
+
+  it("keptCallBack_leadHasAnotherTime_rowStaysShut", async () => {
+    server.callBack = "2099-01-01T02:00:00Z";
+    await chooseAndLeave();
+    server.callBack = "2099-01-05T02:00:00Z";
+    await openLead();
+    expect(screen.getByLabelText(H.add)).toBeTruthy();
+    expect(screen.queryByLabelText(H.callBack)).toBeNull();
+  });
+
+  it("discard_closedLead_forgetsTheCallBack", async () => {
+    const { unmount } = await openLead();
+    await typeEntry("called, no answer");
+    pick("2099-01-02T10:00");
+    unmount();
+    server.status = "REJECTED";
+    await openLead();
+    expect(tabDrafts.get(CHOICE)).toBeDefined();
+    await press(await screen.findByText(H.discardDraft, { selector: "button" }));
+    expect(tabDrafts.get(CHOICE)).toBeUndefined();
+  });
+
+  it("lateStatusAnswer_newerCallBack_isKept", async () => {
+    const { unmount } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    let answerStatus = (): void => undefined;
+    server.statusGate = new Promise<void>((resolve) => (answerStatus = resolve));
+    await typeEntry("called");
+    pick("2099-01-02T10:00");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await waitFor(() => expect(server.status).toBe("CONTACTED"));
+    unmount();
+    await openLead();
+    pick("2099-01-03T10:00");
+    const newer = tabDrafts.get(CHOICE);
+    expect(newer).toContain("2099-01-03T10:00");
+    server.reads = [];
+    await act(async () => answerStatus());
+    await waitFor(() => expect(server.reads).toContain("lead"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(tabDrafts.get(CHOICE)).toBe(newer);
   });
 });

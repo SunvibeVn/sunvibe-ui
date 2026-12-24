@@ -53,6 +53,14 @@ describe("mergeNoteResult (C-36: the 201 body updates the page, no reload)", () 
     expect(twice.activities).toHaveLength(2);
   });
 
+  it("merge_entriesWithDifferentEndedTimes_areTwo", () => {
+    const ended = { ...noteActivity, completedNextActionAt: "2026-10-18T02:00:00Z" };
+    const once = mergeNoteResult(detail, { activity: noteActivity, lead });
+    expect(mergeNoteResult(once, { activity: ended, lead }).activities).toEqual([submitted, noteActivity, ended]);
+    // The API writes null where an older entry of the page has no such field.
+    expect(mergeNoteResult(once, { activity: { ...noteActivity, completedNextActionAt: null }, lead }).activities).toHaveLength(2);
+  });
+
   it("copes with a body without activity or lead", () => {
     expect(mergeNoteResult(detail, {} as LeadNoteResult)).toEqual(detail);
   });

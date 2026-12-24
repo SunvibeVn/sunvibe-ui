@@ -389,6 +389,19 @@ describe("under whose name a value is recorded (survey-checklist AS-D5, the serv
     expect(under(unitKey.hazard("H1"), fixReport("2026-10-21", B, "Welded"))).toBe(A);
   });
 
+  it("recordedUnder_fixReportSomeoneElseHeard_isTheReceiver_alsoForThePerformer", () => {
+    const report = fixReport("2026-10-21", B, "Welded");
+    const by = (stored: unknown, value: unknown = report) => recordedUnder(unitKey.hazard("H1"), value, A, VISIT, stored);
+    expect(by(undefined)).toBe(B);
+    expect(by(hazard())).toBe(B);
+    expect(by(fixReport("2026-10-20", B, "Welded"))).toBe(B);
+    expect(by(report, { ...report, relayBasis: "Her message" })).toBe(B);
+    // The report stays as it was, or A heard it: the performer's own.
+    expect(by(report, { ...report, description: "Loose rail on the stairs" })).toBeNull();
+    expect(by(hazard(), fixReport("2026-10-21", A, "Welded"))).toBeNull();
+    expect(by(hazard(), hazard({ severity: "MINOR" }))).toBeNull();
+  });
+
   it("recordedUnder_noteOwnerFormClearedOrRemoved_isNobody", () => {
     expect(under(unitKey.spaceField("dimensions", P1, "layoutNote"), "Two rooms")).toBeNull();
     expect(under("identification/generalNote", "Gate is red")).toBeNull();

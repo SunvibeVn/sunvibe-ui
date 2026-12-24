@@ -60,6 +60,7 @@ export const READINESS_REASON_LABEL: Record<ReadinessReason, IntakeKey> = {
   EVIDENCE_HELD: "readiness.reasons.EVIDENCE_HELD",
   OWNER_NOT_CONFIRMED: "readiness.reasons.OWNER_NOT_CONFIRMED",
   OWNER_NOT_ELIGIBLE: "readiness.reasons.OWNER_NOT_ELIGIBLE",
+  OWNER_RECHECK_REQUIRED: "readiness.reasons.OWNER_RECHECK_REQUIRED",
   RESTRICTED: "readiness.reasons.RESTRICTED",
   DUPLICATE: "readiness.reasons.DUPLICATE",
   REJECTED: "readiness.reasons.REJECTED",

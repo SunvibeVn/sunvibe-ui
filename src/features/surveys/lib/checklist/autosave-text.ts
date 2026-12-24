@@ -8,6 +8,7 @@ const HELD_KEY = {
   risks: "checklist.panel.heldRisks",
   group: "checklist.panel.heldGroup",
   invalid: "checklist.panel.heldInvalid",
+  number: "checklist.panel.heldNumber",
   other: "checklist.panel.heldOther",
 } as const satisfies Record<HeldReason, OwnerLeadsKey>;
 

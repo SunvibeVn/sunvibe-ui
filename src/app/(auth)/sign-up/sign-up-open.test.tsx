@@ -11,6 +11,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { resolveServerTree } from "../auth-page.test-support";
+// Read once here, outside the time of a test: the pages bring in the forms and their packages (SV-404). Each test still
+// loads its page anew after resetModules, with its own build settings.
+import "./page";
+import "./phone/page";
 
 const props = { searchParams: Promise.resolve({}), params: Promise.resolve({}) };
 

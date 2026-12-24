@@ -6,7 +6,7 @@ import { useId } from "react";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 
-import { needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
+import { enteredBy, needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
 import { problemsUnder, unitPath } from "../../lib/checklist/unit-path";
 import type { ChecklistProblems } from "../../schemas/checklist";
 import { SurveyTextField } from "../survey/survey-text-field";
@@ -38,7 +38,8 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
   const rel = problemsUnder(problems, unitPath(panel.group, panel.input, unitKey));
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
-  const receiverError = error("receivedByUserId") ?? (needsRelayBasis(stored, item, userId) ? undefined : error("relayBasis", "text", 500));
+  const relayNeeded = needsRelayBasis(stored, item, userId, enteredBy(panel.metas.get(unitKey), userId));
+  const receiverError = error("receivedByUserId") ?? (relayNeeded ? undefined : error("relayBasis", "text", 500));
   const set = (patch: Partial<Item>) => panel.setUnit(unitKey, { ...item, ...patch });
   return (
     <div className="space-y-3">
@@ -110,7 +111,7 @@ export function ItemControl({ panel, unitKey, problems }: { panel: Panel; unitKe
               ))}
             </Select>
           </FormField>
-          {needsRelayBasis(stored, item, userId) && (
+          {relayNeeded && (
             <SurveyTextField
               id={`${id}-relay`}
               label={t("checklist.receiver.relay")}

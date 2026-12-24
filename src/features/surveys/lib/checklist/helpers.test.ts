@@ -24,6 +24,13 @@ describe("unitText (read-only values, compare view, preview)", () => {
     expect(unitText("kitchen", { state: "NOT_APPLICABLE", value: null, naReason: "No kitchen" }, t)).toBe("Not applicable: No kitchen");
   });
 
+  it("reads an observation without an answer as not checked", () => {
+    const observed = (value: unknown) => unitText("accessRestrictions", { state: "VALUE", value, naReason: null }, t);
+    expect(observed({ noneObserved: null, note: null })).toBe("Not checked");
+    expect(observed({ noneObserved: true, note: null })).toBe("None seen");
+    expect(observed({ noneObserved: false, note: "Gate closes at 23:00" })).toBe("Gate closes at 23:00");
+  });
+
   it("reads each kind of value", () => {
     expect(unitText("area", sourced("VALUE", 35.5, "MEASURED"), t)).toBe("35.5 m2");
     expect(unitText("bedrooms", sourced("VALUE", 2, "OBSERVED_ON_SITE"), t)).toBe("2");

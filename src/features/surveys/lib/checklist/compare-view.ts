@@ -1,6 +1,8 @@
 import type { OwnerLeadsKey, OwnerLeadsTranslate } from "@/features/lead-shared";
 
 import type { DroppedEdit } from "./checklist-draft";
+import { relayOf } from "./receiver-options";
+import { sameUnit } from "./unit-equality";
 import { fieldOfKey, parseUnitKey, spaceOfUnit } from "./units";
 import { unitText } from "./value-text";
 
@@ -73,16 +75,24 @@ export function anyUnitText(key: string, value: unknown, t: OwnerLeadsTranslate,
   }
 }
 
-/** The items of "Not kept: ...", each with the space it was typed for. */
+/** `text` with what "How it reached you" says, when it says something. */
+const withRelay = (text: string, relay: string | null | undefined, t: OwnerLeadsTranslate) =>
+  relay?.trim() ? t("checklist.values.withNote", { value: `${text} · ${t("checklist.receiver.relay")}`, note: relay }) : text;
+
+/**
+ * The items of "Not kept: ...", each with the space it was typed for and the text that alone was not kept. With such a
+ * text each stands on its own line: the text can hold a comma, and it is there to be copied.
+ */
 export function notKeptText(dropped: readonly DroppedEdit[], codes: ReadonlyMap<string, string>, t: OwnerLeadsTranslate): string {
-  return dropped.map(({ key, spaceId }) => unitLabel(key, codes, t, spaceId)).join(", ");
+  return dropped.map(({ key, spaceId, relay }) => withRelay(unitLabel(key, codes, t, spaceId), relay, t)).join(dropped.some(({ relay }) => relay) ? "\n" : ", ");
 }
 
 export type CompareRow = { key: string; label: string; savedNow: string; yours: string };
 
 /**
  * One row per edited unit: the value saved now (the newer read) and the user's edit (W16-27). An entry that stands under
- * another space on each side names the space beside each value.
+ * another space on each side names the space beside each value. Two different texts on how a statement reached the person
+ * are shown on both sides: they may be the only difference.
  */
 export function compareRows(
   edits: Readonly<Record<string, unknown>>,
@@ -92,8 +102,10 @@ export function compareRows(
 ): CompareRow[] {
   return Object.entries(edits).map(([key, value]) => {
     const saved = stored.get(key) ?? undefined;
-    const savedNow = anyUnitText(key, stored.has(key) ? stored.get(key) : undefined, t, "nothing");
-    const yours = anyUnitText(key, value, t, "removed");
+    const relayDiffers = !sameUnit(relayOf(saved), relayOf(value));
+    const said = (text: string, unit: unknown) => (relayDiffers ? withRelay(text, relayOf(unit), t) : text);
+    const savedNow = said(anyUnitText(key, stored.has(key) ? stored.get(key) : undefined, t, "nothing"), saved);
+    const yours = said(anyUnitText(key, value, t, "removed"), value);
     const savedIn = spaceOfUnit(key, saved);
     const typedIn = spaceOfUnit(key, value);
     if (saved !== undefined && value !== null && savedIn !== typedIn) {
