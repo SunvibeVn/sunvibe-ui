@@ -192,7 +192,9 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     let unit: Record<string, unknown> = stored;
     let typed: TypedRelay | undefined;
     return (patch: Record<string, unknown>, storedNow = stored) => {
-      ({ unit, typed } = settleRelay({ ...unit, ...patch }, storedNow, viewer, typed));
+      // Without an edit the unit on screen is the stored one.
+      const current = unit === stored ? storedNow : unit;
+      ({ unit, typed } = settleRelay({ ...unit, ...patch }, storedNow, viewer, typed, { current, mine: false }));
       return unit;
     };
   }
@@ -208,11 +210,11 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     expect(edit({ confirmedOn: "2026-10-24" })).toEqual({ ...HEARD, value: 36, confirmedOn: "2026-10-24", relayBasis: text });
   });
 
-  it("relay_nothingTyped_startsFromTheStoredText", () => {
+  it("relay_nothingTyped_opensEmpty", () => {
     const edit = editing(HEARD, A);
     edit({ value: 35 });
     expect(edit({ value: 3 })).toBe(HEARD);
-    expect(edit({ value: 36 })).toEqual({ ...HEARD, value: 36 });
+    expect(edit({ value: 36 })).toEqual({ ...HEARD, value: 36, relayBasis: null });
   });
 
   it("relay_anotherStatementStoredMeanwhile_forgetsTheTypedText", () => {
@@ -220,7 +222,7 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     edit({ value: 35, relayBasis: "Her message" });
     edit({ value: 3 });
     const newer = { ...HEARD, confirmedOn: "2026-10-23", relayBasis: "A visit" };
-    expect(edit({ ...newer, value: 4 }, newer)).toEqual({ ...newer, value: 4 });
+    expect(edit({ ...newer, value: 4 }, newer)).toEqual({ ...newer, value: 4, relayBasis: null });
   });
 
   it("relay_anotherSourceInBetween_forgetsTheTypedText", () => {
@@ -228,7 +230,7 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     edit({ value: 35, relayBasis: "Her message" });
     edit({ value: 3 });
     edit({ source: "OBSERVED_ON_SITE", confirmedOn: null, receivedByUserId: null, relayBasis: null });
-    expect(edit({ ...HEARD, value: 4 })).toEqual({ ...HEARD, value: 4 });
+    expect(edit({ ...HEARD, value: 4 })).toEqual({ ...HEARD, value: 4, relayBasis: null });
   });
 
   it("relay_receiverChangedAndPutBack_givesTheStoredUnit", () => {
@@ -249,7 +251,7 @@ describe("withRelayRule (A-18: a changed statement the viewer heard keeps no rel
     const edit = editing(HEARD, B);
     expect(edit({ value: 35 })).toEqual({ ...HEARD, value: 35, relayBasis: null });
     expect(edit({ value: 3 })).toBe(HEARD);
-    expect(edit({ receivedByUserId: C })).toEqual({ ...HEARD, receivedByUserId: C });
+    expect(edit({ receivedByUserId: C })).toEqual({ ...HEARD, receivedByUserId: C, relayBasis: null });
   });
 
   it("relay_newStatementSomeoneElseHeard_keepsWhatWasTyped", () => {

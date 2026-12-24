@@ -1,8 +1,9 @@
-import type { ChecklistStaffMember } from "../../types";
+import type { ChecklistStaffMember, ChecklistUnitMeta } from "../../types";
 import { sameUnit } from "./unit-equality";
 
 // Who heard the owner (survey-checklist BR-21, BR-25, A-25): the receiver is picked from the lead's staff only, with
-// "Me" as one option and nothing preselected; "How it reached you" is asked when someone else heard it.
+// "Me" as one option and nothing preselected; "How it reached you" is asked when someone else heard it. When its box is open and what stands in it: W16-45 with
+// the amendment of 2026-12-24.
 
 export type ReceiverOption = { userId: string; me: boolean; name: string | null };
 
@@ -22,12 +23,17 @@ type Statement = {
   relayBasis?: string | null;
 };
 
+const isReport = (unit: unknown) => (unit as Statement | null | undefined)?.status === "OWNER_REPORTED_FIXED";
+
+/** The facts of an owner's fix report. The risk's description, severity, space and link are not the owner's words. */
+const REPORT_FACTS = ["status", "ownerReportedOn", "receivedByUserId", "statusNote"];
+
 /** The unit's owner statement or owner fix report without its relay basis, or null when it holds neither. */
 function statementOf(unit: unknown): Record<string, unknown> | null {
   if (unit === null || typeof unit !== "object") return null;
   const value = unit as Statement & Record<string, unknown>;
-  const owner = value.source === "OWNER_STATED" || value.status === "OWNER_REPORTED_FIXED";
-  if (!owner) return null;
+  if (isReport(value)) return Object.fromEntries(REPORT_FACTS.map((fact) => [fact, value[fact] ?? null]));
+  if (value.source !== "OWNER_STATED") return null;
   const rest = { ...value };
   delete rest.relayBasis;
   return rest;
@@ -42,54 +48,70 @@ export function sameStatement(a: unknown, b: unknown): boolean {
 /** "How it reached you" of a unit; null for none. */
 export const relayOf = (unit: unknown): string | null => (unit as Statement | null | undefined)?.relayBasis ?? null;
 
+/** True when `unit` says what the stored statement or fix report says, and how it reached the person, too. */
+export const statedAsStored = (stored: unknown, unit: unknown): boolean =>
+  sameStatement(stored, unit) && sameUnit(relayOf(stored), relayOf(unit));
+
+/** True when the stored unit names `userId` as the one who entered it; what a tab remembers never counts. */
+export const enteredBy = (meta: ChecklistUnitMeta | null | undefined, userId: string | null): boolean =>
+  userId !== null && meta?.enteredByUserId === userId;
+
 /**
- * True exactly when the user creates or changes an owner statement or fix report that names someone else as the
- * receiver (A-18, W16-45); an unchanged unit keeps its stored line and asks nothing.
+ * True when "How it reached you" is open: the user creates or changes an owner statement or fix report that names
+ * someone else as the receiver (A-18), or goes on with the text of one that is `mine` (they entered the stored one).
+ * Another person's unchanged one is a line and asks nothing (W16-45).
  */
-export function needsRelayBasis(stored: unknown, next: unknown, viewerUserId: string): boolean {
+export function needsRelayBasis(stored: unknown, next: unknown, viewerUserId: string, mine = false): boolean {
   if (statementOf(next) === null) return false;
   const receiver = (next as Statement).receivedByUserId;
   if (!receiver || receiver === viewerUserId) return false;
-  return !sameStatement(stored, next);
+  return !sameStatement(stored, next) || (mine && Boolean(relayOf(stored)?.trim()));
 }
 
 /**
  * A created or changed owner statement or fix report heard by the viewer keeps no relay basis (A-18: null when the
- * receiver is the caller). One put back to the stored statement is no edit, whoever heard it: the stored unit comes
- * back with its relay basis. A changed one that someone else heard keeps what was typed.
+ * receiver is the caller). One put back to the stored statement gets its relay basis back, whoever heard it, and is the
+ * stored unit when nothing else of it changed. Only a text typed in the open box of a statement that is `mine` stays;
+ * null is a box that nobody typed in, "" one that the person emptied.
  */
-export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string): U {
+export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string, mine = false): U {
   if (statementOf(next) === null) return next;
-  const unit = next as Statement;
-  const storedRelay = statementOf(stored) === null ? undefined : ((stored as Statement).relayBasis ?? null);
-  if (storedRelay !== undefined && sameUnit(stored, { ...unit, relayBasis: storedRelay })) return stored as U;
-  if (unit.receivedByUserId !== viewerUserId || !unit.relayBasis) return next;
-  return { ...unit, relayBasis: null } as U;
+  if (sameStatement(stored, next)) {
+    const typed = relayOf(next) !== null && needsRelayBasis(stored, next, viewerUserId, mine);
+    const unit = typed ? next : { ...next, relayBasis: relayOf(stored) };
+    return sameUnit(stored, unit) ? (stored as U) : unit;
+  }
+  const { receivedByUserId, relayBasis } = next as Statement;
+  return receivedByUserId === viewerUserId && relayBasis ? { ...next, relayBasis: null } : next;
 }
 
 /** What a person typed at "How it reached you" for a statement that is put back to `stored` for now. */
-export type TypedRelay = { stored: unknown; relayBasis: string | null };
+export type TypedRelay = { stored: unknown; relayBasis: string };
 
 /**
- * `withRelayRule` for one edit after another. An edit can pass through the stored value on its way (36 to 3 to 35):
- * the box closes there and opens again with what the person typed, not with the text of who entered the stored one.
- * `typed` is kept by the panel only, never in the draft: what is not on screen is not sent.
+ * `withRelayRule` for one edit after another. `current` is the unit on screen: only the first change of the stored
+ * statement empties the box, unless the user entered it themselves (`mine`) or has typed in it. A risk names who last
+ * changed anything of it, so the box of its report is emptied for everyone. An edit can pass through the stored value on
+ * its way (36 to 3 to 35): the box closes there and opens again with what the person typed. `typed` is kept by the panel
+ * only, never in the draft: what is not on screen is not sent.
  */
 export function settleRelay<U>(
   next: U,
   stored: unknown,
   viewerUserId: string,
   typed: TypedRelay | undefined,
+  { current, mine }: { current: unknown; mine: boolean },
 ): { unit: U; typed: TypedRelay | undefined } {
-  const unit = withRelayRule(next, stored, viewerUserId);
+  const unit = withRelayRule(next, stored, viewerUserId, mine);
   const before = typed !== undefined && sameUnit(typed.stored, stored) ? typed : undefined;
-  if (statementOf(stored) !== null && unit === stored) {
-    const heardByOther = (next as Statement).receivedByUserId !== viewerUserId;
-    const changed = heardByOther && relayOf(next) !== relayOf(stored);
-    return { unit, typed: changed ? { stored, relayBasis: relayOf(next) } : before };
+  const wasStored = sameStatement(stored, current);
+  if (sameStatement(stored, unit)) {
+    const text = relayOf(next);
+    const closes = !wasStored && text !== null && !needsRelayBasis(stored, unit, viewerUserId, mine);
+    return { unit, typed: closes ? { stored, relayBasis: text } : before };
   }
-  if (before !== undefined && needsRelayBasis(stored, unit, viewerUserId) && relayOf(unit) === relayOf(stored)) {
-    return { unit: { ...unit, relayBasis: before.relayBasis }, typed: undefined };
-  }
-  return { unit, typed: undefined };
+  const opens = statementOf(stored) !== null && statementOf(unit) !== null && (wasStored || statementOf(current) === null);
+  if (!opens || relayOf(unit) !== relayOf(stored) || (unit as Statement).receivedByUserId === viewerUserId) return { unit, typed: undefined };
+  if (before !== undefined) return { unit: { ...unit, relayBasis: before.relayBasis }, typed: undefined };
+  return { unit: mine && !isReport(unit) ? unit : { ...unit, relayBasis: null }, typed: undefined };
 }

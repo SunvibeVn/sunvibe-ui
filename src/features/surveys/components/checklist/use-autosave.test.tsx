@@ -10,7 +10,7 @@ import { DraftSessionSync } from "@/features/lead-shared/session-sync";
 import en from "@/i18n/messages/en.json";
 
 import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, readUnanswered, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
-import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { A, B, emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import type { GroupEdits } from "../../lib/checklist/group-input";
 import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistView, MediaList } from "../../types";
@@ -84,6 +84,8 @@ const server = {
   tokenValid: true,
   user: A,
   releaseRefresh: () => undefined as void,
+  /** What the server writes beside the content it stores: who entered it. */
+  stamp: (content: Json) => content,
 };
 
 const json = (status: number, body: unknown = {}, headers: Record<string, string> = {}) =>
@@ -111,7 +113,7 @@ function store(group: ChecklistGroupPath, body: Sent["body"]): Response {
   if (body.expectedVersion !== now?.version) {
     return json(409, { code: "CHECKLIST_CONCURRENT_MODIFICATION", errors: [{ field: "expectedVersion", message: "x" }] });
   }
-  server.view = changed(server.view, group, { ...(now.content as Json), ...(content as Json) });
+  server.view = changed(server.view, group, server.stamp({ ...(now.content as Json), ...(content as Json) }));
   return json(200, server.view);
 }
 
@@ -299,6 +301,7 @@ beforeEach(() => {
     refresh: "ok",
     tokenValid: true,
     user: A,
+    stamp: (content: Json) => content,
   });
   url.tab = "edit";
   sight = "visible";
@@ -641,6 +644,140 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
     await wait(5_000);
     expect(names()).toEqual(["parts"]);
     expect(Object.keys(draftOf("parts")?.edits ?? {})).toEqual(["parts/totalFloors"]);
+  });
+});
+
+describe("useAutosave: how a statement reached the person, on a phone (survey-checklist W16-45)", { timeout: 60_000 }, () => {
+  const RULES = unitKey.commonTerm("houseRules");
+  const heard = (relayBasis: string | null) =>
+    sourced("VALUE", "No smoking", "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis });
+  const box = () => region(8).queryByRole<HTMLTextAreaElement>("textbox", { name: /^How it reached you/ });
+  const type = (value: string) => act(async () => void fireEvent.change(box() as HTMLElement, { target: { value } }));
+  const relaySent = (index: number) => ((server.sent[index].body.content.common as Json).houseRules as Json).relayBasis;
+  /** The value, the date and the receiver are filled in, and the person is in the box. */
+  async function fillIn() {
+    server.stamp = (content) => {
+      const common = content.common as Json;
+      return { ...content, common: { ...common, houseRules: { ...(common.houseRules as Json), meta: ownerMeta(B, "2026-10-20", A) } } };
+    };
+    const shown = await open();
+    await edit("terms", { [RULES]: heard(null) });
+    await act(async () => box()?.focus());
+    return shown;
+  }
+  /** Save, then the correction the box asks for. */
+  async function saveWithAReason() {
+    await press(8);
+    const correction = within(region(8).getByRole("group", { name: "Correction" }));
+    const fill = (label: RegExp, value: string) => fireEvent.change(correction.getByLabelText(label), { target: { value } });
+    fill(/^Reason for the correction/, "I had not finished the text");
+    fill(/^Date of the basis/, "2026-10-23");
+    fill(/^Basis/, "Her message");
+    await press(8, "Save with the correction");
+  }
+
+  it("phone_boxEmpty_appSwitched_nothingIsSent_andTheyGoOn", async () => {
+    await fillIn();
+    await outOfSight();
+    expect(names()).toEqual([]);
+    expect(autosave("terms")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
+    await inSight();
+    expect(draftOf("terms")?.edits).toEqual({ [RULES]: heard(null) });
+    expect(box()?.value).toBe("");
+  });
+
+  it("phone_switchedInTheMiddleOfAWord_theBoxIsOpenWithIt_andIsFinishedWithACorrection", async () => {
+    await fillIn();
+    await type("Her mess");
+    await outOfSight();
+    expect(names()).toEqual(["terms"]);
+    expect(relaySent(0)).toBe("Her mess");
+    await inSight();
+    expect(draftOf("terms")).toBeNull();
+    expect(box()?.value).toBe("Her mess");
+
+    await type("Her message by phone");
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    expect(autosave("terms")).toEqual({ state: "waiting", held: { reason: "correction", count: 1 } });
+    await saveWithAReason();
+    expect(names()).toHaveLength(2);
+    expect(relaySent(1)).toBe("Her message by phone");
+    expect(server.sent[1].body.correction).toMatchObject({ reason: "I had not finished the text" });
+    expect(draftOf("terms")).toBeNull();
+  });
+
+  it("phone_typingOnDuringTheSave_isOnScreenAfterTheAnswer_andWaits", async () => {
+    await fillIn();
+    await type("Her mess");
+    server.replies = ["hold"];
+    await outOfSight();
+    await inSight();
+    const field = box();
+    await type("Her message");
+    await server.sent[0].end();
+    expect(box()).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(box()?.value).toBe("Her message");
+    expect(region(8).queryByText(/^Not kept:/)).toBeNull();
+    await wait(10_000);
+    expect(names()).toHaveLength(1);
+    expect(autosave("terms")).toEqual({ state: "waiting", held: { reason: "correction", count: 1 } });
+  });
+
+  it("phone_tabClosedAfterTheSave_theBoxIsOpenOnTheNextVisit", async () => {
+    const shown = await fillIn();
+    await type("Her mess");
+    await outOfSight();
+    tabDrafts.resetFor(null);
+    await inSight();
+    await shown.mountAnew();
+    expect(box()?.value).toBe("Her mess");
+    await type("Her message by phone");
+    await saveWithAReason();
+    expect(relaySent(1)).toBe("Her message by phone");
+  });
+
+  it("phone_finishedAndLeft_isSent", async () => {
+    await fillIn();
+    await type("Her message");
+    await wait(10_000);
+    expect(names()).toEqual([]);
+    expect(autosave("terms")).toEqual({ state: "waiting", held: { reason: "other", count: 1 } });
+    await act(async () => note().focus());
+    await wait(5_000);
+    expect(names()).toEqual(["terms"]);
+    expect(relaySent(0)).toBe("Her message");
+    expect(server.sent[0].body.correction).toBeNull();
+  });
+
+  it("phone_boxOfAnotherPersonsStatementEmptied_saveMarksIt", async () => {
+    server.view = storedWith((content) => {
+      Object.assign(content.terms.common ?? {}, { houseRules: { ...heard("Told in the office"), meta: ownerMeta(B, "2026-10-20", B) } });
+    });
+    await open();
+    expect(box()).toBeNull();
+    await act(async () => void fireEvent.change(region(8).getByLabelText(/^House rules/, { selector: "textarea" }), { target: { value: "No pets" } }));
+    expect(box()?.value).toBe("");
+    await outOfSight();
+    expect(names()).toEqual([]);
+    await inSight();
+    await press(8);
+    expect(names()).toEqual([]);
+    expect(box()?.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("draftOnAnOlderVersion_overOnesOwnText_staysAConflict", async () => {
+    // AS-D12 lets a draft go that says nothing else; this text says something, and it is the person's own.
+    server.view = storedWith((content) => {
+      Object.assign(content.terms.common ?? {}, { houseRules: { ...heard("Told in the office"), meta: ownerMeta(B, "2026-10-20", A) } });
+    });
+    await open();
+    await edit("terms", { [RULES]: heard("Her message") });
+    server.view = changed(server.view, "terms", structuredClone(server.view.groups?.terms?.content));
+    await readNow();
+    expect(draftOf("terms")?.edits).toEqual({ [RULES]: heard("Her message") });
+    expect(conflictOf(8)).toBe(true);
   });
 });
 

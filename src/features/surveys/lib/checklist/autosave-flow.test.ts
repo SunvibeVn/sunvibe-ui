@@ -361,6 +361,62 @@ describe("a statement someone else heard (survey-checklist AS-D5)", () => {
   });
 });
 
+describe("how a statement reached the person (survey-checklist W16-45, amendment of 2026-12-24)", () => {
+  const heard = (relayBasis: string | null) => sourced("VALUE", 4, "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: C, relayBasis });
+  const report = (relayBasis: string | null, receivedByUserId = C) => ({
+    ...risk("H1"),
+    status: "OWNER_REPORTED_FIXED",
+    statusNote: "Welded",
+    ownerReportedOn: "2026-10-20",
+    receivedByUserId,
+    relayBasis,
+  });
+  const withReport = (unit: ReturnType<typeof report>) =>
+    stored((content) => {
+      content.safety.hazards = { state: "VALUE", naReason: null, meta: siteMeta(), value: [{ ...unit, meta: siteMeta() }] } as never;
+    });
+  const longer = { description: "Loose rail on the stairs" };
+
+  it.each([
+    ["withoutAStoredText", report(null)],
+    ["heardByTheViewer_storedWithAText", report("Told in the office", A)],
+  ])("report_%s_anotherChangeOfTheRisk_isSaved", (_name, unit) => {
+    const edits = { [RISK]: { ...unit, ...longer } };
+    expect(pressedPlan(at("safety", edits, { view: withReport(unit) }), null)).toMatchObject({ kind: "send", save: { sent: { edits } } });
+    const plan = automaticPlan(at("safety", edits, { view: withReport(unit) }), { ...NOW, focused: true });
+    expect([plan.held, sentKeys(plan)]).toEqual([null, [RISK]]);
+  });
+
+  it("report_changedAndItsTextEmpty_isAskedForIt", () => {
+    const edits = { [RISK]: { ...report(null), statusNote: "Bolted" } };
+    expect(pressedPlan(at("safety", edits, { view: withReport(report("Told in the office")) }), null)).toMatchObject({
+      kind: "invalid",
+      problems: { "content.hazards.value.0.relayBasis": "required" },
+    });
+  });
+
+  it("report_newOneSomeoneElseHeard_waitsWhileFocused_alsoForThePerformer", () => {
+    const at5 = at("safety", { [RISK]: report("Message") }, { view: withRisks("H1") });
+    expect(automaticPlan(at5, { ...NOW, focused: true })).toEqual({ save: null, held: { reason: "other", count: 1 } });
+    expect(sentKeys(automaticPlan(at5, { ...NOW, focused: true, leaving: true }))).toEqual([RISK]);
+    expect(sentKeys(automaticPlan(at5, NOW))).toEqual([RISK]);
+  });
+
+  it("ownText_changedAlone_waitsForSave_whichAsksForACorrection", () => {
+    const view = stored((content) => {
+      content.parts.totalFloors = { ...heard("Mess"), meta: ownerMeta(C, "2026-10-20", A) } as never;
+    });
+    const at2 = at("parts", { [FLOORS]: heard("Message by phone") }, { view });
+    expect(automaticPlan(at2, { ...NOW, leaving: true })).toEqual({ save: null, held: { reason: "correction", count: 1 } });
+    expect(pressedPlan(at2, null)).toMatchObject({ kind: "correction", reasons: [{ unitKey: FLOORS }] });
+
+    // Emptied, the entry is not finished: it waits, and Save marks the box.
+    const emptied = at("parts", { [FLOORS]: heard("") }, { view });
+    expect(automaticPlan(emptied, { ...NOW, leaving: true }).save).toBeNull();
+    expect(pressedPlan(emptied, null)).toMatchObject({ kind: "invalid", problems: { "content.totalFloors.relayBasis": "required" } });
+  });
+});
+
 describe("an observation without an answer (survey-checklist BR-16, AS-D2)", () => {
   const ACCESS = "safety/accessRestrictions";
   const GATE = "Gate closes at 23:00";

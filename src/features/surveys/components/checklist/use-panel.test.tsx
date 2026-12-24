@@ -36,9 +36,9 @@ const REPORTED = {
 };
 
 /** House rules (G8) and a risk's fix report (G5) that B heard, edited by A one change after the other. */
-function open(group: "terms" | "safety", key: string) {
+function open(group: "terms" | "safety", key: string, enteredBy = B) {
   const content = emptyContent("PARTS");
-  const meta = ownerMeta(B, "2026-10-20", B);
+  const meta = ownerMeta(B, "2026-10-20", enteredBy);
   Object.assign(content.terms.common ?? {}, { houseRules: { ...HEARD, meta } });
   content.safety.hazards = { state: "VALUE", naReason: null, meta, value: [{ ...REPORTED, meta }] } as never;
   const view = viewOf(content);
@@ -92,7 +92,7 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     panel.edit({ value: "No smoking" });
     next.focus();
     panel.edit({ value: "No pets", confirmedOn: "2026-10-23" });
-    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: null });
   });
 
   it("relay_reportPutBack_anotherFieldOfTheRisk_leavesTheReportAsStored", () => {
@@ -128,7 +128,24 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     panel.show(false);
     panel.show(true);
     panel.edit({ value: "No pets" });
-    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: null });
+  });
+
+  it("relay_ownStatement_opensWithTheStoredText_andAnotherOnesEmpty", () => {
+    const change = (enteredBy: string) => {
+      tabDrafts.resetFor(null);
+      const panel = open("terms", RULES, enteredBy);
+      panel.edit({ value: "No pets" });
+      return panel.unit().relayBasis;
+    };
+    expect(change(A)).toBe("Told in the office");
+    expect(change(B)).toBeNull();
+  });
+
+  it("relay_ownStatement_theTextAlone_isAnEdit", () => {
+    const panel = open("terms", RULES, A);
+    panel.edit({ relayBasis: "Told in the office, then by phone" });
+    expect(panel.edits()).toEqual({ [RULES]: { ...HEARD, relayBasis: "Told in the office, then by phone" } });
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {

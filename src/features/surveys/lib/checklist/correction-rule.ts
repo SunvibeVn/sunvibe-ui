@@ -8,6 +8,7 @@ import {
   type ChecklistVisit,
 } from "../../types";
 import { inputOfContent, type GroupContext, type RentalScope, type UnitValue, unitsOfInput } from "./group-input";
+import { statedAsStored } from "./receiver-options";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, unitKey } from "./units";
 
@@ -285,9 +286,16 @@ export function correctionReasons<G extends ChecklistGroupPath>(
 /**
  * The user, other than the viewer, under whose name `value` would be recorded if it were stored now; else null
  * (survey-checklist AS-D5). It follows the server's `MetaRules.next`: nobody for a note, a value from the owner's form
- * and a cleared or removed unit; the receiver for an owner statement; else, and for every hazard, who made the visit.
+ * and a cleared or removed unit; the receiver for an owner statement; else, and for every hazard, who made the visit. An
+ * owner's fix report that is new or not the `stored` one counts for its receiver too: a correction protects them (BR-27).
  */
-export function recordedUnder(key: string, value: UnitValue, viewerUserId: string, visit: ChecklistVisit | undefined): string | null {
+export function recordedUnder(
+  key: string,
+  value: UnitValue,
+  viewerUserId: string,
+  visit: ChecklistVisit | undefined,
+  stored?: UnitValue,
+): string | null {
   if (value === null || value === undefined) return null;
   const parsed = parseUnitKey(key);
   if ((parsed?.kind === "field" || parsed?.kind === "spaceField") && NOTES.has(parsed.field)) return null;
@@ -295,7 +303,10 @@ export function recordedUnder(key: string, value: UnitValue, viewerUserId: strin
   if (unit.state === "UNKNOWN" || unit.source === "OWNER_FORM") return null;
   const stated = parsed?.kind !== "hazard" && unit.source === "OWNER_STATED";
   const userId = (stated ? unit.receivedByUserId : visit?.performedByUserId) ?? null;
-  return userId === viewerUserId ? null : userId;
+  if (userId !== null && userId !== viewerUserId) return userId;
+  const report = value as Hazard;
+  if (parsed?.kind !== "hazard" || report.status !== "OWNER_REPORTED_FIXED" || statedAsStored(stored, value)) return null;
+  return report.receivedByUserId && report.receivedByUserId !== viewerUserId ? report.receivedByUserId : null;
 }
 
 /** The G1 spaces and scope of the checklist on screen. */

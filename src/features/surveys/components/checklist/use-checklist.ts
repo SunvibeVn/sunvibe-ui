@@ -487,13 +487,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const key = pageKey();
       if (key === null) return;
       flushSync(() => {
-        const { draft, dropped } = draftAfterAnswer(draftOf(save.group), save.sent, save.group, answer);
+        const { draft, dropped } = draftAfterAnswer(draftOf(save.group), save.sent, save.group, answer, key.userId);
         setDraft(save.group, draft);
         if (dropped.length > 0) addNotKept(save.group, dropped);
         if (save.pressed) tabDrafts.clear(checklistCorrectionKey({ ...key, group: save.group }));
         if (save.cascade) {
           const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ ...key, group });
-          const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer, sendView());
+          const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer, key.userId);
           for (const [group, edits] of Object.entries(others)) addNotKept(group as ChecklistGroupPath, edits);
         }
         setKept(null);
@@ -502,7 +502,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
-    [pageKey, draftOf, setDraft, pageDrafts, sendView, setKept, merge, addNotKept],
+    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept],
   );
 
   /**
