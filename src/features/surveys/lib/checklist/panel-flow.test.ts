@@ -155,7 +155,20 @@ describe("compareRows (W16-27: a 409 shows both versions)", () => {
         ["P2 · Risks", "No light", "Removed"],
       ]);
       // "None seen" keeps one that was added since.
-      expect(rows("VALUE")).toHaveLength(2);
+      expect(rows("VALUE")).toEqual([
+        ["P1 · Risks", "Loose rail · Severity: Minor", "Removed"],
+        ["Risks", "Risks seen", "None seen"],
+      ]);
+    });
+
+    it.each([
+      ["noneSeen", { state: "VALUE", naReason: null, none: true }, [["Risks", "None seen", "Risks seen"]]],
+      ["notChecked", { state: "UNKNOWN", naReason: null, none: false }, []],
+      ["otherRisks", { state: "VALUE", naReason: null, none: false }, []],
+    ])("risk_addedOver_%s_namesTheChoiceItReplaces", (_name, list, named) => {
+      const added = unitKey.hazard("H2");
+      const rows = compareRows({ [added]: { ...OPEN, hazardId: "H2", severity: "UNCLASSIFIED" } }, new Map([[unitKey.hazardList, list]]), CODES, t);
+      expect(rows.map((row) => [row.label, row.savedNow, row.yours])).toEqual([["P1 · Risks", "Nothing", "Loose rail"], ...named]);
     });
 
     const RULES = unitKey.commonTerm("houseRules");

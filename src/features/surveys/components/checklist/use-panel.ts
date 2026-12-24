@@ -111,9 +111,11 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
       const changed = Object.fromEntries(ruled.map(([unitKey, unit]) => [unitKey, unit]));
       const touched = { ...draft?.touched, ...touchedRisks(changed, storedUnits, sentFromHere) };
-      setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created, touched));
+      const onNewer = sent !== null && out?.versions[group] !== version ? Object.keys(changed) : [];
+      const newer = [...new Set([...(draft?.newer ?? []), ...onNewer])];
+      setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created, touched, newer));
     },
-    [edits, draft?.touched, storedUnits, units, metas, sent, sentFromHere, created, draftVersion, version, setText, page.userId],
+    [group, edits, draft?.touched, draft?.newer, storedUnits, units, metas, sent, out?.versions, sentFromHere, created, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),

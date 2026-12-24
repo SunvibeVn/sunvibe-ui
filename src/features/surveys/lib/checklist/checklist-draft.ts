@@ -12,7 +12,7 @@ import { inputOfContent, type GroupContext, type GroupEdits, type UnitValue, uni
 import { enteredBy, relayOf, sameStatement, withRelayRule } from "./receiver-options";
 import { editsOver, type TouchedParts, touchedRisks } from "./risk-edit-state";
 import { sameUnit } from "./unit-equality";
-import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
+import { parseUnitKey, spaceIdOfKey, spaceOfUnit, unitKey } from "./units";
 
 // Checklist drafts (survey-checklist spec 6.2 Drafts): per group, only the units the user changed, with the group
 // version they were typed on, in the tab-memory store beside the other workspace drafts (never browser storage), so
@@ -121,17 +121,31 @@ export function dropChecklistDrafts(
 
 /**
  * A group's draft: the edits by unit key, the group version they were typed on, the entries the user created, and of
- * the stored risks among them the parts the user touched.
+ * the stored risks among them the parts the user touched. `newer`: the edits typed on a newer screen than the one the
+ * save without an answer was sent from; that answer says nothing about them.
  */
-export type ChecklistDraft = { version: number; edits: GroupEdits; created: string[]; touched?: TouchedParts };
+export type ChecklistDraft = { version: number; edits: GroupEdits; created: string[]; touched?: TouchedParts; newer?: string[] };
 
 const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
 
 /** The draft text; "" (no draft) when there is no edit. */
-export function writeChecklistDraft(version: number, edits: GroupEdits, created: readonly string[], touched: TouchedParts = {}): string {
+export function writeChecklistDraft(
+  version: number,
+  edits: GroupEdits,
+  created: readonly string[],
+  touched: TouchedParts = {},
+  newer: readonly string[] = [],
+): string {
   if (Object.keys(edits).length === 0) return "";
   const parts = Object.entries(touched).filter(([key]) => Object.hasOwn(edits, key));
-  return JSON.stringify({ version, edits, created: withEdits(created, edits), ...(parts.length > 0 && { touched: Object.fromEntries(parts) }) });
+  const typedOnNewer = withEdits(newer, edits);
+  return JSON.stringify({
+    version,
+    edits,
+    created: withEdits(created, edits),
+    ...(parts.length > 0 && { touched: Object.fromEntries(parts) }),
+    ...(typedOnNewer.length > 0 && { newer: typedOnNewer }),
+  });
 }
 
 /** The draft of a text, or null for no draft or an unreadable one. */
@@ -144,10 +158,10 @@ export function readChecklistDraft(text: string): ChecklistDraft | null {
     return null;
   }
   if (typeof parsed !== "object" || parsed === null) return null;
-  const { version, edits, created, touched } = parsed as Partial<ChecklistDraft>;
+  const { version, edits, created, touched, newer } = parsed as Partial<ChecklistDraft>;
   if (typeof version !== "number" || typeof edits !== "object" || edits === null || Array.isArray(edits)) return null;
-  const keys = Array.isArray(created) ? created.filter((key): key is string => typeof key === "string") : [];
-  return { version, edits, created: keys, ...(isObject(touched) && { touched }) };
+  const keysOf = (list: unknown) => (Array.isArray(list) ? list.filter((key): key is string => typeof key === "string") : []);
+  return { version, edits, created: keysOf(created), ...(isObject(touched) && { touched }), ...(newer !== undefined && { newer: keysOf(newer) }) };
 }
 
 /**
@@ -239,12 +253,25 @@ function detachSavedHazard(parsed: ReturnType<typeof parseUnitKey>, value: unkno
 }
 
 /**
+ * What an edit of the list of risks does over the stored risks: its state and whether no risk is left, as the stored
+ * list reads; null when "None seen" meets a stored risk that the user has not removed, which stays.
+ */
+function riskListOver(edit: unknown, edits: GroupEdits, stored: ReadonlyMap<string, UnitValue>): Record<string, unknown> | null {
+  const list = edit as Record<string, unknown>;
+  if (list.state !== "VALUE") return { ...list, none: false };
+  const isRisk = (key: string) => parseUnitKey(key)?.kind === "hazard";
+  const own = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null);
+  if (!own && [...stored.keys()].some((key) => isRisk(key) && !Object.hasOwn(edits, key))) return null;
+  return { ...list, none: !own };
+}
+
+/**
  * The draft over newer content (after a 409, a G1 removal or a scope switch): edits of units that no longer exist, of
  * a space G1 no longer has, or that the scope no longer allows are dropped and named in `dropped` ("Not kept: ...");
  * edits the newer content already holds are dropped silently. Of an owner statement it holds with another "How it reached
  * you", the user's text stays an edit when the statement names `viewerUserId` as the one who entered it. Over another
  * person's the box is closed (W16-45): the text is not kept and named. `waits`: the draft is in a conflict the user has
- * not settled, so nothing is said about its texts yet.
+ * not settled, so nothing is said about its texts yet. An edit of `draft.newer` stays as it was typed.
  */
 export function rebaseDraft<G extends ChecklistGroupPath>(
   draft: ChecklistDraft,
@@ -282,8 +309,15 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
       dropped.push(key);
       continue;
     }
-    if (exists && sameUnit(stored.get(key), value)) continue;
-    if (!exists || waits || !sameStatement(stored.get(key), value)) {
+    const asTyped = waits || draft.newer?.includes(key) === true;
+    if (key === unitKey.hazardList && !asTyped) {
+      const list = riskListOver(value, draft.edits, stored);
+      if (list === null) dropped.push(key);
+      else if (!sameUnit(stored.get(key), list)) edits[key] = value;
+      continue;
+    }
+    if (exists && !draft.newer?.includes(key) && sameUnit(stored.get(key), value)) continue;
+    if (!exists || asTyped || !sameStatement(stored.get(key), value)) {
       edits[key] = value;
       continue;
     }
@@ -305,7 +339,8 @@ function touchedOf(edits: GroupEdits, stored: ReadonlyMap<string, UnitValue>): P
 
 /**
  * A group's draft after the answer to its save (survey-checklist AS-D4): the edits that were sent are stored and go;
- * what was typed since stays, on the answer's content and version. Null when nothing is left.
+ * what was typed since stays, on the answer's content and version. So does what was typed on a newer screen, also when
+ * it reads as it was sent: the answer is older than what the user saw then. Null when nothing is left.
  */
 export function draftAfterAnswer<G extends ChecklistGroupPath>(
   draft: ChecklistDraft | null,
@@ -315,8 +350,9 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   viewerUserId: string | null = null,
 ): { draft: ChecklistDraft | null; dropped: DroppedEdit[] } {
   if (draft === null) return { draft: null, dropped: [] };
+  const newer = draft.newer ?? [];
   const since = Object.fromEntries(
-    Object.entries(draft.edits).filter(([key, value]) => !(Object.hasOwn(sent.edits, key) && sameUnit(sent.edits[key], value))),
+    Object.entries(draft.edits).filter(([key, value]) => newer.includes(key) || !(Object.hasOwn(sent.edits, key) && sameUnit(sent.edits[key], value))),
   );
   const content = answer.groups?.[group]?.content as ChecklistContent[G] | undefined;
   const ctx = contextOf(answer);
@@ -325,7 +361,10 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   if (Object.keys(edits).length === 0) return { draft: null, dropped: names };
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
   const created = withEdits(draft.created, edits).filter((key) => !stored.has(key));
-  return { draft: { version: answer.groups?.[group]?.version ?? draft.version, edits, created, ...touchedOf(edits, stored) }, dropped: names };
+  const known = Object.entries(draft.touched ?? {}).filter(([key]) => newer.includes(key) && Object.hasOwn(edits, key));
+  const touched = { ...touchedOf(edits, stored).touched, ...Object.fromEntries(known) };
+  const version = answer.groups?.[group]?.version ?? draft.version;
+  return { draft: { version, edits, created, ...(Object.keys(touched).length > 0 && { touched }) }, dropped: names };
 }
 
 /**

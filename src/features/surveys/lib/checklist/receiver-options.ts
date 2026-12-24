@@ -22,9 +22,11 @@ export function receiverNames(
   metas: Iterable<ChecklistUnitMeta>,
   risks: readonly { receivedByUserId?: string | null; receivedByName?: string | null }[],
 ): (userId: string | null) => string | null {
-  const names = new Map<string | null, string | null>();
-  for (const risk of risks) names.set(risk.receivedByUserId ?? null, risk.receivedByName ?? null);
-  for (const meta of metas) if (meta.lastSource === "OWNER_STATED") names.set(meta.observedByUserId ?? null, meta.observedByName ?? null);
+  const names = new Map<string | null, string>();
+  for (const { receivedByUserId, receivedByName } of risks) if (receivedByName) names.set(receivedByUserId ?? null, receivedByName);
+  for (const { lastSource, observedByUserId, observedByName } of metas) {
+    if (lastSource === "OWNER_STATED" && observedByName) names.set(observedByUserId ?? null, observedByName);
+  }
   for (const member of leadStaff) if (member.name) names.set(member.userId ?? null, member.name);
   return (userId) => (userId === null ? null : (names.get(userId) ?? null));
 }

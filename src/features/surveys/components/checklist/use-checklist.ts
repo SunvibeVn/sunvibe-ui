@@ -42,6 +42,7 @@ import {
   lockGroup,
   NO_LOCKS,
   pageFailureStep,
+  type PageMessage,
   type PanelLocks,
   unlockAll,
   readFailureEvent,
@@ -74,14 +75,21 @@ import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
 
 /** A page of a checklist that is on screen in this tab. One that was left goes on with its saves, but is not here. */
-type OpenPage = { page: object; checklistId: string; userId: string; view(): ChecklistView | null; take(answer: ChecklistView): void };
+type OpenPage = { page: object; checklistId: string; userId: string; view(): ChecklistView | null; take(answer: ChecklistView, notKept: NotKeptEdits): void };
 const openPages = new Set<OpenPage>();
 const pagesOf = (checklistId: string, userId: string | null) =>
   [...openPages].filter((page) => page.checklistId === checklistId && page.userId === userId);
 
 type NotKeptEdits = Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
 const withoutTexts = (named: NotKeptEdits): NotKeptEdits =>
-  Object.fromEntries(Object.entries(named).map(([group, edits]) => [group, edits.filter(({ relay }) => relay === undefined)]));
+  Object.fromEntries(
+    Object.entries(named)
+      .map(([group, edits]) => [group, edits.filter(({ relay }) => relay === undefined)] as const)
+      .filter(([, edits]) => edits.length > 0),
+  );
+
+/** What a read answered: the checklist, or null with the result that says why not. */
+type ReadResult = { view: ChecklistView | null; result: Awaited<ReturnType<typeof getChecklist>> | null };
 
 const NO_CODES: ReadonlyMap<string, string> = new Map();
 
@@ -385,11 +393,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * counts even while a newer read is on its way, which may never be answered: after a 403 the newer one can still show
    * the checklist, after a 404 the page has left and no read on its way counts.
    */
-  const read = useCallback((): Promise<ChecklistView | null> => {
-    if (userId === null) return Promise.resolve(null);
+  const readResult = useCallback((): Promise<ReadResult> => {
+    if (userId === null) return Promise.resolve({ view: null, result: null });
     const mine = ++newest.current;
     return getChecklist(checklistId).then((result) => {
-      const answer = result.ok ? result.data : null;
+      const answer = { view: result.ok ? result.data : null, result };
       setReadEnds((count) => count + 1);
       if (mine <= settled.current || !live.current) return answer;
       const error = toChecklistUiError(result);
@@ -420,6 +428,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       return answer;
     });
   }, [userId, checklistId, dispatchView, leave, forgetKept]);
+  const read = useCallback(async () => (await readResult()).view, [readResult]);
 
   useEffect(() => {
     rereadRef.current = () => void read();
@@ -448,16 +457,6 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       if (gone && showsOrReads && signedInUserId() === userId) void read();
     });
   }, [kept, read, userId]);
-
-  // The answer to a save of a page that was left moves the drafts, so this one takes it in the same step: the screen is
-  // never older than the person's own draft (SV-465). It reads all the same.
-  const [thisPage] = useState(() => ({}));
-  useEffect(() => {
-    if (userId === null) return;
-    const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take: (answer) => void dispatchView({ type: "answer", view: answer }) };
-    openPages.add(page);
-    return () => void openPages.delete(page);
-  }, [thisPage, checklistId, userId, sendView, dispatchView]);
 
   // Back after an outage the page stayed through (SV-191): the read says what the user may still see and do.
   useSessionReturn(() => void read());
@@ -514,6 +513,20 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     setNotKept((prev) => ({ ...prev, [group]: texts ? [] : (prev[group] ?? []).filter(({ relay }) => relay !== undefined) }));
   }, []);
 
+  // The answer to a save of a page that was left moves the drafts, so this one takes it in the same step: the screen is
+  // never older than the person's own draft (SV-465). It reads all the same.
+  const [thisPage] = useState(() => ({}));
+  useEffect(() => {
+    if (userId === null) return;
+    const take: OpenPage["take"] = (answer, named) => {
+      dispatchView({ type: "answer", view: answer });
+      for (const [group, edits] of Object.entries(named)) addNotKept(group as ChecklistGroupPath, edits);
+    };
+    const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take };
+    openPages.add(page);
+    return () => void openPages.delete(page);
+  }, [thisPage, checklistId, userId, sendView, dispatchView, addNotKept]);
+
   /**
    * The steps of the 200 of a save (survey-checklist AS-D4): what was typed since stays, on the answer's version; after a
    * G1 save that cascaded the other groups' drafts are rebased, and an unresolved conflict stays (spec 6.2). Drafts and
@@ -526,21 +539,36 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       flushSync(() => {
         const { draft, dropped } = draftAfterAnswer(draftOf(save.group), save.sent, save.group, answer, key.userId);
         setDraft(save.group, draft);
-        if (dropped.length > 0) addNotKept(save.group, dropped);
+        const named: NotKeptEdits = dropped.length > 0 ? { [save.group]: dropped } : {};
         if (save.pressed) tabDrafts.clear(checklistCorrectionKey({ ...key, group: save.group }));
         if (save.cascade) {
           const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ ...key, group });
           const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer, key.userId);
-          for (const [group, edits] of Object.entries(others)) addNotKept(group as ChecklistGroupPath, edits);
+          Object.assign(named, others);
         }
+        for (const [group, edits] of Object.entries(named)) addNotKept(group as ChecklistGroupPath, edits);
         setKept(null);
         setMessage(null);
         merge(answer);
-        for (const other of pagesOf(checklistId, userId)) if (other.page !== thisPage) other.take(answer);
+        for (const other of pagesOf(checklistId, userId)) if (other.page !== thisPage) other.take(answer, withoutTexts(named));
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
     [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept, checklistId, userId, thisPage],
+  );
+
+  /** Reads again after a refusal of the page, with its message. */
+  const readAfter = useCallback(
+    (error: ChecklistUiError, refusal: PageMessage): Promise<ReadResult> => {
+      // 403: no input stays editable while the page reads again, nor after a reload that fails (spec 6.3).
+      if (error.kind === "forbidden") {
+        setAccessLost((count) => count + 1);
+        dispatchView({ type: "forbidden" });
+      }
+      setMessage(refusal);
+      return readResult();
+    },
+    [dispatchView, readResult],
   );
 
   /**
@@ -549,24 +577,56 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    */
   const handlePageFailure = useCallback(
     async (error: ChecklistUiError, gone: GoneScope = "lead"): Promise<boolean> => {
-      if (error.kind === "forbidden" || error.kind === "not-found") setAccessLost((count) => count + 1);
+      if (error.kind === "not-found") setAccessLost((count) => count + 1);
       const step = pageFailureStep(error);
       if (step.kind === "leave") {
         leave(gone);
         return true;
       }
       if (step.kind === "reload") {
-        // 403: no input stays editable while the page reads again, nor after a reload that fails (spec 6.3).
-        if (error.kind === "forbidden") dispatchView({ type: "forbidden" });
-        setMessage(step.message);
-        await read();
+        await readAfter(error, step.message);
         return true;
       }
       if (error.kind === "surveyor-ineligible") setMessage("surveyorIneligible");
       if (error.kind === "stale") await read();
       return step.kind === "session";
     },
-    [leave, read, dispatchView],
+    [leave, read, readAfter],
+  );
+
+  /** The kept save is still one without an answer; it goes again when `result` allows it. */
+  const keepWaiting = useCallback(
+    (save: UnansweredSave, result: ApiResult<unknown>) => {
+      const state = afterNoAnswer(retry(), performance.now(), result);
+      retryRef.current = { id: save.id, state };
+      setKept({ ...save, notBefore: state.notBefore });
+    },
+    [retry, setKept],
+  );
+
+  /**
+   * An earlier try of a refused save may have been stored: a read says what is, before anything of the edit is dropped
+   * (AS-D4). False: it could not say, and the save stays without an answer.
+   */
+  const endByARead = useCallback(
+    async (save: UnansweredSave, refused: ApiResult<unknown>, reading: Promise<ReadResult>): Promise<boolean> => {
+      const { view, result } = await reading;
+      if (kept()?.id !== save.id) return true;
+      if (view !== null) {
+        forgetKept(view);
+        return true;
+      }
+      // A page that was left acts on no read by itself, but its save must not go once more when the access is lost.
+      const lost = live.current || result === null ? undefined : toChecklistUiError(result)?.kind;
+      if (lost === "not-found") {
+        leave("lead");
+        return true;
+      }
+      if (lost === "forbidden") dispatchView({ type: "forbidden" });
+      keepWaiting(save, result ?? refused);
+      return false;
+    },
+    [kept, forgetKept, leave, dispatchView, keepWaiting],
   );
 
   /**
@@ -592,23 +652,15 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       }
       const failure = toChecklistUiError(result) ?? { kind: "retry" as const };
       if (isUnanswered(result)) {
-        if (stillKept) {
-          const state = afterNoAnswer(retry(), performance.now(), result);
-          retryRef.current = { id: save.id, state };
-          setKept({ ...save, notBefore: state.notBefore });
-        }
+        if (stillKept) keepWaiting(save, result);
         return noAnswer(failure);
       }
       if (failure.kind === "unavailable" || failure.kind === "signed-out") return noAnswer(failure);
+      const step = pageFailureStep(failure);
       if (stillKept && failure.kind === "stale") {
-        // An earlier try of it may have been stored: a read says what is, before anything is dropped (AS-D4).
-        const view = await read();
-        if (view === null && kept()?.id === save.id) {
-          const state = afterNoAnswer(retry(), performance.now(), result);
-          retryRef.current = { id: save.id, state };
-          return noAnswer({ kind: "retry" });
-        }
-        if (kept()?.id === save.id) forgetKept(view);
+        if (!(await endByARead(save, result, readResult()))) return noAnswer({ kind: "retry" });
+      } else if (stillKept && sender === "again" && step.kind === "reload") {
+        if (!(await endByARead(save, result, readAfter(failure, step.message)))) return noAnswer({ kind: "retry" });
       } else if (stillKept) {
         forgetKept();
         await handlePageFailure(failure);
@@ -616,7 +668,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, retry, applySaved, forgetKept, handlePageFailure, read],
+    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter],
   );
 
   const sendSave = useCallback(

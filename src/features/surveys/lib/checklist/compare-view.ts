@@ -152,6 +152,22 @@ function risksGoneWithTheList(edits: Readonly<Record<string, unknown>>, stored: 
   return [...stored.keys()].filter((key) => parseUnitKey(key)?.kind === "hazard" && !Object.hasOwn(edits, key)).map((key) => [key, null]);
 }
 
+const isRisk = (key: string) => parseUnitKey(key)?.kind === "hazard";
+
+/** The user's choice for the list of risks: "None seen" when they have entered none. */
+function yourList(edit: unknown, edits: Readonly<Record<string, unknown>>): unknown {
+  const seen = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null);
+  return { ...(edit as Json), none: !seen };
+}
+
+/** The stored "None seen" (or another recorded choice) that a risk of the user replaces: no edit of theirs names it. */
+function listReplacedByARisk(edits: Readonly<Record<string, unknown>>, stored: ReadonlyMap<string, unknown>): [string, Json][] {
+  const list = stored.get(unitKey.hazardList) as { state?: string; none?: boolean } | undefined;
+  const says = list !== undefined && list.state !== "UNKNOWN" && (list.state !== "VALUE" || list.none === true);
+  const adds = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null && !stored.has(key));
+  return says && adds && !Object.hasOwn(edits, unitKey.hazardList) ? [[unitKey.hazardList, { state: "VALUE", naReason: null }]] : [];
+}
+
 export type CompareRow = { key: string; label: string; savedNow: string; yours: string };
 
 /**
@@ -166,7 +182,8 @@ export function compareRows(
   t: OwnerLeadsTranslate,
   nameOf: NameOf = () => null,
 ): CompareRow[] {
-  return [...Object.entries(edits), ...risksGoneWithTheList(edits, stored)].map(([key, value]) => {
+  return [...Object.entries(edits), ...risksGoneWithTheList(edits, stored), ...listReplacedByARisk(edits, stored)].map(([key, edit]) => {
+    const value = key === unitKey.hazardList ? yourList(edit, edits) : edit;
     const saved = stored.get(key) ?? undefined;
     const beside = partsBeside(key, saved, value, nameOf, t);
     const joined = (value: string, parts: (string | null)[]) => [value, ...parts].filter((part) => part !== null).join(" · ");

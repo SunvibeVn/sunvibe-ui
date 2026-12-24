@@ -247,6 +247,8 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
       panel.edit({ severity: "IMPORTANT" });
       const key = checklistDraftKey({ ...panel.page, group: "safety" });
       expect(readChecklistDraft(tabDrafts.get(key) ?? "")?.touched).toEqual({ [RISK]: touched });
+      // Its answer is older than this edit then, so it does not settle it.
+      expect(readChecklistDraft(tabDrafts.get(key) ?? "")?.newer).toEqual(sentFrom === 1 ? undefined : [RISK]);
     });
   });
 
