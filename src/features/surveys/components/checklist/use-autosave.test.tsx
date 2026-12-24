@@ -735,10 +735,6 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
     await typeCode("0801-0805");
     await wait(5_000);
     expect(codesSent()).toEqual(["0801-0805"]);
-    // Going on in the same group is no new change.
-    await act(async () => place().focus());
-    await wait(60_000);
-    expect(names()).toHaveLength(1);
   });
 
   it("pageOutOfSight_whileNineDigitsStandInTheField_areNotSentAndNamed", async () => {
@@ -751,6 +747,139 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
     await wait(60_000);
     expect(names()).toEqual([]);
     expect(Object.keys(draftOf("identification")?.edits ?? {})).toEqual([unitKey.space(P2)]);
+  });
+
+  it("pageOutOfSight_theOtherEditsGo_andTheCodeOnceItsFieldWasLeft", async () => {
+    await open();
+    await typeGeneral("Gate is red");
+    await typeCode("101 202 303");
+    await outOfSight();
+    expect(codesSent()).toEqual(["P2"]);
+    expect(server.sent[0].body.content.generalNote).toBe("Gate is red");
+    await inSight();
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["P2", "101 202 303"]);
+  });
+
+  /** The browser takes the focus from a field that is gone or hidden; jsdom leaves it there. */
+  const focusOnNothing = () => vi.spyOn(document, "activeElement", "get").mockReturnValue(document.body);
+  const isHeld = () => expect(Object.keys(draftOf("identification")?.edits ?? {})).toEqual([unitKey.space(P2)]);
+
+  it("tabChange_fromTheField_sendsNothing_alsoNotAfterTheReturn", async () => {
+    const { tab } = await open();
+    await typeCode("0900 000 00");
+    await tab("preview");
+    expect(names()).toEqual([]);
+    await tab("edit");
+    await wait(60_000);
+    await outOfSight();
+    expect(names()).toEqual([]);
+    isHeld();
+    expect(statusOf(1)).toBe(NOT_SAVED);
+  });
+
+  it("tabChange_afterTheFieldWasLeft_sendsTheCodeAtOnce", async () => {
+    const { tab } = await open();
+    await typeCode("101 202 303");
+    await act(async () => place().focus());
+    await tab("preview");
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it("routeLeft_fromTheField_sendsNothing_alsoNotAfterTheReturn_untilTheFieldIsLeft", async () => {
+    const { leave, back } = await open();
+    await typeCode("101 202 303");
+    const focus = focusOnNothing();
+    await leave();
+    expect(names()).toEqual([]);
+    await back();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    isHeld();
+    focus.mockRestore();
+    await act(async () => code().focus());
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it("pageMountedAnew_whileACodeWaits_goesOnWaiting", async () => {
+    const { mountAnew } = await open();
+    await typeCode("0900 000 00");
+    await mountAnew();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    expect(statusOf(1)).toBe(NOT_SAVED);
+  });
+
+  it("commandForbidden_theFieldsComeBack_theCodeStaysOut", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    server.replies = [{ status: 403 }];
+    await typeNote("Two rooms");
+    await wait(10_000);
+    await typeGeneral("Gate is red");
+    await wait(30_000);
+    expect(server.sent.filter((each) => each.name === "identification").map((each) => (each.body.content.spaces as Json[])[1].code)).toEqual(["P2"]);
+    isHeld();
+  });
+
+  it.each(["gone", "disabled"])("fieldTakenAwayByThePage_isNotLeavingIt: %s", async (how) => {
+    await open();
+    await typeCode("0900 000 00");
+    const field = code();
+    const box = field.closest("[data-code-of]") as HTMLElement;
+    const [parent, next] = [box.parentNode as Node, box.nextSibling];
+    const focus = focusOnNothing();
+    await act(async () => {
+      fireEvent.focusOut(field);
+      if (how === "gone") box.remove();
+      else field.disabled = true;
+    });
+    if (how === "gone") parent.insertBefore(box, next);
+    field.disabled = false;
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  it("windowLosesTheFocus_isNotLeavingTheField", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await act(async () => void fireEvent.focusOut(code()));
+    await wait(60_000);
+    await outOfSight();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  it("backInTheField_beforeThePauseEnds_theCodeWaitsAgain", async () => {
+    await open();
+    await typeCode("101 202 303");
+    await act(async () => place().focus());
+    await wait(3_000);
+    await act(async () => code().focus());
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it.each([
+    ["a note", () => typeGeneral("Gate is red")],
+    ["a short code", () => typeCode("0801-0805")],
+  ])("goingOnInTheGroup_isNoNewChange: %s", async (_what, type) => {
+    await open();
+    await type();
+    await wait(3_000);
+    await act(async () => place().focus());
+    await wait(2_000);
+    expect(times()).toEqual([5_000]);
   });
 
   it("pressedSave_sendsAValidCodeFromTheField", async () => {

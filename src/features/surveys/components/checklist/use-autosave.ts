@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useSession } from "@/features/auth/client";
 import { tabDrafts, useSessionReturn } from "@/features/lead-shared/client";
@@ -9,7 +9,7 @@ import {
   automaticPlan,
   bodyIsStored,
   checklistRulesOf,
-  codeMayBecomePhoneNumber,
+  longCodeOf,
   type RefusedEdits,
   refusedEdits,
   sameEdits,
@@ -68,6 +68,10 @@ function createSaver() {
   const refused = new Map<ChecklistGroupPath, RefusedEdits & { onVersion: number | null }>();
   /** The groups whose other edits went once more after a refusal; the next refusal stops the group. */
   const againSent = new Set<ChecklistGroupPath>();
+  /** By space, the long code with which the person was seen to leave its field (AS-D2). */
+  const codesLeft = new Map<string, string>();
+  /** False from the moment the page is taken away: a field that goes with it was not left by the person. */
+  let onScreen = false;
   /** The groups that wait for no time. */
   const atOnce = new Set<ChecklistGroupPath>();
   let sending: ChecklistGroupPath | null = null;
@@ -95,10 +99,9 @@ function createSaver() {
 
   function planOf(group: ChecklistGroupPath, view: ChecklistView, leaving: boolean) {
     const rules = checklistRulesOf(view, page?.key?.userId ?? "");
-    const codeInUse = codeFieldOf(document.activeElement);
     return automaticPlan(
       { group, view, draft: draftOf(group), rules },
-      { leaving, focused: isFocused(group), codeInUse, refused: refused.get(group) ?? null },
+      { leaving, focused: isFocused(group), codesLeft, refused: refused.get(group) ?? null },
     );
   }
 
@@ -156,14 +159,35 @@ function createSaver() {
     look();
   }
 
-  /** Focus that left a group, or the field of a code: a value that waited for this may go now (AS-D5, AS-D2). */
+  function focusEntered({ target }: FocusEvent): void {
+    const space = codeFieldOf(target);
+    if (space !== null) codesLeft.delete(space);
+    show();
+  }
+
+  /**
+   * The person left the field of a code: a long one that waited for this may go now (AS-D2). The browser also takes the
+   * focus from a field that the page removes, hides or disables, and from one whose window is left: that is no leaving.
+   */
+  function codeLeft(space: string, field: HTMLElement): void {
+    if (!onScreen || !field.isConnected || field.matches(":disabled") || document.activeElement === field) return;
+    const code = longCodeOf(draftOf("identification")?.edits[space]);
+    if (code === null) return;
+    codesLeft.set(space, code);
+    touch("identification");
+    show();
+    look();
+  }
+
+  /** Focus that left a group: a value that waited for this may go now (AS-D5). */
   function focusLeft({ target, relatedTarget }: FocusEvent): void {
+    const space = codeFieldOf(target);
+    // A field that is being removed is still in the page during this event.
+    if (space !== null) queueMicrotask(() => codeLeft(space, target as HTMLElement));
     for (const group of CHECKLIST_GROUP_PATHS) {
       const box = boxOf(group);
       if (!(target instanceof Node) || box?.contains(target) !== true) continue;
-      const code = codeFieldOf(target);
-      const codeWaited = code !== null && codeMayBecomePhoneNumber(draftOf(group)?.edits[code]);
-      if (relatedTarget instanceof Node && box.contains(relatedTarget) && !codeWaited) continue;
+      if (relatedTarget instanceof Node && box.contains(relatedTarget)) continue;
       if (draftOf(group) !== null) touch(group);
     }
     show();
@@ -448,6 +472,14 @@ function createSaver() {
       if (page !== null) readToAwait = page.commands.readEnds;
     },
 
+    /** From the first paint of the page until it is taken away, before the browser moves the focus. */
+    onScreen(): () => void {
+      onScreen = true;
+      return () => {
+        onScreen = false;
+      };
+    },
+
     /** The page is on screen. Drafts found there count as typed now, and a save without an answer goes after the read. */
     open(): () => void {
       live = true;
@@ -458,7 +490,7 @@ function createSaver() {
       const stopFree = page?.commands.flow.onFree(look);
       document.addEventListener("visibilitychange", sightChanged);
       document.addEventListener("focusout", focusLeft);
-      document.addEventListener("focusin", show);
+      document.addEventListener("focusin", focusEntered);
       window.addEventListener("online", networkBack);
       drafted();
       return () => {
@@ -467,7 +499,7 @@ function createSaver() {
         stopFree?.();
         document.removeEventListener("visibilitychange", sightChanged);
         document.removeEventListener("focusout", focusLeft);
-        document.removeEventListener("focusin", show);
+        document.removeEventListener("focusin", focusEntered);
         window.removeEventListener("online", networkBack);
         if (timer !== null) clearTimeout(timer);
         timer = null;
@@ -504,6 +536,7 @@ export function useAutosave({ key, view, tab, commands }: AutosaveInput): Autosa
   // Before `update`, so that nothing starts between the return of the session and the read.
   useSessionReturn(saver.sessionBack);
   useEffect(() => saver.update({ key, view, tab, commands, signedIn }));
+  useLayoutEffect(() => saver.onScreen(), [saver]);
   useEffect(() => saver.open(), [saver]);
 
   return useMemo(() => ({ ...shown, leaving: saver.leaving, sendReady: saver.sendReady }), [shown, saver]);

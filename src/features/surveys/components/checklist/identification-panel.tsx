@@ -250,7 +250,7 @@ function SpaceEditor({
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        {/* An automatic save asks whether the person is still in this field (use-autosave). */}
+        {/* An automatic save waits until the person has left this field (use-autosave). */}
         <div data-code-of={key}>
           <SurveyTextField
             id={`${id}-code`}
