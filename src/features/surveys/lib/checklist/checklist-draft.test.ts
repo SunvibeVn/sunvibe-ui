@@ -254,6 +254,13 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     expect(left(null, "No pets")).toEqual({ [HOUSE_RULES]: rules(null, "No pets") });
   });
 
+  it("saveRefused_theStatementStoredMeanwhileWithoutAText_aTypedTextStaysForTheCompareView", () => {
+    // Someone else, who heard it themselves, stored the same statement: the text is named when the person chooses.
+    const units = new Map<string, unknown>([[HOUSE_RULES, rules(null)]]);
+    const typed = { [HOUSE_RULES]: rules("Her message") };
+    expect(dropSettledEdits({ edits: typed, created: [] }, units).edits).toEqual(typed);
+  });
+
   it("saveRefused_reportPutBackMeanwhile_theOtherEditOfTheRiskHasTheStoredText", () => {
     const units = new Map<string, unknown>([[HAZARD, reported("Told in the office")]]);
     const longer = { description: "Loose rail on the stairs" };

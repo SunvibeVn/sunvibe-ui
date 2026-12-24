@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 
-import { checklistUnansweredKey, writeUnanswered } from "../../lib/checklist/checklist-draft";
+import { checklistDraftKey, checklistUnansweredKey, writeChecklistDraft, writeUnanswered } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, ownerMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
@@ -160,6 +160,22 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     panel.edit({ receivedByUserId: A, relayBasis: null });
     panel.edit({ receivedByUserId: B });
     expect(panel.unit()).toEqual({ ...REPORTED, relayBasis: null });
+  });
+
+  it.each(["its own", "a cascading"])("relay_openConflictBehind_%s_saveWithoutAnAnswer_staysWhenAnotherFieldChanges", (kind) => {
+    // The compare view is away until the answer; the text still waits for the choice in it.
+    const panel = open("safety", RISK);
+    const typed = { ...REPORTED, relayBasis: "Her message" };
+    const cascade = kind === "a cascading";
+    const group = cascade ? "identification" : "safety";
+    const sent = { edits: cascade ? {} : { [RISK]: { ...typed, ownerReportedOn: "2026-10-21" } }, created: [] };
+    const save = { id: "S1", group, body: {}, cascade, pressed: true, sent, versions: { [group]: 0 }, notBefore: 0 };
+    act(() => {
+      tabDrafts.set(checklistDraftKey({ ...panel.page, group: "safety" }), writeChecklistDraft(0, { [RISK]: typed }, []));
+      tabDrafts.set(checklistUnansweredKey(panel.page), writeUnanswered(save as never));
+    });
+    panel.edit({ description: "Loose rail on the stairs" });
+    expect(panel.unit()).toEqual({ ...typed, description: "Loose rail on the stairs" });
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {

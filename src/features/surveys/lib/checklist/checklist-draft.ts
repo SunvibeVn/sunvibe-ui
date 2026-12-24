@@ -174,7 +174,9 @@ const withEdits = (created: readonly string[], edits: GroupEdits) => created.fil
  * statement put back meanwhile has its stored text again, where nobody typed one (`settleRelay`).
  */
 export function dropSettledEdits(draft: SentEdits, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
-  const settled = Object.entries(draft.edits).map(([key, value]) => [key, withRelayRule(value, storedUnits.get(key), "", true)] as const);
+  const settled = Object.entries(draft.edits).map(
+    ([key, value]) => [key, relayOf(value) === null ? withRelayRule(value, storedUnits.get(key), "", true) : value] as const,
+  );
   const edits = Object.fromEntries(settled.filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
   return { edits, created: withEdits(draft.created, edits) };
 }
