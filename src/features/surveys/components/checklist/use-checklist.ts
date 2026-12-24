@@ -595,10 +595,14 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [leave, read, readAfter],
   );
 
-  /** The kept save is still one without an answer; it goes again when `result` allows it. */
+  /**
+   * The kept save is still one without an answer; it goes again when `result` allows it. `ofARead`: the server did answer
+   * the save, with a refusal, and `result` is that of the read after it: no answer of 5xx to the save (AS-14g).
+   */
   const keepWaiting = useCallback(
-    (save: UnansweredSave, result: ApiResult<unknown>) => {
-      const state = afterNoAnswer(retry(), performance.now(), result);
+    (save: UnansweredSave, result: ApiResult<unknown>, ofARead = false) => {
+      const next = afterNoAnswer(retry(), performance.now(), result);
+      const state = ofARead ? { ...next, serverErrors: 0 } : next;
       retryRef.current = { id: save.id, state };
       setKept({ ...save, notBefore: state.notBefore });
     },
@@ -624,7 +628,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         return true;
       }
       if (lost === "forbidden") dispatchView({ type: "forbidden" });
-      keepWaiting(save, result ?? refused);
+      keepWaiting(save, result ?? refused, true);
       return false;
     },
     [kept, forgetKept, leave, dispatchView, keepWaiting],

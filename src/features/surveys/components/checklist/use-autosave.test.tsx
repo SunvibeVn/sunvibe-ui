@@ -1513,6 +1513,16 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(kept()).not.toBeNull();
   });
 
+  it("refusedRepeat_readsAnswer5xx_oneReadPerTry", async () => {
+    await refusedRepeats();
+    const reads = server.reads;
+    await wait(594_000);
+    const everyMinute = Array.from({ length: 9 }, (_, index) => 70_000 + index * 60_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000, ...everyMinute]);
+    expect(server.reads - reads).toBe(names().length - 1);
+    expect(kept()).not.toBeNull();
+  });
+
   it.each(NOT_ACCEPTED)("answerLost_thenNotAccepted_%s_nothingStored_groupIsHeld", async (_status, reply, state) => {
     await open();
     server.replies = ["lost", reply];
