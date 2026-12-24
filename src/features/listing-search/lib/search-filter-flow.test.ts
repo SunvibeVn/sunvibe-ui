@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { submitHomeSearch, submitSearchFilter } from "./search-filter-flow";
+import { submitHomeSearch, submitSearchFilter, submitSearchOrder } from "./search-filter-flow";
 
 // The steps of the navigation forms (listing-search E07-S8 spec 3.2, 3.6, 6.4; E07S8-D18; S8-AC-16, S8-AC-33): the
 // values checked one by one, a value that fails dropped and never shown, then one navigation to the canonical address of
@@ -23,7 +23,7 @@ describe("search-filter-flow", () => {
         ["ward", "20194"],
         ["sort", "rent-desc"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
 
     expect(state).toBeNull();
@@ -38,7 +38,7 @@ describe("search-filter-flow", () => {
         ["ward", "20242"],
         ["sort", "rent-asc"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
     expect(navigate.mock.calls).toEqual([["/rentals/long-term?province=48&ward=20242&sort=rent-asc"]]);
 
@@ -51,13 +51,13 @@ describe("search-filter-flow", () => {
         ["ward", "20242"],
         ["sort", "rent-asc"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
     expect(navigate.mock.calls).toEqual([["/rentals/long-term?province=01&sort=rent-asc"]]);
 
     // "Mọi tỉnh/thành" and the default order: the page of every listing.
     navigate.mockClear();
-    submitSearchFilter(form([["province", ""], ["wardsProvince", "48"], ["ward", "20242"], ["sort", ""]]), { navigate });
+    submitSearchFilter(form([["province", ""], ["wardsProvince", "48"], ["ward", "20242"], ["sort", ""]]), { navigate, sent: null });
     expect(navigate.mock.calls).toEqual([["/rentals/long-term"]]);
   });
 
@@ -72,7 +72,7 @@ describe("search-filter-flow", () => {
         ["ward", "20242"],
         ["sort", "PRICE"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
     expect(state).toBeNull();
     expect(navigate.mock.calls).toEqual([["/rentals/long-term"]]);
@@ -89,7 +89,7 @@ describe("search-filter-flow", () => {
         ...twelve,
         ["sort", "latest"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
     // Each ward once, the invalid ones dropped, the first 10 valid ones kept (BR-6, E-13), in ascending code order.
     const kept = ["20194", ...twelve.slice(0, 9).map(([, code]) => code)].sort();
@@ -109,16 +109,16 @@ describe("search-filter-flow", () => {
         ["rentTo", "8000000"],
         ["sort", "rent-asc"],
       ]),
-      { navigate },
+      { navigate, sent: null },
     );
     // A text that is no amount is left out; the other end stays.
-    submitSearchFilter(form([["province", ""], ["rentFrom", "5tr"], ["rentTo", " 2 000 000 "]]), { navigate });
+    submitSearchFilter(form([["province", ""], ["rentFrom", "5tr"], ["rentTo", " 2 000 000 "]]), { navigate, sent: null });
     // An inverted pair is sent as typed, so that the page says its sentence.
-    submitSearchFilter(form([["rentFrom", "9.000.000"], ["rentTo", "1.000.000"]]), { navigate });
+    submitSearchFilter(form([["rentFrom", "9.000.000"], ["rentTo", "1.000.000"]]), { navigate, sent: null });
     // Empty fields, or fields that are absent: no rent.
-    submitSearchFilter(form([["rentFrom", ""], ["rentTo", ""]]), { navigate });
+    submitSearchFilter(form([["rentFrom", ""], ["rentTo", ""]]), { navigate, sent: null });
     // A rent of 0 is a value.
-    submitSearchFilter(form([["rentFrom", "0"]]), { navigate });
+    submitSearchFilter(form([["rentFrom", "0"]]), { navigate, sent: null });
 
     expect(navigate.mock.calls).toEqual([
       ["/rentals/long-term?province=48&ward=20194&rent-from=5000000&rent-to=8000000&sort=rent-asc"],
@@ -126,6 +126,57 @@ describe("search-filter-flow", () => {
       ["/rentals/long-term?rent-from=9000000&rent-to=1000000"],
       ["/rentals/long-term"],
       ["/rentals/long-term?rent-from=0"],
+    ]);
+  });
+
+  // listing-search E07-S9 spec 3.7 "Two quick choices" (E07S9-D7, P4; SV-391 item 6): while a search sent from the page
+  // waits for its answer, the order form builds on it: its place and rents, the form's new order, page 1.
+  it("submitSearchOrder_searchSent_itsPlaceAndRents", () => {
+    const navigate = vi.fn();
+    const fields: Array<[string, string]> = [
+      ["province", "48"],
+      ["wardsProvince", "48"],
+      ["ward", "20242"],
+      ["rentFrom", "5000000"],
+    ];
+
+    // No search sent: the applied filters the form carries, a typed rent never among them.
+    expect(submitSearchOrder(form([...fields, ["sort", "rent-asc"]]), { navigate, sent: null })).toBeNull();
+    // A search sent: its place and rents, an inverted pair as it was sent, and the form's order.
+    submitSearchOrder(form([...fields, ["sort", "rent-desc"]]), {
+      navigate,
+      sent: "/rentals/long-term?province=48&ward=20194&ward=20242&rent-from=9000000&rent-to=1000000",
+    });
+    // A search of every listing sent, in another order: no place, no rent.
+    submitSearchOrder(form([...fields, ["sort", ""]]), { navigate, sent: "/rentals/long-term?sort=rent-asc" });
+    // A rent alone sent.
+    submitSearchOrder(form([...fields, ["sort", "rent-asc"]]), { navigate, sent: "/rentals/long-term?rent-to=2000000" });
+
+    expect(navigate.mock.calls).toEqual([
+      ["/rentals/long-term?province=48&ward=20242&rent-from=5000000&sort=rent-asc"],
+      ["/rentals/long-term?province=48&ward=20194&ward=20242&rent-from=9000000&rent-to=1000000&sort=rent-desc"],
+      ["/rentals/long-term"],
+      ["/rentals/long-term?rent-to=2000000&sort=rent-asc"],
+    ]);
+  });
+
+  // The same for the filter form: its place and rents, the order of the search sent.
+  it("submitSearchFilter_searchSent_itsOrder", () => {
+    const navigate = vi.fn();
+    const fields: Array<[string, string]> = [
+      ["province", "48"],
+      ["wardsProvince", "48"],
+      ["ward", "20194"],
+      ["rentFrom", "1.000.000"],
+    ];
+
+    submitSearchFilter(form([...fields, ["sort", ""]]), { navigate, sent: "/rentals/long-term?province=48&sort=rent-asc" });
+    // The search sent in the default order: the form's own hidden order is left.
+    submitSearchFilter(form([...fields, ["sort", "rent-desc"]]), { navigate, sent: "/rentals/long-term?province=48" });
+
+    expect(navigate.mock.calls).toEqual([
+      ["/rentals/long-term?province=48&ward=20194&rent-from=1000000&sort=rent-asc"],
+      ["/rentals/long-term?province=48&ward=20194&rent-from=1000000"],
     ]);
   });
 

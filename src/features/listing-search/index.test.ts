@@ -48,7 +48,12 @@ describe("the listing-search entries", () => {
   });
 
   it("listingSearchEntries_clientEntryHoldsTheSearchForms", () => {
-    expect(clientModules(reached("client.ts"))).toEqual(["components/search-filter-form.tsx", "components/search-sort-form.tsx"]);
+    expect(clientModules(reached("client.ts"))).toEqual([
+      "components/search-filter-form.tsx",
+      "components/search-sort-form.tsx",
+      "components/search-target-context.tsx",
+      "components/search-target-provider.tsx",
+    ]);
   });
 
   it("listingSearchEntries_notFoundAnswersImportNoEntry", () => {

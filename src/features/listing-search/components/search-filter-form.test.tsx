@@ -1,9 +1,15 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, use, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
+import type { AppliedSearch } from "../lib/search-page-flow";
+
+// The router is replaced; inside the provider its `push` opens a step of the test's own page part (spec 7.8).
+const { router, page } = vi.hoisted(() => ({
+  router: { push: vi.fn(), replace: vi.fn() },
+  page: { show: (() => {}) as (answer: Promise<AppliedSearch>) => void },
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import messages from "@/i18n/messages/vi.json";
@@ -12,6 +18,7 @@ import { DA_NANG, HAI_CHAU, HA_NOI, HOA_VANG, SON_TRA, appliedOf } from "../lib/
 import type { PublicWard } from "../types";
 
 import { SearchFilterForm } from "./search-filter-form";
+import { SearchTargetProvider } from "./search-target-provider";
 
 // The filter panel's form (listing-search E07-S8 spec 3.4 item 3, 6.3, 6.4; BR-3, BR-6, US-2 AC-1, AC-4; E07S8-P14,
 // P18; S8-AC-13): "Tỉnh/thành" with "Mọi tỉnh/thành" first; the applied province's wards as checkboxes "{kind} {name}"
@@ -239,6 +246,73 @@ describe("SearchFilterForm", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Đến" }), { target: { value: "9.000.000" } });
     rerender(form(null, null));
     expect(fields()).toEqual(["", ""]);
+  });
+
+  // spec 3.7 ("The two amounts take the applied values again at the same moment, when the answer to a search sent from
+  // the page shows"): an answer whose applied address is the one from before still sets both fields.
+  it("searchFilterForm_answerShows_rentFieldsTakeAppliedValues", async () => {
+    /** The form in the provider, over the applied search of the last answer; a step waits until the test answers it. */
+    function Page({ first }: { first: AppliedSearch }) {
+      const [step, setStep] = useState<Promise<AppliedSearch> | null>(null);
+      useEffect(() => {
+        page.show = setStep;
+      }, []);
+      const applied = step === null ? first : use(step);
+      return <SearchFilterForm provinces={[DA_NANG]} provinceWards={[HAI_CHAU]} applied={applied} />;
+    }
+    const answers: Array<(applied: AppliedSearch) => void> = [];
+    router.push.mockImplementation(() => {
+      page.show(
+        new Promise<AppliedSearch>((resolve) => {
+          answers.push(resolve);
+        }),
+      );
+    });
+    const open = (first: AppliedSearch) =>
+      render(
+        inVietnamese(
+          <SearchTargetProvider>
+            <Suspense fallback={null}>
+              <Page first={first} />
+            </Suspense>
+          </SearchTargetProvider>,
+        ),
+      );
+    const fields = () =>
+      [screen.getByRole("textbox", { name: "Từ" }), screen.getByRole("textbox", { name: "Đến" })].map(
+        (field) => (field as HTMLInputElement).value,
+      );
+    const apply = async () => {
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
+      });
+    };
+
+    // An inverted pair: sent, and the answer applies the address of before, without rents.
+    const { unmount } = open(appliedOf({ province: DA_NANG }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ" }), { target: { value: "9.000.000" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Đến" }), { target: { value: "1.000.000" } });
+    await apply();
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=48&rent-from=9000000&rent-to=1000000"]]);
+    // While the step waits, the fields keep what was typed.
+    expect(fields()).toEqual(["9.000.000", "1.000.000"]);
+    await act(async () => {
+      answers[0](appliedOf({ province: DA_NANG }));
+    });
+    expect(fields()).toEqual(["", ""]);
+    unmount();
+
+    // A text that is no amount: left out, so the address sent and the one applied are those of before.
+    router.push.mockClear();
+    open(appliedOf({ province: DA_NANG, rentTo: 4_000_000 }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ" }), { target: { value: "5tr" } });
+    await apply();
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=48&rent-to=4000000"]]);
+    expect(fields()).toEqual(["5tr", "4.000.000"]);
+    await act(async () => {
+      answers[1](appliedOf({ province: DA_NANG, rentTo: 4_000_000 }));
+    });
+    expect(fields()).toEqual(["", "4.000.000"]);
   });
 
   // spec 3.7, the second small repair (SV-391 item 6): a ward list longer than its box opens scrolled to the first checked

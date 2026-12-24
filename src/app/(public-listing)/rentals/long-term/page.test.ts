@@ -43,7 +43,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation";
 import type { ReactElement } from "react";
 
 import { SearchPageSection, loadSearchPage } from "@/features/listing-search";
-import { SearchFilterForm, SearchSortForm } from "@/features/listing-search/client";
+import { SearchFilterForm, SearchSortForm, SearchTargetProvider } from "@/features/listing-search/client";
 
 import SearchPage, { generateMetadata, instant } from "./page";
 
@@ -133,14 +133,14 @@ describe("the long-term rental search route", () => {
     vi.mocked(loadSearchPage).mockResolvedValue({ kind: "off" });
     await expect(SearchPage(props())).rejects.toThrow("notFound called");
 
-    // A list answer, with cards or none: the page body with the outcome as it came, and the two client forms from the
-    // feature's client entry.
+    // A list answer, with cards or none: the page body with the outcome as it came, and the two client forms and the
+    // provider of the search they build on from the feature's client entry.
     for (const outcome of [SHOWN, EMPTY]) {
       vi.mocked(loadSearchPage).mockResolvedValue(outcome);
       const page = (await SearchPage(props())) as ReactElement<{ outcome: Outcome; forms: unknown }>;
       expect(page.type).toBe(SearchPageSection);
       expect(page.props.outcome).toBe(outcome);
-      expect(page.props.forms).toEqual({ Filter: SearchFilterForm, Sort: SearchSortForm });
+      expect(page.props.forms).toEqual({ Filter: SearchFilterForm, Sort: SearchSortForm, Target: SearchTargetProvider });
     }
     expect(vi.mocked(redirect).mock.calls).toHaveLength(1);
     expect(permanentRedirect).not.toHaveBeenCalled();

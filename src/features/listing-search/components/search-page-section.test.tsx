@@ -28,9 +28,10 @@ import type { PublicListingList } from "../types";
 import { SearchFilterForm } from "./search-filter-form";
 import { SearchPageSection } from "./search-page-section";
 import { SearchSortForm } from "./search-sort-form";
+import { SearchTargetProvider } from "./search-target-provider";
 
-/** The two client forms, as the route hands them in from the feature's client entry. */
-const FORMS = { Filter: SearchFilterForm, Sort: SearchSortForm };
+/** The two client forms and their provider, as the route hands them in from the feature's client entry. */
+const FORMS = { Filter: SearchFilterForm, Sort: SearchSortForm, Target: SearchTargetProvider };
 
 // The body of the search page (listing-search E07-S8 spec 3.4; BR-4, BR-5, BR-8, BR-9; E07S8-D12, D13; S8-AC-12): in
 // order the title, the trust link, the filter panel, the chips when a filter applies, the count line with the order
@@ -425,5 +426,26 @@ describe("SearchPageSection", () => {
     const css = await utilitiesOf(icons[0].getAttribute("class") ?? "");
     expect(css).toMatch(/\.group\)?:is\(\[open\]/);
     expect(css).toContain("rotate: 180deg");
+  });
+
+  // spec 3.7 "Two quick choices" (E07S9-D7, P4): both forms inside the one provider of the search they build on, in every
+  // state that has a list answer.
+  it("searchPageSection_forms_insideOneTarget", async () => {
+    function Target({ children }: { children: ReactNode }) {
+      return <div data-testid="target">{children}</div>;
+    }
+    for (const outcome of [shown(appliedOf({ province: DA_NANG })), empty(appliedOf({ province: DA_NANG }))]) {
+      const element = await SearchPageSection({ outcome, forms: { ...FORMS, Target } });
+      const { unmount } = render(
+        <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
+          {element}
+        </NextIntlClientProvider>,
+      );
+      const targets = screen.getAllByTestId("target");
+      expect(targets, outcome.kind).toHaveLength(1);
+      expect(targets[0].contains(screen.getByRole("button", { name: "Áp dụng" })), outcome.kind).toBe(true);
+      expect(targets[0].contains(orderSelect()), outcome.kind).toBe(true);
+      unmount();
+    }
   });
 });

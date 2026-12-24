@@ -15,6 +15,8 @@ import { MAX_WARDS, appliedHref } from "../lib/search-state";
 import { wardText } from "../lib/search-text";
 import type { PublicProvince, PublicWard } from "../types";
 
+import { useSearchTarget } from "./search-target-context";
+
 /**
  * Scrolls the ward box to the first checked ward when that ward is below the box's edge (listing-search E07-S9 spec
  * 3.7, SV-391 item 6). The box's own `scrollTop` only, never `scrollIntoView`, which would move the page too.
@@ -32,11 +34,14 @@ function scrollToFirstChecked(box: HTMLUListElement) {
  * with the hint, ten checked disabling the rest (without a province: the sentence and no checkbox); the price group,
  * "Từ" and "Đến", the applied amounts written "5.000.000"; "Áp dụng". The order in use rides as a hidden field, and
  * `wardsProvince` names the province whose wards the form shows, so another province drops them. Each search is a
- * `router.push`, the typed amounts with it. The form is fully controlled, so React's reset after the action keeps what
- * was chosen while the next page opens. The form stays in place across searches: when the address of the applied
- * values changes, it takes the new province, wards and amounts. The ward box opens scrolled to the first checked ward.
- * A browser takes the focus from "Áp dụng" while its search opens (the button is disabled then), so the form gives it
- * back once the search is over, unless the visitor moved on.
+ * `router.push`, the typed amounts with it, sent through the page's search target: while a search sent from the page
+ * has no answer, the order is that search's (spec 3.7 "Two quick choices"). The form is fully controlled, so React's
+ * reset after the action keeps what was chosen while the next page opens. The form stays in place across searches:
+ * when the address of the applied values changes, it takes the new province, wards and amounts; when the answer to a
+ * search sent from the page shows, it takes the applied amounts, so a dropped or left-out amount never stays in its
+ * field. The ward box opens scrolled to the first checked ward. A browser takes the focus from "Áp dụng" while its
+ * search opens (the button is disabled then), so the form gives it back once the search is over, unless the visitor
+ * moved on.
  */
 export function SearchFilterForm({
   provinces,
@@ -50,6 +55,7 @@ export function SearchFilterForm({
   const s = useTranslations("ListingSearch");
   const t = useTranslations("ListingDetail");
   const router = useRouter();
+  const target = useSearchTarget();
   const provinceId = useId();
   const hintId = useId();
   const rentFromId = useId();
@@ -57,19 +63,31 @@ export function SearchFilterForm({
   const appliedProvince = applied.province?.code ?? "";
   const address = appliedHref(applied, { page: applied.page });
   const [shownAddress, setShownAddress] = useState(address);
+  const [shownWaiting, setShownWaiting] = useState(target.waiting);
   const [province, setProvince] = useState(appliedProvince);
   const [checked, setChecked] = useState<string[]>(() => applied.wards.map((ward) => ward.code));
   const [rentFrom, setRentFrom] = useState(() => rentFieldText(applied.rentFrom));
   const [rentTo, setRentTo] = useState(() => rentFieldText(applied.rentTo));
-  if (shownAddress !== address) {
+  if (shownAddress !== address || shownWaiting !== target.waiting) {
+    const addressChanged = shownAddress !== address;
     setShownAddress(address);
-    setProvince(appliedProvince);
-    setChecked(applied.wards.map((ward) => ward.code));
-    setRentFrom(rentFieldText(applied.rentFrom));
-    setRentTo(rentFieldText(applied.rentTo));
+    setShownWaiting(target.waiting);
+    if (addressChanged) {
+      setProvince(appliedProvince);
+      setChecked(applied.wards.map((ward) => ward.code));
+    }
+    // A new applied address, or the answer to a search sent from the page shown (its wait over).
+    if (addressChanged || !target.waiting) {
+      setRentFrom(rentFieldText(applied.rentFrom));
+      setRentTo(rentFieldText(applied.rentTo));
+    }
   }
   const [, formAction, pending] = useActionState(
-    (_state: null, formData: FormData) => submitSearchFilter(formData, { navigate: (href) => router.push(href) }),
+    (_state: null, formData: FormData) =>
+      submitSearchFilter(formData, {
+        navigate: (href) => target.send(href, (next) => router.push(next)),
+        sent: target.lastSent(),
+      }),
     null,
   );
   const full = checked.length >= MAX_WARDS;

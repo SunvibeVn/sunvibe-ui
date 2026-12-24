@@ -14,13 +14,19 @@ import { SearchEmptyNotice } from "./search-empty-notice";
 import type { SearchFilterForm } from "./search-filter-form";
 import { SearchResultsList } from "./search-results-list";
 import type { SearchSortForm } from "./search-sort-form";
+import type { SearchTargetProvider } from "./search-target-provider";
 
 /**
- * The page's two client forms, handed in by the route from the feature's client entry (`client.ts`). A client
- * component imported here would load on every route that imports the feature's server entry (the home page and the
- * listing pages included), so this file names their types only.
+ * The page's two client forms and the provider of the search they build on (listing-search E07-S9 spec 3.7 "Two quick
+ * choices"), handed in by the route from the feature's client entry (`client.ts`). A client component imported here
+ * would load on every route that imports the feature's server entry (the home page and the listing pages included), so
+ * this file names their types only.
  */
-export type SearchPageForms = { Filter: typeof SearchFilterForm; Sort: typeof SearchSortForm };
+export type SearchPageForms = {
+  Filter: typeof SearchFilterForm;
+  Sort: typeof SearchSortForm;
+  Target: typeof SearchTargetProvider;
+};
 
 /**
  * The filter panel: a `<details>` "Bộ lọc", closed by default below `tablet`; from `tablet` its summary is hidden and
@@ -42,7 +48,7 @@ const SUMMARY =
  * matches), then the cards and the pager or the empty sentence (whose chips stand with it, under the count line). No
  * map, contact, booking or featured block. The forms stay in place across searches and take the values of the new
  * address, so the control in use keeps the focus; the count line is a polite status, whose new text is announced
- * (E07S8-D24, D29).
+ * (E07S8-D24, D29). Both forms sit in one search target, so a second quick choice builds on the first (E07-S9 spec 3.7).
  */
 export async function SearchPageSection({
   outcome,
@@ -51,7 +57,7 @@ export async function SearchPageSection({
   outcome: Extract<SearchPageOutcome, { kind: "empty" | "shown" }>;
   forms: SearchPageForms;
 }) {
-  const { Filter: SearchFilterForm, Sort: SearchSortForm } = forms;
+  const { Filter: SearchFilterForm, Sort: SearchSortForm, Target: SearchTargetProvider } = forms;
   const s: ListingSearchTranslate = await getTranslations("ListingSearch");
   const t: ListingDetailTranslate = await getTranslations("ListingDetail");
   const { applied, provinces, provinceWards } = outcome;
@@ -75,41 +81,43 @@ export async function SearchPageSection({
           {s("search.trustLink")}
         </Link>
       </p>
-      <div className="mt-4 flex flex-col gap-6 tablet:flex-row tablet:items-start">
-        <details className={PANEL}>
-          <summary className={SUMMARY}>
-            {s("search.filters")}
-            <ChevronDownIcon size={16} className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
-          </summary>
-          <div className="px-4 pb-4 tablet:p-0">
-            <SearchFilterForm provinces={provinces} provinceWards={provinceWards} applied={applied} />
+      <SearchTargetProvider>
+        <div className="mt-4 flex flex-col gap-6 tablet:flex-row tablet:items-start">
+          <details className={PANEL}>
+            <summary className={SUMMARY}>
+              {s("search.filters")}
+              <ChevronDownIcon size={16} className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+            </summary>
+            <div className="px-4 pb-4 tablet:p-0">
+              <SearchFilterForm provinces={provinces} provinceWards={provinceWards} applied={applied} />
+            </div>
+          </details>
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            {/* An inverted pair in the address, dropped: a plain paragraph, so the count line stays the one status (spec
+                3.7 point 3). */}
+            {outcome.rentIgnored ? <p className="text-small text-ink">{s("search.rentIgnored")}</p> : null}
+            {outcome.kind === "shown" && filtered ? <SearchChipList applied={applied} s={s} t={t} /> : null}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+              <p role="status" className="text-meta text-ink-muted">
+                {count}
+              </p>
+              <SearchSortForm applied={applied} />
+            </div>
+            {outcome.kind === "shown" ? (
+              <SearchResultsList
+                list={outcome.list}
+                applied={applied}
+                catalog={outcome.catalog}
+                totalPages={outcome.totalPages}
+                s={s}
+                t={t}
+              />
+            ) : (
+              <SearchEmptyNotice filtered={filtered} applied={applied} s={s} t={t} />
+            )}
           </div>
-        </details>
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          {/* An inverted pair in the address, dropped: a plain paragraph, so the count line stays the one status (spec
-              3.7 point 3). */}
-          {outcome.rentIgnored ? <p className="text-small text-ink">{s("search.rentIgnored")}</p> : null}
-          {outcome.kind === "shown" && filtered ? <SearchChipList applied={applied} s={s} t={t} /> : null}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-            <p role="status" className="text-meta text-ink-muted">
-              {count}
-            </p>
-            <SearchSortForm applied={applied} />
-          </div>
-          {outcome.kind === "shown" ? (
-            <SearchResultsList
-              list={outcome.list}
-              applied={applied}
-              catalog={outcome.catalog}
-              totalPages={outcome.totalPages}
-              s={s}
-              t={t}
-            />
-          ) : (
-            <SearchEmptyNotice filtered={filtered} applied={applied} s={s} t={t} />
-          )}
         </div>
-      </div>
+      </SearchTargetProvider>
     </div>
   );
 }

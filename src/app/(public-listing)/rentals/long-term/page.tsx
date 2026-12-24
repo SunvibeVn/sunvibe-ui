@@ -10,7 +10,7 @@ import {
   queryTextOf,
   searchMetadata,
 } from "@/features/listing-search";
-import { SearchFilterForm, SearchSortForm } from "@/features/listing-search/client";
+import { SearchFilterForm, SearchSortForm, SearchTargetProvider } from "@/features/listing-search/client";
 
 // The long-term rental search page, /rentals/long-term (listing-search E07-S8 spec 3.3, 3.5; E07S8-D4, D5). Rendered per
 // request from its address: the switch first (the listing pages' switch), then one load of the address (the catalog
@@ -19,8 +19,8 @@ import { SearchFilterForm, SearchSortForm } from "@/features/listing-search/clie
 // is a 200 that has already begun by then; a redirect or a failure carries `noindex` (ADR-012 D12-14).
 export const instant = false;
 
-/** The page's two client forms, from the feature's client entry (only this route loads them). */
-const SEARCH_FORMS: SearchPageForms = { Filter: SearchFilterForm, Sort: SearchSortForm };
+/** The page's two client forms and their provider, from the feature's client entry (only this route loads them). */
+const SEARCH_FORMS: SearchPageForms = { Filter: SearchFilterForm, Sort: SearchSortForm, Target: SearchTargetProvider };
 
 export async function generateMetadata({ searchParams }: PageProps<"/rentals/long-term">): Promise<Metadata> {
   const s = await getTranslations("ListingSearch");
