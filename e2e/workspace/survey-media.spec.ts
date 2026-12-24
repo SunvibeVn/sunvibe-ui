@@ -81,6 +81,20 @@ const uploadRows = (scope: Locator): Locator => scope.getByRole("region", { name
 const card = (scope: Locator, no: number): Locator => scope.getByRole("listitem").filter({ hasText: new RegExp(`Photo #${no}(?!\\d)`) });
 const field = (scope: Locator, label: string): Locator => scope.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
 
+/** Presses Save, or leaves it to the page: the button is grey once the group went by itself (survey-checklist AS-D1). */
+async function save(scope: Locator): Promise<void> {
+  await scope
+    .getByRole("button", { name: "Save", exact: true })
+    .click({ timeout: 1_000 })
+    .catch(() => undefined);
+  await expect(scope.getByRole("status")).toContainText(/^Saved/, { timeout: 20_000 });
+}
+
+/** Presses Save where the correction box is expected. */
+async function pressSave(scope: Locator): Promise<void> {
+  await scope.getByRole("button", { name: "Save", exact: true }).click();
+}
+
 type Payload = { name: string; mimeType: string; buffer: Buffer };
 
 async function fixtureFile(name: string, mimeType: string): Promise<Payload> {
@@ -226,7 +240,7 @@ test.describe("Survey photos (survey-media media-b)", () => {
     await spaces.getByRole("textbox", { name: "Where it is" }).nth(0).fill("Ground floor, front");
     await spaces.getByRole("textbox", { name: "Code" }).nth(1).fill("P2");
     await spaces.getByRole("textbox", { name: "Where it is" }).nth(1).fill("First floor, back");
-    await g1.getByRole("button", { name: "Save", exact: true }).click();
+    await save(g1);
     await expect(g1.getByRole("status")).toContainText(`by ${fixture.sale.name}`, { timeout: 20_000 });
     await expect(g7.getByText("Space P2 · Bathroom", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
 
@@ -365,6 +379,7 @@ test.describe("Survey photos (survey-media media-b)", () => {
 
     // SM-FE-09: a 403 of a W16 command (a G1 save, answered 403 here by the test) drops every image at once, with no
     // list poll in between (the idle poll is 60 s away); the next list read brings them back.
+    // Every PUT of G1 is answered so until the route goes, one that the page sends by itself too.
     const g1Save = `**/api/v1/staff/survey-checklists/${checklistId}/identification`;
     await sale.route(g1Save, (route) =>
       route.request().method() === "PUT"
@@ -440,7 +455,7 @@ test.describe("Survey photos (survey-media media-b)", () => {
     const g1 = panel(leader, "G1 Identification");
     await g1.getByRole("button", { name: "Remove P2", exact: true }).click();
     await expect(g1.getByText(M.g1Hint)).toBeVisible({ timeout: 20_000 });
-    await g1.getByRole("button", { name: "Save", exact: true }).click();
+    await pressSave(g1);
     await correct(g1, "The second room is not for rent");
     await expect(g1.getByRole("status")).toContainText(`by ${fixture.leader.name}`, { timeout: 20_000 });
     const g7 = photos(leader, true);

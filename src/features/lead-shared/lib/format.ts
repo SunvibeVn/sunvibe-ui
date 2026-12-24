@@ -14,6 +14,11 @@ export const WHOLE_AMOUNT = /^\d+$|^[1-9]\d{0,2}([\s.,])\d{3}(?:\1\d{3})*$/;
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
 
+/** A whole VND amount as `3.500.000 ₫`; an int64 string above 2^53 stays exact as a bigint. */
+export function formatVnd(amount: number | string): string {
+  return VND.format(typeof amount === "string" && /^-?\d+$/.test(amount) ? BigInt(amount) : Number(amount));
+}
+
 /**
  * `3.500.000 ₫/month`: `Intl` VND amount followed by the unit suffix. `label` reads an `OwnerLeads` key (pass the
  * component's `t`): the suffix is `PRICE_UNIT_LABEL[unit]` ("/night", "/month", " (sale price)").
@@ -22,10 +27,7 @@ export function formatPrice(
   price: { amount: number | string; unit: PriceUnit | string },
   label: (key: OwnerLeadsKey) => string,
 ): string {
-  const { amount } = price;
-  // An int64 string above 2^53 stays exact as a bigint.
-  const value = typeof amount === "string" && /^-?\d+$/.test(amount) ? BigInt(amount) : Number(amount);
   // A unit this UI does not know gives the amount alone, never a raw code or "undefined".
   const unitKey = priceUnitLabelKey(price.unit);
-  return `${VND.format(value)}${unitKey === null ? "" : label(unitKey)}`;
+  return `${formatVnd(price.amount)}${unitKey === null ? "" : label(unitKey)}`;
 }

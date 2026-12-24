@@ -1,15 +1,16 @@
-import { act, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, configure, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type ApiResult, englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
+import { SessionProvider } from "@/features/auth/public";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
-import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
-import { A, B, emptyContent, P1, P2, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, readUnanswered, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistGroupPath, ChecklistView, MediaItem, MediaList, SurveyBlock } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
@@ -22,7 +23,14 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useSearchParams: () => new URLSearchParams("tab=edit"),
 }));
 
+// The saves of these tests are the pressed ones; what the page saves by itself is tested in use-autosave.test.tsx.
+vi.mock("./use-autosave", async () => {
+  const { NO_AUTOSAVE } = await import("./checklist-context");
+  return { useAutosave: () => NO_AUTOSAVE };
+});
+
 import { ChecklistPage } from "./checklist-page";
+import { useChecklist } from "./use-checklist";
 
 // The whole page takes seconds to draw on a busy machine.
 configure({ asyncUtilTimeout: 10_000 });
@@ -466,6 +474,7 @@ const refuse = (status: number) => Promise.resolve(json(status, { code: "X", cor
 
 describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
   const EDITS = `checklist:${VIEW.id}:dimensions`;
+  const UNANSWERED = `checklist:${VIEW.id}:unanswered`;
   /** What the tab keeps now: the forms of this lead, those of anything else with their lead. */
   const kept = () => {
     const names: string[] = [];
@@ -593,19 +602,20 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
   });
 
   it.each([
-    ["403", () => refuse(403)],
-    ["409", () => refuse(409)],
-    ["429", () => refuse(429)],
-    ["503", () => refuse(503)],
-    ["noConnection", () => Promise.reject(new TypeError("Failed to fetch"))],
-  ] as const)("typedText_%sOfASave_dropsNothing", async (_name, answered) => {
+    ["403", () => refuse(403), []],
+    ["409", () => refuse(409), []],
+    // The save has no answer: it is kept beside what was typed (survey-checklist AS-D7b).
+    ["429", () => refuse(429), [UNANSWERED]],
+    ["503", () => refuse(503), [UNANSWERED]],
+    ["noConnection", () => Promise.reject(new TypeError("Failed to fetch")), [UNANSWERED]],
+  ] as const)("typedText_%sOfASave_dropsNothing", async (_name, answered, keptToo) => {
     server.override = (request) => (request.method === "PUT" ? answered() : null);
     await openChecklist();
     await saveG3();
     await settle();
     expect(router.replace).not.toHaveBeenCalled();
     expect(note().value).toBe("Two rooms in a row");
-    expect(kept()).toEqual(all);
+    expect(kept()).toEqual([...all, ...keptToo].sort());
   });
 
   it.each([
@@ -824,11 +834,11 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     server.override = (request) => {
       if (pathOf(request).endsWith("/identification")) return new Promise((resolve) => (answerSave = () => resolve(json(200, viewOf(emptyContent("PARTS"), 2)))));
       if (isRead(request)) reads += 1;
-      return request.method === "PUT" || isRead(request) ? refuse(403) : null;
+      return pathOf(request).endsWith("/media") || isRead(request) ? refuse(403) : null;
     };
     await click(group(1), "Save");
-    fireEvent.change(note(), { target: { value: "x" } });
-    await click(g3(), "Save");
+    // The photo list the page asks for when it is looked at again is refused, and the read after it.
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     await refused();
     await act(async () => answerSave());
     await settle();
@@ -845,11 +855,11 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
     server.override = (request) => {
       if (pathOf(request).endsWith("/identification")) return new Promise((resolve) => (answerSave = () => resolve(json(403, { code: "X" }))));
       if (isRead(request)) return refuse(readStatus);
-      return request.method === "PUT" ? refuse(403) : null;
+      return pathOf(request).endsWith("/media") ? refuse(403) : null;
     };
     await click(group(1), "Save");
-    fireEvent.change(note(), { target: { value: "x" } });
-    await click(g3(), "Save");
+    // The photo list the page asks for when it is looked at again is refused, and the read after it.
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
     await refused();
     readStatus = 503;
     await act(async () => answerSave());
@@ -978,8 +988,8 @@ describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000
     Element.prototype.scrollIntoView = () => undefined;
   });
 
-  /** Changes what B measured, writes the correction and saves it into a connection that is gone. */
-  async function saveWithoutConnection() {
+  /** Changes what B measured, writes the correction and saves it; the server does not take it. */
+  async function saveRefused() {
     server.view = measuredByB();
     const show = await openChecklist();
     fireEvent.change(g3().getByRole("textbox", { name: "Area (m2)" }), { target: { value: "35" } });
@@ -987,14 +997,14 @@ describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000
     fireEvent.change(field(/^Reason for the correction/), { target: { value: TYPED[0] } });
     fireEvent.change(field(/^Date of the basis/), { target: { value: TYPED[1] } });
     fireEvent.change(field(/^Basis/), { target: { value: TYPED[2] } });
-    server.override = (request) => (request.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : null);
+    server.override = (request) => (request.method === "PUT" ? Promise.resolve(json(422, { code: "OTHER" })) : null);
     await press("Save with the correction");
-    await waitFor(() => expect(g3().getByRole("status").textContent).toBe("Not saved. Check your connection and save again."));
+    await waitFor(() => expect(g3().getByRole("status").textContent).toBe(en.OwnerLeads.checklist.panel.notSavedRefused));
     return show;
   }
 
-  it("correction_connectionLostOnSave_isStillThereForTheNextSave", async () => {
-    await saveWithoutConnection();
+  it("correction_saveNotAccepted_isStillThereForTheNextSave", async () => {
+    await saveRefused();
     await press("Save");
     expect(typedCorrection()).toEqual(TYPED);
 
@@ -1008,7 +1018,7 @@ describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000
   });
 
   it("correction_pageLeftAfterTheFailedSave_isThereOnReturn_asTheEditsAre", async () => {
-    const show = await saveWithoutConnection();
+    const show = await saveRefused();
     await show("hidden");
     await show("visible");
     await screen.findByRole("region", { name: /^G3 / });
@@ -1017,7 +1027,7 @@ describe("ChecklistPage, the reason of a correction (SV-403)", { timeout: 40_000
   });
 
   it("correction_theChecklistItselfRefusedAfterASave_isThereOnceItIsReadAgain (SV-158)", async () => {
-    await saveWithoutConnection();
+    await saveRefused();
     server.override = (request) =>
       request.method === "PUT" || new URL(request.url).pathname.endsWith(`/${VIEW.id}`) ? refuse(403) : null;
     await press("Save");
@@ -1120,5 +1130,351 @@ describe("ChecklistPage, a photo that is no longer the user's to see (SV-074)", 
     const images = vi.mocked(URL.createObjectURL).mock.results.map((result) => result.value as string);
     expect(images.length).toBeGreaterThan(0);
     expect(vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url)).toEqual(expect.arrayContaining(images));
+  });
+});
+
+describe("ChecklistPage sends one command at a time (survey-checklist AS-D3)", { timeout: 40_000 }, () => {
+  const T1 = "2026-10-23T05:00:00Z";
+  const T2 = "2026-10-23T05:10:00Z";
+  const T3 = "2026-10-23T05:20:00Z";
+  const NOTE = unitKey.spaceField("dimensions", P1, "layoutNote");
+  const ROUTE = "parts/accessRoute";
+  const ALL = { identification: 2, parts: 2, dimensions: 2, condition: 2, safety: 2, amenities: 2, terms: 2 };
+  const KEY = { userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "" };
+  const COMPARE = "This group changed since you opened it. Compare and choose.";
+
+  type HeldPut = { group: string; body: { expectedVersion: number; content: Record<string, unknown> } & Record<string, unknown>; answer(status: number, body?: unknown): Promise<void>; lose(): Promise<void> };
+  /** Every PUT and takeover of the page, in the order they left; each waits for its test. */
+  const sent: HeldPut[] = [];
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  const groups = () => sent.map((each) => each.group);
+  const statusOf = (no: number) => group(no).getByRole("status").textContent;
+  const press = (no: number, name = "Save") => act(async () => void fireEvent.click(group(no).getByRole("button", { name })));
+  const generalNote = () => group(1).getAllByRole<HTMLTextAreaElement>("textbox").at(-1) as HTMLTextAreaElement;
+  const draftOf = (of: ChecklistGroupPath) => readChecklistDraft(tabDrafts.get(checklistDraftKey({ ...KEY, group: of })) ?? "");
+  const unanswered = () => readUnanswered(tabDrafts.get(checklistUnansweredKey(KEY)) ?? "");
+  const inConflict = (no: number) => group(no).queryByText(COMPARE) !== null;
+
+  /** `view` with these groups moved to a version at one time, as one save moves them. */
+  function moved(view: ChecklistView, versions: Partial<Record<ChecklistGroupPath, number>>, updatedAt: string): ChecklistView {
+    const entries = Object.entries(versions).map(([name, version]) => [name, { ...view.groups?.[name as ChecklistGroupPath], version, updatedAt, updatedByName: "Anh Sale" }]);
+    return { ...view, version: (view.version ?? 0) + 1, groups: { ...view.groups, ...Object.fromEntries(entries) } };
+  }
+
+  function hold() {
+    server.override = (request) => {
+      const { pathname } = new URL(request.url);
+      if (request.method !== "PUT" && !pathname.endsWith("/takeovers")) return null;
+      return request.json().then(
+        (body) =>
+          new Promise<Response>((resolve, reject) => {
+            const end = async (run: () => void) => {
+              await act(async () => run());
+              await settle();
+            };
+            sent.push({
+              group: pathname.split("/").at(-1) ?? "",
+              body,
+              answer: (status, answered) => end(() => resolve(json(status, answered))),
+              lose: () => end(() => reject(new TypeError("Failed to fetch"))),
+            });
+          }),
+      );
+    };
+  }
+
+  /** The page reads the checklist again: a refused photo list asks for it. */
+  async function readAgain(status = 403) {
+    const own = server.override;
+    let asked = false;
+    server.override = (request) => {
+      if (asked || !new URL(request.url).pathname.endsWith("/media")) return own?.(request) ?? null;
+      asked = true;
+      return refuse(status);
+    };
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await settle();
+    expect(asked).toBe(true);
+  }
+
+  /** A save of G2 is out; whatever is pressed next waits behind it. */
+  async function openWithG2Out() {
+    typed("parts", { [ROUTE]: plain("VALUE", "Lane") });
+    const show = await openChecklist();
+    await press(2);
+    await waitFor(() => expect(groups()).toEqual(["parts"]));
+    return show;
+  }
+
+  /** The user removed P2 in G1 and saved it: the save is out. */
+  async function openWithACascadeOut() {
+    const show = await openChecklist();
+    fireEvent.click(group(1).getByRole("button", { name: "Remove P2" }));
+    await press(1);
+    await waitFor(() => expect(groups()).toEqual(["identification"]));
+    return show;
+  }
+
+  beforeEach(() => {
+    sent.length = 0;
+    hold();
+    Element.prototype.scrollIntoView = () => undefined;
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      this.open = false;
+    };
+  });
+
+  it("save_whileAnotherGroupIsOut_waits_andUsesTheNewContent", async () => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openWithG2Out();
+    fireEvent.click(group(1).getByRole("button", { name: "Remove P2" }));
+    await press(1);
+    await press(3);
+    await settle();
+    expect(groups()).toEqual(["parts"]);
+    expect(statusOf(3)).toBe("Saving…");
+
+    await sent[0].answer(200, moved(VIEW, { parts: 2 }, T1));
+    expect(groups()).toEqual(["parts", "identification"]);
+    expect(sent[1].body.otherGroupVersions).toMatchObject({ parts: 2, dimensions: 1 });
+
+    await sent[1].answer(200, moved(withoutP2(), { ...ALL, parts: 3 }, T2));
+    expect(groups()).toEqual(["parts", "identification", "dimensions"]);
+    expect(sent[2].body.expectedVersion).toBe(2);
+    expect(sent[2].body.content.spaces).toMatchObject([{ spaceId: P1, layoutNote: "Two rooms" }]);
+    expect(sent[2].body.content.spaces).toHaveLength(1);
+  });
+
+  it("save_nothingLeftAtItsTurn_endsAsSavedWithoutACall", async () => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openWithG2Out();
+    await press(3);
+    // Someone wrote the same meanwhile.
+    const same = emptyContent("PARTS");
+    Object.assign(same.dimensions.spaces?.[0] ?? {}, { layoutNote: "Two rooms" });
+    await sent[0].answer(200, moved({ ...viewOf(same), media: VIEW.media }, { parts: 2, dimensions: 2 }, T1));
+    expect(groups()).toEqual(["parts"]);
+    expect(statusOf(3)).toMatch(/^Saved /);
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("save_valueBecameRecordedMeanwhile_asksForTheCorrection", async () => {
+    typed("dimensions", { [unitKey.spaceField("dimensions", P1, "area")]: sourced("VALUE", 35, "MEASURED") });
+    await openWithG2Out();
+    await press(3);
+    const recorded = emptyContent("PARTS");
+    Object.assign(recorded.dimensions.spaces?.[0] ?? {}, {
+      area: { ...sourced("VALUE", 40, "MEASURED"), meta: siteMeta({ enteredByUserId: B, observedByUserId: B, lastSource: "MEASURED" }) },
+    });
+    await sent[0].answer(200, moved({ ...viewOf(recorded), media: VIEW.media }, { parts: 2 }, T1));
+    expect(g3().getByRole("group", { name: "Correction" })).toBeTruthy();
+    expect(groups()).toEqual(["parts"]);
+  });
+
+  it("save_problemAtItsTurn_marksTheField_andTheNextCommandRuns", async () => {
+    typed("dimensions", { [NOTE]: "x".repeat(1001) });
+    await openWithG2Out();
+    fireEvent.change(generalNote(), { target: { value: "Gate is red" } });
+    await press(3);
+    await press(1);
+    await sent[0].answer(200, moved(VIEW, { parts: 2 }, T1));
+    expect(note().getAttribute("aria-invalid")).toBe("true");
+    expect(groups()).toEqual(["parts", "identification"]);
+  });
+
+  it("save_noAnswer_keepsTheText_andIsNotPressedAgainByItself", async () => {
+    await openChecklist();
+    fireEvent.change(note(), { target: { value: "Two rooms" } });
+    await press(3);
+    expect(unanswered()).toMatchObject({ group: "dimensions", pressed: true, cascade: false, versions: { dimensions: 1 } });
+    await sent[0].lose();
+    expect(note().value).toBe("Two rooms");
+    expect(statusOf(3)).toBe(en.OwnerLeads.checklist.panel.notSavedNetwork);
+    expect(unanswered()?.sent.edits).toEqual({ [NOTE]: "Two rooms" });
+    await settle();
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    [413, {}],
+    [422, { code: "OTHER" }],
+  ])("save_413OrUnknown422_saysNotAccepted: %s", async (status, body) => {
+    await openChecklist();
+    fireEvent.change(note(), { target: { value: "Two rooms" } });
+    await press(3);
+    await sent[0].answer(status, body);
+    expect(statusOf(3)).toBe("Not saved: the server did not accept this group. Choose Save to try again.");
+    expect(note().value).toBe("Two rooms");
+    expect(unanswered()).toBeNull();
+  });
+
+  const signOut = () => act(async () => tabDrafts.resetFor(null));
+  it.each([
+    ["signedOut", signOut, "answered"],
+    ["signedOut", signOut, "lost"],
+    ["leadGone", () => readAgain(404), "answered"],
+    ["leadGone", () => readAgain(404), "lost"],
+  ] as const)("answer_afterSignOutOr404_writesNoEditBack: %s", async (_name, end, how) => {
+    await openChecklist();
+    fireEvent.change(note(), { target: { value: "Two rooms" } });
+    await press(3);
+    await end();
+    expect(unanswered()).toBeNull();
+    await (how === "answered" ? sent[0].answer(200, moved(VIEW, { dimensions: 2 }, T1)) : sent[0].lose());
+    const left: string[] = [];
+    tabDrafts.clearMatching(({ form }) => {
+      left.push(form);
+      return false;
+    });
+    expect(left).toEqual([]);
+  });
+
+  it("answer_storeAndScreen_changeTogether", async () => {
+    let release = (): void => undefined;
+    server.override = (request) => (request.method === "PUT" ? new Promise((resolve) => (release = () => resolve(json(200, after)))) : null);
+    const stored = emptyContent("PARTS");
+    Object.assign(stored.dimensions.spaces?.[0] ?? {}, { layoutNote: "Two rooms" });
+    const after = moved({ ...viewOf(stored), media: VIEW.media }, { dimensions: 2 }, T1);
+    // The value is not in the box's own memory: only the draft and the view hold it.
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openChecklist();
+    await press(3);
+    const seen: string[] = [];
+    const stop = tabDrafts.subscribe(() => queueMicrotask(() => seen.push(note().value)));
+    // Outside `act`, which would draw everything at once.
+    release();
+    await waitFor(() => expect(draftOf("dimensions")).toBeNull());
+    stop();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set(["Two rooms"]));
+  });
+
+  it.each(["save", "takeover"] as const)("anotherUserSignsIn_aWaitingSaveOrTakeover_isNotSent: %s", async (waiting) => {
+    // The page is loaded again after another sign-in; jsdom only says that it cannot.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    typed("parts", { [ROUTE]: plain("VALUE", "Lane") });
+    render(<SessionProvider>{null}</SessionProvider>);
+    await openChecklist();
+    await press(2);
+    if (waiting === "save") await press(3);
+    else {
+      server.view = { ...moved(VIEW, {}, T1), holderUserId: B, holderName: "Binh Leader", editable: false, readOnlyReason: "TAKEOVER_REQUIRED" } as ChecklistView;
+      await readAgain();
+      await act(async () => void fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.takeover.button })));
+      const dialog = within(screen.getByRole("dialog"));
+      fireEvent.change(dialog.getByLabelText(/^Reason/), { target: { value: "Handover" } });
+      fireEvent.change(dialog.getByLabelText(/^Date/), { target: { value: "2026-10-23" } });
+      fireEvent.change(dialog.getByLabelText(/^Basis/), { target: { value: "Told by phone" } });
+      await act(async () => void fireEvent.click(dialog.getByRole("button", { name: en.OwnerLeads.checklist.takeover.save })));
+    }
+    expect(sent).toHaveLength(1);
+
+    // Another tab signs in as B; this one restores that sign-in, which takes a moment.
+    let restored = (): void => undefined;
+    const other = { accessToken: "of-b", expiresIn: 900, tokenType: "Bearer", user: { userId: B, fullName: "Binh Leader", roles: ["SALE"] } };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((request: Request) => (request.url.endsWith("/auth/session/refresh") ? new Promise<Response>((resolve) => (restored = () => resolve(json(200, other)))) : answer(request))),
+    );
+    document.cookie = "sv_signed_in=gen-2; path=/";
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(draftOf("dimensions")).not.toBeNull();
+    await sent[0].answer(200, moved(VIEW, { parts: 2 }, T1));
+    await act(async () => restored());
+    await settle();
+    expect(sent).toHaveLength(1);
+
+    // The next test starts with the first sign-in again.
+    document.cookie = "sv_signed_in=gen-1; path=/";
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+  });
+
+  it("cascade_answerLost_sentAgain_otherGroupsAreRebased", async () => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openWithACascadeOut();
+    await sent[0].lose();
+    expect(draftOf("dimensions")?.version).toBe(1);
+    await press(1);
+    expect(sent[1].body).toEqual(sent[0].body);
+    await sent[1].answer(200, moved(withoutP2(), ALL, T2));
+    expect(draftOf("dimensions")).toMatchObject({ version: 2, edits: { [NOTE]: "Two rooms" } });
+    expect(inConflict(3)).toBe(false);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("cascade_readBeforeTheAnswer_otherGroupsAreRebased", async () => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openWithACascadeOut();
+    server.view = moved(withoutP2(), ALL, T2);
+    await readAgain();
+    expect(inConflict(3)).toBe(false);
+    await sent[0].answer(200, server.view);
+    expect(draftOf("dimensions")?.version).toBe(2);
+    expect(inConflict(3)).toBe(false);
+  });
+
+  it("cascade_pageLeftAndOpened_sentAgain_otherGroupsAreRebased", async () => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    const show = await openWithACascadeOut();
+    await sent[0].lose();
+    server.view = moved(withoutP2(), ALL, T2);
+    await show("hidden");
+    await show("visible");
+    await screen.findByRole("region", { name: /^G3 / });
+    await press(1);
+    expect(sent[1].body).toEqual(sent[0].body);
+    await sent[1].answer(200, server.view);
+    expect(draftOf("dimensions")?.version).toBe(2);
+    expect(draftOf("identification")).toBeNull();
+    expect(inConflict(3)).toBe(false);
+  });
+
+  it.each(["withARead", "onlyInTheAnswer"])("cascade_anotherPersonSavedTheGroupMeanwhile_staysAConflict: %s", async (how) => {
+    typed("dimensions", { [NOTE]: "Two rooms" });
+    await openWithACascadeOut();
+    // The removal changed nothing in G3 that the server compares: only its own time tells whose version 2 it is.
+    if (how === "withARead") {
+      server.view = moved(VIEW, { dimensions: 2 }, T1);
+      await readAgain();
+    }
+    server.view = moved(moved(withoutP2(), ALL, T2), { dimensions: 2 }, T1);
+    await sent[0].answer(200, server.view);
+    expect(draftOf("dimensions")?.version).toBe(1);
+    expect(inConflict(3)).toBe(true);
+  });
+
+  it("cascade_aReadNewerThanTheAnswer_noFalseConflict", async () => {
+    await openWithACascadeOut();
+    const answered = moved(withoutP2(), ALL, T2);
+    server.view = moved(answered, { dimensions: 3 }, T3);
+    await readAgain();
+    const key = checklistDraftKey({ ...KEY, group: "dimensions" });
+    await act(async () => tabDrafts.set(key, writeChecklistDraft(3, { [NOTE]: "Two rooms" }, [])));
+    await sent[0].answer(200, answered);
+    expect(draftOf("dimensions")?.version).toBe(3);
+    expect(inConflict(3)).toBe(false);
+  });
+
+  it("turn_thatThrows_freesThePanel", async () => {
+    const inside = ({ children }: { children: ReactNode }) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <SurveyCallsProvider value={calls}>{children}</SurveyCallsProvider>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    const { result } = renderHook(() => useChecklist(VIEW.leadId ?? "", VIEW.id ?? ""), { wrapper: inside });
+    await waitFor(() => expect(result.current?.load.state).toBe("ready"));
+    const free = result.current.locks;
+    await act(async () => {
+      const broken = result.current.turn("dimensions", () => Promise.reject(new Error("broken")), () => undefined);
+      await expect(broken).rejects.toThrow("broken");
+    });
+    expect(result.current.locks).toEqual(free);
+    await act(async () => expect(await result.current.turn("dimensions", async ({ view }) => view.id, () => undefined)).toBe(VIEW.id));
   });
 });

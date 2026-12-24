@@ -4,16 +4,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { P1 } from "../../lib/checklist/fixtures.test-support";
 
-import { inChecklist, mediaController } from "./media-fixtures.test-support";
+import { NO_AUTOSAVE } from "./checklist-context";
+import { inChecklist, mediaController, pageController } from "./media-fixtures.test-support";
 import { PhotoUploadForm } from "./photo-upload-form";
 
 const photo = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 
-function setup() {
+function setup(page = pageController()) {
   const addFiles = vi.fn();
   const media = mediaController({ addFiles });
   if (media.model === null) throw new Error("the fixture has a model");
-  render(inChecklist(<PhotoUploadForm model={media.model} />, media));
+  render(inChecklist(<PhotoUploadForm model={media.model} />, media, page));
   return { addFiles };
 }
 
@@ -39,6 +40,15 @@ describe("PhotoUploadForm (survey-media spec 6.2 Upload)", () => {
     pick("Take photo", photo("camera.jpg"));
 
     expect(addFiles).toHaveBeenCalledWith([expect.any(File)], { spaceId: null, category: "EXTERIOR_ACCESS", caption: null });
+  });
+
+  it("takePhotoPressed_callsLeaving_choosePhotosDoesNot (survey-checklist AS-3)", () => {
+    const leaving = vi.fn();
+    setup(pageController({ autosave: { ...NO_AUTOSAVE, leaving } }));
+    fireEvent.click(screen.getByLabelText("Choose photos"));
+    expect(leaving).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Take photo"));
+    expect(leaving).toHaveBeenCalledTimes(1);
   });
 
   it("asks for the category again after the placement changed", () => {

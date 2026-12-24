@@ -90,8 +90,12 @@ async function record(field: Locator): Promise<void> {
   await field.getByRole("radio", { name: "Recorded", exact: true }).check();
 }
 
+/** Presses Save, or leaves it to the page: the button is grey once the group went by itself (survey-checklist AS-D1). */
 async function save(scope: Locator, name: string): Promise<void> {
-  await scope.getByRole("button", { name: "Save", exact: true }).click();
+  await scope
+    .getByRole("button", { name: "Save", exact: true })
+    .click({ timeout: 1_000 })
+    .catch(() => undefined);
   await expect(scope.getByRole("status")).toContainText(`by ${name}`, { timeout: 20_000 });
 }
 

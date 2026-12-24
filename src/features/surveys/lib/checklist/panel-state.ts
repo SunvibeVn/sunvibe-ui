@@ -7,7 +7,7 @@ import type { ChecklistUiError } from "../checklist-ui-error";
 // (Review Focus 3).
 
 /** Why a save did not happen; each has its text in `checklist.panel`. */
-export type NotSavedReason = "invalid" | "server" | "failed" | "network" | "session" | "forbidden" | "ineligible" | "stale";
+export type NotSavedReason = "invalid" | "server" | "failed" | "network" | "session" | "refused" | "forbidden" | "ineligible" | "stale";
 
 export type PanelState = {
   status: "idle" | "saving" | "failed" | "correction";
@@ -57,8 +57,9 @@ export function panelEvent(state: PanelState, event: PanelEvent): PanelState {
  * kept (BR-22, A-29); other 400 paths go to their fields; a 409 on a version names the group that changed, and the
  * compare view follows once the page has read again; the page answers 404, 403, read-only and an ended session itself.
  * A session that cannot be restored for now leaves the page on screen (SV-191), so the panel says it was not saved.
+ * `refused`: the server answered and does not take this body, whatever the network does (survey-checklist AS-D7c).
  */
-export function saveFailureEvent(error: ChecklistUiError): PanelEvent {
+export function saveFailureEvent(error: ChecklistUiError, refused = false): PanelEvent {
   switch (error.kind) {
     case "correction-required":
       return { type: "correction", server: true };
@@ -70,7 +71,7 @@ export function saveFailureEvent(error: ChecklistUiError): PanelEvent {
     case "form":
       return { type: "failed", reason: "server" };
     case "retry":
-      return { type: "failed", reason: "network" };
+      return { type: "failed", reason: refused ? "refused" : "network" };
     case "unavailable":
       return { type: "failed", reason: "session" };
     case "surveyor-ineligible":

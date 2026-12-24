@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useFormDraft, useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
-import { otherGroupVersions } from "../../lib/checklist/answer-merge";
+import { type PressedPlan, pressedPlan } from "../../lib/checklist/autosave-flow";
+import { autosaveText } from "../../lib/checklist/autosave-text";
 import {
   checklistCorrectionKey,
   correctedEdits,
@@ -19,19 +20,20 @@ import {
   rebaseDraft,
 } from "../../lib/checklist/checklist-draft";
 import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
-import { cascadeReasons, correctionReasons, type CorrectionReason, g1Cascades } from "../../lib/checklist/correction-rule";
-import { saveBody } from "../../lib/checklist/group-input";
+import type { CorrectionReason } from "../../lib/checklist/correction-rule";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
-import { sameUnit } from "../../lib/checklist/unit-equality";
-import { movedProblems, unitPath } from "../../lib/checklist/unit-path";
-import { type ChecklistProblems, checkGroupInput } from "../../schemas/checklist";
-import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistInput } from "../../types";
+import { movedProblems } from "../../lib/checklist/unit-path";
+import type { ChecklistProblems } from "../../schemas/checklist";
+import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistGroupPath } from "../../types";
 
-import { useChecklistPage } from "./checklist-context";
+import { type CommandOutcome, useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import { useAboveSaveBar } from "./use-above-save-bar";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
+
+/** What a pressed Save came to: what the server said, or why nothing was sent. */
+type PanelOutcome = CommandOutcome | Exclude<PressedPlan<ChecklistGroupPath>, { kind: "send" }>;
 
 type ReasonKey = "reasonInvalid" | "reasonServer" | "reasonFailed" | "reasonForbidden" | "reasonIneligible" | "reasonStale";
 
@@ -41,6 +43,7 @@ const REASON_KEY: Record<NotSavedReason, ReasonKey> = {
   failed: "reasonFailed",
   network: "reasonFailed",
   session: "reasonFailed",
+  refused: "reasonFailed",
   forbidden: "reasonForbidden",
   ineligible: "reasonIneligible",
   stale: "reasonStale",
@@ -69,10 +72,12 @@ type GroupPanelProps = {
 /**
  * One group of the Edit tab (survey-checklist spec 6.2): its own Save and status ("Saved <time> by <name>", "Unsaved
  * changes", "Saving…", "Not saved: <reason>"), the page's checks, the correction box when the rule of 4.5 asks for one
- * or the server's 400 names `correction`, and the compare view after a 409 ("Save mine on top", "Discard mine"). Only
+ * or the server's 400 names `correction`, and the compare view after a 409 ("Save mine on top", "Discard mine"). A Save
+ * waits its turn among the commands of the page and is made of the group as it is then (survey-checklist AS-D3). Only
  * this panel waits for its save, except a G1 save that removes a space or switches the scope (A-12). A save that was
  * not accepted takes the focus to the first thing to correct (SV-193). What was typed in the correction box stays, as
- * the edits do, until they are saved or given up (SV-403).
+ * the edits do, until they are saved or given up (SV-403). The status also says what the page saves by itself, and why
+ * something waits; only "Saving…" and "Saved" of those saves change without being read out (autosave spec, section 5).
  */
 export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const t = useTranslations("OwnerLeads");
@@ -87,7 +92,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     NO_CORRECTION_DRAFT,
   );
   const [kept, setKept] = useState<DroppedEdit[]>([]);
-  /** Set while a PUT is on its way, so a second click in the same frame sends nothing (Review Focus 3). */
+  /** Set from the press until the save ended, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
   const aboveSaveBar = useAboveSaveBar();
   const section = useRef<HTMLElement>(null);
@@ -99,53 +104,58 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const correcting = state.status === "correction";
+  const auto = page.autosave.groups[panel.group];
+  /** The last save of the group was the person's: its end is said aloud, that of the page's own save is not. */
+  const [pressed, setPressed] = useState(false);
+  /** What a pressed Save left behind that the page goes on with by itself. */
+  const handedOver = state.status === "failed" && (state.reason === "network" || state.reason === "session" || state.reason === "refused");
+  const answers = page.answers[panel.group] ?? 0;
+  const [answersSeen, setAnswersSeen] = useState(answers);
+  if (answers !== answersSeen) {
+    // The group was saved, whoever sent it: the end of a Save before that is over, and its marks once nothing is left.
+    setAnswersSeen(answers);
+    if (state.status !== "saving") {
+      setPressed(false);
+      if (!dirty || handedOver) setState(idle());
+    }
+  }
   // A correction goes with the edits it was typed for (saved, discarded or taken back one by one): it must not turn up
   // as the reason of another edit.
   const outlived = correctionOutlived(typedCorrection.editKeys, panel.edits);
   useEffect(() => {
     if (outlived && !correcting) clearCorrection();
   });
-  const cascade = panel.group === "identification" && g1Cascades(view, panel.input as ChecklistInput["identification"]);
 
   const save = async (correction: ChecklistCorrectionInput | null) => {
-    if (saving.current || panel.locked) return;
-    // Units left as stored keep their receiver and relay basis (A-18): only changed statements are checked.
-    const unchangedPaths = new Set<string>();
-    for (const [key, value] of panel.units) {
-      if (!panel.storedUnits.has(key) || !sameUnit(panel.storedUnits.get(key), value)) continue;
-      const path = unitPath(panel.group, panel.input, key);
-      if (path !== null) unchangedPaths.add(path);
-    }
-    const problems = checkGroupInput(panel.group, panel.input, { ...page.rules, unchangedPaths });
-    if (Object.keys(problems).length > 0) {
-      setChecked(panel.input);
-      setState((prev) => panelEvent(prev, { type: "invalid", problems }));
-      focusProblem();
-      return;
-    }
-    if (correction === null) {
-      const found = [
-        ...correctionReasons(panel.group, panel.content, panel.input, userId, view.visit, page.ctx),
-        ...(cascade ? cascadeReasons(view, panel.input as ChecklistInput["identification"], userId) : []),
-      ];
-      setReasons(found);
-      if (found.length > 0) {
-        setState((prev) => panelEvent(prev, { type: "correction", server: false }));
-        focusProblem();
-        return;
-      }
-    }
-    const started = startSave(state);
-    if (!started.accepted) return;
+    if (saving.current || panel.locked || !startSave(state).accepted) return;
     saving.current = true;
-    setState(started.state);
-    const head = { expectedVersion: panel.draftVersion ?? panel.version, correction };
-    const body = saveBody(panel.group, panel.input, head, otherGroupVersions(view));
+    setPressed(true);
+    setState((prev) => startSave(prev).state);
     const submitted = panel.draftText;
-    const outcome = await page.save(panel.group, body, cascade);
-    saving.current = false;
-    if (outcome.kind === "saved") {
-      panel.clearDraft(submitted);
+    let input = panel.input;
+    try {
+      const outcome = await page.turn<PanelOutcome>(
+        panel.group,
+        async (at) => {
+          const plan = pressedPlan({ group: panel.group, ...at, rules: page.rules }, correction);
+          if (plan.kind !== "nothing") input = plan.input;
+          return plan.kind === "send" ? page.save(plan.save.group, plan.save.body, plan.save.cascade) : plan;
+        },
+        (error) => ({ kind: "failed", error }),
+      );
+      if (correction === null) setReasons([]);
+      showOutcome(outcome, submitted, input);
+    } finally {
+      saving.current = false;
+      // Also after an error of the page itself: the panel never stays "Saving…".
+      setState((prev) => (prev.status === "saving" ? idle() : prev));
+    }
+  };
+
+  const showOutcome = (outcome: PanelOutcome, submitted: string, input: typeof panel.input) => {
+    if (outcome.kind === "saved" || outcome.kind === "nothing") {
+      // Nothing was left to send: the stored content says the same as the draft.
+      panel.clearDraft(outcome.kind === "nothing" ? undefined : submitted);
       clearCorrection();
       page.clearNotKept(panel.group);
       setKept([]);
@@ -153,32 +163,47 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       setState(idle());
       return;
     }
-    const event = saveFailureEvent(outcome.error);
-    setChecked(panel.input);
+    setChecked(input);
     focusProblem();
+    if (outcome.kind === "invalid") {
+      setState((prev) => panelEvent(prev, { type: "invalid", problems: outcome.problems }));
+      return;
+    }
+    if (outcome.kind === "correction") {
+      setReasons(outcome.reasons);
+      setState((prev) => panelEvent(prev, { type: "correction", server: false }));
+      return;
+    }
+    const event = saveFailureEvent(outcome.error, outcome.refused);
     if (event.type === "correction") {
       // The server's rule found what the page cannot see (a tombstone): the box opens and the edits stay (A-29).
       const others: ChecklistProblems = {};
       for (const path of Object.keys(outcome.error.fieldErrors ?? {})) if (path !== "correction") others[path] = "server";
-      setState({ ...panelEvent(started.state, event), problems: others });
+      setState((prev) => ({ ...panelEvent(prev, event), problems: others }));
       return;
     }
-    setState(panelEvent({ ...started.state, status: "idle" }, event));
+    setState((prev) => panelEvent({ ...prev, status: "idle" }, event));
   };
 
+  const autoText = auto === undefined ? null : autosaveText(auto);
+  // What stops every save comes before the end of a pressed Save; what an edit waits for comes after it.
+  const autoSpeaks = state.status !== "saving" && autoText !== null && (auto?.state !== "waiting" || handedOver || state.status === "idle");
+  const said = handedOver && !dirty ? idle() : state;
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
-  else if (state.status === "failed" && state.reason === "network") status = t("checklist.panel.notSavedNetwork");
-  else if (state.status === "failed" && state.reason === "session") status = t("checklist.panel.notSavedSession");
-  else if (state.status === "failed" && state.reason === "stale")
+  else if (autoSpeaks) status = t(autoText.key, { count: autoText.count ?? 0 });
+  else if (said.status === "failed" && said.reason === "network") status = t("checklist.panel.notSavedNetwork");
+  else if (said.status === "failed" && said.reason === "session") status = t("checklist.panel.notSavedSession");
+  else if (said.status === "failed" && said.reason === "refused") status = t("checklist.panel.notSavedRefused");
+  else if (said.status === "failed" && said.reason === "stale")
     status = t("checklist.panel.notSaved", {
       reason: t("checklist.panel.reasonStale", {
-        group: t(`checklist.groups.${CHECKLIST_GROUP_NAME[state.staleGroup ?? panel.group]}`),
+        group: t(`checklist.groups.${CHECKLIST_GROUP_NAME[said.staleGroup ?? panel.group]}`),
       }),
     });
-  else if (state.status === "failed" && state.reason !== null)
-    status = t("checklist.panel.notSaved", { reason: t(`checklist.panel.${REASON_KEY[state.reason]}` as "checklist.panel.reasonFailed") });
-  else if (state.status === "correction") status = t("checklist.panel.notSaved", { reason: t("checklist.panel.reasonCorrection") });
+  else if (said.status === "failed" && said.reason !== null)
+    status = t("checklist.panel.notSaved", { reason: t(`checklist.panel.${REASON_KEY[said.reason]}` as "checklist.panel.reasonFailed") });
+  else if (said.status === "correction") status = t("checklist.panel.notSaved", { reason: t("checklist.panel.reasonCorrection") });
   else if (dirty) status = t("checklist.panel.unsaved");
   else if (groupView?.updatedAt)
     status = t("checklist.panel.savedBy", {
@@ -188,7 +213,11 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   else status = t("checklist.panel.neverSaved");
 
   const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
-  const statusColor = correcting || state.status === "failed" ? "text-rose-700" : "text-slate-600";
+  // Nothing turns red by a save the page made.
+  const statusColor = autoSpeaks && auto?.state !== "sending" ? "text-amber-700" : !autoSpeaks && (correcting || said.status === "failed") ? "text-rose-700" : "text-slate-600";
+  // Read out are the result of Save, a failure and a reason to wait; not that something was typed or went by itself.
+  const isPlain = !autoSpeaks && said.status === "idle";
+  const silent = (autoSpeaks && auto?.state === "sending") || (isPlain && (dirty || !pressed));
   const title = t("checklist.panel.groupTitle", { no: groupNumber, name: t(`checklist.groups.${name}`) });
 
   return (
@@ -267,7 +296,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
               {state.status === "saving" ? t("checklist.panel.saving") : t("checklist.panel.save")}
             </Button>
           )}
-          <p role="status" aria-live="polite" className={`min-w-0 break-words text-sm ${statusColor}`}>
+          <p role="status" aria-live={silent ? "off" : "polite"} className={`min-w-0 break-words text-sm ${statusColor}`}>
             {status}
           </p>
         </div>

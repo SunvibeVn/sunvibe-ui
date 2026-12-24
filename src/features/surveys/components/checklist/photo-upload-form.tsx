@@ -36,7 +36,7 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
   const t = useTranslations("OwnerLeads");
   const media = useChecklistMedia();
   const pair = usePairText();
-  const { view } = useChecklistPage();
+  const { view, autosave } = useChecklistPage();
   const ids = { placement: useId(), category: useId(), caption: useId(), hint: useId() };
   const [placement, setPlacement] = useState<string>(ASSET);
   const [category, setCategory] = useState<MediaCategory | "">("");
@@ -152,7 +152,16 @@ export function PhotoUploadForm({ model }: { model: MediaPanelModel }) {
           {t("checklist.media.upload.choose")}
         </label>
         <label className={PICK}>
-          <input type="file" accept="image/*" capture="environment" className="sr-only" aria-describedby={ids.hint} onChange={pick} />
+          {/* The camera takes the place of the page, and a phone may end it there: what was typed goes first (AS-D1). */}
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            aria-describedby={ids.hint}
+            onClick={() => autosave.leaving()}
+            onChange={pick}
+          />
           {t("checklist.media.upload.take")}
         </label>
       </div>
