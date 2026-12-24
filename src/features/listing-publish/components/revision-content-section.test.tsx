@@ -34,6 +34,7 @@ const PENDING: ListingRevisionDetail = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   termsSnapshot: {
     source: "IN_EFFECT",

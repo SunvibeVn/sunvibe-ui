@@ -331,7 +331,8 @@
         "ALLOWED": "Vật nuôi: được",
         "NOT_ALLOWED": "Vật nuôi: không được"
       },
-      "noSharedLandlord": "Không chung chủ"
+      "noSharedLandlord": "Không chung chủ",
+      "flexibleHours": "Giờ giấc tự do"
     },
     "updated": "Cập nhật ngày {date}",
     "meta": {

@@ -77,6 +77,7 @@ function featuresText(t: ListingDetailTranslate, features: PublicListing["featur
     features.internet ? t("features.internet") : null,
     features.pets ? t(`features.pets.${features.pets}`) : null,
     features.noSharedLandlord ? t("features.noSharedLandlord") : null,
+    features.flexibleHours ? t("features.flexibleHours") : null,
   ];
   return shown.filter((text): text is string => text !== null);
 }

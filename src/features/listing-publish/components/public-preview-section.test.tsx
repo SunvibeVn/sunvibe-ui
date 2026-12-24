@@ -57,6 +57,7 @@ const PENDING: ListingPublicPreview = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   liveOn: null,
   lastConfirmedOn: "2026-11-21",

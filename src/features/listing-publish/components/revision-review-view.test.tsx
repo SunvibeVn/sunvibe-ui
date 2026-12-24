@@ -126,6 +126,7 @@ const REVISION: ListingRevisionDetail = {
     internet: false,
     pets: null,
     noSharedLandlord: false,
+    flexibleHours: false,
   },
   termsSnapshot: { source: "IN_EFFECT", pendingStartDate: null, capturedAt: "2026-11-21T02:00:00Z", terms: TERMS },
   unitSnapshot: {
