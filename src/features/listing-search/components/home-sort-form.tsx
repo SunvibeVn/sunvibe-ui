@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
 import type { SearchOrder } from "../lib/search-state";
@@ -13,6 +13,8 @@ const ORDERS: readonly SearchOrder[] = ["latest", "rent-asc", "rent-desc"];
 /** The value the form sends for an order: "Mới nhất", the default order, is sent as no order. */
 const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
 
+const subscribeNever = () => () => {};
+
 /** The prototype's `.listing-sort-select`: 36 px high, 16 px text, 13 px from 760 px; a native arrow. */
 const SELECT =
   "min-h-9 max-w-full min-w-0 cursor-pointer rounded-base border border-line-strong bg-surface py-1 pr-6 pl-2 text-body text-ink tablet:text-meta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-surface disabled:text-disabled-ink";
@@ -22,10 +24,14 @@ const SELECT =
  * "Mới nhất", "Giá thấp đến cao", "Giá cao đến thấp", the order in use selected, disabled at 0. A change sorts in place
  * at once: the applied area and range, the new order, page 1. The select has a fixed id, so the focus can come back to
  * it when the new list shows.
+ *
+ * Disabled until hydrated too: a choice made on the server's HTML is lost. Hydrating the list renders this select again
+ * with the applied order (the status sentence changes the page's context), so the `change` that follows reads that order.
  */
 export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disabled: boolean }) {
   const s = useTranslations("ListingSearch");
   const { sort } = useHomeSearch();
+  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [shownOrder, setShownOrder] = useState<SearchOrder>(applied.order);
   const [order, setOrder] = useState<SearchOrder>(applied.order);
   if (shownOrder !== applied.order) {
@@ -50,7 +56,7 @@ export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disab
         id={HOME_SORT_ID}
         name="sort"
         value={valueOf(order)}
-        disabled={disabled}
+        disabled={disabled || !hydrated}
         onChange={(event) => {
           setOrder(ORDERS.find((candidate) => valueOf(candidate) === event.target.value) ?? "latest");
           event.currentTarget.form?.requestSubmit();

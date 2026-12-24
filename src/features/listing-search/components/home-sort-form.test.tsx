@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Suspense } from "react";
+import { type Root, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
@@ -8,6 +11,7 @@ import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
 
 import { HomeSortForm } from "./home-sort-form";
 import { inHomePage } from "./home-search.test-support";
+import { HomeSummaryProvider } from "./home-summary-provider";
 
 // "Sắp xếp:" of the home block (listing-search E07-S9 spec 3.3, 3.4, 6.3; BR-4; Q-3 row 5; E07S9-D10, P7): the three
 // names, the order in use selected, disabled at 0; a change sorts in place: the applied area and range, the new order,
@@ -62,5 +66,70 @@ describe("HomeSortForm", () => {
     render(inHomePage(<HomeSortForm applied={{ ...APPLIED, order: "latest" }} disabled />));
     expect(sortSelect().matches(":disabled")).toBe(true);
     expect(sortSelect().selectedOptions[0]?.textContent).toBe("Mới nhất");
+  });
+
+  describe("before the page is hydrated", () => {
+    const FIRST: HomeSearch = { area: null, range: null, order: "latest", page: 1 };
+    /** The select as the home block holds it: in the list's Suspense hole, with the list's status sentence. */
+    const hole = () =>
+      inHomePage(
+        <Suspense fallback={null}>
+          <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
+            <HomeSortForm applied={FIRST} disabled={false} />
+          </HomeSummaryProvider>
+        </Suspense>,
+      );
+    let container: HTMLElement;
+    let root: Root | null = null;
+
+    beforeEach(() => {
+      container = document.createElement("div");
+      container.innerHTML = renderToString(hole());
+      document.body.append(container);
+    });
+    afterEach(async () => {
+      await act(async () => root?.unmount());
+      root = null;
+      container.remove();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    /** A choice as a browser makes it: only on an enabled select; the value, then `input`, then `change`. */
+    async function chooseAsBrowser(value: string) {
+      if (sortSelect().disabled) await vi.waitFor(() => expect(sortSelect().disabled).toBe(false));
+      const select = sortSelect();
+      select.value = value;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    it("homeSortForm_choiceWhileHydrating_orderSent: the first choice the select takes is the order sent", async () => {
+      // Without `act`, which would hydrate at once: here the choice comes before any part of the page is hydrated.
+      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+      root = hydrateRoot(container, hole());
+
+      await chooseAsBrowser("rent-desc");
+
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+      expect(router.push.mock.calls).toEqual([["/?sort=rent-desc", { scroll: false }]]);
+      expect(sortSelect().value).toBe("rent-desc");
+    });
+
+    it("homeSortForm_serverHtml_disabledUntilHydrated: no choice is taken that nothing would answer", async () => {
+      expect(sortSelect().disabled).toBe(true);
+
+      // React reports an attribute that differs on the console, a text or an element that differs as a recoverable error.
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const onRecoverableError = vi.fn();
+      await act(async () => {
+        root = hydrateRoot(container, hole(), { onRecoverableError });
+      });
+
+      expect(sortSelect().disabled).toBe(false);
+      expect(sortSelect().value).toBe("");
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    });
   });
 });
