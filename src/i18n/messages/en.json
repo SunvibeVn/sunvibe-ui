@@ -1747,6 +1747,7 @@
         "EVIDENCE_HELD": "The survey evidence is on hold.",
         "OWNER_NOT_CONFIRMED": "The owner's confirmation no longer stands.",
         "OWNER_NOT_ELIGIBLE": "The owner's account is not eligible.",
+        "OWNER_RECHECK_REQUIRED": "The owner's contact details have to be checked again.",
         "RESTRICTED": "Restricted by a manager.",
         "DUPLICATE": "The lead was closed as a duplicate.",
         "REJECTED": "The lead was declined.",
