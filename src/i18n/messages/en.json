@@ -1048,7 +1048,7 @@
         "unsaved": "Unsaved changes",
         "notSaved": "Not saved: {reason}",
         "notSavedNetwork": "Not saved yet. We keep trying while this page is on screen.",
-        "notSavedSession": "Not saved. We couldn''t reach the server to restore your session. Choose “Try again” above, then save.",
+        "notSavedSession": "Not saved. We couldn''t reach the server to restore your session. We keep trying; you can also choose “Try again” above.",
         "notSavedRefused": "Not saved: the server did not accept this group. Choose Save to try again.",
         "notSavedGroups": "Not saved: {groups}. Keep this page open: what you typed is only here.",
         "heldInvalid": "Not saved yet: {count, plural, one {# entry is} other {# entries are}} not complete. Choose Save to see where.",

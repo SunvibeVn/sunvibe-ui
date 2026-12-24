@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity, type ReactNode, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -324,5 +324,180 @@ describe("a page that holds work only it has stays through an outage (SV-191)", 
     await act(async () => undefined);
     expect(page()).toBeNull();
     expect(button("Try again")).not.toBeNull();
+  });
+});
+
+describe("a page that stays tries the session again by itself (survey-checklist AS-17)", () => {
+  let sight: DocumentVisibilityState = "visible";
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sight = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => sight);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const event = (target: EventTarget, name: string) => act(async () => void target.dispatchEvent(new Event(name)));
+  const online = () => event(window, "online");
+  const turned = (to: DocumentVisibilityState) => {
+    sight = to;
+    return event(document, "visibilitychange");
+  };
+  const status = () => sessionStore.getSnapshot().status;
+  /** The refresh calls since the last look. */
+  const tries = () => api.refreshUnlocked.mock.calls.splice(0).length;
+
+  /** The page, and an outage by a refresh that got this answer. */
+  async function outage(answer: object = refused(503)) {
+    await openPage(
+      <>
+        <SessionOutageNotice />
+        <Page />
+      </>,
+    );
+    await refreshAnswers(answer);
+    expect(status()).toBe("unavailable");
+    expect(page()).not.toBeNull();
+    tries();
+  }
+
+  it("outageNotice_online_triesAtOnce", async () => {
+    await outage();
+    api.refreshUnlocked.mockResolvedValue(signedInAs("u1"));
+    await online();
+    expect(tries()).toBe(1);
+    expect(status()).toBe("signed-in");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(life).toEqual({ mounted: 1, unmounted: 0 });
+  });
+
+  it("outageNotice_backInSight_triesAtOnce", async () => {
+    await outage();
+    await turned("hidden");
+    expect(tries()).toBe(0);
+    await turned("visible");
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_firstTry_doesNotWaitForTheStoresOwn", async () => {
+    await outage();
+    await passes(5_000);
+    await online();
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_secondSignalWithin30s_goesAtItsEnd", async () => {
+    await outage();
+    await online();
+    expect(tries()).toBe(1);
+    await passes(10_000);
+    await online();
+    await turned("visible");
+    await passes(19_999);
+    expect(tries()).toBe(0);
+    await passes(1);
+    expect(tries()).toBe(1);
+    // One signal, one try: the next one is that of the clock.
+    await passes(59_999);
+    expect(tries()).toBe(0);
+    await passes(1);
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_inSight_every60s", async () => {
+    await outage();
+    await passes(59_999);
+    expect(tries()).toBe(0);
+    await passes(1);
+    expect(tries()).toBe(1);
+    await passes(300_000);
+    expect(tries()).toBe(5);
+  });
+
+  it("outageNotice_outOfSight_triesNothing", async () => {
+    await outage();
+    await turned("hidden");
+    await online();
+    await passes(600_000);
+    expect(tries()).toBe(0);
+  });
+
+  it("outageNotice_named429_isKept", async () => {
+    await outage(refused(429, { retryAfterSeconds: 90 }));
+    await online();
+    await passes(89_999);
+    expect(tries()).toBe(0);
+    await passes(1);
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_updateOfTheUser_doesNotMoveANamedWait", async () => {
+    await outage(refused(429, { retryAfterSeconds: 90 }));
+    await passes(60_000);
+    act(() => sessionStore.updateUser({ phoneVerified: true }));
+    await passes(30_000);
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_refused_onlyTheButtonTries", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await outage(refused(403));
+    await online();
+    await turned("hidden");
+    await turned("visible");
+    await passes(600_000);
+    expect(tries()).toBe(0);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_restored_stopsTrying", async () => {
+    await outage();
+    api.refreshUnlocked.mockResolvedValue(signedInAs("u1"));
+    await passes(60_000);
+    expect(tries()).toBe(1);
+    await online();
+    await passes(300_000);
+    expect(tries()).toBe(0);
+
+    // The next outage is a new one: its first try waits for nothing.
+    await refreshAnswers(refused(503));
+    tries();
+    await online();
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_onlineDuringATry_goesAtTheEndOf30s", async () => {
+    await outage();
+    let answer: (value: unknown) => void = () => undefined;
+    api.refreshUnlocked.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await online();
+    expect(status()).toBe("restoring");
+    await passes(5_000);
+    await online();
+    expect(tries()).toBe(1);
+    await act(async () => answer(refused(503)));
+    await passes(24_999);
+    expect(tries()).toBe(0);
+    await passes(1);
+    expect(tries()).toBe(1);
+  });
+
+  it("outageNotice_button_stillWorks", async () => {
+    await outage();
+    api.refreshUnlocked.mockResolvedValue(signedInAs("u1"));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(tries()).toBe(1);
+    expect(status()).toBe("signed-in");
+  });
+
+  it("outageNotice_pageGone_triesNothing", async () => {
+    await outage();
+    cleanup();
+    await online();
+    await passes(300_000);
+    expect(tries()).toBe(0);
   });
 });

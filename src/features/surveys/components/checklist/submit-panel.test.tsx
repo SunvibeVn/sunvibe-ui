@@ -124,7 +124,7 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
 
   it.each([
     ["network", "Not saved yet. We keep trying while this page is on screen."],
-    ["session", "Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save."],
+    ["session", "Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above."],
   ] as const)("submitPressed_noAnswer_noDialog_saysWhy: %s", async (reason, text) => {
     const { end } = openWith();
     await pressSubmit();

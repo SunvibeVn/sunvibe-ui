@@ -190,7 +190,7 @@ describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
     type(0, "Two rooms in a row");
     await press(saveButton());
 
-    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save.");
+    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above.");
     expect(note(0).value).toBe("Two rooms in a row");
     expect(saveButton().disabled).toBe(false);
   });
