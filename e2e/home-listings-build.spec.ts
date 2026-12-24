@@ -775,7 +775,8 @@ test.describe("the home list on a production build with a stub API (listing-sear
     await expectHydrated(order);
     await expectHydrated(range);
     expect([new URL(page.url()).search, await order.inputValue(), await range.inputValue()], "after Back").toEqual(["", "", ""]);
-    expect(listQueries(stub, before), "the list queries after Back").toEqual([{ page: "1", sort: "LATEST" }]);
+    // One read, in the default order: that order is sent as no `sort`, and the API then takes its own default.
+    expect(listQueries(stub, before), "the list queries after Back").toEqual([{ page: "1" }]);
   });
 
   test("homeSearchBuild_sameSearchAgain_listShows (E07S9-P4)", async ({ page }) => {
