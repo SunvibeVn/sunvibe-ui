@@ -414,9 +414,6 @@
       "title": "Tin cho thuê",
       "trustLink": "43space kiểm tra những gì?",
       "loading": "Đang tải danh sách tin…",
-      "count": "{count, number} tin",
-      "countCapped": "Hơn 1.000 tin",
-      "order": "Xếp theo: Ngày xác nhận gần nhất",
       "empty": "Hiện chưa có tin cho thuê nào.",
       "failed": "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
       "retry": "Thử lại",
@@ -427,7 +424,6 @@
       "next": "Trang sau",
       "pages": "Phân trang căn hộ",
       "pageSummary": "Trang {page}/{total}",
-      "seeAll": "Xem tất cả và lọc tin",
       "sort": "Sắp xếp:",
       "sortLatest": "Mới nhất",
       "sortRentAsc": "Giá thấp đến cao",
@@ -445,7 +441,6 @@
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
-      "confirmed": "Người cho thuê xác nhận còn trống ngày {date}",
       "area": "{area} m²",
       "bedrooms": "{count} phòng ngủ",
       "bathrooms": "{count} phòng tắm",
@@ -499,10 +494,6 @@
     },
     "homeForm": {
       "label": "Tìm căn hộ cho thuê",
-      "province": "Tỉnh/thành",
-      "provinceEmpty": "Chọn tỉnh/thành",
-      "ward": "Xã/phường",
-      "wardEmpty": "Chọn xã/phường",
       "area": "Khu vực",
       "areaEmpty": "Lựa chọn khu vực",
       "areaProvince": "Cả {province}",
@@ -552,9 +543,6 @@
         "title": "Hỗ trợ thủ tục thuê",
         "description": "Đồng hành cùng bạn trong quá trình thuê nhà."
       }
-    },
-    "listings": {
-      "pageLabel": "Trang {page}"
     }
   }
 }

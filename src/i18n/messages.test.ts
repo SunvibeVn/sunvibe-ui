@@ -723,9 +723,6 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         title: "Tin cho thuê",
         trustLink: "43space kiểm tra những gì?",
         loading: "Đang tải danh sách tin…",
-        count: "{count, number} tin",
-        countCapped: "Hơn 1.000 tin",
-        order: "Xếp theo: Ngày xác nhận gần nhất",
         empty: "Hiện chưa có tin cho thuê nào.",
         failed: "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.",
         retry: "Thử lại",
@@ -737,8 +734,6 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         // listing-search E07-S9 spec 6.2: the pager's name, the prototype's.
         pages: "Phân trang căn hộ",
         pageSummary: "Trang {page}/{total}",
-        // listing-search E07-S8 spec 6.2 (BR-18).
-        seeAll: "Xem tất cả và lọc tin",
         // listing-search E07-S9 spec 6.2 (BR-4; Q-3 rows 3 and 5): "Sắp xếp:" with its three names, and "Xóa bộ lọc".
         sort: "Sắp xếp:",
         sortLatest: "Mới nhất",
@@ -761,7 +756,6 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
       },
       card: {
         noPhoto: "Chưa có ảnh",
-        confirmed: "Người cho thuê xác nhận còn trống ngày {date}",
         // listing-search E07-S9 spec 6.2 (BR-7): the card's figures, conditions, rent unit, link and accessible names.
         area: "{area} m²",
         bedrooms: "{count} phòng ngủ",
@@ -818,14 +812,10 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         pageSummary: "Trang {page}/{total}",
         pageLabel: "Trang {page}",
       },
-      // listing-search E07-S8 spec 6.2: the home form (BR-12, V9-19 5.3; ASSUMPTION: label, provinceEmpty, wardEmpty).
+      // listing-search E07-S9 spec 6.2: the home form (BR-3, BR-12, BR-20).
       homeForm: {
-        // listing-search E07-S9 spec 6.2 (ASSUMPTION: the form's accessible name, without "dài hạn").
+        // ASSUMPTION: the form's accessible name, without "dài hạn".
         label: "Tìm căn hộ cho thuê",
-        province: "Tỉnh/thành",
-        provinceEmpty: "Chọn tỉnh/thành",
-        ward: "Xã/phường",
-        wardEmpty: "Chọn xã/phường",
         // listing-search E07-S9 spec 6.2 (BR-3, BR-20, LS-27): "Khu vực", a whole province in it with two provinces or
         // more, and "Khoảng giá" with its four ranges.
         area: "Khu vực",
@@ -848,7 +838,8 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4 + 13 + 9);
+    // home, card, search, homeForm and notFound (listing-search E07-S9 spec 6.2).
+    expect(texts).toHaveLength(27 + 13 + 36 + 11 + 1);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );
@@ -891,7 +882,7 @@ describe("vi.json Home, the V9-19 home page (marketing-landing home V9-19 spec 2
         viewing: { title: "Hỗ trợ xem nhà", description: "Đội ngũ 43space hỗ trợ đặt lịch." },
         renting: { title: "Hỗ trợ thủ tục thuê", description: "Đồng hành cùng bạn trong quá trình thuê nhà." },
       },
-      listings: { pageLabel: "Trang {page}" },
+      // listing-search E07-S9 spec 6.2: `listings.pageLabel` goes with the block's old pager, its one reader.
     });
   });
 

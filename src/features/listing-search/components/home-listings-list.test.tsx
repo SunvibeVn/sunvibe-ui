@@ -104,13 +104,6 @@ function isHomeAddress(href: string): boolean {
 /** Every address a link of the block may open (AC-9), besides the retry address of the request. */
 const ALLOWED = [/^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/];
 
-const SEE_ALL = "Xem tất cả và lọc tin";
-
-/** How many times `text` occurs in the rendered block. */
-function occurrences(container: HTMLElement, text: string): number {
-  return (container.textContent ?? "").split(text).length - 1;
-}
-
 describe("HomeListingsList", () => {
   beforeEach(() => {
     flag.enabled = true;
@@ -327,7 +320,6 @@ describe("HomeListingsList", () => {
         expect(allowed, href).toBe(true);
         if (isHomeAddress(href) && "ward" in query) expect(href, "the applied search").toMatch(/^\/\?ward=20194&rent-from=5000000&rent-to=7999999&sort=rent-desc/);
       }
-      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(0);
       expect(container.textContent).not.toContain("43space kiểm tra những gì?");
       unmount();
     }
@@ -354,7 +346,7 @@ describe("HomeListingsList", () => {
       );
       for (const href of hrefs) expect(href, JSON.stringify(query)).not.toMatch(/^\/rentals/);
       expect(linkProps.filter((props) => String(props.href).startsWith("/rentals")), JSON.stringify(query)).toEqual([]);
-      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(0);
+      // Its text, "Xem tất cả…", left vi.json with the link (messages.test.ts, listingSearch_texts_exactWords).
       unmount();
     }
   });
