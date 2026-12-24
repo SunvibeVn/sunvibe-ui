@@ -1960,6 +1960,8 @@
       "submit": "Search",
       "searching": "Searching…",
       "nothingToSearch": "Enter a property code or some text.",
+      "codePhone": "This looks like it holds a phone number. Check the property code.",
+      "textPhone": "This looks like it holds a phone number. Search for a shorter part of the address.",
       "empty": "No property of this owner fits this search.",
       "results": "{count, plural, one {# property} other {# properties}}",
       "pick": "Use this property",
