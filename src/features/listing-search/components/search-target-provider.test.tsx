@@ -197,7 +197,7 @@ describe("SearchTargetProvider", () => {
     type("Từ", "9.000.000");
     type("Đến", "1.000.000");
     await apply();
-    // Awaited: after a synchronous `act` during a wait, the test's React never shows the answer.
+    // Awaited: with a synchronous `act` here, the answer was seen not to show in the test.
     await act(async () => {
       fireEvent.click(screen.getByRole("checkbox", { name: "Phường Hải Châu" }));
     });

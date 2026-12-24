@@ -885,9 +885,10 @@ test.describe("the search page on a production build with a stub API (listing-se
     await expect(order, "the order").toHaveValue("", SETTLE);
 
     // The late answer of the dropped sort changes nothing.
-    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE).catch(() => null);
+    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE);
     release();
-    await late;
+    await (await late).finished();
+    await expectHydrated(order);
     expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["?province=48", ""]);
   });
 

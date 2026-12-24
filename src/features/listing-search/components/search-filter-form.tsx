@@ -40,7 +40,7 @@ function scrollToFirstChecked(box: HTMLUListElement) {
  * reset after the action keeps what was chosen while the next page opens. The form stays in place across searches:
  * when the address of the applied values changes, it takes the new province, wards and amounts; when the wait for a
  * search sent from the page ends (its answer shows, or Back drops it), it takes the applied province and amounts, so a
- * dropped or left-out value never stays.
+ * dropped province or a left-out amount never stays.
  * A choice made before the page's scripts ran counts once they have run: a province searches at once, wards and amounts
  * stay for "Áp dụng" (E07S9-D7). The ward box opens scrolled to the first checked ward. A browser takes the focus from
  * "Áp dụng" while its search opens (the button is disabled then), so the form gives it back once the search is over,
