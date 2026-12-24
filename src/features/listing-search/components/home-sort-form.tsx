@@ -1,0 +1,68 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useState } from "react";
+
+import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
+import type { SearchOrder } from "../lib/search-state";
+
+import { useHomeSearch } from "./home-search-context";
+
+const ORDERS: readonly SearchOrder[] = ["latest", "rent-asc", "rent-desc"];
+
+/** The value the form sends for an order: "Mới nhất", the default order, is sent as no order. */
+const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
+
+/** The prototype's `.listing-sort-select`: 36 px high, 16 px text, 13 px from 760 px; a native arrow. */
+const SELECT =
+  "min-h-9 max-w-full min-w-0 cursor-pointer rounded-base border border-line-strong bg-surface py-1 pr-6 pl-2 text-body text-ink tablet:text-meta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:border-line disabled:bg-disabled-surface disabled:text-disabled-ink";
+
+/**
+ * "Sắp xếp:" of the home block's results row (listing-search E07-S9 spec 3.3, 3.4, 6.3; BR-4; Q-3 row 5; E07S9-D10, P7):
+ * "Mới nhất", "Giá thấp đến cao", "Giá cao đến thấp", the order in use selected, disabled at 0. A change sorts in place
+ * at once: the applied area and range, the new order, page 1. The select has a fixed id, so the focus can come back to
+ * it when the new list shows.
+ */
+export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disabled: boolean }) {
+  const s = useTranslations("ListingSearch");
+  const { sort } = useHomeSearch();
+  const [shownOrder, setShownOrder] = useState<SearchOrder>(applied.order);
+  const [order, setOrder] = useState<SearchOrder>(applied.order);
+  if (shownOrder !== applied.order) {
+    setShownOrder(applied.order);
+    setOrder(applied.order);
+  }
+  const names: Record<SearchOrder, string> = {
+    latest: s("home.sortLatest"),
+    "rent-asc": s("home.sortRentAsc"),
+    "rent-desc": s("home.sortRentDesc"),
+  };
+  return (
+    <form
+      action={(formData) => sort(formData, applied)}
+      onReset={(event) => event.preventDefault()}
+      className="inline-flex min-w-0 items-center gap-[7px]"
+    >
+      <label htmlFor={HOME_SORT_ID} className="shrink-0 text-caption text-ink-muted">
+        {s("home.sort")}
+      </label>
+      <select
+        id={HOME_SORT_ID}
+        name="sort"
+        value={valueOf(order)}
+        disabled={disabled}
+        onChange={(event) => {
+          setOrder(ORDERS.find((candidate) => valueOf(candidate) === event.target.value) ?? "latest");
+          event.currentTarget.form?.requestSubmit();
+        }}
+        className={SELECT}
+      >
+        {ORDERS.map((candidate) => (
+          <option key={candidate} value={valueOf(candidate)}>
+            {names[candidate]}
+          </option>
+        ))}
+      </select>
+    </form>
+  );
+}

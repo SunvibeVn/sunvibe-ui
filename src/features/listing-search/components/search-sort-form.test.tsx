@@ -64,6 +64,30 @@ describe("SearchSortForm", () => {
     expect(orderSelect().selectedOptions[0]?.textContent).toBe(NAMES[1]);
   });
 
+  // listing-search E07-S9 spec 3.7 ("A sort takes the applied search"): the two rents ride as hidden fields, with or
+  // without a province, so the new order keeps them.
+  it("searchSortForm_rentOnly_addressKeepsTheRents", async () => {
+    const { container, unmount } = render(
+      inVietnamese(<SearchSortForm applied={appliedOf({ rentFrom: 5_000_000, rentTo: 8_000_000, page: 4 })} />),
+    );
+
+    await act(async () => {
+      fireEvent.change(orderSelect(), { target: { value: "rent-asc" } });
+    });
+
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?rent-from=5000000&rent-to=8000000&sort=rent-asc"]]);
+    expect(container.querySelectorAll('input[type="hidden"][name^="rent"]')).toHaveLength(2);
+    unmount();
+
+    // One end, with a place; a rent of 0 is a value.
+    router.push.mockReset();
+    render(inVietnamese(<SearchSortForm applied={appliedOf({ province: DA_NANG, wards: [HAI_CHAU], rentFrom: 0 })} />));
+    await act(async () => {
+      fireEvent.change(orderSelect(), { target: { value: "rent-desc" } });
+    });
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=48&ward=20194&rent-from=0&sort=rent-desc"]]);
+  });
+
   it("searchSortForm_change_backToDefault_noSortKey", async () => {
     render(inVietnamese(<SearchSortForm applied={appliedOf({ order: "rent-desc", page: 7 })} />));
 

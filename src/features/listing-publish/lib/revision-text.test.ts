@@ -349,6 +349,7 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
       "Internet",
       "Pets",
       "Landlord does not live here",
+      "Free hours: no curfew, nobody watches comings and goings",
     ]);
     expect(["FULL", "BASIC", "NONE", "PRIVATE", "SHARED", "ALLOWED", "NOT_ALLOWED", null].map((code) => t(optionLabelKey(code)))).toEqual([
       "Fully furnished",

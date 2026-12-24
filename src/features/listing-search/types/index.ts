@@ -26,5 +26,14 @@ export type PublicWard = Required<components["schemas"]["WardResponse"]>;
 /** What a catalog read gives: the usable list, in the catalog's order, or one failure for every other outcome. */
 export type CatalogResult<T> = { kind: "ok"; items: T[] } | { kind: "failed" };
 
+/**
+ * The catalog one page read (listing-search E07-S9 spec 3.5, 3.8; E07S9-D12, P6): every province, and the ward lists
+ * that were read, by province code. The home load, the options of "Khu vực" and the card's place read it.
+ */
+export type PlaceCatalog = {
+  provinces: readonly PublicProvince[];
+  wardsByProvince: ReadonlyMap<string, readonly PublicWard[]>;
+};
+
 /** The translator of the `ListingSearch` messages, as `getTranslations("ListingSearch")` and `createTranslator` give it. */
 export type ListingSearchTranslate = ReturnType<typeof createTranslator<Messages, "ListingSearch">>;

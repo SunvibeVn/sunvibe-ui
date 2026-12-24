@@ -587,7 +587,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One page of the shown listings, filtered by place, in one of three orders */
+        /** One page of the shown listings, filtered by place and rent, in one of three orders */
         get: operations["listPublicListings"];
         put?: never;
         post?: never;
@@ -1665,7 +1665,7 @@ export interface paths {
         };
         /**
          * List owner leads (SALE, SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description scope=mine (default): leads assigned to the caller; unassigned: status NEW; all: every lead. A SALE may only use mine. The items hold no phone, email, address or coordinates.
+         * @description scope=mine (default): leads assigned to the caller; unassigned: status NEW; all: every lead. A SALE may only use mine. First come the leads whose nextActionAt is now or earlier, the longest overdue first, then all others, newest first; ties by id, descending. Each request compares with its own time, so a lead can move to the front between two pages. The items hold no phone, email, address or coordinates.
          */
         get: operations["list_1"];
         put?: never;
@@ -1731,7 +1731,7 @@ export interface paths {
         put?: never;
         /**
          * Add a note to an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description A note with nextActionAt also updates the lead (new version); without it the lead row is unchanged. A client that may send a note again sends an Idempotency-Key: the same key and body from the same user within 24 hours save nothing more and return the first entry, with the lead as it is now and the header Idempotent-Replayed: true. Without the key every call saves a note.
+         * @description A note with nextActionAt also updates the lead (new version), and so does one whose completedNextActionAt is still the lead's next action time, which it ends; otherwise the lead row is unchanged. A client that may send a note again sends an Idempotency-Key: the same key and body from the same user within 24 hours save nothing more and return the first entry, with the lead as it is now and the header Idempotent-Replayed: true. Without the key every call saves a note.
          */
         post: operations["addNote"];
         delete?: never;
@@ -2046,7 +2046,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description Closing (DUPLICATE, REJECTED, WITHDRAWN) needs a reason; DUPLICATE also needs duplicateOfLeadId, a lead the caller can see. A lead that another lead names as its original cannot become DUPLICATE (409 INVALID_STATE_TRANSITION).
+         * @description Closing (DUPLICATE, REJECTED, WITHDRAWN) needs a reason; DUPLICATE also needs duplicateOfLeadId, a lead the caller can see. A lead that another lead names as its original cannot become DUPLICATE (409 INVALID_STATE_TRANSITION). completedNextActionAt ends the lead's next action when it is still at that time; closing ends it in any case.
          */
         post: operations["changeStatus"];
         delete?: never;
@@ -2787,6 +2787,11 @@ export interface components {
     schemas: {
         /** @description Add a note to an owner lead */
         AddLeadNoteRequest: {
+            /**
+             * Format: date-time
+             * @description Optional; the call-back time this entry ends; the lead keeps another one it has by now. Not together with nextActionAt. From 1970-01-01T00:00:00Z to the end of year 9999
+             */
+            completedNextActionAt?: string;
             /**
              * Format: date-time
              * @description Optional; when the next action on the lead is due (left out keeps the current one), from 1970-01-01T00:00:00Z to the end of year 9999
@@ -3927,6 +3932,11 @@ export interface components {
         };
         /** @description Move an owner lead to another status */
         ChangeLeadStatusRequest: {
+            /**
+             * Format: date-time
+             * @description Optional; the call-back time this entry ends; the lead keeps another one it has by now. Not together with nextActionAt, also when closing; alone it is ignored on a closing change. From 1970-01-01T00:00:00Z to the end of year 9999
+             */
+            completedNextActionAt?: string;
             /** @description Required for DUPLICATE: id of the lead this one repeats */
             duplicateOfLeadId?: string;
             /**
@@ -6610,6 +6620,11 @@ export interface components {
             actorName?: string | null;
             /** @description User id of the staff member; null for the system or the owner */
             actorUserId?: string | null;
+            /**
+             * Format: date-time
+             * @description The call-back time this entry ended
+             */
+            completedNextActionAt?: string | null;
             fromAssigneeId?: string | null;
             /** @description Full name of the previous assignee; null when there was none or the id has no user row */
             fromAssigneeName?: string | null;
@@ -6945,6 +6960,8 @@ export interface components {
             balcony: boolean;
             carParking: boolean;
             elevator: boolean;
+            /** @description Free hours: no curfew, and nobody watches comings and goings; false says nothing about the hours */
+            flexibleHours: boolean;
             fridge: boolean;
             /**
              * @description Furniture; null when not stated
@@ -6977,6 +6994,8 @@ export interface components {
             balcony: boolean;
             carParking: boolean;
             elevator: boolean;
+            /** @description Free hours: no curfew, and nobody watches comings and goings; absent or null keeps the draft's stored value */
+            flexibleHours?: boolean | null;
             fridge: boolean;
             /**
              * @description Furniture; null when not stated
@@ -7376,6 +7395,8 @@ export interface components {
             bedrooms: number;
             /** @description The public code, TD- and two groups of four */
             code: string;
+            /** @description True when the live version says that the hours are free: no curfew, and nobody watches comings and goings; false says nothing about the hours */
+            flexibleHours: boolean;
             /**
              * Format: date
              * @description The Vietnam-time date of the latest valid confirmation of the information
@@ -7384,6 +7405,10 @@ export interface components {
             /** @description 0 to 20 fees, E05's order */
             mandatoryFees: components["schemas"]["ListingFee"][];
             monthlyRent: components["schemas"]["ListingRent"];
+            /** @description True when the live version says that the landlord does not live here */
+            noSharedLandlord: boolean;
+            /** @description True when the live version allows pets; false both when it does not and when it does not say */
+            petsAllowed: boolean;
             /**
              * @description Null on a legacy property
              * @enum {string|null}
@@ -7403,7 +7428,7 @@ export interface components {
             wardType: "WARD" | "COMMUNE" | "SPECIAL_ZONE" | null;
         };
         ListingPublicList: {
-            /** @description The page's cards, 0 to 20, newest confirmation first */
+            /** @description The page's cards, 0 to 20, in the order asked for */
             cards: components["schemas"]["ListingPublicCard"][];
             /**
              * Format: int32
@@ -11470,6 +11495,10 @@ export interface operations {
                 province?: string;
                 /** @description Only the listings published in one of these catalog ward codes, sent as ward=a&ward=b; a code given twice counts once */
                 ward?: string[];
+                /** @description Only the listings whose published monthly rent, in VND and without a fee or the deposit, is at least this */
+                rentFrom?: number;
+                /** @description Only the listings whose published monthly rent, in VND and without a fee or the deposit, is at most this */
+                rentTo?: number;
                 /** @description LATEST_CONFIRMED: the latest confirmation first, then the latest put live; RENT_ASC and RENT_DESC: the monthly rent ascending or descending, then as LATEST_CONFIRMED */
                 sort?: "LATEST_CONFIRMED" | "RENT_ASC" | "RENT_DESC";
             };
@@ -11484,7 +11513,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 20 cards of the shown listings in the province and the wards asked, when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists */
+            /** @description Up to 20 cards of the shown listings in the province and the wards asked and with a published monthly rent from rentFrom to rentTo, each when given, in the order asked (the latest confirmation first by default, or the monthly rent ascending or descending), with the count of those shown listings up to 1,000 and whether a next page exists; rentFrom above rentTo matches nothing: count 0 */
             200: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -11495,7 +11524,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingPublicList"];
                 };
             };
-            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward or sort), never the value */
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, rentFrom or rentTo is not an integer from 0 to 999999999999999, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward, rentFrom, rentTo or sort), never the value */
             400: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -16613,7 +16642,7 @@ export interface operations {
                     "*/*": components["schemas"]["LeadNoteResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on note, nextActionAt or Idempotency-Key; MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED on note, nextActionAt, completedNextActionAt (also when sent with nextActionAt, checked before the lead) or Idempotency-Key; MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16649,7 +16678,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time, or an earlier sending by the caller with the same key is still running: send it again with the same key, a new key could save the note twice; or IDEMPOTENCY_KEY_REUSED (no field): the caller used the key within 24 hours for another lead, note or nextActionAt */
+            /** @description INVALID_STATE_TRANSITION (field status): the lead is closed; CONCURRENT_MODIFICATION (no field): a note with nextActionAt lost to a change saved at the same time, or an earlier sending by the caller with the same key is still running: send it again with the same key, a new key could save the note twice; or IDEMPOTENCY_KEY_REUSED (no field): the caller used the key within 24 hours for another lead, note, nextActionAt or completedNextActionAt */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17949,7 +17978,7 @@ export interface operations {
                     "*/*": components["schemas"]["OwnerLeadSummaryResponse"];
                 };
             };
-            /** @description VALIDATION_FAILED on toStatus, expectedVersion, reason, duplicateOfLeadId or note; MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED on toStatus, expectedVersion, reason, duplicateOfLeadId, note, nextActionAt or completedNextActionAt (also when sent with nextActionAt, checked before the lead); MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;

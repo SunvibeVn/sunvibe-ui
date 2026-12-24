@@ -18,6 +18,7 @@ const NOTHING_CHOSEN: ListingFeatures = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 const EVERY_FEATURE: ListingFeatures = {
@@ -34,6 +35,7 @@ const EVERY_FEATURE: ListingFeatures = {
   internet: true,
   pets: "NOT_ALLOWED",
   noSharedLandlord: true,
+  flexibleHours: false,
 };
 
 /** A Draft as the revision read answers it. */
@@ -86,9 +88,23 @@ describe("revision form (listing-publish E06-S2, spec section 6, E06S2-P11 (1))"
     expect(empty).toEqual({ title: "", description: "", features: NOTHING_CHOSEN });
     expect(contentBody(empty, 4)).toEqual({ dataVersion: 4, title: null, description: null, features: NOTHING_CHOSEN });
 
-    // Only the thirteen features of the contract go into the values, whatever else an answer carries.
+    // Only the fourteen features of the contract go into the values, whatever else an answer carries.
     const extra = formValues({ ...DRAFT, features: { ...EVERY_FEATURE, sauna: true } as ListingFeatures });
     expect(Object.keys(extra.features).sort()).toEqual(Object.keys(EVERY_FEATURE).sort());
+  });
+
+  it("contentBody_flexibleHours_sentAsChosen: a fresh Draft's values hold free hours false; a save sends the value chosen, true or false (listing-search E07-S9 spec 3.9, E07S9-D4)", () => {
+    const fresh = formValues({ ...DRAFT, title: null, description: null, features: NOTHING_CHOSEN });
+    expect(fresh.features.flexibleHours).toBe(false);
+    expect(contentBody(fresh, 4).features).toHaveProperty("flexibleHours", false);
+
+    const chosen = contentBody({ ...fresh, features: { ...fresh.features, flexibleHours: true } }, 4);
+    expect(chosen.features).toHaveProperty("flexibleHours", true);
+    expect(Object.keys(chosen.features)).toHaveLength(14);
+
+    const read = formValues({ ...DRAFT, features: { ...EVERY_FEATURE, flexibleHours: true } });
+    expect(read.features.flexibleHours).toBe(true);
+    expect(sameValues(read, { ...read, features: { ...read.features, flexibleHours: false } })).toBe(false);
   });
 
   it("sameValues_textsAndFeatures_equalOnlyWhenAllEqual: the form has unsaved changes when a text or one feature differs from the read", () => {

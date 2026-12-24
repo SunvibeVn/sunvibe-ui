@@ -34,7 +34,7 @@ describe("the listing page's not-found answer", () => {
     expect(metadata.title).toBe("Không tìm thấy tin đăng");
   });
 
-  // listing-search E07-S8 spec 3.8 (E07S8-D16; S8-AC-27): "Tìm căn thuê" to the search page after "Về trang chủ", only
+  // listing-search E07-S8 spec 3.8 (E07S8-D16; S8-AC-31): "Tìm căn thuê" to the search page after "Về trang chủ", only
   // while the switch is on. The file reads only the build-time switch, never the request, so the detail route stays as
   // static as it is.
   describe("the search link", () => {

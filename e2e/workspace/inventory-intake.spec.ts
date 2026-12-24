@@ -1573,6 +1573,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   // digits and none of listing BR-11's words.
   const REVIEW_TITLE = "Phòng trọ sáng sủa gần bến xe";
   const REVIEW_NOTE = "Thêm diện tích phòng và mô tả bếp.";
+  /** The fourteenth feature (listing-search E07-S9 spec 3.9, S9-AC-63). */
+  const FREE_HOURS = "Free hours: no curfew, nobody watches comings and goings";
 
   /** The ADMIN opens "LISTING REVIEWS" from the menu and the review of this listing's Pending review revision. */
   async function openReviewFromQueue(page: Page): Promise<Locator> {
@@ -1596,13 +1598,15 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
   }
 
   test("listingReview_adminReturnsSubmittedRevision_reasonAndNote (RV-18, listing-publish US-4 AC-1 to AC-3)", async () => {
-    // The SALE completes the Draft the chain left open: its own title, a description, a feature and the terms in effect.
+    // The SALE completes the Draft the chain left open: its own title, a description, two features (free hours among
+    // them) and the terms in effect.
     const panel = await openRevisionPanel(sale);
     const titleField = panel.getByLabel("Title", { exact: true });
     await expect(titleField).toBeVisible({ timeout: 20_000 });
     await titleField.fill(REVIEW_TITLE);
     await panel.getByLabel("Description", { exact: true }).fill(REVISION_DESCRIPTION);
     await panel.getByRole("checkbox", { name: "Air conditioner", exact: true }).check();
+    await panel.getByRole("checkbox", { name: FREE_HOURS, exact: true }).check();
     await button(panel, "Save draft").click();
     const problems = panel.getByRole("list", { name: PROBLEMS, exact: true });
     await expect(problems.getByRole("listitem")).toHaveCount(1, { timeout: 20_000 });
@@ -1624,6 +1628,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       review.getByRole("region", { name: "Terms check", exact: true }).getByText("The revision's terms equal the version in effect.", { exact: true }),
     ).toBeVisible();
     await expect(review.getByRole("region", { name: "Content", exact: true }).getByText(REVIEW_TITLE, { exact: true })).toBeVisible();
+    await expect(review.getByRole("region", { name: "Content", exact: true }).getByText(FREE_HOURS, { exact: true })).toBeVisible();
 
     // The real location only after asking for it.
     const unit = review.getByRole("region", { name: "Unit", exact: true });
@@ -1656,6 +1661,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     // Copied into a new Draft that keeps the submitted title; the decision stays in sight, without the button.
     await button(latest, "Copy into a new draft").click();
     await expect(panel.getByLabel("Title", { exact: true })).toHaveValue(REVIEW_TITLE, { timeout: 20_000 });
+    await expect(panel.getByRole("checkbox", { name: FREE_HOURS, exact: true }), "the copy keeps free hours").toBeChecked();
     await expect(panel.getByText(/^Revision \d+: Draft$/)).toBeVisible();
     await expect(latest.getByText(/^Revision \d+: Needs changes$/)).toBeVisible();
     await expect(button(latest, "Copy into a new draft")).toHaveCount(0);

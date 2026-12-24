@@ -33,7 +33,7 @@ type DraftFormProps = {
 /**
  * The assigned Sale's Draft (listing-publish US-2 AC-1 to AC-4, spec section 6): "Title" on one line and "Description"
  * with their counters (code points of the NFC text, display only: no rule of the server is copied here, E06S2-D9), the
- * thirteen features, "Save draft", the terms, what still stops a submission, and "Submit for review". Each command is
+ * fourteen features, "Save draft", the terms, what still stops a submission, and "Submit for review". Each command is
  * sent once through the panel's runner, its button reading its pending text. What is typed stays until a save lands or
  * someone else's change is read; while it differs from the stored draft, "Submit for review" waits for a save, since a
  * submission locks the stored revision, not the screen.

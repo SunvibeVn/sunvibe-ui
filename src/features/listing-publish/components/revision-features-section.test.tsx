@@ -24,6 +24,7 @@ const NOTHING_CHOSEN: ListingFeatures = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 /** Listing BR-3's Vietnamese feature words: the staff panel shows none of them (E06S2-D17, G2 D-48). */
@@ -40,6 +41,7 @@ const VIETNAMESE_LABELS = [
   "Chỗ để ô tô",
   "Thú cưng",
   "Không chung chủ",
+  "Giờ giấc tự do",
 ];
 
 const OPTIONS: [keyof typeof f.labels, string[]][] = [
@@ -59,6 +61,7 @@ const YES_FEATURES = [
   "carParking",
   "internet",
   "noSharedLandlord",
+  "flexibleHours",
 ] as const;
 
 function renderSection(values: ListingFeatures, onChange = vi.fn<(next: ListingFeatures) => void>(), disabled = false) {
@@ -85,7 +88,7 @@ describe("RevisionFeaturesSection (listing-publish E06-S2, spec section 6, E06S2
       const box = within(section).getByRole("checkbox", { name: f.labels[name] }) as HTMLInputElement;
       expect(box.checked).toBe(false);
     }
-    expect(within(section).getAllByRole("checkbox")).toHaveLength(9);
+    expect(within(section).getAllByRole("checkbox")).toHaveLength(10);
     expect(within(section).getAllByRole("radio")).toHaveLength(13);
     for (const word of VIETNAMESE_LABELS) expect(container.textContent).not.toContain(word);
   });
@@ -109,6 +112,27 @@ describe("RevisionFeaturesSection (listing-publish E06-S2, spec section 6, E06S2
     fireEvent.click(screen.getByRole("checkbox", { name: f.labels.fridge }));
     expect(onChange).toHaveBeenLastCalledWith({ ...chosen, fridge: false });
     expect(onChange).toHaveBeenCalledTimes(4);
+  });
+
+  it("revisionFeaturesSection_flexibleHours_noteRead: the free-hours box stands after 'Landlord does not live here', and the line under it is its whole accessible description (listing-search E07-S9 spec 3.9, 6.2)", () => {
+    const chosen: ListingFeatures = { ...NOTHING_CHOSEN, flexibleHours: true };
+    const { onChange } = renderSection(chosen);
+
+    const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+    const names = boxes.map((box) => box.labels?.[0]?.textContent);
+    expect(names.slice(-2)).toEqual(["Landlord does not live here", "Free hours: no curfew, nobody watches comings and goings"]);
+    const box = screen.getByRole("checkbox", { name: "Free hours: no curfew, nobody watches comings and goings" }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    const describedBy = box.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")?.textContent).toBe(
+      "Choose this only when the landlord said so to a 43space staff member. When the live version does not have it yet, write what they said in the private note of a freshness confirmation before you submit, and again in any newer confirmation made before the decision.",
+    );
+    // No other box has a description.
+    for (const other of boxes.filter((entry) => entry !== box)) expect(other.getAttribute("aria-describedby")).toBeNull();
+
+    fireEvent.click(box);
+    expect(onChange).toHaveBeenLastCalledWith({ ...chosen, flexibleHours: false });
   });
 
   it("revisionFeaturesSection_disabled_noChoice: while a command runs every choice and box is disabled", () => {

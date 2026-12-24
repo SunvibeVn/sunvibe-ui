@@ -27,6 +27,7 @@ const NO_FEATURES: PublicListing["features"] = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 describe("ListingDescriptionSection", () => {

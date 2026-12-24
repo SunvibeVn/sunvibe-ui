@@ -33,14 +33,17 @@ test("homeV9_sectionsInOrderOneH1", async ({ page }) => {
       inOrder: present.every(
         (section, index) => index === 0 || Boolean(present[index - 1].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING),
       ),
-      headings: Array.from(main.querySelectorAll("h1, h2, h3, h4")).map((heading) => heading.tagName),
+      headings: Array.from(main.querySelectorAll("h1, h2, h3, h4")).map((heading) =>
+        heading.closest("#home-listings ul") ? `card ${heading.tagName}` : heading.tagName,
+      ),
     };
   });
   expect(order.hero && order.search && order.service, "hero, search section and service band").toBe(true);
   expect(order.inOrder, "the prototype's order").toBe(true);
   // h1 first, then one h2 per section (AC-B9).
   expect(order.headings[0]).toBe("H1");
-  expect(order.headings.slice(1).every((tag) => tag === "H2")).toBe(true);
+  // listing-search E07-S9 spec 3.8: every heading outside the list of cards is an h2, every one inside it an h3.
+  expect(order.headings.slice(1).every((tag) => tag === "H2" || tag === "card H3")).toBe(true);
 });
 
 test("homeV9_photoButtonsAndLiveRegion", async ({ page }) => {
@@ -66,11 +69,13 @@ test("homeV9_photoButtonsAndLiveRegion", async ({ page }) => {
   await expect(hero.getByRole("img")).toHaveAttribute("alt", "Căn hộ với cửa kính và ban công");
 });
 
-test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
-  // HOME-V9 AC-B3 as replaced for the place form (listing-search E07-S8 spec 3.6, S8-AC-36): at most one form in main,
-  // inside #home-search, with at most the two place selects and "Tìm kiếm", no other control, no search role or
-  // combobox role, no sort. The form streams into its hole, and React may show it only after the load event, so the
-  // test waits until the hole has settled (the form or nothing, in place of its empty box) before it looks for forms.
+// Replaces homeV9_searchFormOnlyPlaceFields (listing-search E07-S9 spec 3.2, 3.4; S9-AC-28).
+test("homeV9_searchFormAreaAndPrice", async ({ page }) => {
+  // HOME-V9 AC-B3 as replaced for the home form: in #home-search at most one form, with "Khu vực", "Khoảng giá" and
+  // "Tìm kiếm" and no other control; outside it, at most the forms of the block's results row ("Sắp xếp:" and "Xóa bộ
+  // lọc"); no search role or combobox role, no link to a search page. The form streams into its hole, and React may
+  // show it only after the load event, so the test waits until the hole has settled (the form or nothing, in place of
+  // its empty box) before it looks for forms.
   await page.goto("/");
   await expect(page.locator("#home-search > [aria-hidden]"), "the form's hole has settled").toHaveCount(0, { timeout: 20_000 });
 
@@ -78,6 +83,7 @@ test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
   const forms = await main.locator("form").evaluateAll((elements) =>
     elements.map((form) => ({
       inSearchSection: form.closest("#home-search") !== null,
+      inBlock: form.closest("#home-listings") !== null,
       selects: Array.from(form.querySelectorAll("select")).map((select) =>
         Array.from(select.labels ?? []).map((label) => label.textContent?.trim() ?? "").join(" "),
       ),
@@ -87,24 +93,31 @@ test("homeV9_searchFormOnlyPlaceFields", async ({ page }) => {
       action: form.getAttribute("action"),
     })),
   );
-  expect(forms.length, "forms in main").toBeLessThanOrEqual(1);
-  for (const form of forms) {
-    expect(form.inSearchSection, "the form sits in #home-search").toBe(true);
-    expect(form.selects.length, "at most two selects").toBeLessThanOrEqual(2);
-    for (const name of form.selects) expect(["Tỉnh/thành", "Xã/phường"], name).toContain(name);
+  const searchForms = forms.filter((form) => form.inSearchSection);
+  expect(searchForms.length, "forms in #home-search").toBeLessThanOrEqual(1);
+  for (const form of searchForms) {
+    expect(form.selects, "the two boxes").toEqual(["Khu vực", "Khoảng giá"]);
     expect(form.buttons, "the one button").toEqual(["Tìm kiếm"]);
     expect(form.otherControls, "no other control").toBe(0);
-    // The form posts nowhere: its action is a function in the browser, for which React writes a `javascript:` placeholder.
+  }
+  // The results row's forms: the order box alone, or "Xóa bộ lọc" alone.
+  const rowForms = [JSON.stringify({ selects: ["Sắp xếp:"], buttons: [] }), JSON.stringify({ selects: [], buttons: ["Xóa bộ lọc"] })];
+  for (const form of forms.filter((other) => !other.inSearchSection)) {
+    expect(form.inBlock, "a form outside #home-search is in the block").toBe(true);
+    expect(rowForms, "a form of the results row").toContain(JSON.stringify({ selects: form.selects, buttons: form.buttons }));
+    expect(form.otherControls, "no other control in the row").toBe(0);
+  }
+  for (const form of forms) {
+    // No form posts: its action is a function in the browser, for which React writes a `javascript:` placeholder.
     expect.soft(form.method?.toLowerCase(), "the form does not post").not.toBe("post");
     expect.soft(form.action ?? "javascript:", "the form has no address of its own").toMatch(/^javascript:/);
   }
-  await expect.soft(page.locator("#home-search a[href^='/rentals']"), "no link to the search page in #home-search").toHaveCount(0);
   const strays = await main
     .locator("select")
-    .evaluateAll((selects) => selects.filter((select) => !select.closest("#home-search form")).length);
-  expect(strays, "no select outside the form").toBe(0);
+    .evaluateAll((selects) => selects.filter((select) => !select.closest("#home-search form, #home-listings form")).length);
+  expect(strays, "no select outside the forms").toBe(0);
   await expect(main.locator("[role=search], [role=combobox]")).toHaveCount(0);
-  expect(await mainText(page)).not.toMatch(/Sắp xếp:/);
+  await expect(main.locator("a[href^='/rentals']"), "no link to the search page").toHaveCount(0);
   await expect(main.locator("a[href^='/search'], a[href*='/tim-kiem']")).toHaveCount(0);
 });
 

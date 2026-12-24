@@ -64,16 +64,9 @@ async function readList(query: PublicListingQuery, requestHeaders: Headers): Pro
 }
 
 /**
- * One page of the home list (listing-search E07-S13 spec section 5, E07S13-D4, D15): `page` alone, so its answers are
- * those of page n of the unfiltered search page (E07-S8 spec 3.7).
- */
-export function readPublicListings(page: number, requestHeaders: Headers): Promise<PublicListingsResult> {
-  return readList({ page }, requestHeaders);
-}
-
-/**
- * One page of the search page (listing-search E07-S8 spec 3.3, 4.1): the applied values only, as the page's decision
- * built them; the same key, visitor IP, checks and failure as the home read.
+ * One page of a search, the one list read of both pages (listing-search E07-S8 spec 3.3, 4.1; E07-S9 spec 3.5, 6.1):
+ * the applied values only, as the page's decision built them, so a home search and the search page of the same place,
+ * rents, order and page send one and the same query; unfiltered, `page` alone (E07-S13 spec section 5, E07S13-D15).
  */
 export function readPublicListingSearch(query: PublicListingQuery, requestHeaders: Headers): Promise<PublicListingsResult> {
   return readList(query, requestHeaders);

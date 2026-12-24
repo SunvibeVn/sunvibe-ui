@@ -40,6 +40,7 @@ const NOTHING_CHOSEN: ListingFeatures = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 /** An empty Draft, as a start answers it. */

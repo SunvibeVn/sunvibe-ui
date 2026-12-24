@@ -1,61 +1,61 @@
-import {
-  type ListingDetailTranslate,
-  areaText,
-  feeSentenceText,
-  listingPath,
-  placeText,
-  rentText,
-  roomsText,
-} from "@/features/listing-detail";
-import { formatDate } from "@/lib/format/vietnam-time";
+import { type ListingDetailTranslate, listingPath } from "@/features/listing-detail";
 
-import type { ListingSearchTranslate, PublicListingCard } from "../types";
+import type { ListingSearchTranslate, PlaceCatalog, PublicListingCard } from "../types";
 
-/** What one card of the home list shows, in the brief's order (listing-search BR-7, E07S13-D18). */
+import { cardPlace } from "./card-place-text";
+import { cardRent } from "./rent-text";
+
+/** What one card of both lists shows, in BR-7's order (listing-search E07-S9 spec 3.8; E07S9-D12, D13). */
 export type ListingCardModel = {
-  /** The listing page, as the detail builds it. */
+  /** The listing's canonical address, as the detail builds it: the three links of the card. */
   href: string;
-  /** "8.000.000 ₫/tháng". */
-  rent: string;
-  /** "Có phí bắt buộc khác" or "Không có phí bắt buộc khác", shown next to the rent. */
-  feeSentence: string;
-  /** As the listing holds it; the card cuts it after two lines. */
+  /** "TD-XXXX-XXXX". */
+  code: string;
+  /** As the listing holds it; the card cuts it on one line, its full text in `title`. */
   title: string;
-  /** "{type} · {kind} {ward}, {province}", each part only when the answer has it; null when it has none. */
-  typeAndPlace: string | null;
-  /** "2 phòng ngủ · 1 phòng tắm · 65 m²". */
-  roomsAndArea: string;
-  /** "Người cho thuê xác nhận còn trống ngày 03/12/2026"; null when the date does not read. */
-  confirmedOrNull: string | null;
+  /** "Hải Châu", "Hải Châu, Đà Nẵng", "Xã Hòa Vang"; null without a place (card-place-text.ts). */
+  place: string | null;
+  /** "65 m²", "2 phòng ngủ", "1 phòng tắm", each with its icon; a missing one is left out. */
+  figures: { icon: "area" | "bed" | "bath"; text: string }[];
+  /** The living conditions chosen in the live version, in BR-7's order; none chosen, none. */
+  conditions: string[];
+  /** "7,500,000": every digit, a comma between groups of three; the card writes "vnd/tháng" after it. */
+  rent: string;
 };
 
-/** The parts of one line, between middle dots, as on the detail page. */
-const SEPARATOR = " · ";
+/** An area as the detail writes it: "65", "32,5". */
+const AREA = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+
+/** A figure the answer holds; the type says always, a field that is missing all the same is left out. */
+const present = (value: unknown): value is number => typeof value === "number";
 
 /**
- * A card of the list answer as the home list shows it (listing-search E07-S13 spec section 5, E07S13-D17, D18): the
- * detail's own texts for the type, place, rent, fees, rooms and area, so a listing reads the same on both pages. No
- * photo in this slice, and nothing of the deposit, the term, the description or the features.
+ * A card of the list answer as both lists show it (listing-search E07-S9 spec 3.8; US-7, BR-7). No fee, no date, no
+ * property type, nothing of the deposit, the term or the description: the card shows only these parts. A card whose
+ * rent cannot be written throws, so the list shows its failure instead (E07S13-D4).
  */
 export function listingCardModel(
   card: PublicListingCard,
-  t: ListingDetailTranslate,
+  catalog: PlaceCatalog,
   s: ListingSearchTranslate,
+  t: ListingDetailTranslate,
 ): ListingCardModel {
-  const type = card.propertyType ? t(`propertyTypes.${card.propertyType}`) : null;
-  const parts = [type, placeText(t, card)].filter((part): part is string => part !== null);
-  const date = formatDate(card.lastConfirmedOn);
+  const figures: ListingCardModel["figures"] = [];
+  if (present(card.areaSqm)) figures.push({ icon: "area", text: s("card.area", { area: AREA.format(card.areaSqm) }) });
+  if (present(card.bedrooms)) figures.push({ icon: "bed", text: s("card.bedrooms", { count: card.bedrooms }) });
+  if (present(card.bathrooms)) figures.push({ icon: "bath", text: s("card.bathrooms", { count: card.bathrooms }) });
+  const conditions = [
+    card.noSharedLandlord === true ? s("card.noSharedLandlord") : null,
+    card.flexibleHours === true ? s("card.flexibleHours") : null,
+    card.petsAllowed === true ? s("card.petsAllowed") : null,
+  ].filter((condition): condition is string => condition !== null);
   return {
     href: listingPath(card),
-    rent: rentText(t, card.monthlyRent),
-    feeSentence: feeSentenceText(t, card.mandatoryFees),
+    code: card.code,
     title: card.title,
-    typeAndPlace: parts.length > 0 ? parts.join(SEPARATOR) : null,
-    roomsAndArea: [
-      roomsText(t, "bedrooms", card.bedrooms),
-      roomsText(t, "bathrooms", card.bathrooms),
-      areaText(t, card.areaSqm),
-    ].join(SEPARATOR),
-    confirmedOrNull: date ? s("card.confirmed", { date }) : null,
+    place: cardPlace(card, catalog, t),
+    figures,
+    conditions,
+    rent: cardRent(card.monthlyRent.amount),
   };
 }

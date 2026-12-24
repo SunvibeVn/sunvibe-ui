@@ -31,8 +31,8 @@ public frame, `text-ink` is the default text colour, and `border-line-strong` id
 | `--color-primary-active` | `#000000` | the primary button pressed | prototype `.account-dialog-close:active` |
 | `--color-line` | `#D7D4CE` | decorative borders and rules | prototype `--color-line` |
 | `--color-line-subtle` | `#E2E0DB` | the divider inside one control box (decorative) | prototype `--color-control-divider` |
-| `--color-line-strong` | `#8A8882` | the edge that identifies a control (inputs, selects, secondary button, the default pagination links) | OP-4 (recommended; the prototype's `#B8B6B0` is 2.03:1 on white, R-2) |
-| `--color-accent` | `#347B48` | decorative identity icons (the service band); never a state, never on a listing (BR-9) | prototype `--color-success` used as an accent |
+| `--color-line-strong` | `#8A8882` | the edge that identifies a control (inputs, selects, secondary button, the default pagination links); the dots between a listing card's figures | OP-4 (recommended; the prototype's `#B8B6B0` is 2.03:1 on white, R-2) |
+| `--color-accent` | `#347B48` | decorative identity icons (the service band); never a state. On a listing card only as the tick beside a living condition the listing has; never beside the price, the title, the code, the place or the whole card, and never for "verified" (BR-7; owner 2026-12-22, 2026-12-23) | prototype `--color-success` used as an accent |
 | `--color-link` | `#171717` | links in text, always underlined | prototype |
 | `--color-focus` | `#171717` | focus outline on light surfaces | prototype `:focus-visible` |
 | `--color-focus-inverse` | `#FFFFFF` | focus outline on primary, the gradient and photos | ASSUMPTION A-1 (two-colour focus kept) |
@@ -181,8 +181,8 @@ Home section titles are 20 px below 760 px and `text-section` from 760 px. The h
 | Ghost button | Transparent with ink text and a muted surface on hover. |
 | Inverse button | White surface and ink text on primary or photo surfaces, muted surface on hover and inverse focus. |
 | Inputs, selects and textareas | White surface, 1 px strong border, control radius and muted placeholder. Use two-colour focus and the error token for invalid controls. |
-| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow; `fill` makes a card as tall as its grid cell, so a row of listing tiles lines up. |
-| Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. |
+| Card | Surface and line border, with the card radius by default. Linked cards use ink borders on hover. Square listing cards can use the card shadow; `fill` makes a card as tall as its grid cell, so a row of listing tiles lines up. The listing card of the home block and the search page is an `article` without `href`: the image, the title and "Xem chi tiết" are its three links. Its figures sit on a muted-surface strip with `line-strong` dots between them; each living condition has the `accent` tick, the card's only green. |
+| Pagination | Default mode keeps its summary and navigation structure. Numbered mode adds 32 px page targets, tabular numbers and a filled ink current page. Visible previous and next labels sit beside chevrons. The optional `onNavigate(page)` takes a plain click of any page link in place of the link's own navigation (the home block moves in place); a click with a modifier key still opens the link's address. |
 | Tabs | Standard uses ink for the selected label and underline. Workspace keeps its violet selection. |
 | Dialog | Control radius, line border and a serif title. |
 | Header | Sticky page-coloured bar with a line border, full width with 12 px inline padding (24 px from 760 px, 40 px from 901 px), centred linked logo and right-aligned actions. It hides after a downward scroll of at least 12 px beyond its height and returns on upward scroll. Keep it visible at the top and while it contains focus. |
@@ -217,8 +217,9 @@ Use the light text tone on the existing dark surfaces. The visible brand name is
 
 Reuse shared components and `buttonClass` for button-styled links. Keep utilities with the component that owns
 the element. Use component-scoped names for custom utilities. Add new colour pairs and sizes to the document
-and its tests. Use functional colours for states and the decorative accent for the service band.
-Keep listing cues clear of any suggestion that a listing is verified.
+and its tests. Use functional colours for states, and the decorative accent for the service band and for the tick
+beside a living condition on a listing card, nowhere else on a listing. Keep listing cues clear of any suggestion that
+a listing is verified.
 
 ## Legacy palette
 

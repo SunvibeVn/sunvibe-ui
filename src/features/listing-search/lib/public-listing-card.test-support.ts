@@ -19,6 +19,9 @@ export const PUBLIC_LISTING_CARD: PublicListingCard = {
   mandatoryFees: [{ name: "Tiền điện", basis: "AMOUNT", amount: 3500, currency: "VND", chargeUnit: "PER_KWH" }],
   title: "Căn hộ gần sông Hàn, ban công rộng",
   lastConfirmedOn: "2026-12-03",
+  noSharedLandlord: false,
+  flexibleHours: false,
+  petsAllowed: false,
 };
 
 /** `count` cards of distinct valid codes (TD-2A22-2222, TD-2B22-2222, ...), each with its own title. */

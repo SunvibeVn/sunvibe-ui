@@ -1,5 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
+import type { NextRouter } from "next/router";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 import { numberedPageTokens } from "./pagination-range";
 import { Pagination } from "./pagination";
@@ -91,6 +94,55 @@ describe("Pagination inactive ends", () => {
     expect(within(nav).queryByRole("link", { name: "Next" })).toBeNull();
     expect(within(nav).getByText("Next").getAttribute("aria-disabled")).toBe("true");
     expect(within(nav).getByRole("link", { name: "Previous" }).getAttribute("href")).toBe("/list?page=2");
+  });
+});
+
+// listing-search E07-S9 spec 6.1, 6.3 (E07S9-D10): an optional `onNavigate` takes the place of a link's own navigation
+// on a plain click; a click with a modifier key stays the browser's, and without the property nothing changes. Under
+// Vitest `next/link` is the Pages Router's link, which navigates through the router of `RouterContext`: a stub here,
+// whose watched `push` is the link's own navigation.
+describe("Pagination onNavigate", () => {
+  function withRouter(node: ReactNode) {
+    const linkRouter = {
+      pathname: "/",
+      asPath: "/",
+      query: {},
+      prefetch: vi.fn(async () => {}),
+      push: vi.fn<(href: string) => Promise<boolean>>(async () => true),
+      replace: vi.fn<(href: string) => Promise<boolean>>(async () => true),
+    };
+    return { linkRouter, node: <RouterContext.Provider value={linkRouter as unknown as NextRouter}>{node}</RouterContext.Provider> };
+  }
+
+  it("pagination_onNavigate_calledForPlainClickOnly", () => {
+    const onNavigate = vi.fn();
+    const numbered = { ...props, display: "numbered" as const, page: 2, totalPages: 5, summary: "Trang 2 / 5", pageLabel: (page: number) => `Trang ${page}` };
+    const own = withRouter(<Pagination {...numbered} onNavigate={onNavigate} />);
+    const view = render(own.node);
+
+    // A plain click on a number and on each end: the step with its page, never the link's own navigation.
+    for (const [name, page] of [["Trang 4", 4], ["Previous", 1], ["Next", 3]] as const) {
+      const link = screen.getByRole("link", { name });
+      fireEvent.click(link);
+      expect(onNavigate, name).toHaveBeenLastCalledWith(page);
+      // The address stays on the link, for a new tab or a page without JavaScript.
+      expect(link.getAttribute("href"), name).toBe(`/list?page=${page}`);
+    }
+    expect(onNavigate).toHaveBeenCalledTimes(3);
+    expect(own.linkRouter.push).not.toHaveBeenCalled();
+
+    // A click with Ctrl opens a new tab: neither the step nor the link's navigation.
+    onNavigate.mockClear();
+    fireEvent.click(screen.getByRole("link", { name: "Trang 4" }), { ctrlKey: true });
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(own.linkRouter.push).not.toHaveBeenCalled();
+    view.unmount();
+
+    // Without the property: a plain click is the link's own navigation, to the link's address.
+    const plain = withRouter(<Pagination {...numbered} />);
+    render(plain.node);
+    fireEvent.click(screen.getByRole("link", { name: "Trang 4" }));
+    expect(plain.linkRouter.push.mock.calls.map(([href]) => href)).toEqual(["/list?page=4"]);
   });
 });
 

@@ -144,6 +144,57 @@ export function MapPinIcon(props: IconProps) {
   );
 }
 
+// The listing card's and the home form's icons, with the V9-19 prototype's paths (its line 1822; listing-search E07-S9
+// spec 3.2, 3.8, 6.3).
+
+/** "Khoảng giá" of the home form: a price tag. */
+export function TagIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 4h8l10 10-7 7L3 10Z" />
+      <circle cx="7.5" cy="8" r="1" />
+    </Icon>
+  );
+}
+
+/** A card's area figure: a square with two corners marked. */
+export function AreaIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="4" y="4" width="16" height="16" />
+      <path d="M8 8h3M8 8v3m8 5h-3m3 0v-3" />
+    </Icon>
+  );
+}
+
+/** A card's bedrooms figure. */
+export function BedIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 18V8m18 10V8M3 15h18M3 11h18M6 11V8h5v3m2 0V8h5v3" />
+    </Icon>
+  );
+}
+
+/** A card's bathrooms figure. */
+export function BathIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2Zm2 0V6a3 3 0 0 1 6 0v1M7 19v2m10-2v2" />
+    </Icon>
+  );
+}
+
+/** The tick beside a living condition of a card, a check in a circle; never a "verified" mark (spec 6.3, BR-9). */
+export function CheckInCircleIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="9.25" />
+      <path d="m7.5 12 3 3 6-6" />
+    </Icon>
+  );
+}
+
 /** The chevron of a select drawn without its native arrow (the home place form, listing-search E07-S8 spec 6.3). */
 export function ChevronDownIcon(props: IconProps) {
   return (

@@ -29,6 +29,7 @@ const NOTHING_CHOSEN: ListingFeatures = {
   internet: false,
   pets: null,
   noSharedLandlord: false,
+  flexibleHours: false,
 };
 
 const TERMS: ListingTerms = {
@@ -291,6 +292,7 @@ describe("revision panel model (listing-publish E06-S2, spec section 6, E06S2-D1
             internet: true,
             pets: "NOT_ALLOWED",
             noSharedLandlord: true,
+            flexibleHours: true,
           },
         }),
         READER,
@@ -310,7 +312,11 @@ describe("revision panel model (listing-publish E06-S2, spec section 6, E06S2-D1
       "Internet",
       "Pets: Not allowed",
       "Landlord does not live here",
+      "Free hours: no curfew, nobody watches comings and goings",
     ]);
+    // Not chosen: nothing of it is listed (listing-search E07-S9 spec 3.9).
+    const without = ready(revisionPanelModel(answered({ ...DRAFT, features: { ...NOTHING_CHOSEN, noSharedLandlord: true } }), READER));
+    expect(without.screen.features.map(text)).toEqual(["Landlord does not live here"]);
   });
 });
 

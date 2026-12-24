@@ -16,7 +16,22 @@ type PaginationProps = {
   inactiveEnds?: "disabled" | "hidden";
   display?: "default" | "numbered";
   pageLabel?: (page: number) => string;
+  /**
+   * Takes the place of a link's own navigation on a plain click, with the link's page (the home list's move in place,
+   * listing-search E07-S9). A click with a modifier key stays the browser's, and each link keeps its address. Only a
+   * Client Component can give it; without it nothing changes.
+   */
+  onNavigate?: (page: number) => void;
 };
+
+/** The `onNavigate` of the link to `page`: the caller's step in place of the link's navigation. */
+function navigationTo(page: number, onNavigate: ((page: number) => void) | undefined) {
+  if (!onNavigate) return undefined;
+  return (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    onNavigate(page);
+  };
+}
 
 // Two strings, one look each: the inactive end holds none of the links' colours or hover classes.
 const linkClass =
@@ -41,6 +56,7 @@ export function Pagination({
   inactiveEnds = "disabled",
   display = "default",
   pageLabel = (number) => `Page ${number}`,
+  onNavigate,
 }: PaginationProps) {
   const numbered = display === "numbered";
   if (totalPages < 1 || (!numbered && totalPages === 1)) return null;
@@ -61,7 +77,7 @@ export function Pagination({
   return (
     <nav aria-label={label} className={numbered ? "flex flex-wrap items-center justify-center gap-2" : "flex items-center justify-between gap-3"}>
       {hasPrev ? (
-        <Link href={hrefFor(page - 1)} prefetch={false} rel="prev" className={endLinkClass}>
+        <Link href={hrefFor(page - 1)} prefetch={false} rel="prev" onNavigate={navigationTo(page - 1, onNavigate)} className={endLinkClass}>
           {previous}
         </Link>
       ) : showInactive ? (
@@ -81,6 +97,7 @@ export function Pagination({
                 <Link
                   href={hrefFor(token)}
                   prefetch={false}
+                  onNavigate={navigationTo(token, onNavigate)}
                   aria-label={pageLabel(token)}
                   aria-current={token === page ? "page" : undefined}
                   className={`${numberClass} ${token === page ? numberActive : numberNormal}`}
@@ -93,7 +110,7 @@ export function Pagination({
         </ul>
       ) : summaryLabel}
       {hasNext ? (
-        <Link href={hrefFor(page + 1)} prefetch={false} rel="next" className={endLinkClass}>
+        <Link href={hrefFor(page + 1)} prefetch={false} rel="next" onNavigate={navigationTo(page + 1, onNavigate)} className={endLinkClass}>
           {next}
         </Link>
       ) : showInactive ? (
