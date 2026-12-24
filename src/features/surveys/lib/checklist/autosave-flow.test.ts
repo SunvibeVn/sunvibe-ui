@@ -17,7 +17,7 @@ const RISK_2 = unitKey.hazard("H2");
 const LIST = unitKey.hazardList;
 const EGRESS = "safety/egress";
 const TOO_LONG = "x".repeat(1001);
-const NOW = { leaving: false, focused: false, refused: null };
+const NOW = { leaving: false, focused: false, codesLeft: new Map<string, string>(), refused: null };
 
 const risk = (hazardId: string, description = "Loose rail") => ({
   hazardId,
@@ -224,7 +224,8 @@ describe("a number in a text (survey-checklist AS-D2, base spec A-11)", () => {
     const key = unitKey.spaceField("terms", P1, "monthlyRent");
     expect(sentKeys(automaticPlan(at("terms", { [key]: rent }), NOW))).toEqual([key]);
     const space = { spaceId: P1, code: "0900 000 00", location: "Floor 1", description: null };
-    expect(sentKeys(automaticPlan(at("identification", { [unitKey.space(P1)]: space }), NOW))).toEqual([unitKey.space(P1)]);
+    const codesLeft = new Map([[unitKey.space(P1), "0900 000 00"]]);
+    expect(sentKeys(automaticPlan(at("identification", { [unitKey.space(P1)]: space }), { ...NOW, codesLeft }))).toEqual([unitKey.space(P1)]);
   });
 
   it("automatic_unfinishedNumberInARisk_holdsTheRiskListOnly", () => {
@@ -578,5 +579,32 @@ describe("the code rule and what was stored before it (amendment SV-445)", () =>
     expect(sentKeys(automaticPlan(at("identification", edits), NOW))).toEqual(["identification/generalNote"]);
     const number = { ...edits, [unitKey.space(P2)]: space("01/2026/0101") };
     expect(sentKeys(automaticPlan(at("identification", number), NOW))).toEqual(["identification/generalNote"]);
+  });
+});
+
+describe("a code that is being typed (survey-checklist AS-D2, SV-445)", () => {
+  const SPACE = unitKey.space(P2);
+  const code = (value: string, location = "Floor") => ({ spaceId: P2, code: value, location, description: null });
+  const typed = (value: string, left: [string, string][] = [], leaving = false) =>
+    automaticPlan(at("identification", { [SPACE]: code(value) }), { ...NOW, leaving, codesLeft: new Map(left) });
+
+  it.each(["101 202 303", "1-0-1-2-0-2-3-0-3", "1012023031"])("nineDigitsOrMore_waitUntilTheFieldWasLeftWithThem: %s", (value) => {
+    const held = { save: null, held: { reason: "number", count: 1 } };
+    expect(typed(value)).toEqual(held);
+    expect(typed(value, [], true)).toEqual(held);
+    expect(typed(value, [[SPACE, `${value}4`]])).toEqual(held);
+    expect(typed(value, [[unitKey.space(P1), value]])).toEqual(held);
+    expect(sentKeys(typed(value, [[SPACE, value]]))).toEqual([SPACE]);
+  });
+
+  it.each(["0801-0805", "P101", "101 202 30"])("fewerDigits_goAsBefore: %s", (value) => {
+    expect(sentKeys(typed(value))).toEqual([SPACE]);
+  });
+
+  it("storedLongCode_doesNotHoldAnotherChangeOfItsSpace", () => {
+    const content = emptyContent("PARTS");
+    Object.assign(content.identification.spaces?.[1] ?? {}, { code: "101 202 303" });
+    const plan = automaticPlan(at("identification", { [SPACE]: code("101 202 303", "Attic") }, { view: viewOf(content) }), NOW);
+    expect(sentKeys(plan)).toEqual([SPACE]);
   });
 });

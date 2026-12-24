@@ -36,9 +36,10 @@ export function SubmitPanel() {
   const model = useMemo(() => previewModel(view, t), [view, t]);
   const state = submitPanelState(view);
   const failureRef = useRef<HTMLDivElement>(null);
-  // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body.
+  // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body. Who went on
+  // typing in another field stays there; the reason is read out (aria-live).
   useEffect(() => {
-    if (failure !== null) failureRef.current?.focus();
+    if (failure !== null && !document.activeElement?.matches("input, textarea, select")) failureRef.current?.focus();
   }, [failure]);
   if (state.kind === "hidden") return null;
 
