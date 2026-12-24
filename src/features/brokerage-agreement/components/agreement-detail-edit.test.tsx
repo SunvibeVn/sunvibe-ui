@@ -203,7 +203,7 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     await waitFor(() => expect(document.activeElement).toBe(title()));
   });
 
-  it("agreementDetailEdit_tryAgainPressedAtOnce_focusOnTheTitle: Try again pressed in the moment it appears, before the effects of that render ran, still leads to the title (SV-313)", async () => {
+  it("agreementDetailEdit_tryAgainPressedAtOnce_focusOnTheTitle: Try again pressed in the moment it appears, before the passive effects (useEffect) of that render ran, still leads to the title (SV-313)", async () => {
     vi.mocked(getAgreement).mockResolvedValueOnce(answered(DETAIL));
     vi.mocked(updateDraft).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
     renderView();
@@ -212,7 +212,7 @@ describe("AgreementDetailView, editing the draft (brokerage-agreement E05-S3, S3
     const reload = await screen.findByRole("button", { name: m.edit.reload });
     vi.mocked(getAgreement).mockResolvedValueOnce({ ok: false, kind: "network" }).mockResolvedValueOnce(answered(DETAIL));
 
-    // The observer runs right after the commit that shows the button: React runs the effects of that render later.
+    // The observer runs right after the commit that shows the button: React runs its passive effects (useEffect) later.
     let pressed = false;
     const observer = new MutationObserver(() => {
       const again = screen.queryByRole("button", { name: m.detail.retry });
