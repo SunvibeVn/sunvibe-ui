@@ -406,18 +406,20 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     // Back takes the field away while the person is in it: that is no leaving, and the code is there on return.
     await sale.goBack({ waitUntil: "commit" });
     await expect(sale).toHaveURL(/\?tab=preview$/);
+    await expect(code).toHaveCount(0);
     await views.getByRole("link", { name: "Edit", exact: true }).click();
     await expect(code).toHaveValue("0900 000 00");
     await expect(g1.getByRole("status")).toContainText(C.unfinishedNumber);
     expect(saves).toHaveLength(1);
 
     // A press takes the focus out of the field before the tab changes, so the code goes with it. By its clock alone the
-    // page would start no second save of the group within 20 s of the first (AS-D1).
+    // page would wait for the pause of 5 s after the press (AS-D1).
     await code.click();
+    const pressed = Date.now();
     await views.getByRole("link", { name: "Preview" }).click();
     await expect.poll(() => saves.length, { timeout: NEXT_SAVE_MS }).toBe(2);
     expect(saves[1].body).toContain('"code":"0900 000 00"');
-    expect(saves[1].at - saves[0].at).toBeLessThan(20_000);
+    expect(saves[1].at - pressed).toBeLessThan(5_000);
     await expect(sale).toHaveURL(/\?tab=preview$/);
 
     // A short code goes with the focus in its field.
@@ -425,8 +427,10 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(code).toHaveValue("0900 000 00");
     await code.fill("P2");
     await expect.poll(() => saves.length, { timeout: NEXT_SAVE_MS }).toBe(3);
+    expect(saves[2].body).toContain('"code":"P2"');
     await expect(code).toBeFocused();
     await expectSaved(g1, fixture.sale.name);
+    expect(saves).toHaveLength(3);
     sale.off("request", onRequest);
   });
 
