@@ -306,6 +306,13 @@ describe("api client and the 401 rule (W10-24, W10-31, W10-32, W10-34)", () => {
     expect(store.getSnapshot()).toMatchObject({ status: "unavailable", user: { userId: "u1" } });
   });
 
+  it("unavailable_secondRefusedToken_isRefused", async () => {
+    const { api, refreshWith, store } = setup(() => chain401());
+    refreshWith(ok(session("at-2")));
+    expect(await getMe(api)).toEqual({ ok: false, kind: "unavailable" });
+    expect(store.getSnapshot()).toMatchObject({ status: "unavailable", cause: "refused" });
+  });
+
   it("call_403_passesThroughAndKeepsTheSession", async () => {
     const { api, refreshUnlocked, store } = setup(() =>
       json(403, { code: "FORBIDDEN", message: "You do not have permission to access this resource.", errors: [], correlationId: "c-403" }),

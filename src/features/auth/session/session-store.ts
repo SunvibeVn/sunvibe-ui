@@ -39,11 +39,19 @@ export type SignInRef = { generation: string; userId: string };
 
 export type SessionStatus = "signed-out" | "restoring" | "signed-in" | "unavailable";
 
+/**
+ * Why a session is `unavailable`: no answer, 429 or 5xx, or an answer that neither restores nor ends it (a 403, one that
+ * cannot be read, a new token refused again). Only the first is worth trying again without a press (survey-checklist AS-D8).
+ */
+export type OutageCause = "unreachable" | "refused";
+
 export type SessionSnapshot = {
   status: SessionStatus;
   user: SessionUser | null;
   endedBy?: "expired" | "signed-out";
   retryAfterSeconds?: number;
+  /** Only with `unavailable`. */
+  cause?: OutageCause;
 };
 
 export type SessionStoreDeps = {
@@ -142,13 +150,14 @@ export function createSessionStore(deps: SessionStoreDeps) {
 
   const publish = (
     status: SessionStatus,
-    extras: { endedBy?: SessionSnapshot["endedBy"]; retryAfterSeconds?: number } = {},
+    extras: Pick<SessionSnapshot, "endedBy" | "retryAfterSeconds" | "cause"> = {},
   ): void => {
     snapshot = Object.freeze({
       status,
       user,
       ...(extras.endedBy ? { endedBy: extras.endedBy } : {}),
       ...(extras.retryAfterSeconds !== undefined ? { retryAfterSeconds: extras.retryAfterSeconds } : {}),
+      ...(extras.cause ? { cause: extras.cause } : {}),
     });
     for (const listener of [...listeners]) {
       try {
@@ -185,12 +194,12 @@ export function createSessionStore(deps: SessionStoreDeps) {
     }
   };
 
-  function markUnavailable(retryAfterSeconds?: number): void {
+  function markUnavailable(retryAfterSeconds?: number, cause: OutageCause = "refused"): void {
     current();
     // A late answer of a restore still in flight must not sign the store back in (auth-browser-session §4.3).
     forgetRestore();
     dropToken();
-    publish("unavailable", { retryAfterSeconds });
+    publish("unavailable", { retryAfterSeconds, cause });
   }
 
   /**
@@ -221,7 +230,7 @@ export function createSessionStore(deps: SessionStoreDeps) {
 
   function settle(result: Attempt, generation: string): RestoreOutcome {
     if (result === REJECTED) {
-      markUnavailable();
+      markUnavailable(undefined, "unreachable");
       return "unavailable";
     }
     if (result.ok) {
@@ -243,7 +252,9 @@ export function createSessionStore(deps: SessionStoreDeps) {
     if (result.kind === "http" && result.status === 403) {
       console.error("Session refresh was refused with 403: this is a configuration error (API origin or CORS).");
     }
-    markUnavailable(result.kind === "http" && result.status === 429 ? result.retryAfterSeconds : undefined);
+    const limited = result.kind === "http" && result.status === 429;
+    const unreachable = limited || result.kind === "network" || (result.kind === "http" && result.status >= 500);
+    markUnavailable(limited ? result.retryAfterSeconds : undefined, unreachable ? "unreachable" : "refused");
     return "unavailable";
   }
 
@@ -497,10 +508,10 @@ export function createSessionStore(deps: SessionStoreDeps) {
 
     /** Updates the user summary (for example after the phone is verified); the user id never changes here. */
     updateUser(patch: Partial<SessionUser>): void {
-      const { endedBy, retryAfterSeconds, status } = current();
+      const { endedBy, retryAfterSeconds, cause, status } = current();
       if (!user) return;
       user = freezeUser({ ...user, ...patch, userId: user.userId });
-      publish(status, { endedBy, retryAfterSeconds });
+      publish(status, { endedBy, retryAfterSeconds, cause });
     },
 
     generation: (): string | null => bound,

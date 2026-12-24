@@ -304,7 +304,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     t.respond(network, network, network);
     await expect(t.store.getAccessToken()).resolves.toBeNull();
     expect(t.attemptTimes).toEqual([0, 2_000, 12_000]);
-    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null });
+    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null, cause: "unreachable" });
     expect(readHint(t.jar)).toBe("gen-1");
     expect(t.broadcast).not.toHaveBeenCalled();
   });
@@ -342,7 +342,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     const t = setup();
     t.respond(httpError(429, { code: "RATE_LIMITED", retryAfterSeconds: 30 }));
     await expect(t.store.getAccessToken()).resolves.toBeNull();
-    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null, retryAfterSeconds: 30 });
+    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null, retryAfterSeconds: 30, cause: "unreachable" });
     expect(t.refreshUnlocked).toHaveBeenCalledTimes(1);
     expect(t.sleeps).toEqual([]);
   });
@@ -904,10 +904,59 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
       status: "unavailable",
       user: expect.objectContaining({ userId: "u1" }),
       retryAfterSeconds: 15,
+      cause: "refused",
     });
     await expect(t.store.getAccessToken()).resolves.toBeNull();
     expect(t.refreshUnlocked).toHaveBeenCalledTimes(1);
     expect(readHint(t.jar)).toBe("gen-1");
+  });
+
+  // Why (survey-checklist AS-D8): only a server that could not be reached is tried again without a press.
+  it.each<[string, (RefreshResult | Error)[]]>([
+    ["noNetwork", [network, network, network]],
+    ["429", [httpError(429, { retryAfterSeconds: 30 })]],
+    ["500", [httpError(500)]],
+    ["503", [httpError(503)]],
+    ["rejectedCall", [new Error("no API URL")]],
+  ])("unavailable_noNetwork429Or5xx_isUnreachable", async (_name, answers) => {
+    const t = setup();
+    t.respond(...answers);
+    await t.store.getAccessToken();
+    expect(t.store.getSnapshot()).toMatchObject({ status: "unavailable", cause: "unreachable" });
+  });
+
+  it.each<[string, RefreshResult]>([
+    ["403", httpError(403)],
+    ["400", httpError(400)],
+    ["unreadable", ok({ ...session(), accessToken: undefined })],
+  ])("unavailable_403OrUnreadableAnswer_isRefused", async (_name, answer) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const t = setup();
+    t.respond(answer);
+    await t.store.getAccessToken();
+    expect(t.store.getSnapshot()).toMatchObject({ status: "unavailable", cause: "refused" });
+  });
+
+  it("signedIn_afterAnOutage_hasNoCause", async () => {
+    const t = setup();
+    t.respond(httpError(503), ok(session()));
+    await t.store.getAccessToken();
+    const seen: unknown[] = [];
+    t.store.subscribe(() => seen.push([t.store.getSnapshot().status, "cause" in t.store.getSnapshot()]));
+    await t.store.retry();
+    expect(seen).toEqual([
+      ["restoring", false],
+      ["signed-in", false],
+    ]);
+  });
+
+  it("updateUser_duringAnOutage_keepsTheCause", async () => {
+    const t = setup();
+    t.respond(ok(session()), httpError(503));
+    await t.store.getAccessToken();
+    await t.store.forceRefresh("at-1");
+    t.store.updateUser({ phoneVerified: false });
+    expect(t.store.getSnapshot()).toMatchObject({ status: "unavailable", cause: "unreachable", user: { phoneVerified: false } });
   });
 
   it("retry_runsOneNewRestore", async () => {
@@ -1101,7 +1150,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     t.store.markUnavailable();
     answer.resolve(ok(session()));
     await expect(token).resolves.toBeNull();
-    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null });
+    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null, cause: "refused" });
     expect(t.jar.writes).toEqual([]);
     await expect(t.store.getAccessToken()).resolves.toBeNull();
     expect(t.refreshUnlocked).toHaveBeenCalledTimes(1);
@@ -1143,7 +1192,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     expect(t.jar.writes).toEqual(writes);
     expect(t.broadcast).not.toHaveBeenCalled();
     expect(t.store.generation()).toBe("gen-1");
-    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null });
+    expect(t.store.getSnapshot()).toEqual({ status: "unavailable", user: null, cause: "refused" });
     await expect(t.store.getAccessToken()).resolves.toBeNull();
   });
 
