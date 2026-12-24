@@ -873,6 +873,56 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
     isHeld();
   });
 
+  it("focusTakenWhileThePageIsOutOfSight_isNotLeavingTheField", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await outOfSight();
+    const focus = focusOnNothing();
+    await act(async () => void fireEvent.focusOut(code()));
+    await inSight();
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  describe("submitPressed_thenTypingInTheField", () => {
+    const typesAfterSubmit = async (reply: Reply) => {
+      server.view = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: true } } as ChecklistView;
+      HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        this.open = true;
+        this.querySelector<HTMLElement>("button")?.focus();
+      };
+      HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+        this.open = false;
+      };
+      await open();
+      server.replies = ["hold"];
+      await typeNote("Two rooms");
+      await acted(() => void fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.submit.button })));
+      await typeCode("0900 000 00");
+      await server.sent[0].end(reply);
+    };
+    const codeSent = () => names().includes("identification");
+
+    it("theDialogOpens_isNotLeavingIt", async () => {
+      await typesAfterSubmit("ok");
+      expect(document.activeElement?.closest("dialog")).not.toBeNull();
+      await wait(60_000);
+      expect(codeSent()).toBe(false);
+      isHeld();
+    });
+
+    it("noAnswer_theFocusStaysInTheField", async () => {
+      await typesAfterSubmit("lost");
+      expect(screen.getAllByText("Not saved yet. We keep trying while this page is on screen.").length).toBeGreaterThan(0);
+      expect(document.activeElement).toBe(code());
+      await wait(60_000);
+      expect(codeSent()).toBe(false);
+      isHeld();
+    });
+  });
+
   it("backInTheField_beforeThePauseEnds_theCodeWaitsAgain", async () => {
     await open();
     await typeCode("101 202 303");

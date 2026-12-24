@@ -167,10 +167,12 @@ function createSaver() {
 
   /**
    * The person left the field of a code: a long one that waited for this may go now (AS-D2). The browser also takes the
-   * focus from a field that the page removes, hides or disables, and from one whose window is left: that is no leaving.
+   * focus from a field that the page removes, hides or disables, that is out of sight or whose window is left, and a
+   * dialog takes it when it opens by itself: that is no leaving.
    */
   function codeLeft(space: string, field: HTMLElement): void {
-    if (!onScreen || !field.isConnected || field.matches(":disabled") || document.activeElement === field) return;
+    if (!onScreen || !inSight() || !field.isConnected || field.matches(":disabled")) return;
+    if (document.activeElement === field || document.activeElement?.closest("dialog")) return;
     const code = longCodeOf(draftOf("identification")?.edits[space]);
     if (code === null) return;
     codesLeft.set(space, code);
