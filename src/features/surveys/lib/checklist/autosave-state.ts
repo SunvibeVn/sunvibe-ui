@@ -58,10 +58,6 @@ export function isUnanswered(result: ApiResult<unknown>): boolean {
   return result.kind === "network" || (result.kind === "http" && result.status === 429) || isServerError(result);
 }
 
-/** True when the server does not take the body as it is; an earlier try of it may have been stored all the same (AS-14h). */
-export const isNotAccepted = (result: ApiResult<unknown>): boolean =>
-  !result.ok && result.kind === "http" && [400, 413, 422].includes(result.status);
-
 export function afterNoAnswer(state: RetryState | null, now: number, result: ApiResult<unknown>): RetryState {
   const named = !result.ok && result.kind === "http" && result.status === 429 ? result.retryAfterSeconds : undefined;
   return {

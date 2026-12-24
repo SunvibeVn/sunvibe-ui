@@ -10,7 +10,7 @@ import { listFlash, tabDrafts, useDraftSessionSync, useSessionReturn } from "@/f
 
 import { type ChecklistUiError, toChecklistUiError } from "../../lib/checklist-ui-error";
 import type { SavePlan } from "../../lib/checklist/autosave-flow";
-import { afterNoAnswer, isNotAccepted, isUnanswered, type RetryState } from "../../lib/checklist/autosave-state";
+import { afterNoAnswer, isUnanswered, type RetryState } from "../../lib/checklist/autosave-state";
 import {
   type ChecklistDraft,
   checklistCorrectionKey,
@@ -170,6 +170,10 @@ function endOf(error: ChecklistUiError | null): CommandEnd {
   const unanswered = error.kind === "retry" || error.kind === "unavailable" || error.kind === "signed-out";
   return unanswered ? { kind: "unanswered", error } : { kind: "refused", error, group: null };
 }
+
+/** True when the server does not take the body as it is; an earlier try of it may have been stored all the same (AS-14h). */
+const isNotAccepted = (result: ApiResult<unknown>): boolean =>
+  !result.ok && result.kind === "http" && [400, 413, 422].includes(result.status);
 
 /** True when the server answered that it does not take the body, in a way the page has no words for (413, a new 422). */
 const isRefusedForGood = (result: ApiResult<unknown>) =>
