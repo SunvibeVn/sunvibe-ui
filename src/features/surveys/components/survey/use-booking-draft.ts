@@ -3,21 +3,21 @@
 import { useFormDraft } from "@/features/lead-shared/client";
 
 import type { Place } from "../../lib/survey/appointment-view";
-import { type BookingForm, bookingDefaults, placeTag, standingBooking } from "../../lib/survey/booking-form";
+import { type BookingForm, bookingDefaults, standingBooking } from "../../lib/survey/booking-form";
 
 /**
- * The booking as typed, kept in the tab's drafts, with the "Owner confirmed" tick as it stands for the lead's place now.
- * `confirmAgain`: a later read gave another place, so the tick was taken off and the dialog says why.
+ * The booking as typed, kept in the tab's drafts, with the "Owner confirmed" tick as it stands for the surveyor now.
+ * `confirmAgain`: a later read gave the lead another surveyor, so the tick was taken off and the dialog says why.
  */
-export function useBookingDraft(userId: string, leadId: string, leadPlace: Place) {
-  const defaults = { ...bookingDefaults(leadPlace), confirmedPlace: "" };
-  const [draft, setDraft, clearDraft] = useFormDraft({ userId, leadId, form: "surveyBook" }, defaults);
-  const form: BookingForm = standingBooking(draft, leadPlace);
+export function useBookingDraft(key: { userId: string; leadId: string }, leadPlace: Place, surveyorId: string) {
+  const defaults = { ...bookingDefaults(leadPlace), confirmedSurveyor: "" };
+  const [draft, setDraft, clearDraft] = useFormDraft({ ...key, form: "surveyBook" }, defaults);
+  const form = standingBooking(draft, surveyorId);
   return {
     form,
     confirmAgain: draft.ownerConfirmed && !form.ownerConfirmed,
-    set: (change: Partial<BookingForm>) =>
-      setDraft({ ...draft, ...change, ...(change.ownerConfirmed === undefined ? {} : { confirmedPlace: placeTag(leadPlace) }) }),
+    set: (change: Partial<BookingForm>) => setDraft({ ...draft, ...change }),
+    confirm: (ownerConfirmed: boolean) => setDraft({ ...draft, ownerConfirmed, confirmedSurveyor: ownerConfirmed ? surveyorId : "" }),
     clear: () => clearDraft(draft),
   };
 }

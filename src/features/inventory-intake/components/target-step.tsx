@@ -34,7 +34,10 @@ function TargetPanel({ mode }: { mode: StepMode }) {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, busy } = useIntake();
   const run = useIntakeCommand();
-  const [form, setForm] = useState<TargetForm>(() => initialTarget(block));
+  const [typed, setForm] = useState<TargetForm>(() => initialTarget(block));
+  const modes = targetModes(block);
+  // A newer read may offer the link only: the form then shows and sends that, not the choice that is gone.
+  const form: TargetForm = typed.mode === "" || modes.includes(typed.mode) ? typed : { ...typed, mode: modes[0] };
   const canonicalId = useId();
   const unitId = useId();
 
@@ -46,7 +49,6 @@ function TargetPanel({ mode }: { mode: StepMode }) {
   }, INITIAL);
   useIntakeLock("target", pending);
 
-  const modes = targetModes(block);
   const spaces = selectedSpaces(block);
   const bound = block.forcedPropertyCode ?? block.earlierResult?.propertyCode ?? "";
   const stored = block.target;

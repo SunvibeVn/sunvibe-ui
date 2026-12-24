@@ -92,12 +92,7 @@ const REFUSAL_TEXT = {
 export function ActivationForm({ agreementId, dataVersion, model, onDecided, onChanged, onReload }: ActivationFormProps) {
   const t = useTranslations("BrokerageAgreement");
   const format = useFormatter();
-  const [ownerCalledAt, setOwnerCalledAt] = useState(EMPTY_ACTIVATION_VALUES.ownerCalledAt);
-  /** What the statement was ticked for: a newer read of the agreement, or another statement, asks for the tick again. */
-  const [tickedFor, setTickedFor] = useState<string | null>(null);
-  const shown = model.kind === "decide" ? `${dataVersion}:${model.versionNo}:${model.statementVersion}` : null;
-  const values: ActivationValues = { ownerCalledAt, statementTicked: tickedFor !== null && tickedFor === shown };
-  const tickAgain = tickedFor !== null && !values.statementTicked;
+  const [values, setValues] = useState<ActivationValues>(EMPTY_ACTIVATION_VALUES);
   const [refusing, setRefusing] = useState(false);
   const titleId = useId();
   const baseId = useId();
@@ -217,7 +212,6 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
     const calledAtId = idOf("calledAt");
     const calledAtError = errorOf("ownerCalledAt");
     const statementId = idOf("statement");
-    const againId = idOf("statement-again");
     body = (
       <>
         <p className="text-sm text-slate-700">
@@ -250,7 +244,10 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
                 value={values.ownerCalledAt}
                 invalid={calledAtError !== undefined}
                 aria-describedby={describedBy(calledAtId, calledAtError)}
-                onChange={(event) => setOwnerCalledAt(event.target.value)}
+                onChange={(event) => {
+                  const { value } = event.target;
+                  setValues((current) => ({ ...current, ownerCalledAt: value }));
+                }}
               />
             </FormField>
           </div>
@@ -258,24 +255,21 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
           <p className="whitespace-pre-line break-words rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800">
             {model.statementText}
           </p>
-          <div>
-            <div className="flex items-start gap-2">
-              <input
-                id={statementId}
-                type="checkbox"
-                checked={values.statementTicked}
-                disabled={done}
-                aria-describedby={tickAgain ? againId : undefined}
-                onChange={(event) => setTickedFor(event.target.checked ? shown : null)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"
-              />
-              <label htmlFor={statementId} className="text-sm font-medium text-slate-800">
-                {t("activation.statementBox")}
-              </label>
-            </div>
-            <p id={againId} role="status" className="text-sm font-medium text-amber-900">
-              {tickAgain ? t("activation.statementAgain") : ""}
-            </p>
+          <div className="flex items-start gap-2">
+            <input
+              id={statementId}
+              type="checkbox"
+              checked={values.statementTicked}
+              disabled={done}
+              onChange={(event) => {
+                const { checked } = event.target;
+                setValues((current) => ({ ...current, statementTicked: checked }));
+              }}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-violet-600"
+            />
+            <label htmlFor={statementId} className="text-sm font-medium text-slate-800">
+              {t("activation.statementBox")}
+            </label>
           </div>
           <div className="flex flex-wrap gap-2">
             <SubmitButton fullWidth={false} disabled={done || !values.statementTicked}>

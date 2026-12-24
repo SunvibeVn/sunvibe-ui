@@ -97,6 +97,20 @@ describe("the steps of the intake after an error", () => {
     expect((screen.getByRole("radio", { name: m.target.create }) as HTMLInputElement).checked).toBe(true);
   });
 
+  it("targetStep_aNewPropertyIsNoLongerOffered_theLinkIsShownAndNothingElseIsSent", async () => {
+    const read = renderIntake(<TargetStep mode="act" />);
+    fireEvent.click(screen.getByRole("radio", { name: m.target.create }));
+    pick(select(document.body, new RegExp(m.target.canonical)), "S2");
+    await press(m.target.save);
+    vi.mocked(putTarget).mockClear();
+    read({ ...BLOCK, version: 1, forcedPropertyCode: "P-0007" });
+    expect(screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).checked)).toEqual([true]);
+    expect(screen.queryByRole("combobox", { name: new RegExp(m.target.canonical) })).toBeNull();
+    await press(m.target.save);
+    expect(putTarget).not.toHaveBeenCalled();
+    expect(screen.getByText(m.target.problems.property)).toBeTruthy();
+  });
+
   it("availabilityStep_keepsTheStates", async () => {
     renderIntake(<AvailabilityStep mode="act" />);
     const states = () => screen.getAllByRole("combobox") as HTMLSelectElement[];

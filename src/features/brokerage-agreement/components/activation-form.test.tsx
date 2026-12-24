@@ -135,34 +135,6 @@ describe("ActivationForm (brokerage-agreement E05-S6, S6-D1, S6-D3, S6-D22, UF-1
     expect(field(act_.calledAt).value).toBe("2026-11-20T09:30");
   });
 
-  it("activationForm_newerData_theStatementIsTickedAgain: the same data read again keeps the tick, newer data or another statement takes it off and keeps the time of the call", async () => {
-    const { rerender, onDecided, onChanged, onReload } = renderForm();
-    const read = (dataVersion: number, model = MODEL) =>
-      rerender(
-        <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-          <ActivationForm agreementId="A1" dataVersion={dataVersion} model={model} {...{ onDecided, onChanged, onReload }} />
-        </NextIntlClientProvider>,
-      );
-    fill();
-    await activateOnce(http(409, "CONCURRENT_MODIFICATION"));
-    // In the page before it has text, so that a screen reader reads the text out.
-    const note = () => within(section()).getByRole("status");
-    read(7, { ...MODEL });
-    expect([statementBox().checked, note().textContent]).toEqual([true, ""]);
-
-    read(8);
-    expect([statementBox().checked, activateButton().disabled]).toEqual([false, true]);
-    expect(field(act_.calledAt).value).toBe("2026-11-20T09:30");
-    expect(note().textContent).toBe(act_.statementAgain);
-    expect(statementBox().getAttribute("aria-describedby")).toBe(note().id);
-    fireEvent.click(statementBox());
-    expect([statementBox().checked, activateButton().disabled, note().textContent]).toEqual([true, false, ""]);
-
-    read(8, { ...MODEL, statementVersion: "brokerage-activation-2027-01" });
-    expect([statementBox().checked, activateButton().disabled]).toEqual([false, true]);
-    expect(activate).toHaveBeenCalledTimes(1);
-  });
-
   it("activationForm_freeFee_checkLineRenderedAsText: a free fee shows the check line above the fields, its reason as text only", () => {
     const first = renderForm({ ...MODEL, freeFee: { reason: "First unit with Sunvibe" } });
     const line = within(section()).getByText(/^Check against the signed document/);

@@ -34,7 +34,8 @@ function componentsOf(file: string, code: string): [string, Component][] {
           (all, one) => ({ choice: all.choice || one.choice, children: new Set([...all.children, ...one.children]) }),
           { choice: false, children: new Set<string>() },
         );
-        found.forms.push({ guarded: attribute(node.openingElement, "onReset") !== undefined, choice, children });
+        const reset = attribute(node.openingElement, "onReset")?.getText() ?? "";
+        found.forms.push({ guarded: /keepFormValues|\.preventDefault\(\)/.test(reset), choice, children });
       }
       ts.forEachChild(node, visit);
     };
@@ -48,7 +49,10 @@ function componentsOf(file: string, code: string): [string, Component][] {
   });
 }
 
-/** The components, as `file: Component`, with a form that has an `action`, a choice in it and no `onReset`. */
+/**
+ * The components, as `file: Component`, with a form that has an `action`, a choice and no guard. A choice of the same
+ * component counts wherever it is drawn, as a helper may draw it into the form.
+ */
 function unguarded(sources: Record<string, string>): string[] {
   const all = Object.entries(sources).flatMap(([file, code]) => componentsOf(file, code));
   const drawsChoice = new Set(all.filter(([, one]) => one.choice).map(([name]) => name));
@@ -57,7 +61,7 @@ function unguarded(sources: Record<string, string>): string[] {
     for (const [name, one] of all) if ([...one.children].some((child) => drawsChoice.has(child))) drawsChoice.add(name);
   }
   return all
-    .filter(([, one]) => one.forms.some((form) => !form.guarded && (form.choice || [...form.children].some((child) => drawsChoice.has(child)))))
+    .filter(([, one]) => one.forms.some((form) => !form.guarded && (form.choice || one.choice || [...form.children].some((child) => drawsChoice.has(child)))))
     .map(([name, one]) => `${one.file}: ${name}`)
     .sort();
 }
@@ -67,7 +71,8 @@ describe("forms with an action and a choice", () => {
   it("formReset_everyFormWithAChoiceKeepsIt", () => {
     expect(files.length).toBeGreaterThan(200);
     const sources = Object.fromEntries(files.map((name) => [name, readFileSync(path.join(SRC, name), "utf8")]));
-    // Sign-up is closed in a production build (SV-136). Guard its form when it opens.
+    // Sign-up is closed in a production build (SV-136). Its password fields have to be emptied by the reset, so when it
+    // opens only its terms box needs to keep its state.
     expect(unguarded(sources)).toEqual(["features/auth/components/sign-up-details-form.tsx: SignUpDetailsForm"]);
   });
 
@@ -76,6 +81,10 @@ describe("forms with an action and a choice", () => {
     const form = (guard: string) => `export function Ask() { return <form action={send} ${guard}><Row /></form>; }`;
     expect(unguarded({ "pick.tsx": pick, "ask.tsx": form("") })).toEqual(["ask.tsx: Ask"]);
     expect(unguarded({ "pick.tsx": pick, "ask.tsx": form("onReset={keepFormValues}") })).toEqual([]);
+    expect(unguarded({ "pick.tsx": pick, "ask.tsx": form("onReset={(event) => event.preventDefault()}") })).toEqual([]);
+    expect(unguarded({ "pick.tsx": pick, "ask.tsx": form("onReset={() => clear()}") })).toEqual(["ask.tsx: Ask"]);
+    const rows = `export function Ask() { const row = () => <select />; return <form action={send}>{all.map(row)}</form>; }`;
+    expect(unguarded({ "ask.tsx": rows })).toEqual(["ask.tsx: Ask"]);
     expect(unguarded({ "ask.tsx": `export function Ask() { return <form action={send}><input type="text" /></form>; }` })).toEqual([]);
   });
 });

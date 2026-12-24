@@ -4,8 +4,18 @@ import type { ReactNode } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { instantToLocalInput } from "@/lib/format/vietnam-time";
 
 import type { SurveyAppointment } from "../../types";
+
+// The edge only: a booking the test answers itself; no overlap is read.
+vi.mock("../../services/surveys-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../services/surveys-api")>()),
+  bookSurvey: vi.fn(),
+  checkOverlaps: vi.fn(async () => ({ ok: false, kind: "network" })),
+}));
+
+import { bookSurvey } from "../../services/surveys-api";
 
 import { BookDialog } from "./book-dialog";
 import { CancelDialog } from "./cancel-dialog";
@@ -34,7 +44,7 @@ const APPOINTMENT = {
 const PANEL: SurveyPanelController = {
   userId: "u-1",
   leadId: "L1",
-  lead: { id: "L1", status: "CONTACTED", version: 3 } as SurveyPanelController["lead"],
+  lead: { id: "L1", status: "CONTACTED", version: 3, assignedUserId: "u-2", assignedUserName: "Chi Sale" } as SurveyPanelController["lead"],
   version: 3,
   viewer: { access: "ALL", canHoldLeads: true, isAdmin: false, tabs: ["mine"] } as unknown as SurveyPanelController["viewer"],
   survey: { state: "ready", block: {} as never },
@@ -51,9 +61,9 @@ const CALLS = {
   listWards: async () => ({ ok: false, kind: "network" }) as never,
 };
 
-const page = (dialog: ReactNode) => (
+const page = (dialog: ReactNode, panel = PANEL) => (
   <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-    <SurveyPanelProvider value={PANEL}>
+    <SurveyPanelProvider value={panel}>
       <SurveyCallsProvider value={CALLS}>{dialog}</SurveyCallsProvider>
     </SurveyPanelProvider>
   </NextIntlClientProvider>
@@ -62,7 +72,7 @@ const page = (dialog: ReactNode) => (
 async function open(dialog: ReactNode) {
   const { rerender } = render(page(dialog));
   await act(async () => undefined);
-  return (newer: ReactNode) => act(async () => rerender(page(newer)));
+  return (newer: ReactNode, panel = PANEL) => act(async () => rerender(page(newer, panel)));
 }
 const choice = (label: string) => screen.getByLabelText(new RegExp(`^${label}`), { selector: "select" }) as HTMLSelectElement;
 const box = () => screen.getByRole("checkbox") as HTMLInputElement;
@@ -74,7 +84,8 @@ const press = (name: string) => act(async () => void fireEvent.click(screen.getB
 const refused = () => expect(document.querySelectorAll('[aria-invalid="true"]').length).toBeGreaterThan(0);
 
 beforeAll(() => {
-  // jsdom has the dialog element but not its methods.
+  // jsdom has no layout to scroll, and the dialog element without its methods.
+  Element.prototype.scrollIntoView = () => undefined;
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.open = true;
   };
@@ -117,25 +128,40 @@ describe("the survey dialogs after an error", () => {
     expect([choice(m.form.duration).value, box().checked]).toEqual(["90", true]);
   });
 
-  it("bookDialog_theLeadsPlaceChanges_theOwnersWordIsTickedAgain", async () => {
-    const at = (addressText: string) => (
-      <BookDialog kind="FIRST" leadPlace={{ addressText, wardCode: "", latitude: null, longitude: null }} {...done} />
-    );
-    const read = await open(at("1 Le Loi"));
+  it("bookDialog_theLeadIsReassigned_theOwnersWordIsTickedAgain", async () => {
+    const dialog = <BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null }} {...done} />;
+    vi.mocked(bookSurvey).mockResolvedValue({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
+    const read = await open(dialog);
+    const tomorrow = instantToLocalInput(new Date(Date.now() + 86_400_000).toISOString());
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${m.form.start.replace(/[()]/g, "\\$&")}`)), { target: { value: tomorrow } });
     fireEvent.click(box());
     await press(m.form.save);
-    refused();
-    await read(at("1 Le Loi"));
+    const onTop = () => screen.getByRole("alert").textContent;
+    await read(dialog);
     expect([box().checked, note()?.textContent]).toEqual([true, ""]);
+    expect(onTop()).not.toContain(m.form.ownerConfirmedAgain);
 
-    await read(at("2 Tran Phu"));
+    const lead = { ...PANEL.lead, version: 4, assignedUserId: "u-3", assignedUserName: "Anh Moi" };
+    await read(dialog, { ...PANEL, version: 4, lead });
     // Typing in another field does not take the reason away.
     pick(m.form.duration, "90");
     expect([box().checked, note()?.textContent]).toEqual([false, m.form.ownerConfirmedAgain]);
     expect(box().getAttribute("aria-describedby")).toBe(note()?.id);
-    expect(screen.getByRole("region", { name: m.form.summary }).textContent).toContain(m.confirmation.notConfirmed);
+    // The box may be out of view, and Save books without the owner's word: the message on top says it too.
+    expect(onTop()).toContain(m.form.ownerConfirmedAgain);
+    await press(m.form.save);
+    expect(vi.mocked(bookSurvey).mock.calls.map(([, body]) => body.ownerConfirmed)).toEqual([true, false]);
+
     fireEvent.click(box());
     expect([box().checked, note()?.textContent]).toEqual([true, ""]);
+    expect(onTop()).not.toContain(m.form.ownerConfirmedAgain);
+  });
+
+  it("bookDialog_tickedAndTakenBack_leavesNoDraft", async () => {
+    await open(<BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "", latitude: null, longitude: null }} {...done} />);
+    fireEvent.click(box());
+    fireEvent.click(box());
+    expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
   });
 
   it("requalifyDialog_theConsequenceChanges_theConfirmationIsTickedAgain", async () => {
@@ -149,6 +175,12 @@ describe("the survey dialogs after an error", () => {
     await read(at(true));
     expect([box().checked, note()?.textContent]).toEqual([false, m.requalifyDialog.confirmAgain]);
     expect(box().getAttribute("aria-describedby")).toBe(note()?.id);
+    // The next press is refused at the box, which then has both the refusal and the reason.
+    await press(m.requalifyDialog.submit);
+    expect(box().getAttribute("aria-describedby")).toBe(`${box().id}-error ${note()?.id}`);
+    // Nothing can be marked any more: the dialog says that, and asks for no tick.
+    await read(<RequalifyDialog target={null} read held {...done} />);
+    expect(note()?.textContent).toBe("");
   });
 
   it("visitDialog_keepsThePerson", async () => {

@@ -69,7 +69,7 @@ type BookDialogProps = {
 export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProps) {
   const t = useTranslations("OwnerLeads");
   const { userId, leadId, lead, version } = useSurveyPanel();
-  const { form, confirmAgain, set, clear } = useBookingDraft(userId, leadId, leadPlace);
+  const { form, confirmAgain, set, confirm, clear } = useBookingDraft({ userId, leadId }, leadPlace, lead.assignedUserId ?? "");
 
   const { state, dispatch, pending } = useSurveyCommand<BookingField>({
     fields: FIELDS,
@@ -120,7 +120,7 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
       }
     >
       <form id={formId} action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
-        {state.message !== null && <SurveyMessage value={state.message} />}
+        {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain ? t("survey.form.ownerConfirmedAgain") : undefined} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
             <SurveyTextField
@@ -227,14 +227,16 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
                 className={BOX}
                 checked={form.ownerConfirmed}
                 aria-describedby={confirmAgain ? ids.confirmAgain : undefined}
-                onChange={(event) => set({ ownerConfirmed: event.target.checked })}
+                onChange={(event) => confirm(event.target.checked)}
               />
               {t("survey.form.ownerConfirmed")}
             </label>
-            <p className="text-xs text-slate-500">{t("survey.form.ownerConfirmedHint")}</p>
-            <p id={ids.confirmAgain} role="status" className="text-sm font-medium text-amber-900">
-              {confirmAgain ? t("survey.form.ownerConfirmedAgain") : ""}
-            </p>
+            <div>
+              <p className="text-xs text-slate-500">{t("survey.form.ownerConfirmedHint")}</p>
+              <p id={ids.confirmAgain} role="status" className="text-sm font-medium text-warning not-empty:mt-1">
+                {confirmAgain ? t("survey.form.ownerConfirmedAgain") : ""}
+              </p>
+            </div>
           </div>
           {form.ownerConfirmed && (
             <SurveyTextField
