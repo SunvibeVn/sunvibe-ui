@@ -727,10 +727,11 @@ test.describe("the home list on a production build with a stub API (listing-sear
     await expect(cardLinks(block).first(), "its list").toBeVisible(SETTLE);
     await expect(order, "the order").toHaveValue("");
 
-    // The late answer of the dropped sort changes nothing.
+    // The late answer of the dropped sort changes nothing. The page aborts it once it has begun, so `finished()` would
+    // never return.
     const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE);
     release();
-    await (await late).finished();
+    await late;
     await expectHydrated(order);
     expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["", ""]);
   });
