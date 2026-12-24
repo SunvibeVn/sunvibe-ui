@@ -731,6 +731,23 @@ test.describe("the home list on a production build with a stub API (listing-sear
     await expect(page, "(2) the address").toHaveURL(/\/\?rent-from=5000000&rent-to=7999999&sort=rent-desc$/, SETTLE);
   });
 
+  test("homeSearchBuild_searchBeforeScripts_orderAndRange (E07S9-D7)", async ({ page }) => {
+    // The order, the price and "Tìm kiếm", all before any script of the page has run: React carries out the press later.
+    const block = homeListings(page);
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+    const release = await hold(page, isPageScript);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(cardLinks(block), "the first list").toHaveCount(20, SETTLE);
+    await block.getByLabel(ORDER, { exact: true }).selectOption("rent-desc");
+    await page.getByLabel("Khoảng giá", { exact: true }).selectOption("range2");
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    release();
+
+    await expect(page, "the address").toHaveURL(/\/\?rent-from=5000000&rent-to=7999999&sort=rent-desc$/, SETTLE);
+    await expect(block.getByLabel(ORDER, { exact: true }), "the order").toHaveValue("rent-desc", SETTLE);
+    await expect(page.getByLabel("Khoảng giá", { exact: true }), "the price box").toHaveValue("range2");
+  });
+
   test("homeSearchBuild_backAndReload_addressWins (US-11 AC-12)", async ({ page }) => {
     // A browser may restore what a form held on Back or a reload: that is no choice, the address says the search.
     const block = homeListings(page);

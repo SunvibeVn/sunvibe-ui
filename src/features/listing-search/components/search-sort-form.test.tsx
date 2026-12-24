@@ -111,6 +111,18 @@ describe("SearchSortForm", () => {
     expect(orderSelect().value).toBe("rent-desc");
   });
 
+  it("searchSortForm_choiceWhileHydrating_sortsOnce: the choice itself starts the hydration", async () => {
+    const opened = openServerHtml(() => inVietnamese(<SearchSortForm applied={appliedOf({ order: "latest" })} />));
+
+    opened.startHydration();
+    chooseAsBrowser(orderSelect(), "rent-desc");
+
+    await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?sort=rent-desc"]]);
+    expect(orderSelect().value).toBe("rent-desc");
+  });
+
   it("searchSortForm_noEarlyChoice_noSearch", async () => {
     const opened = openServerHtml(() => inVietnamese(<SearchSortForm applied={appliedOf({ order: "rent-asc" })} />));
 

@@ -16,6 +16,7 @@ import messages from "@/i18n/messages/vi.json";
 
 import { DA_NANG, HAI_CHAU, HA_NOI, HOA_VANG, SON_TRA, appliedOf } from "../lib/search-place.test-support";
 
+import { chooseAsBrowser, openServerHtml } from "./early-choice.test-support";
 import { SearchFilterForm } from "./search-filter-form";
 import { SearchSortForm } from "./search-sort-form";
 import { SearchTargetProvider } from "./search-target-provider";
@@ -45,8 +46,8 @@ function Page({ first }: { first: AppliedSearch }) {
   );
 }
 
-/** Opens the page on `first`; each `push` is a step held until the test answers it. */
-function open(first: AppliedSearch): Step[] {
+/** Holds each `push` as a step until the test answers it. */
+function holdSteps(): Step[] {
   const steps: Step[] = [];
   router.push.mockImplementation((href: string) => {
     let answer: (applied: AppliedSearch) => void = () => {};
@@ -56,6 +57,12 @@ function open(first: AppliedSearch): Step[] {
     steps.push({ href, answer });
     page.show(held);
   });
+  return steps;
+}
+
+/** Opens the page on `first`; each `push` is a step held until the test answers it. */
+function open(first: AppliedSearch): Step[] {
+  const steps = holdSteps();
   render(
     <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
       <SearchTargetProvider>
@@ -103,6 +110,30 @@ describe("SearchTargetProvider", () => {
       "/rentals/long-term?province=48&ward=20194&sort=rent-asc",
     ]);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("searchTargetProvider_orderBeforeScriptsThenFilter_bothInTheSecondAddress", async () => {
+    // The provider lies in the same Suspense hole as the forms, as on the page: one commit hydrates them all.
+    const steps = holdSteps();
+    const opened = openServerHtml(() => (
+      <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">
+        <Suspense fallback={null}>
+          <SearchTargetProvider>
+            <Page first={appliedOf({ province: DA_NANG })} />
+          </SearchTargetProvider>
+        </Suspense>
+      </NextIntlClientProvider>
+    ));
+
+    chooseAsBrowser(screen.getByRole("combobox", { name: "Xếp theo" }) as HTMLSelectElement, "rent-asc");
+    await opened.hydrate();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Phường Hải Châu" }));
+    await apply();
+
+    expect(steps.map((step) => step.href)).toEqual([
+      "/rentals/long-term?province=48&sort=rent-asc",
+      "/rentals/long-term?province=48&ward=20194&sort=rent-asc",
+    ]);
   });
 
   it("searchTargetProvider_sortThenFilter_bothInTheSecondAddress", async () => {

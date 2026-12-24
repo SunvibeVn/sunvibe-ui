@@ -8,8 +8,8 @@ type Choices<Name extends string> = Record<Name, string>;
  * anything can render it again with the rendered values, its selects are compared with `rendered`; when one differs,
  * `take` gets the values on the screen, once. A form put on the page by the browser never differs.
  *
- * The form needs `autoComplete="off"`: without it the browser restores old values on Back or a reload, which would look
- * like a choice, although the address says something else.
+ * Only for a form with `autoComplete="off"`: into any other the browser may restore old values on Back or a reload, which
+ * would look like a choice, although the address says something else. In such a form nothing is taken.
  */
 export function useEarlyChoice<Name extends string>(
   rendered: Choices<Name>,
@@ -20,6 +20,7 @@ export function useEarlyChoice<Name extends string>(
   const look = useEffectEvent(() => {
     if (looked.current || form.current === null) return;
     looked.current = true;
+    if (form.current.getAttribute("autocomplete") !== "off") return;
     const chosen = { ...rendered };
     let differs = false;
     for (const name of Object.keys(rendered) as Name[]) {
