@@ -53,7 +53,7 @@ export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   );
   const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
     setOrder(orderOf(chosen));
-    // After the commit, when the form holds the choice and the page's provider is ready for a step.
+    // After the commit: the page's provider is hydrated in the same one, and forgets a search sent before its own effect.
     queueMicrotask(() => element.requestSubmit());
   });
   const province = applied.province?.code ?? "";

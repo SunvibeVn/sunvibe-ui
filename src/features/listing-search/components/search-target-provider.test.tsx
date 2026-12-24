@@ -113,7 +113,7 @@ describe("SearchTargetProvider", () => {
   });
 
   it("searchTargetProvider_orderBeforeScriptsThenFilter_bothInTheSecondAddress", async () => {
-    // The provider lies in the same Suspense hole as the forms, as on the page: one commit hydrates them all.
+    // One commit hydrates the provider and the forms, as on the page.
     const steps = holdSteps();
     const opened = openServerHtml(() => (
       <NextIntlClientProvider locale="vi" messages={messages} timeZone="Asia/Ho_Chi_Minh">

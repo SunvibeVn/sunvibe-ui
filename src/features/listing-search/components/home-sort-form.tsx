@@ -40,7 +40,7 @@ export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disab
   }
   const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
     setOrder(orderOf(chosen));
-    // After the commit, when the form holds the choice and the page's provider is ready for a step.
+    // After the commit, as in the search page's order form, whose provider is hydrated in the same commit.
     queueMicrotask(() => element.requestSubmit());
   });
   const names: Record<SearchOrder, string> = {
