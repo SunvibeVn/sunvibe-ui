@@ -48,6 +48,18 @@ describe("SuspensionReleaseDialog (brokerage-agreement E05-S8, S8-D6, E05S8-P5, 
     vi.mocked(releaseAgreementSuspension).mockReset();
   });
 
+  it("suspensionReleaseDialog_reasonOfTwoLines_sentAsOneAndKept: the reason goes with one space for its line break; a refusal leaves the box as typed, and the box cuts no text (SV-326)", async () => {
+    vi.mocked(releaseAgreementSuspension).mockResolvedValueOnce({ ok: false, kind: "network" });
+    renderDialog();
+    fireEvent.change(reasonField(), { target: { value: "Checked.\nPrice agreed." } });
+    fireEvent.click(liftButton());
+
+    expect(await within(dialog()).findByRole("alert")).toBeTruthy();
+    expect(vi.mocked(releaseAgreementSuspension).mock.calls[0]?.[1]).toEqual({ expectedDataVersion: 7, reason: "Checked. Price agreed." });
+    expect(reasonField().value).toBe("Checked.\nPrice agreed.");
+    expect(reasonField().hasAttribute("maxlength")).toBe(false);
+  });
+
   it("suspensionReleaseDialog_reasonRequired_sendsDataVersion: a blank reason, one of 501 characters as typed and one of 499 letters between two spaces each show the field's error and post nothing; one of 500 goes with the page's data version", async () => {
     vi.mocked(releaseAgreementSuspension).mockResolvedValueOnce(NO_CONTENT);
     const props = renderDialog();

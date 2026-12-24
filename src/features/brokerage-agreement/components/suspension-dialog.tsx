@@ -14,7 +14,6 @@ import type { EligibilityKey } from "../lib/reason-text";
 import { type StopOutcome, suspend } from "../lib/suspension-flow";
 import {
   EMPTY_SUSPENSION_VALUES,
-  STOP_TEXT_MAX,
   type SuspensionField,
   suspensionErrors,
   suspensionServerErrors,
@@ -132,7 +131,6 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
             id={noteId}
             name="note"
             rows={3}
-            maxLength={STOP_TEXT_MAX}
             value={values.note}
             disabled={busy}
             invalid={noteError !== undefined}

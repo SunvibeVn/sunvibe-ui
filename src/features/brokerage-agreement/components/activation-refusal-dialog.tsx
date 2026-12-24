@@ -35,9 +35,6 @@ type RefusalState = { outcome: ActivationRefusalOutcome | null; round: number };
 
 const INITIAL: RefusalState = { outcome: null, round: 0 };
 
-/** The server's bound on the note, in UTF-16 units as the field counts them (brokerage-agreement S6-D4). */
-const NOTE_MAX = 500;
-
 /**
  * The four reasons, in the order the dialog offers them, with no default choice (E05S6-P9 (f)); the last two compare the
  * record with the original and the owner's word on the call (E05-S11, S11-D7).
@@ -58,7 +55,7 @@ const REFUSAL_TEXT = {
 /**
  * "Refuse activation" of the version awaiting activation (brokerage-agreement US-3 AC-3, S6-D4, S11-D7): one of four
  * reasons, picked by the manager, an optional private note (BR-17), then "Refuse" or "Keep it". It sends one request per click.
- * The note is checked by the server only: its refusal shows on the field. A 204 hands back, so the page reads the
+ * A note too long as sent, and the server's refusal of it, show on the field. A 204 hands back, so the page reads the
  * agreement again and the assigned Sale may open a new draft.
  */
 export function ActivationRefusalDialog({
@@ -106,7 +103,7 @@ export function ActivationRefusalDialog({
   useEffect(() => {
     const { outcome } = state;
     if (state.round === 0 || outcome === null || outcome.kind === "recorded") return;
-    if (outcome.kind === "refused" && (outcome.reason === "badNote" || outcome.reason === "reload")) return;
+    if (outcome.kind === "refused" && ["badNote", "noteTooLong", "reload"].includes(outcome.reason)) return;
     messageRef.current?.focus();
   }, [state]);
 
@@ -115,8 +112,9 @@ export function ActivationRefusalDialog({
   const close = () => {
     if (!busy) onClose();
   };
-  const badNote = outcome?.kind === "refused" && outcome.reason === "badNote";
-  const noteError = badNote ? t("activation.refusal.errors.badNote") : undefined;
+  let noteError: string | undefined;
+  if (outcome?.kind === "refused" && outcome.reason === "badNote") noteError = t("activation.refusal.errors.badNote");
+  if (outcome?.kind === "refused" && outcome.reason === "noteTooLong") noteError = t("stop.fieldErrors.note");
 
   let message: ReactNode = null;
   if (
@@ -176,9 +174,8 @@ export function ActivationRefusalDialog({
             id={noteId}
             name="note"
             rows={3}
-            maxLength={NOTE_MAX}
             value={note}
-            invalid={badNote}
+            invalid={noteError !== undefined}
             aria-describedby={describedBy(noteId, noteError)}
             onChange={(event) => setNote(event.target.value)}
           />

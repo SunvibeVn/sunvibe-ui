@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import type { EligibilityKey } from "../lib/reason-text";
 import { channelChoiceText, introducedChoiceText, INTRODUCED_VALUES, terminationTypeText, WITHDRAWAL_CHANNELS } from "../lib/stop-text";
 import type { StopOutcome } from "../lib/suspension-flow";
-import { STOP_TEXT_MAX } from "../lib/suspension-form";
 import { terminate } from "../lib/termination-flow";
 import {
   EARLIEST_REPORTED_ON,
@@ -219,7 +218,6 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
               id={idOf("note")}
               name="note"
               rows={3}
-              maxLength={STOP_TEXT_MAX}
               value={values.note}
               disabled={busy}
               invalid={noteError !== undefined}

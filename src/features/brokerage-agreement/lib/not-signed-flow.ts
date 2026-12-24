@@ -3,15 +3,17 @@ import type { ApiResult } from "@/features/auth/client";
 import { recordNotSigned } from "../services/agreement-api";
 import type { BrokerageAgreementNotSignedRequest } from "../types";
 
+import { noteAsSent, withinStopTextBound } from "./suspension-form";
+
 /** What one "Owner did not sign" ended with, for its dialog (brokerage-agreement E05-S11, spec section 6). */
 export type NotSignedOutcome =
   | { kind: "recorded" }
   /**
-   * `reload`: the version changed or no longer awaits its signed agreement (the page is out of date); `badReason`: the
-   * server refused the reason's characters or length; `notAssignee`: the viewer is not the lead's assigned Sale;
-   * `notFound`: unknown or not visible.
+   * `reload`: the version changed or no longer awaits its signed agreement (the page is out of date);
+   * `reasonTooLong`: over the bound as sent, so nothing was sent; `badReason`: the server refused the reason's
+   * characters or length; `notAssignee`: the viewer is not the lead's assigned Sale; `notFound`: unknown or not visible.
    */
-  | { kind: "refused"; reason: "reload" | "badReason" | "notAssignee" | "notFound" }
+  | { kind: "refused"; reason: "reload" | "reasonTooLong" | "badReason" | "notAssignee" | "notFound" }
   | { kind: "failed"; correlationId?: string };
 
 export type NotSignedFlowDeps = {
@@ -24,7 +26,8 @@ const REASON_FIELD = "reason";
 
 /**
  * Records once that the owner did not sign the version locked for signing (brokerage-agreement US-2 AC-3, S11-D5), with
- * the reason as the Sale typed it, the server trimming and checking it; a blank one is not sent (UF-3). The answer is
+ * the reason as `noteAsSent` gives it, the server trimming and checking it; a blank one is not sent (UF-3), and one
+ * over the bound sends nothing. The answer is
  * read by kind, status, `code` and field, never by message (UF-8): 204 → `recorded`; 409
  * `AGREEMENT_NOT_AWAITING_PAPER_RECORD` or `CONCURRENT_MODIFICATION` → `reload`; 400 whose entries all name `reason` →
  * `badReason`; 403 `AGREEMENT_ASSIGNEE_ONLY` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer →
@@ -36,7 +39,10 @@ export async function submitNotSigned(
   deps: NotSignedFlowDeps = DEFAULT_DEPS,
 ): Promise<NotSignedOutcome> {
   const body: BrokerageAgreementNotSignedRequest = { expectedDataVersion: input.dataVersion, versionNo: input.versionNo };
-  if (input.reasonText.trim() !== "") body.reason = input.reasonText;
+  if (input.reasonText.trim() !== "") {
+    if (!withinStopTextBound(input.reasonText)) return { kind: "refused", reason: "reasonTooLong" };
+    body.reason = noteAsSent(input.reasonText);
+  }
   const result = await deps.recordNotSigned(agreementId, body);
   if (result.ok) return { kind: "recorded" };
   if (result.kind !== "http") return { kind: "failed" };
