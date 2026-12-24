@@ -27,7 +27,7 @@ export type ChecklistRules = {
   unchangedPaths?: ReadonlySet<string>;
 };
 
-/** The characters of a space code, as the server's TemplateV1Rules: A-Z with or without Vietnamese marks, digits, space . _ / - */
+/** The characters of a space code, as the server's SpaceCodeRules: A-Z with or without Vietnamese marks, digits, space . _ / - */
 const SPACE_CODE = /^[A-Za-z0-9 ._/ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝàáâãèéêìíòóôõùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ-]*$/;
 
 /** A space code (survey-checklist US-1 AC-3): 1..20 of those characters, counted in NFC (SV-248), at least one letter or digit, no phone number. */

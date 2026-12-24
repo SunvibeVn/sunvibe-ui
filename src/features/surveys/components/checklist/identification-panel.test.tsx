@@ -52,11 +52,12 @@ afterEach(() => tabDrafts.resetFor(null));
 
 describe("IdentificationPanel: the code of a space (amendment SV-445)", () => {
   it.each([
-    ["Tòa A", "Another space already has this code. Upper or lower case, extra spaces and the place of a tone mark make no difference."],
+    ["Tòa A", "Another space already has this code. Upper or lower case, repeated spaces and the place of a tone mark make no difference."],
     ["01/2026/0101", "This code looks like it holds a phone number. Write another code."],
     ["-", "Use at least one letter or digit."],
   ])("save_ofARefusedCode_saysWhyAtItsFieldAndSendsNothing: %s", async (code, text) => {
     const save = openG1();
+    expect(said(codes()[1])).toContain("with at least one letter or digit");
     typeCode(0, "Toà A");
     typeCode(1, code);
     await pressSave();

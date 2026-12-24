@@ -552,6 +552,13 @@ describe("the code rule and what was stored before it (amendment SV-445)", () =>
     expect(pressedPlan(at("identification", corrected, { view }), null)).toMatchObject({ kind: "send" });
   });
 
+  it("anEditOfTheFirstSpace_thatMakesTheStoredSecondOneTheDuplicate_holdsTheGroup", () => {
+    const first = { spaceId: P1, code: "p2", location: "Floor 1", description: null };
+    const group = at("identification", { "identification/generalNote": "Seen twice", [unitKey.space(P1)]: first });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.code": "duplicate" } });
+    expect(automaticPlan(group, NOW)).toMatchObject({ save: null, held: { reason: "group" } });
+  });
+
   it("aNewCodeThatIsRefused_waitsAlone", () => {
     const edits = { "identification/generalNote": "Seen twice", [unitKey.space(P2)]: space("p1") };
     expect(sentKeys(automaticPlan(at("identification", edits), NOW))).toEqual(["identification/generalNote"]);
