@@ -1,19 +1,20 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 
 import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
 import type { SearchOrder } from "../lib/search-state";
 
 import { useHomeSearch } from "./home-search-context";
+import { useEarlyChoice } from "./use-early-choice";
 
 const ORDERS: readonly SearchOrder[] = ["latest", "rent-asc", "rent-desc"];
 
 /** The value the form sends for an order: "Mới nhất", the default order, is sent as no order. */
 const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
 
-const subscribeNever = () => () => {};
+const orderOf = (value: string) => ORDERS.find((candidate) => valueOf(candidate) === value) ?? "latest";
 
 /** The prototype's `.listing-sort-select`: 36 px high, 16 px text, 13 px from 760 px; a native arrow. */
 const SELECT =
@@ -25,19 +26,23 @@ const SELECT =
  * at once: the applied area and range, the new order, page 1. The select has a fixed id, so the focus can come back to
  * it when the new list shows.
  *
- * Disabled until hydrated too: a choice made on the server's HTML is lost. Hydrating the list renders this select again
- * with the applied order (the status sentence changes the page's context), so the `change` that follows reads that order.
+ * An order chosen before the page's scripts ran is carried out once, as if chosen then. Without that it is lost: hydrating
+ * the list renders this select again with the applied order, because the status sentence changes the page's context.
  */
 export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disabled: boolean }) {
   const s = useTranslations("ListingSearch");
   const { sort } = useHomeSearch();
-  const hydrated = useSyncExternalStore(subscribeNever, () => true, () => false);
   const [shownOrder, setShownOrder] = useState<SearchOrder>(applied.order);
   const [order, setOrder] = useState<SearchOrder>(applied.order);
   if (shownOrder !== applied.order) {
     setShownOrder(applied.order);
     setOrder(applied.order);
   }
+  const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
+    setOrder(orderOf(chosen));
+    // After the commit, when the form holds the choice and the page's provider is ready for a step.
+    queueMicrotask(() => element.requestSubmit());
+  });
   const names: Record<SearchOrder, string> = {
     latest: s("home.sortLatest"),
     "rent-asc": s("home.sortRentAsc"),
@@ -45,6 +50,8 @@ export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disab
   };
   return (
     <form
+      ref={form}
+      autoComplete="off"
       action={(formData) => sort(formData, applied)}
       onReset={(event) => event.preventDefault()}
       className="inline-flex min-w-0 items-center gap-[7px]"
@@ -56,9 +63,11 @@ export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disab
         id={HOME_SORT_ID}
         name="sort"
         value={valueOf(order)}
-        disabled={disabled || !hydrated}
+        disabled={disabled}
         onChange={(event) => {
-          setOrder(ORDERS.find((candidate) => valueOf(candidate) === event.target.value) ?? "latest");
+          // A choice that hydrated the form has been carried out already.
+          if (event.target.value === valueOf(order)) return;
+          setOrder(orderOf(event.target.value));
           event.currentTarget.form?.requestSubmit();
         }}
         className={SELECT}

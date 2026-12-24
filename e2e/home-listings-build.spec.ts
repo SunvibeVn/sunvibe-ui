@@ -1,5 +1,6 @@
 import { type APIRequestContext, type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 
+import { expectHydrated, isPageScript } from "./support/hydration";
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
 // listing-search E07-S13 (spec E07S13-D2, D3, D4, D15, D19, D20; AC-1 to AC-7, AC-9, AC-11): the home page section of
@@ -497,8 +498,6 @@ test.describe("the home list on a production build with a stub API (listing-sear
     }
 
     const isFocused = (target: Locator) => target.evaluate((element) => element === document.activeElement);
-    // The order box is in the tab order once it is hydrated.
-    await expect(block.getByLabel(ORDER, { exact: true }), "the order box is ready").toBeEnabled(SETTLE);
     await page.getByRole("link", { name: "đăng nhập", exact: true }).focus();
     await page.keyboard.press("Tab");
     expect(await isFocused(block.getByRole("link", { name: "43space kiểm tra những gì?", exact: true })), "the trust link").toBe(true);
@@ -621,7 +620,6 @@ test.describe("the home list on a production build with a stub API (listing-sear
     const top = await page.evaluate(() => window.scrollY);
 
     const release = await hold(page, (url) => url.pathname === "/" && url.searchParams.get("sort") === "rent-asc");
-    await expect(order, "the order box is ready").toBeEnabled(SETTLE);
     await order.focus();
     await order.selectOption("rent-asc");
     await expect(block.getByText(LOADING, { exact: true }), "(0) the step waits").toBeVisible();
@@ -707,6 +705,60 @@ test.describe("the home list on a production build with a stub API (listing-sear
     expect(listQueries(stub, before).filter((query) => "ward" in query), "the second step's list query, once").toEqual([
       { page: "1", province: "48", ward: "20194", rentFrom: "5000000", rentTo: "7999999", sort: "RENT_DESC" },
     ]);
+  });
+
+  test("homeSearchBuild_choiceBeforeScripts_carriedOut (E07S9-D7)", async ({ page }) => {
+    // The boxes and the order are chosen on the server's HTML, while every script of the page is held.
+    const block = homeListings(page);
+    const order = block.getByLabel(ORDER, { exact: true });
+    const range = page.getByLabel("Khoảng giá", { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+    const release = await hold(page, isPageScript);
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(cardLinks(block), "the first list").toHaveCount(20, SETTLE);
+    const before = stub.listReads();
+    await range.selectOption("range2");
+    await order.selectOption("rent-desc");
+    release();
+
+    // The order is carried out once; the box keeps its choice, which nothing has searched yet.
+    await expect(page, "(1) the address").toHaveURL(/\/\?sort=rent-desc$/, SETTLE);
+    await expect(order, "(1) the order").toHaveValue("rent-desc", SETTLE);
+    await expect(range, "(1) the price box").toHaveValue("range2");
+    expect(listQueries(stub, before), "(1) the list queries").toEqual([{ page: "1", sort: "RENT_DESC" }]);
+
+    await page.getByRole("button", { name: "Tìm kiếm", exact: true }).click();
+    await expect(page, "(2) the address").toHaveURL(/\/\?rent-from=5000000&rent-to=7999999&sort=rent-desc$/, SETTLE);
+  });
+
+  test("homeSearchBuild_backAndReload_addressWins (US-11 AC-12)", async ({ page }) => {
+    // A browser may restore what a form held on Back or a reload: that is no choice, the address says the search.
+    const block = homeListings(page);
+    const order = block.getByLabel(ORDER, { exact: true });
+    const range = page.getByLabel("Khoảng giá", { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+    await page.goto("/");
+    await expectHydrated(order);
+    await range.selectOption("range2");
+    await order.selectOption("rent-desc");
+    await expect(page, "the sorted list").toHaveURL(/\/\?sort=rent-desc$/, SETTLE);
+    await expect(order).toHaveValue("rent-desc", SETTLE);
+    await range.selectOption("range3");
+
+    await page.reload();
+    await expectHydrated(order);
+    await expectHydrated(range);
+    expect([new URL(page.url()).search, await order.inputValue(), await range.inputValue()], "after a reload").toEqual(["?sort=rent-desc", "rent-desc", ""]);
+
+    // The first entry, whose order box held another order when it was left.
+    await page.goto("/trust-policy");
+    const before = stub.listReads();
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "the first entry").toHaveURL(/:\d+\/$/, SETTLE);
+    await expectHydrated(order);
+    await expectHydrated(range);
+    expect([new URL(page.url()).search, await order.inputValue(), await range.inputValue()], "after Back").toEqual(["", "", ""]);
+    expect(listQueries(stub, before), "the list queries after Back").toEqual([{ page: "1", sort: "LATEST" }]);
   });
 
   test("homeSearchBuild_sameSearchAgain_listShows (E07S9-P4)", async ({ page }) => {
