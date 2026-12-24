@@ -240,6 +240,8 @@ function createSaver() {
     timer = null;
     const view = page?.view ?? null;
     if (!live || page === null || view?.editable !== true || !maySend()) return;
+    // A read has just said that nobody writes here: the page is not drawn with it yet.
+    if (page.commands.view()?.editable !== true) return;
     // The end of a command, of the run and of the check each look again.
     if (run !== null || judging !== null || page.commands.flow.busy()) return;
     if (notSooner > now()) return arm(notSooner);
@@ -301,12 +303,12 @@ function createSaver() {
     const view = await commands.read();
     if (view === null || commands.kept()?.id !== kept.id) return;
     if (view.groups?.[group]?.version === kept.versions[group]) {
-      commands.forgetKept();
+      commands.forgetKept(view);
       if (draftOf(group) !== null) refused.set(group, { kind: "final", edits: kept.sent.edits, onVersion: null });
     } else if (bodyIsStored(kept, view)) {
       commands.answeredBy(view);
       savedNow(group);
-    } else commands.forgetKept();
+    } else commands.forgetKept(view);
   }
 
   async function untilFree(commands: AutosaveCommands): Promise<void> {

@@ -10,7 +10,7 @@ import en from "@/i18n/messages/en.json";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, readUnanswered, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
-import { A, B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { A, B, C, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistGroupPath, ChecklistView, MediaItem, MediaList, SurveyBlock } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
@@ -279,9 +279,9 @@ const hazard = (spaceId: string | null, description = "Loose railing") => ({
 const fan = (spaceId: string | null) => ({ itemId: FAN, label: "Fan", presence: "YES", quantity: 1, condition: null, note: null, spaceId });
 
 /** Edits typed on version 1 of a group and still in the tab. */
-function typed(group: ChecklistGroupPath, edits: Record<string, unknown>, created: string[] = []) {
+function typed(group: ChecklistGroupPath, edits: Record<string, unknown>, created: string[] = [], touched?: Record<string, string[]>) {
   const key = checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group });
-  tabDrafts.set(key, writeChecklistDraft(1, edits as never, created));
+  tabDrafts.set(key, writeChecklistDraft(1, edits as never, created, touched as never));
 }
 
 /** The checklist with the hazard saved in `spaceId`; G5 and G6 were saved again since the edits (version 2). */
@@ -331,7 +331,7 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     server.view = withHazard(P2);
     typed("safety", { [unitKey.hazard(HAZARD)]: null });
     await openChecklist();
-    expect(compared(5)).toEqual([["P2 · Risks", "Saved now: Loose railing", "Yours: Removed"]]);
+    expect(compared(5)).toEqual([["P2 · Risks", "Saved now: Loose railing · Severity: Important", "Yours: Removed"]]);
   });
 
   it("compareView_hazardMovedToAnotherSpace_namesBoth", async () => {
@@ -364,6 +364,51 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
     expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
     expect(group(5).getByLabelText<HTMLTextAreaElement>(/^Description/).value).toBe("Loose railing upstairs");
+  });
+
+  /** The body of the last save of G5. */
+  const sentRisks = async (request: Request) => ((await request.json()) as { content: { hazards: { value: unknown[] } } }).content.hazards.value;
+
+  it("saveMine_onlyTheDescriptionEdited_theNewerReportIsShownAndSent", async () => {
+    // jsdom lays nothing out: it has no scrollIntoView.
+    Element.prototype.scrollIntoView = () => undefined;
+    const sent: Promise<unknown[]>[] = [];
+    server.view = savedMeanwhile(VIEW);
+    server.override = (request) => {
+      if (request.method === "PUT") sent.push(sentRisks(request.clone()));
+      return null;
+    };
+    // Typed while the risk was still open.
+    typed("safety", { [unitKey.hazard(HAZARD)]: hazard(P1, "Loose railing upstairs") }, [], { [unitKey.hazard(HAZARD)]: ["description"] });
+    await openChecklist();
+    expect(compared(5)).toEqual([["P1 · Risks", "Saved now: Loose railing", "Yours: Loose railing upstairs"]]);
+    expect(group(5).getByLabelText<HTMLSelectElement>(/^Status(?! note)/).value).toBe("OWNER_REPORTED_FIXED");
+
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).queryByText(/^Not kept:/)).toBeNull();
+    await act(async () => void fireEvent.click(group(5).getByRole("button", { name: "Save" })));
+    // Another person's risk is changed: it is corrected with a reason.
+    const box = within(group(5).getByRole("group", { name: "Correction" }));
+    const fill = (label: RegExp, value: string) => fireEvent.change(box.getByLabelText(label), { target: { value } });
+    fill(/^Reason for the correction/, "Seen again");
+    fill(/^Date of the basis/, "2026-10-23");
+    fill(/^Basis/, "On site");
+    await act(async () => void fireEvent.click(box.getByRole("button", { name: "Save with the correction" })));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(await sent[0]).toEqual([{ ...reported("Told in the office"), description: "Loose railing upstairs" }]);
+  });
+
+  it("compareView_twoReports_namesBothWithTheStaffWhoHeardThem", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: { ...reported("Her message"), ownerReportedOn: "2026-10-22", receivedByUserId: C } }, [], { [unitKey.hazard(HAZARD)]: ["report"] });
+    await openChecklist();
+    expect(compared(5)).toEqual([
+      [
+        "P1 · Risks",
+        "Saved now: Loose railing · Owner said on 20/10/2026 (heard by Binh Leader; passed on: Told in the office)",
+        "Yours: Loose railing · Owner said on 22/10/2026 (heard by Chi Manager; passed on: Her message)",
+      ],
+    ]);
   });
 
   it("saveMine_ownStatement_theTypedTextStaysAnEdit_andNeedsACorrection", async () => {
@@ -422,7 +467,7 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     await waitFor(() => expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false));
     expect(group(5).queryByText(/^Not kept:/)).toBeNull();
     const draft = tabDrafts.get(checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "safety" }));
-    expect(readChecklistDraft(draft ?? "")).toEqual({ version: 1, edits: typedOn, created: [] });
+    expect(readChecklistDraft(draft ?? "")).toEqual({ version: 1, edits: typedOn, created: [], touched: { [unitKey.hazard(HAZARD)]: ["report"] } });
   });
 
   it("notKept_aTypedText_goesWhenTheChecklistIsLeft", async () => {

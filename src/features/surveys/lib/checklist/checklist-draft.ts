@@ -10,12 +10,14 @@ import {
 import { contextOf, type CorrectionReason, metaOfUnits } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, type UnitValue, unitsOfInput } from "./group-input";
 import { enteredBy, relayOf, sameStatement, withRelayRule } from "./receiver-options";
+import { editsOver, type TouchedParts, touchedRisks } from "./risk-edit-state";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit } from "./units";
 
 // Checklist drafts (survey-checklist spec 6.2 Drafts): per group, only the units the user changed, with the group
 // version they were typed on, in the tab-memory store beside the other workspace drafts (never browser storage), so
-// they are dropped on sign-out with them. A resubmit never puts back what someone else changed.
+// they are dropped on sign-out with them. A resubmit never puts back what someone else changed: of a stored risk the
+// draft names the parts that the user touched, and the others follow the stored risk (SV-465).
 
 export type ChecklistDraftKey = { userId: string; leadId: string; checklistId: string; group: ChecklistGroupPath };
 
@@ -117,13 +119,19 @@ export function dropChecklistDrafts(
   store.clear(checklistUnansweredKey(key));
 }
 
-/** A group's draft: the edits by unit key, the group version they were typed on, and the entries the user created. */
-export type ChecklistDraft = { version: number; edits: GroupEdits; created: string[] };
+/**
+ * A group's draft: the edits by unit key, the group version they were typed on, the entries the user created, and of
+ * the stored risks among them the parts the user touched.
+ */
+export type ChecklistDraft = { version: number; edits: GroupEdits; created: string[]; touched?: TouchedParts };
+
+const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
 
 /** The draft text; "" (no draft) when there is no edit. */
-export function writeChecklistDraft(version: number, edits: GroupEdits, created: readonly string[]): string {
+export function writeChecklistDraft(version: number, edits: GroupEdits, created: readonly string[], touched: TouchedParts = {}): string {
   if (Object.keys(edits).length === 0) return "";
-  return JSON.stringify({ version, edits, created: created.filter((key) => Object.hasOwn(edits, key)) });
+  const parts = Object.entries(touched).filter(([key]) => Object.hasOwn(edits, key));
+  return JSON.stringify({ version, edits, created: withEdits(created, edits), ...(parts.length > 0 && { touched: Object.fromEntries(parts) }) });
 }
 
 /** The draft of a text, or null for no draft or an unreadable one. */
@@ -136,10 +144,10 @@ export function readChecklistDraft(text: string): ChecklistDraft | null {
     return null;
   }
   if (typeof parsed !== "object" || parsed === null) return null;
-  const { version, edits, created } = parsed as Partial<ChecklistDraft>;
+  const { version, edits, created, touched } = parsed as Partial<ChecklistDraft>;
   if (typeof version !== "number" || typeof edits !== "object" || edits === null || Array.isArray(edits)) return null;
   const keys = Array.isArray(created) ? created.filter((key): key is string => typeof key === "string") : [];
-  return { version, edits, created: keys };
+  return { version, edits, created: keys, ...(isObject(touched) && { touched }) };
 }
 
 /**
@@ -167,14 +175,12 @@ export function applyUnitChanges(
   return { edits, created };
 }
 
-const withEdits = (created: readonly string[], edits: GroupEdits) => created.filter((key) => Object.hasOwn(edits, key));
-
 /**
  * Drops the edits that equal the stored value: the save ended and its body was not stored (survey-checklist AS-D4). A
  * statement put back meanwhile has its stored text again, where nobody typed one (`settleRelay`).
  */
-export function dropSettledEdits(draft: SentEdits, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
-  const settled = Object.entries(draft.edits).map(
+export function dropSettledEdits(draft: SentEdits & Pick<ChecklistDraft, "touched">, storedUnits: ReadonlyMap<string, UnitValue>): SentEdits {
+  const settled = Object.entries(editsOver(draft.edits, draft.touched, storedUnits)).map(
     ([key, value]) => [key, relayOf(value) === null ? withRelayRule(value, storedUnits.get(key), "", true) : value] as const,
   );
   const edits = Object.fromEntries(settled.filter(([key, value]) => !sameUnit(storedUnits.get(key), value)));
@@ -254,7 +260,7 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
   const edits: GroupEdits = {};
   const dropped: string[] = [];
   const relayOnly: string[] = [];
-  for (const [key, typed] of Object.entries(draft.edits)) {
+  for (const [key, typed] of Object.entries(editsOver(draft.edits, draft.touched, stored))) {
     if (!key.startsWith(`${group}/`)) continue;
     const parsed = parseUnitKey(key);
     // A saved hazard of a space G1 no longer has stays, detached at asset level (A-12): its edits follow it there.
@@ -291,6 +297,12 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
   return { edits, dropped, ...(relayOnly.length > 0 && { relayOnly }) };
 }
 
+/** The touched parts of edits that stand over `stored` now; no key when no stored risk is among them. */
+function touchedOf(edits: GroupEdits, stored: ReadonlyMap<string, UnitValue>): Pick<ChecklistDraft, "touched"> {
+  const touched = touchedRisks(edits, stored);
+  return Object.keys(touched).length > 0 ? { touched } : {};
+}
+
 /**
  * A group's draft after the answer to its save (survey-checklist AS-D4): the edits that were sent are stored and go;
  * what was typed since stays, on the answer's content and version. Null when nothing is left.
@@ -313,7 +325,7 @@ export function draftAfterAnswer<G extends ChecklistGroupPath>(
   if (Object.keys(edits).length === 0) return { draft: null, dropped: names };
   const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
   const created = withEdits(draft.created, edits).filter((key) => !stored.has(key));
-  return { draft: { version: answer.groups?.[group]?.version ?? draft.version, edits, created }, dropped: names };
+  return { draft: { version: answer.groups?.[group]?.version ?? draft.version, edits, created, ...touchedOf(edits, stored) }, dropped: names };
 }
 
 /**
@@ -334,7 +346,8 @@ export function rebaseAfterCascade<G extends ChecklistGroupPath>(
   const waits = draft.version !== screenVersion;
   const { edits, ...notKept } = rebaseDraft(draft, group, content, ctx, viewerUserId, waits);
   const version = waits ? draft.version : answerVersion;
-  return { draft: { version, edits, created: draft.created }, ...notKept };
+  const stored = unitsOfInput(group, inputOfContent(group, content, ctx));
+  return { draft: { version, edits, created: draft.created, ...touchedOf(edits, stored) }, ...notKept };
 }
 
 /**
@@ -366,7 +379,7 @@ export function rebaseOtherDrafts(
       answer.groups?.[group]?.version ?? draft.version,
       viewerUserId,
     );
-    store.set(key, writeChecklistDraft(rebased.draft.version, rebased.draft.edits, rebased.draft.created));
+    store.set(key, writeChecklistDraft(rebased.draft.version, rebased.draft.edits, rebased.draft.created, rebased.draft.touched));
     if (rebased.dropped.length > 0) dropped[group] = droppedEdits(rebased, draft.edits);
   }
   return dropped;

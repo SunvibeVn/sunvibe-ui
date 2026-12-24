@@ -1139,6 +1139,46 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(storedNote()).toBeNull();
   });
 
+  /** "A" is stored, but its answer was lost; it is put back, and someone else changes the other space of the group. */
+  async function putBackAfterALostAnswer() {
+    server.view = storedWith((content) => void Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Old" }));
+    await open();
+    server.replies = ["storedButLost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("Old");
+    const content = structuredClone(server.view.groups?.dimensions?.content) as { spaces: Json[] };
+    content.spaces[1].layoutNote = "Theirs";
+    server.view = changed(server.view, "dimensions", content, "Binh Leader");
+  }
+
+  it("answerLost_valuePutBack_thenRefusedAsStale_isComparedWithWhatIsStored", async () => {
+    await putBackAfterALostAnswer();
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: A")).toBeTruthy();
+    expect(region(3).getByText("Yours: Old")).toBeTruthy();
+  });
+
+  it("answerLost_valuePutBack_thenRefusedAsStale_andTheReadFails_nothingIsDropped", async () => {
+    await putBackAfterALostAnswer();
+    server.readReply = "lost";
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    // Nobody knows yet what is stored: the save is still one without an answer.
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(autosave("dimensions")).toMatchObject({ state: "network" });
+    server.readReply = "ok";
+    await wait(20_000);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
   it("answerLost_valuePutBack_pageLeftAndOpenedAgain_isSent", async () => {
     const { leave, back } = await open();
     server.replies = ["storedButLost", "lost"];
@@ -1462,6 +1502,90 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(page().view.groups?.dimensions?.version).toBe(2);
     expect(note().value).toBe("A");
     expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_showsTheStored_takesTheAnswerOfTheOldRun_beforeItReadsAgain", async () => {
+    const { mountAnew } = await open();
+    // The page that is open now sends the save once more; that one has no answer either.
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await mountAnew();
+    server.readReply = "hold";
+    await server.sent[0].end();
+    // The read that follows has no answer yet: draft and screen are of one version all the same.
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(draftOf("dimensions")).toBeNull();
+    expect(note().value).toBe("A");
+    await typeNote("AB");
+    expect(draftOf("dimensions")?.version).toBe(2);
+    server.readReply = "ok";
+    await releaseReads();
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_takesAnAnswerThatMovedTheDraftsOfOtherGroups", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    await edit("identification", { [unitKey.space(P2)]: null });
+    server.replies = ["hold", "hold"];
+    await press(1);
+    await mountAnew();
+    server.readReply = "hold";
+    // A G1 save that removes a space makes a new version of the groups that knew it, all with its own time.
+    const moved = { version: 2, updatedAt: "2026-10-23T05:00:01Z" };
+    const groups = Object.fromEntries(Object.entries(server.view.groups ?? {}).map(([name, entry]) => [name, { ...entry, ...moved }]));
+    const content = structuredClone(server.view.groups?.identification?.content) as { spaces: Json[] };
+    content.spaces = content.spaces.filter(({ spaceId }) => spaceId === P1);
+    const removed = { ...server.view, version: 2, groups: { ...groups, identification: { ...groups.identification, content } } };
+    await server.sent[0].end({ status: 200, body: removed });
+    expect(draftOf("dimensions")?.version).toBe(2);
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it.each(["theOpenPage", "aPageMountedAnew"])("lateRead_sentBeforeTheSave_neverShowsTheOlderText: %s", async (which) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    if (which === "aPageMountedAnew") await mountAnew();
+    server.readReply = "hold";
+    await readNow();
+    await server.sent[0].end();
+    server.readReply = "ok";
+    await releaseReads();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(note().value).toBe("A");
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_theOldRunIsRefused_anEditLikeTheOldPagesText_stays", async () => {
+    server.view = storedWith((content) => void Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Old" }));
+    const { mountAnew } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    otherSaves("Theirs");
+    await mountAnew();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    await typeNote("Old");
+    await server.sent[0].end(refusal("content.spaces.0.layoutNote"));
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("readOnlyPage_otherEditsWait_nothingLeavesWhenTheKeptSaveIsForgotten", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    server.view = { ...server.view, version: 2, editable: false, readOnlyReason: "NOT_ASSIGNEE" } as ChecklistView;
+    await readNow();
+    await wait(30_000);
+    expect(kept()).toBeNull();
+    expect(names()).toEqual(["dimensions"]);
   });
 
   it("pageMountedAnew_beforeItsFirstRead_theOldPageStillSendsTheRest", async () => {

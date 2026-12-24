@@ -16,6 +16,7 @@ import { metaOfUnits } from "../../lib/checklist/correction-rule";
 import { type GroupEdits, inputOfContent, toGroupInput, type UnitValue, unitsOfInput } from "../../lib/checklist/group-input";
 import { enteredBy, settleRelay, statedAsStored, type TypedRelay } from "../../lib/checklist/receiver-options";
 import { isPanelLocked } from "../../lib/checklist/page-state";
+import { editsOver, touchedRisks } from "../../lib/checklist/risk-edit-state";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistInput, ChecklistUnitMeta } from "../../types";
 
 import { useChecklistPage } from "./checklist-context";
@@ -32,6 +33,7 @@ export type Panel<G extends ChecklistGroupPath = ChecklistGroupPath> = {
   input: ChecklistInput[G];
   units: Map<string, UnitValue>;
   metas: Map<string, ChecklistUnitMeta>;
+  /** The user's edits; of a stored risk the parts they have not touched read as stored (SV-465). */
   edits: GroupEdits;
   created: readonly string[];
   /**
@@ -64,14 +66,16 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const content = groupView?.content as ChecklistContent[G] | undefined;
   const { spaces, scope } = page.ctx;
   const ctx = useMemo(() => ({ spaces, scope }), [spaces, scope]);
-  const edits = useMemo(() => draft?.edits ?? {}, [draft?.edits]);
   const created = useMemo(() => draft?.created ?? [], [draft?.created]);
   const stored = useMemo(() => inputOfContent(group, content, ctx), [group, content, ctx]);
   const storedUnits = useMemo(() => unitsOfInput(group, stored), [group, stored]);
+  const edits = useMemo(() => editsOver(draft?.edits ?? {}, draft?.touched, storedUnits), [draft, storedUnits]);
   const input = useMemo(() => toGroupInput(group, content, edits, ctx), [group, content, edits, ctx]);
   const units = useMemo(() => unitsOfInput(group, input), [group, input]);
   const metas = useMemo(() => metaOfUnits(group, content), [group, content]);
   const draftVersion = draft?.version ?? null;
+  // On a newer version than the save was sent from, what differs from the sent risk can be someone else's doing.
+  const sentFromHere = out?.versions[group] === version ? (sent?.edits ?? null) : null;
 
   /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
   const typedRelays = useRef(new Map<string, TypedRelay>());
@@ -105,9 +109,11 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
         return [unitKey, unit, isNew] as const;
       });
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
-      setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
+      const changed = Object.fromEntries(ruled.map(([unitKey, unit]) => [unitKey, unit]));
+      const touched = { ...draft?.touched, ...touchedRisks(changed, storedUnits, sentFromHere) };
+      setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created, touched));
     },
-    [edits, storedUnits, units, metas, sent, created, draftVersion, version, setText, page.userId],
+    [edits, draft?.touched, storedUnits, units, metas, sent, sentFromHere, created, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),
@@ -115,8 +121,9 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   );
 
   const replaceDraft = useCallback(
-    (nextVersion: number, nextEdits: GroupEdits) => setText(writeChecklistDraft(nextVersion, nextEdits, created)),
-    [created, setText],
+    (nextVersion: number, nextEdits: GroupEdits) =>
+      setText(writeChecklistDraft(nextVersion, nextEdits, created, touchedRisks(nextEdits, storedUnits))),
+    [created, storedUnits, setText],
   );
 
   return {

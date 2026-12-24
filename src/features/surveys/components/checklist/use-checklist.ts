@@ -45,11 +45,13 @@ import {
   type PanelLocks,
   unlockAll,
   readFailureEvent,
+  readOrder,
   unlockGroup,
   viewEvent,
   type ViewEvent,
 } from "../../lib/checklist/page-state";
 import { knownSpaceCodes } from "../../lib/checklist/readiness-view";
+import { touchedRisks } from "../../lib/checklist/risk-edit-state";
 import { runDecision, runSubmit } from "../../lib/checklist/review-flow";
 import type { DecisionResult } from "../../lib/checklist/review-model";
 
@@ -70,6 +72,12 @@ import {
 } from "../../types";
 import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
+
+/** A page of a checklist that is on screen in this tab. One that was left goes on with its saves, but is not here. */
+type OpenPage = { page: object; checklistId: string; userId: string; view(): ChecklistView | null; take(answer: ChecklistView): void };
+const openPages = new Set<OpenPage>();
+const pagesOf = (checklistId: string, userId: string | null) =>
+  [...openPages].filter((page) => page.checklistId === checklistId && page.userId === userId);
 
 type NotKeptEdits = Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
 const withoutTexts = (named: NotKeptEdits): NotKeptEdits =>
@@ -104,7 +112,8 @@ export type AutosaveCommands = {
   resend(): Promise<CommandEnd>;
   /** A read showed that the kept save was stored: what its answer would have done. */
   answeredBy(view: ChecklistView): void;
-  forgetKept(): void;
+  /** `read`: what a read has just shown, which may not be on screen. */
+  forgetKept(read?: ChecklistView | null): void;
   read(): Promise<ChecklistView | null>;
   /** The draft text that the page itself wrote for a group, once: the same text later is the person's. */
   takeWritten(group: ChecklistGroupPath): string | null;
@@ -310,21 +319,30 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     (group: ChecklistGroupPath, draft: ChecklistDraft | null) => {
       const key = pageKey();
       if (key === null) return;
-      const text = draft === null ? "" : writeChecklistDraft(draft.version, draft.edits, draft.created);
+      const text = draft === null ? "" : writeChecklistDraft(draft.version, draft.edits, draft.created, draft.touched);
       pageDrafts.set(checklistDraftKey({ ...key, group }), text);
     },
     [pageKey, pageDrafts],
   );
-  /** The kept save has ended and was not stored: what was put back meanwhile is no edit any more (AS-D4). */
-  const forgetKept = useCallback(() => {
-    const group = kept()?.group;
-    setKept(null);
-    if (group === undefined) return;
-    const [draft, view] = [draftOf(group), sendView()];
-    if (draft === null || view === null) return;
-    const stored = unitsOfInput(group, inputOfContent(group, view.groups?.[group]?.content, contextOf(view)));
-    setDraft(group, { version: draft.version, ...dropSettledEdits(draft, stored) });
-  }, [kept, setKept, draftOf, sendView, setDraft]);
+  /**
+   * The kept save has ended and was not stored: what was put back meanwhile is no edit any more (AS-D4). Judged by the
+   * newest content this tab knows: `read`, what it was sent from, or what another page of the checklist shows by now.
+   */
+  const forgetKept = useCallback(
+    (read: ChecklistView | null = null) => {
+      const group = kept()?.group;
+      setKept(null);
+      if (group === undefined) return;
+      const known = [sendView(), read, ...pagesOf(checklistId, userId).map((page) => page.view())].filter((view) => view !== null);
+      const draft = draftOf(group);
+      if (draft === null || known.length === 0) return;
+      const view = known.reduce((newest, next) => (readOrder(newest, next) === "older" ? newest : next));
+      const stored = unitsOfInput(group, inputOfContent(group, view.groups?.[group]?.content, contextOf(view)));
+      const left = dropSettledEdits(draft, stored);
+      setDraft(group, { version: draft.version, ...left, touched: touchedRisks(left.edits, stored) });
+    },
+    [kept, setKept, draftOf, sendView, setDraft, checklistId, userId],
+  );
 
   const holdAll = useCallback(() => {
     allHolds.current += 1;
@@ -431,6 +449,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     });
   }, [kept, read, userId]);
 
+  // The answer to a save of a page that was left moves the drafts, so this one takes it in the same step: the screen is
+  // never older than the person's own draft (SV-465). It reads all the same.
+  const [thisPage] = useState(() => ({}));
+  useEffect(() => {
+    if (userId === null) return;
+    const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take: (answer) => void dispatchView({ type: "answer", view: answer }) };
+    openPages.add(page);
+    return () => void openPages.delete(page);
+  }, [thisPage, checklistId, userId, sendView, dispatchView]);
+
   // Back after an outage the page stayed through (SV-191): the read says what the user may still see and do.
   useSessionReturn(() => void read());
 
@@ -508,10 +536,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         setKept(null);
         setMessage(null);
         merge(answer);
+        for (const other of pagesOf(checklistId, userId)) if (other.page !== thisPage) other.take(answer);
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
-    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept],
+    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept, checklistId, userId, thisPage],
   );
 
   /**
@@ -571,14 +600,23 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         return noAnswer(failure);
       }
       if (failure.kind === "unavailable" || failure.kind === "signed-out") return noAnswer(failure);
-      if (stillKept) {
+      if (stillKept && failure.kind === "stale") {
+        // An earlier try of it may have been stored: a read says what is, before anything is dropped (AS-D4).
+        const view = await read();
+        if (view === null && kept()?.id === save.id) {
+          const state = afterNoAnswer(retry(), performance.now(), result);
+          retryRef.current = { id: save.id, state };
+          return noAnswer({ kind: "retry" });
+        }
+        if (kept()?.id === save.id) forgetKept(view);
+      } else if (stillKept) {
         forgetKept();
         await handlePageFailure(failure);
       }
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, retry, applySaved, forgetKept, handlePageFailure],
+    [checklistId, kept, setKept, retry, applySaved, forgetKept, handlePageFailure, read],
   );
 
   const sendSave = useCallback(

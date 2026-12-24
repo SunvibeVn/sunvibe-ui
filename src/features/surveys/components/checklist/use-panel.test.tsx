@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionSnapshot } from "@/features/auth/client";
 import { tabDrafts } from "@/features/lead-shared/client";
 
-import { checklistDraftKey, checklistUnansweredKey, writeChecklistDraft, writeUnanswered } from "../../lib/checklist/checklist-draft";
+import { checklistDraftKey, checklistUnansweredKey, readChecklistDraft, writeChecklistDraft, writeUnanswered } from "../../lib/checklist/checklist-draft";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import { A, B, emptyContent, ownerMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
 import { NO_LOCKS } from "../../lib/checklist/page-state";
@@ -58,6 +58,8 @@ function open(group: "terms" | "safety", key: string, enteredBy = B) {
       act(() => rerender());
     },
     edit: (patch: Record<string, unknown>) => act(() => result.current.setUnit(key, { ...unit(), ...patch })),
+    /** "Save mine on top": the edits stand on the version on screen. */
+    saveMine: () => act(() => result.current.replaceDraft(result.current.version, result.current.edits)),
   };
 }
 
@@ -185,6 +187,67 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     act(() => tabDrafts.set(checklistDraftKey({ ...panel.page, group: "safety" }), writeChecklistDraft(9, { [RISK]: typed }, [])));
     panel.edit({ ownerReportedOn: REPORTED.ownerReportedOn });
     expect(panel.edits()).toEqual({});
+  });
+
+  describe("the parts of a risk that the user has touched (SV-465)", () => {
+    /** An edit typed on an older version than the screen's. */
+    const olderEdit = (touched: string[], typed: Record<string, unknown>) => {
+      const panel = open("safety", RISK);
+      const key = checklistDraftKey({ ...panel.page, group: "safety" });
+      act(() => tabDrafts.set(key, writeChecklistDraft(0, { [RISK]: { ...REPORTED, ...typed } }, [], { [RISK]: touched } as never)));
+      return { ...panel, draft: () => readChecklistDraft(tabDrafts.get(key) ?? "") };
+    };
+    const OLDER = { status: "OPEN", statusNote: null, ownerReportedOn: null, receivedByUserId: null, relayBasis: null };
+
+    it("conflict_theUntouchedReport_isTheStoredOneOnScreen", () => {
+      const panel = olderEdit(["description"], { ...OLDER, description: "Loose rail upstairs" });
+      expect(panel.unit()).toEqual({ ...REPORTED, description: "Loose rail upstairs" });
+      expect(panel.edits()).toEqual({ [RISK]: { ...REPORTED, description: "Loose rail upstairs" } });
+    });
+
+    it("conflict_anUntouchedPartSetToItsOldValue_isTouched", () => {
+      const panel = olderEdit(["description"], { severity: "IMPORTANT", description: "Loose rail upstairs" });
+      panel.edit({ severity: "IMPORTANT" });
+      expect(panel.unit()).toMatchObject({ severity: "IMPORTANT" });
+      expect(panel.draft()?.touched).toEqual({ [RISK]: ["description", "severity"] });
+      expect(panel.draft()?.version).toBe(0);
+    });
+
+    it("saveMine_namesTheTouchedParts_forTheNextConflict", () => {
+      const panel = olderEdit(["description"], { ...OLDER, description: "Loose rail upstairs" });
+      panel.saveMine();
+      expect(panel.draft()).toMatchObject({ version: 1, touched: { [RISK]: ["description"] } });
+    });
+
+    it("conflict_aPartTypedBackToItsOldText_isNotSwappedForTheNewer", () => {
+      // "Loose" was stored when the edit began; "Loose rail" is stored now.
+      const panel = olderEdit(["description"], { description: "Loose r" });
+      panel.edit({ description: "Loose" });
+      expect(panel.unit()).toMatchObject({ description: "Loose" });
+    });
+
+    it("edit_namesItsPart_andGoesWhenItIsPutBack", () => {
+      const panel = open("safety", RISK);
+      const key = checklistDraftKey({ ...panel.page, group: "safety" });
+      panel.edit({ description: "Loose rail upstairs" });
+      expect(readChecklistDraft(tabDrafts.get(key) ?? "")?.touched).toEqual({ [RISK]: ["description"] });
+      panel.edit({ description: "Loose rail" });
+      expect(tabDrafts.get(key) ?? "").toBe("");
+    });
+
+    it.each([
+      ["theVersionItWasSentFrom", 1, ["description", "severity"]],
+      // A read showed a newer version: what differs from the sent risk there is not the user's doing.
+      ["aNewerVersion", 0, ["severity"]],
+    ])("saveOut_onScreenIs_%s_touchedParts", (_name, sentFrom, touched) => {
+      const panel = open("safety", RISK);
+      const sent = { edits: { [RISK]: { ...REPORTED, description: "Loose rail upstairs" } }, created: [] };
+      const save = { id: "S1", group: "safety", body: {}, cascade: false, pressed: true, sent, versions: { safety: sentFrom }, notBefore: 0 };
+      act(() => tabDrafts.set(checklistUnansweredKey(panel.page), writeUnanswered(save as never)));
+      panel.edit({ severity: "IMPORTANT" });
+      const key = checklistDraftKey({ ...panel.page, group: "safety" });
+      expect(readChecklistDraft(tabDrafts.get(key) ?? "")?.touched).toEqual({ [RISK]: touched });
+    });
   });
 
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {
