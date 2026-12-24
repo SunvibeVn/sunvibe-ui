@@ -5162,7 +5162,7 @@ export interface components {
         };
         /** @description A viewed rentable space of G1, as sent; a new space carries a client ULID */
         ChecklistObservedSpaceInput: {
-            /** @description 1..20 characters, unique ignoring case */
+            /** @description 1..20 characters counted in Unicode NFC: letters A-Z with Vietnamese marks or without, digits, space and . _ / -; unique ignoring case */
             code: string;
             /** @description 1..500 characters */
             description: string | null;

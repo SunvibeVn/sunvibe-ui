@@ -72,14 +72,23 @@ function amountOf(value: string): string | null {
   return trimmed === "" || trimmed.length > AMOUNT_DIGITS ? null : trimmed;
 }
 
+/**
+ * The VND amount the form sends, for the line under its field (SV-269: `12,500` reads as 12500, so the person sees it
+ * before the save); null without a whole amount or with "No price until confirmed". `toIntentBody` sends this value.
+ */
+export function amountToSend(form: Pick<RequirementForm, "amount" | "noPrice">): number | null {
+  const amount = form.noPrice ? null : amountOf(form.amount);
+  return amount === null ? null : Number(amount);
+}
+
 /** The requirement change body (A-17): `askingPrice` always present, `null` for "No price until confirmed". */
 export function toIntentBody(form: RequirementForm, ctx: { leadVersion: number }): ChangeIntentInput {
   const unit = priceUnitOf(form.newIntent);
-  const amount = amountOf(form.amount);
+  const amount = amountToSend(form);
   return {
     expectedVersion: ctx.leadVersion,
     newIntent: form.newIntent as RentalIntent,
-    askingPrice: form.noPrice || unit === null || amount === null ? null : { amount: Number(amount), currency: "VND", unit },
+    askingPrice: unit === null || amount === null ? null : { amount, currency: "VND", unit },
     reason: cleanText(form.reason),
     basis: { confirmedOn: form.basisDate, text: cleanText(form.basisText) },
   };

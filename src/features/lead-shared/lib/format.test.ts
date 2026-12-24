@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 
-import { formatPrice } from "./format";
+import { formatPrice, formatVnd } from "./format";
 import type { OwnerLeadsKey } from "./labels";
 
 /** Stands in for `useTranslations("OwnerLeads")`: reads the key from en.json. */
@@ -10,6 +10,13 @@ const t = (key: OwnerLeadsKey): string =>
   key.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], en.OwnerLeads) as string;
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" });
+
+describe("formatVnd", () => {
+  it("shows a whole amount with dots and the sign, an int64 string exactly", () => {
+    expect(formatVnd(12500).replace(/\s/g, " ")).toBe("12.500 ₫");
+    expect(formatVnd("9007199254740993").replace(/\s/g, " ")).toBe("9.007.199.254.740.993 ₫");
+  });
+});
 
 describe("formatPrice (BR-5)", () => {
   it("shows the amount alone for a unit it does not know, never a raw code", () => {

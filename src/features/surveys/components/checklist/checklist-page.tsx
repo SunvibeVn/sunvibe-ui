@@ -10,8 +10,8 @@ import { Alert } from "@/components/ui/alert";
 import { Tabs } from "@/components/ui/tabs";
 import { SessionOutageNotice } from "@/features/auth/client";
 import { ReadFailureNotice, useFocusHandover } from "@/features/lead-shared/client";
-import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
+import { checklistRulesOf } from "../../lib/checklist/autosave-flow";
 import { contextOf } from "../../lib/checklist/correction-rule";
 import {
   EMPTY_REVIEW_FORM,
@@ -22,6 +22,7 @@ import {
 } from "../../lib/checklist/review-model";
 import { checklistHref, tabOf } from "../../lib/checklist/routes";
 
+import { AutosaveNotice } from "./autosave-notice";
 import { type ChecklistController, ChecklistProvider } from "./checklist-context";
 import { ChecklistEdit } from "./checklist-edit";
 import { ChecklistHeader } from "./checklist-header";
@@ -35,6 +36,7 @@ import { ReadOnlyNotice } from "./read-only-notice";
 import { ReviewTab } from "./review-tab";
 import { StatusBanner } from "./status-banner";
 import { TakeoversList } from "./takeovers-list";
+import { useAutosave } from "./use-autosave";
 import { useChecklist } from "./use-checklist";
 import { useRevisionChain } from "./use-revision-chain";
 import { useLeaveGuard } from "./use-leave-guard";
@@ -88,6 +90,12 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     enabled: reviewShown,
   });
   const viewLeadId = view?.leadId;
+  const autosave = useAutosave({
+    key: page.userId === null ? null : { userId: page.userId, leadId: viewLeadId ?? leadId, checklistId },
+    view,
+    tab,
+    commands: page.commands,
+  });
 
   // The URL's lead is not the checklist's: go to the right route (the page uses `ChecklistResponse.leadId`).
   useEffect(() => {
@@ -151,17 +159,16 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
     view: loaded,
     spaceCodes: page.spaceCodes,
     ctx: contextOf(loaded),
-    rules: {
-      today: todayInVietnam(),
-      arrivalDate: loaded.visit?.arrivedAt ? vietnamDate(loaded.visit.arrivedAt) : "",
-      viewerUserId: page.userId,
-    },
+    rules: checklistRulesOf(loaded, page.userId),
     locks: page.locks,
     earlier: page.earlier,
     notKept: page.notKept,
     clearNotKept: page.clearNotKept,
     message: page.message,
+    turn: page.turn,
     save: page.save,
+    answers: page.answers,
+    autosave,
     takeOver: page.takeOver,
     submit: page.submit,
     decide: page.decide,
@@ -176,7 +183,10 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
         <LeaveGuard userId={controller.userId} leadId={controller.leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         <div className="space-y-4">
           {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
-          <SessionOutageNotice className="sticky top-16 z-[35] md:top-20" />
+          <div className="sticky top-16 z-[35] space-y-2 empty:hidden md:top-20">
+            <SessionOutageNotice />
+            <AutosaveNotice />
+          </div>
           {back}
           <ChecklistHeader titleRef={title} />
           {snapshot !== null ? (

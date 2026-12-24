@@ -1,0 +1,158 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { tabDrafts } from "@/features/lead-shared/client";
+import en from "@/i18n/messages/en.json";
+
+import { checklistDraftKey, writeChecklistDraft } from "../../lib/checklist/checklist-draft";
+import { contextOf } from "../../lib/checklist/correction-rule";
+import { emptyContent, P1, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { NO_LOCKS } from "../../lib/checklist/page-state";
+import { spaceCodes } from "../../lib/checklist/readiness-view";
+import { unitKey } from "../../lib/checklist/units";
+
+import { type Autosave, type ChecklistController, ChecklistProvider, type CommandOutcome, NO_AUTOSAVE } from "./checklist-context";
+import { pageController } from "./media-fixtures.test-support";
+import { SubmitPanel } from "./submit-panel";
+
+const VIEW = viewOf(emptyContent("PARTS"), 1, {
+  readiness: { submissionAvailable: true, missing: [], unconfirmedTerms: [], warnings: [] },
+});
+const texts = en.OwnerLeads.checklist.submit;
+
+const page = (overrides: Partial<ChecklistController> = {}) =>
+  pageController({ view: VIEW, ctx: contextOf(VIEW), locks: NO_LOCKS, spaceCodes: spaceCodes(VIEW), ...overrides });
+
+const inPage = (controller: ChecklistController) => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <ChecklistProvider value={controller}>
+      <SubmitPanel />
+    </ChecklistProvider>
+  </NextIntlClientProvider>
+);
+
+/** A layout note of G3, typed and not saved. */
+function typeNote(controller: ChecklistController) {
+  const key = checklistDraftKey({ ...controller, group: "dimensions" });
+  tabDrafts.set(key, writeChecklistDraft(1, { [unitKey.spaceField("dimensions", P1, "layoutNote")]: "Two rooms" }, []));
+}
+
+const pressSubmit = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: texts.button })));
+
+beforeEach(() => {
+  tabDrafts.resetFor(null);
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
+afterEach(() => tabDrafts.resetFor(null));
+
+describe("SubmitPanel, the warning and the send (survey-checklist submission 6.1)", () => {
+  it("submitDialog_unsavedEdit_warns", async () => {
+    const controller = page();
+    typeNote(controller);
+    render(inPage(controller));
+    await pressSubmit();
+    expect(within(await screen.findByRole("dialog")).queryByText(texts.dialog.unsaved)).not.toBeNull();
+  });
+
+  it("submitDialog_nothingUnsaved_noWarning", async () => {
+    render(inPage(page()));
+    await pressSubmit();
+    expect(within(await screen.findByRole("dialog")).queryByText(texts.dialog.unsaved)).toBeNull();
+  });
+
+  it("submitConfirm_pressedTwice_sendsOnce", async () => {
+    const submit = vi.fn(() => new Promise<CommandOutcome>(() => undefined));
+    render(inPage(page({ submit })));
+    await pressSubmit();
+    const confirm = within(await screen.findByRole("dialog")).getByRole("button", { name: texts.dialog.confirm });
+    await act(async () => {
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+    });
+    await waitFor(() => expect(submit).toHaveBeenCalled());
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () => {
+  type Ready = Awaited<ReturnType<Autosave["sendReady"]>>;
+  /** The page whose sends end when `end` is called; the draft goes with a send that saves it. */
+  function openWith(overrides: Partial<ChecklistController> = {}) {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = vi.fn(() => new Promise<Ready>((resolve) => (end = resolve)));
+    const controller = page({ autosave: { ...NO_AUTOSAVE, sendReady }, ...overrides });
+    typeNote(controller);
+    render(inPage(controller));
+    return { controller, sendReady, end: (ready: Ready) => act(async () => end(ready)) };
+  }
+  const button = () => screen.getByRole<HTMLButtonElement>("button", { name: texts.button });
+  const dialog = () => screen.queryByRole("dialog");
+  const saved = () => act(async () => tabDrafts.resetFor(null));
+
+  it("submitPressed_readyEdits_areSentBeforeTheDialog", async () => {
+    const { sendReady, end } = openWith();
+    await pressSubmit();
+    expect(sendReady).toHaveBeenCalledTimes(1);
+    expect(dialog()).toBeNull();
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    await pressSubmit();
+    expect(sendReady).toHaveBeenCalledTimes(1);
+    await end({ kind: "sent", view: VIEW });
+    expect(dialog()).not.toBeNull();
+  });
+
+  it("submitPressed_allSaved_noWarning", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    await saved();
+    await end({ kind: "sent", view: VIEW });
+    expect(within(dialog() as HTMLElement).queryByText(texts.dialog.unsaved)).toBeNull();
+  });
+
+  it("submitPressed_anEntryLeft_warns", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    await end({ kind: "sent", view: null });
+    expect(within(dialog() as HTMLElement).queryByText(texts.dialog.unsaved)).not.toBeNull();
+  });
+
+  it.each([
+    ["network", "Not saved yet. We keep trying while this page is on screen."],
+    ["session", "Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save."],
+  ] as const)("submitPressed_noAnswer_noDialog_saysWhy: %s", async (reason, text) => {
+    const { end } = openWith();
+    await pressSubmit();
+    await end({ kind: "no-answer", reason });
+    expect(dialog()).toBeNull();
+    expect(document.activeElement?.textContent).toBe(text);
+    expect(button().getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("submitPressed_answerClosedTheGate_noDialog", async () => {
+    const { end } = openWith();
+    await pressSubmit();
+    const closed = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: false, submissionUnavailableReason: "MISSING_ITEMS" } } as typeof VIEW;
+    await end({ kind: "sent", view: closed });
+    expect(dialog()).toBeNull();
+    expect(button().getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("submitConfirmed_noNetwork_isGivenUp_andNotSentLater", async () => {
+    const submit = vi.fn(() => Promise.resolve<CommandOutcome>({ kind: "failed", error: { kind: "retry" } }));
+    const { end } = openWith({ submit });
+    await pressSubmit();
+    await saved();
+    await end({ kind: "sent", view: VIEW });
+    await act(async () => void fireEvent.click(within(dialog() as HTMLElement).getByRole("button", { name: texts.dialog.confirm })));
+    expect(dialog()).toBeNull();
+    expect(document.activeElement?.textContent).not.toBe("");
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+});

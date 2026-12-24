@@ -105,6 +105,17 @@ export const CHECKLIST_GROUP_NAME: Record<ChecklistGroupPath, ChecklistGroupName
   terms: "TERMS",
 };
 
+/** The number a group is shown with; G7 is the photos, which are saved photo by photo. */
+export const CHECKLIST_GROUP_NUMBER: Record<ChecklistGroupPath, number> = {
+  identification: 1,
+  parts: 2,
+  dimensions: 3,
+  condition: 4,
+  safety: 5,
+  amenities: 6,
+  terms: 8,
+};
+
 /** The stored content of each group, as a read returns it (values plus `meta` and server fields). */
 export type ChecklistContent = {
   identification: Schemas["ChecklistIdentificationContent"];
