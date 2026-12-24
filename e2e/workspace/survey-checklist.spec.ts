@@ -384,6 +384,52 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     sale.off("request", onRequest);
   });
 
+  test("autosave: the code of a space waits for its field, a press on Preview sends it (AS-7d)", async () => {
+    const saves: { at: number; body: string }[] = [];
+    const onRequest = (request: Request) => {
+      if (request.method() === "PUT") saves.push({ at: Date.now(), body: request.postData() ?? "" });
+    };
+    sale.on("request", onRequest);
+    const g1 = panel(sale, "G1 Identification");
+    const code = group(g1, "Spaces viewed").getByRole("textbox", { name: "Code" }).nth(1);
+    const views = mainArea(sale).getByRole("navigation", { name: "Checklist views" });
+    await expect(code).toHaveValue("P2");
+    await g1.getByRole("textbox", { name: /^General note/ }).fill("Blue gate, ring and wait");
+    await code.fill("0900 000 00");
+    // The pause of AS-1 with the focus in the field: the note goes, the code does not.
+    await expect.poll(() => saves.length, { timeout: NEXT_SAVE_MS }).toBe(1);
+    expect(saves[0].body).toContain("Blue gate, ring and wait");
+    expect(saves[0].body).not.toContain("0900 000 00");
+    await expect(g1.getByRole("status")).toContainText(C.unfinishedNumber, { timeout: 20_000 });
+    await expect(code).toBeFocused();
+
+    // Back takes the field away while the person is in it: that is no leaving, and the code is there on return.
+    await sale.goBack({ waitUntil: "commit" });
+    await expect(sale).toHaveURL(/\?tab=preview$/);
+    await views.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(code).toHaveValue("0900 000 00");
+    await expect(g1.getByRole("status")).toContainText(C.unfinishedNumber);
+    expect(saves).toHaveLength(1);
+
+    // A press takes the focus out of the field before the tab changes, so the code goes with it. By its clock alone the
+    // page would start no second save of the group within 20 s of the first (AS-D1).
+    await code.click();
+    await views.getByRole("link", { name: "Preview" }).click();
+    await expect.poll(() => saves.length, { timeout: NEXT_SAVE_MS }).toBe(2);
+    expect(saves[1].body).toContain('"code":"0900 000 00"');
+    expect(saves[1].at - saves[0].at).toBeLessThan(20_000);
+    await expect(sale).toHaveURL(/\?tab=preview$/);
+
+    // A short code goes with the focus in its field.
+    await views.getByRole("link", { name: "Edit", exact: true }).click();
+    await expect(code).toHaveValue("0900 000 00");
+    await code.fill("P2");
+    await expect.poll(() => saves.length, { timeout: NEXT_SAVE_MS }).toBe(3);
+    await expect(code).toBeFocused();
+    await expectSaved(g1, fixture.sale.name);
+    sale.off("request", onRequest);
+  });
+
   test("W16-32, W16-28: the leader reads it read-only, takes L13 over, the SALE loses it, the leader takes the draft over", async () => {
     await signInAs(leader, "SALE_LEADER");
     await expectSignedInAccount(leader);
