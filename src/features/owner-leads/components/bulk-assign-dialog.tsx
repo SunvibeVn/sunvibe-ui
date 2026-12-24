@@ -212,6 +212,7 @@ export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd, on
   return (
     <Dialog
       open
+      returnNear
       onClose={onClose}
       title={t("bulkAssign.title", { count: selection.length })}
       closeLabel={pending ? undefined : t("assignDialog.cancel")}

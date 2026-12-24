@@ -61,6 +61,7 @@ export function pageController(overrides: Partial<ChecklistController> = {}): Ch
     locks: {} as ChecklistController["locks"],
     earlier: null,
     notKept: {},
+    addNotKept: noop,
     clearNotKept: noop,
     message: null,
     turn: turnOf(page),

@@ -28,6 +28,8 @@ export type StatusForm = {
   note: string;
   /** `datetime-local` value, read as Vietnam time; empty = keep the current next action. */
   nextAction: string;
+  /** The call-back this change ends, as the text the API gave; never together with `nextAction`. */
+  completedNextActionAt?: string;
   original: OriginalChoice;
 };
 
@@ -190,7 +192,7 @@ function checkFields(form: StatusForm): StatusProblems {
 
 /**
  * Checks the status dialog and builds what to send (US-6): a non-closing target sends the trimmed note and the next
- * action when given; a closing target sends only the trimmed reason (and the original for DUPLICATE) and asks for a
+ * action, or the ended one, when given; a closing target sends only the trimmed reason (and the original for DUPLICATE) and asks for a
  * second confirmation first. Every field problem is reported at once; the original is looked up only when the rest
  * is fine. Never throws.
  */
@@ -208,6 +210,7 @@ export async function prepareStatusChange(
     const note = form.note.trim();
     if (note !== "") request.note = note;
     if (form.nextAction !== "") request.nextActionAt = localInputToInstant(form.nextAction);
+    if (form.completedNextActionAt !== undefined) request.completedNextActionAt = form.completedNextActionAt;
     return { kind: "send", request };
   }
 

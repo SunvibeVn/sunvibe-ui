@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { startTransition, useActionState, useEffect, useId, useLayoutEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -24,7 +24,7 @@ import {
 } from "../lib/history-entry";
 import { submitNote } from "../lib/note-flow";
 import { createNoteKeys } from "../lib/note-key-state";
-import { utf16Length } from "../lib/note-length";
+import { noteProblem, utf16Length } from "../lib/note-length";
 import {
   type OriginalChoice,
   type OriginalPreview,
@@ -39,6 +39,7 @@ import { stopEffect } from "../lib/survey-effect-model";
 import { isClosing } from "../lib/transitions";
 import type { DuplicateCandidate } from "../types";
 
+import { CallBackField } from "./call-back-field";
 import { CommandMessageView } from "./command-message";
 import {
   DuplicatePicker,
@@ -49,6 +50,7 @@ import {
 } from "./duplicate-picker";
 import { HISTORY_CELL } from "./history-cells";
 import { surveyRecordOf, useLeadDetail } from "./lead-detail-context";
+import { useCallBack } from "./use-call-back";
 
 type Intent = "lookup" | "back";
 
@@ -58,6 +60,8 @@ type EntryState = {
   activity: "required" | "tooLong" | "rejected" | null;
   /** Problem with the original of a DUPLICATE: found here, or named by a 400. */
   original: OriginalProblem | "rejected" | null;
+  /** Problem with the call-back: a time that has passed, or one that is no whole time or that the server refused. */
+  callBack: "past" | "invalid" | null;
   /** Support code of a 400 shown at a field. */
   correlationId: string | null;
   /** What the confirmation sends, once confirmed, and the survey line it was asked with. */
@@ -69,6 +73,7 @@ const INITIAL: EntryState = {
   step: "form",
   activity: null,
   original: null,
+  callBack: null,
   correlationId: null,
   prepared: null,
   lookup: null,
@@ -76,6 +81,11 @@ const INITIAL: EntryState = {
 const NO_CANDIDATES: readonly DuplicateCandidate[] = [];
 /** Fields of a 400 that are ACTIVITY (a note, or the reason of a closing status). */
 const ACTIVITY_FIELDS: readonly string[] = ["note", "reason"];
+/** Fields of a 400 that are the call-back. */
+const CALL_BACK_FIELDS: readonly string[] = ["nextActionAt", "completedNextActionAt"];
+
+/** The drafts a request was made from: only these are cleared when it is saved, never what was typed since. */
+type SentDrafts = { activity: string; duplicate: string; callBack: string };
 
 /** The support code of an answer, to pass on to a message. */
 const support = (outcome: { correlationId?: string }) =>
@@ -101,10 +111,12 @@ type HistoryEntryFormProps = {
  * (keep, or an allowed target) and Save. Keeping the status adds a note (US-5); another status changes it (US-6) with
  * ACTIVITY as the optional note, or as the required reason of a closing status, which asks once more "A closed lead
  * cannot be reopened" before sending; DUPLICATE also needs the original (C-21). A choice that cancels a scheduled
- * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). No next action is
- * sent (D-5). Typed text lives only in the drafts (C-33); only the text that was sent is cleared on success. A status
- * change carries the version of the last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the
- * form in the ACTION cell through their `form` attribute, since a form cannot span table cells.
+ * survey says so under the row and in the confirmation, which On Hold then asks for too (SV-197). "Call back" sets,
+ * changes or ends the lead's call-back with the entry (acquisition-owner-lead-queue-ui DS-D2 to DS-D5); a closing status
+ * ends it in any case and hides the field. A note whose answer was lost goes out again exactly as it was. Typed text
+ * lives only in the drafts (C-33); only what was sent is cleared on success. A status change carries the version of the
+ * last answer; a 2xx is applied, then the detail reloads (C-36). The inputs of the row belong to the form in the ACTION
+ * cell through their `form` attribute, since a form cannot span table cells.
  */
 export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClosedRefused }: HistoryEntryFormProps) {
   const t = useTranslations("OwnerLeads");
@@ -127,6 +139,8 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   // A target the lead no longer allows (it was reloaded with another status) falls back to keeping the status.
   const chosen: EntryTarget = targets.find((option) => option === target) ?? KEEP_STATUS;
   const closing = chosen !== KEEP_STATUS && isClosing(chosen);
+  const callBack = useCallBack({ userId, leadId, lead, activity, keeping: chosen === KEEP_STATUS });
+  const callBackInput = useRef<HTMLInputElement>(null);
   // What Save would do to a scheduled survey, said before it is sent (SV-197).
   const stop = chosen === KEEP_STATUS ? null : stopEffect(lead.status, chosen, survey);
   const stopText =
@@ -142,19 +156,34 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         ? { kind: "candidate", id: pick.id }
         : { kind: "none" };
 
-  async function saveNote(prev: EntryState, sent: string): Promise<EntryState> {
-    const outcome = await submitNote({ leadId, note: activity, nextAction: "" }, { keys: noteKeys });
+  /** Half a date reads as an empty field and is not reported as a change: only the browser can tell (PD-4). */
+  const halfTyped = () => callBackInput.current?.validity.badInput === true;
+  /** The call-back as Save sends it, or why it cannot. */
+  const checkCallBack = () => (halfTyped() ? ({ kind: "refused", problem: "invalid" } as const) : callBack.toSend());
+
+  function noteToSend() {
+    // It was right when it went out first, so its time is not checked again (DS-D4b).
+    if (callBack.kept !== null && !halfTyped()) return { leadId, kept: callBack.kept };
+    const checked = checkCallBack();
+    return checked.kind === "refused" ? checked : { ...checked, leadId, note: activity };
+  }
+
+  async function saveNote(prev: EntryState, sent: SentDrafts): Promise<EntryState> {
+    const note = noteToSend();
+    if ("problem" in note) return { ...prev, activity: noteProblem(activity), callBack: note.problem };
+    const outcome = await submitNote(note, { keys: noteKeys });
     switch (outcome.kind) {
       case "saved":
         controller.applyNoteResult(outcome.result, outcome.replayed);
         // The note was saved by an earlier sending: what happened to the lead since is not on the page.
         if (outcome.replayed) await controller.reload();
-        clearActivity(sent);
+        clearActivity(sent.activity);
+        callBack.clear(sent.callBack);
         clearTarget();
         onSaved();
         return INITIAL;
       case "invalid":
-        return { ...prev, activity: outcome.note ?? null };
+        return { ...prev, activity: outcome.note ?? null, callBack: outcome.nextAction ?? null };
       case "closed":
         onClosedRefused(outcome.correlationId);
         // The reload closes the row and shows the kept text; if it fails, say so here (m-1).
@@ -170,19 +199,21 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         controller.leaveToList();
         return prev;
       case "rejected":
-        if (outcome.note) return { ...prev, activity: "rejected", correlationId: outcome.correlationId ?? null };
+        if (outcome.note || outcome.nextAction) {
+          return {
+            ...prev,
+            activity: outcome.note ? "rejected" : null,
+            callBack: outcome.nextAction ? "invalid" : null,
+            correlationId: outcome.correlationId ?? null,
+          };
+        }
         break;
     }
     onMessage(noteMessage(outcome));
     return prev;
   }
 
-  async function sendChange(
-    prev: EntryState,
-    request: StatusRequest,
-    sent: string,
-    sentDuplicate: string,
-  ): Promise<EntryState> {
+  async function sendChange(prev: EntryState, request: StatusRequest, sent: SentDrafts): Promise<EntryState> {
     const version = controller.version;
     if (version === undefined) {
       onMessage({ kind: "failed" });
@@ -195,10 +226,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         // Version first, so it is current even when the reload fails (spec 5.2).
         controller.applyCommandResult(outcome.summary);
         await controller.reload();
-        clearActivity(sent);
+        clearActivity(sent.activity);
+        callBack.clear(sent.callBack);
         // The text went out with the status: a key left from an earlier try to add it as a note is not for the next note.
         if (leftKey !== undefined) noteKeys.drop(leftKey);
-        clearDuplicate(sentDuplicate);
+        clearDuplicate(sent.duplicate);
         clearTarget();
         onSaved();
         return INITIAL;
@@ -211,13 +243,15 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
       case "rejected": {
         const activityRejected = outcome.fields.some((field) => ACTIVITY_FIELDS.includes(field));
         const originalRejected = outcome.fields.includes("duplicateOfLeadId");
-        const known = activityRejected || originalRejected;
+        const callBackRejected = outcome.fields.some((field) => CALL_BACK_FIELDS.includes(field));
+        const known = activityRejected || originalRejected || callBackRejected;
         return {
           ...prev,
           step: "form",
           prepared: null,
           activity: activityRejected ? "rejected" : null,
           original: originalRejected ? "rejected" : null,
+          callBack: callBackRejected ? "invalid" : null,
           correlationId: known ? (outcome.correlationId ?? null) : null,
         };
       }
@@ -234,7 +268,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   async function runAction(prev: EntryState, payload: FormData | Intent): Promise<EntryState> {
     if (payload === "back") return { ...prev, step: "form", prepared: null };
     onMessage(null);
-    const cleared: EntryState = { ...prev, activity: null, original: null, correlationId: null };
+    const cleared: EntryState = { ...prev, activity: null, original: null, callBack: null, correlationId: null };
 
     if (payload === "lookup") {
       const text = duplicateText;
@@ -248,18 +282,34 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
     }
 
     // The fields cannot change while the confirmation is on screen, so these are the texts it was made from.
-    const sent = activity;
-    const sentDuplicate = duplicateText;
+    const sent: SentDrafts = { activity, duplicate: duplicateText, callBack: callBack.sent() };
     if (prev.step === "confirm" && prev.prepared !== null) {
-      return sendChange(cleared, prev.prepared.request, sent, sentDuplicate);
+      const { request } = prev.prepared;
+      if (isClosing(request.toStatus)) return sendChange(cleared, request, sent);
+      // The clock went on behind the question: a call-back may have passed since. It goes out as the row
+      // shows it now, with the note the question shows.
+      const now = checkCallBack();
+      if (now.kind === "refused") return { ...cleared, step: "form", prepared: null, callBack: now.problem };
+      const again = await prepareStatusChange(entryStatusForm(request.toStatus, request.note ?? "", choice, now), ctx);
+      return again.kind === "send" ? sendChange(cleared, again.request, sent) : { ...cleared, step: "form", prepared: null };
     }
     if (chosen === KEEP_STATUS) return saveNote(cleared, sent);
 
-    const step = await prepareStatusChange(entryStatusForm(chosen, activity, choice), ctx);
+    // A closing status shows no call-back field: there is nothing to check.
+    const checked = closing ? ({ kind: "send", nextAction: "" } as const) : checkCallBack();
+    const refused = checked.kind === "refused" ? checked.problem : null;
+    const form = entryStatusForm(chosen, activity, choice, checked.kind === "refused" ? undefined : checked);
+    const step = await prepareStatusChange(form, ctx);
+    if (refused !== null && step.kind !== "invalid") return { ...cleared, callBack: refused };
     switch (step.kind) {
       case "invalid": {
-        const { reason, note, original } = step.problems;
-        return { ...cleared, activity: reason ?? note ?? null, original: original ?? null };
+        const { reason, note, original, nextAction } = step.problems;
+        return {
+          ...cleared,
+          activity: reason ?? note ?? null,
+          original: original ?? null,
+          callBack: refused ?? nextAction ?? null,
+        };
       }
       case "lookup-failed":
         onMessage(failureMessage(step.failure));
@@ -275,7 +325,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
         };
       case "send":
         if (stop !== null) return { ...cleared, step: "confirm", prepared: { request: step.request, stopText } };
-        return sendChange(cleared, step.request, sent, sentDuplicate);
+        return sendChange(cleared, step.request, sent);
     }
   }
 
@@ -299,7 +349,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
 
   // Field messages belong to the submit that made them; editing hides them.
   const [dismissed, setDismissed] = useState<EntryState | null>(null);
-  const shown = dismissed === state ? { ...state, activity: null, original: null, correlationId: null } : state;
+  const shown = dismissed === state ? { ...state, activity: null, original: null, callBack: null, correlationId: null } : state;
   const edited = () => setDismissed(state);
 
   const problemText = useOriginalProblemText();
@@ -308,9 +358,10 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
   const activityId = useId();
   const activityErrorId = useId();
   const stopId = useId();
-  // A refused ACTIVITY takes the focus, so the error is read out (m-6).
+  // A refused ACTIVITY, or else a refused call-back, takes the focus, so the error is read out (m-6).
   useEffect(() => {
     if (state.activity !== null) document.getElementById(activityId)?.focus();
+    else if (state.callBack !== null) callBackInput.current?.focus();
   }, [state, activityId]);
 
   const max = entryMax(chosen);
@@ -331,6 +382,11 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
       : shown.original === "rejected"
         ? t("errors.fields.duplicateOfLeadId")
         : problemText(shown.original);
+
+  const callBackError =
+    shown.callBack === null
+      ? undefined
+      : t(shown.callBack === "past" ? "errors.validation.callBackPast" : "errors.validation.callBackInvalid");
 
   // Locked while this row or another part of the page has a command on its way (CR-2).
   const locked = pending || busy;
@@ -362,6 +418,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               compact
               value={activity}
               disabled={locked}
+              autoComplete="off"
               placeholder={closing ? t("history.reasonPlaceholder") : t("history.activityPlaceholder")}
               aria-label={closing ? t("history.reasonLabel") : t("history.activityLabel")}
               aria-required={chosen === KEEP_STATUS || closing ? "true" : undefined}
@@ -369,7 +426,10 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               aria-describedby={activityErrorId}
               onChange={(event) => {
                 // Another text is another note (SV-245); blanks around it are not sent.
-                if (event.target.value.trim() !== activity.trim()) noteKeys.drop();
+                if (event.target.value.trim() !== activity.trim()) {
+                  callBack.keepShown();
+                  noteKeys.drop();
+                }
                 setActivity(event.target.value);
                 edited();
               }}
@@ -380,6 +440,19 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
                 {t("counter", { count, max })}
               </span>
             </p>
+            {!closing && (
+              <CallBackField
+                field={callBack.field}
+                error={callBackError}
+                disabled={locked}
+                form={formId}
+                onChange={(value) => {
+                  callBack.choose(value);
+                  edited();
+                }}
+                inputRef={callBackInput}
+              />
+            )}
           </div>
         </td>
         <td role="cell" data-label={t("history.columns.pic")} className={HISTORY_CELL}>

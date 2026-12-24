@@ -292,3 +292,28 @@ describe("sendStatusChange (spec 5.2 versions)", () => {
     expect(await sendStatusChange(LEAD, { toStatus: "REJECTED", reason: "x" }, 7, flowDeps)).toEqual({ kind: "stale" });
   });
 });
+
+describe("prepareStatusChange, the call-back (acquisition-owner-lead-queue-ui DS-D2, DS-D4)", () => {
+  const ENDED = "2026-12-24T02:00:00.123456Z";
+
+  it("status_openTarget_sendsNewOrEndedTime", async () => {
+    const { flowDeps } = deps();
+    expect(await prepareStatusChange(form({ target: "ON_HOLD", nextAction: "2026-12-24T09:00" }), ctx(), flowDeps)).toEqual({
+      kind: "send",
+      request: { toStatus: "ON_HOLD", nextActionAt: "2026-12-24T02:00:00.000Z" },
+    });
+    expect(await prepareStatusChange(form({ target: "CONTACTED", completedNextActionAt: ENDED }), ctx(), flowDeps)).toEqual({
+      kind: "send",
+      request: { toStatus: "CONTACTED", completedNextActionAt: ENDED },
+    });
+  });
+
+  it("status_closingTarget_sendsNeither", async () => {
+    const { flowDeps } = deps();
+    const closing = form({ target: "REJECTED", reason: "No", nextAction: "2026-12-24T09:00", completedNextActionAt: ENDED });
+    expect(await prepareStatusChange(closing, ctx(), flowDeps)).toEqual({
+      kind: "confirm",
+      request: { toStatus: "REJECTED", reason: "No" },
+    });
+  });
+});

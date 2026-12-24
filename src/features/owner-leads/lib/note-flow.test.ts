@@ -5,7 +5,7 @@ import { createTabMemory } from "@/features/lead-shared/client";
 import type { FieldError } from "@/lib/api";
 
 import type { LeadNoteResult } from "../types";
-import { submitNote, type NoteFlowDeps } from "./note-flow";
+import { keptNote, submitNote, type NoteFlowDeps } from "./note-flow";
 import { createNoteKeys } from "./note-key-state";
 
 const http = (status: number, code?: string, fieldErrors: FieldError[] = [], correlationId?: string): ApiResult<LeadNoteResult> => ({
@@ -234,5 +234,77 @@ describe("submitNote, a late answer", () => {
     release();
     await first;
     expect(keys.held()).toBe("key-2");
+  });
+});
+
+const ENDED = "2026-12-24T02:00:00.123456Z";
+
+describe("submitNote, the call-back (acquisition-owner-lead-queue-ui DS-D4, DS-D4b)", () => {
+  it("note_endedTime_isSentAlone", async () => {
+    const { calls, flowDeps } = deps(ok);
+    await submitNote({ leadId: "L1", note: " called ", nextAction: "", completedNextActionAt: ENDED }, flowDeps);
+    expect(calls).toEqual([{ leadId: "L1", input: { note: "called", completedNextActionAt: ENDED } }]);
+  });
+
+  it("note_endedTime409_isStillSaving", async () => {
+    const { flowDeps } = deps(http(409, "CONCURRENT_MODIFICATION"));
+    const ended = { leadId: "L1", note: "a", nextAction: "", completedNextActionAt: ENDED };
+    expect(await submitNote(ended, flowDeps)).toEqual({ kind: "still-saving" });
+    const kept = { note: "a", completedNextActionAt: ENDED };
+    expect(await submitNote({ leadId: "L1", kept }, flowDeps)).toEqual({ kind: "still-saving" });
+  });
+
+  it("note_newTime409_isStale", async () => {
+    const { flowDeps } = deps(http(409, "CONCURRENT_MODIFICATION"));
+    expect(await submitNote({ leadId: "L1", note: "a", nextAction: "2026-12-24T09:00" }, flowDeps)).toEqual({ kind: "stale" });
+    const kept = { note: "a", nextActionAt: "2026-12-24T02:00:00.000Z" };
+    expect(await submitNote({ leadId: "L1", kept }, flowDeps)).toEqual({ kind: "stale" });
+  });
+
+  it("note_kept_goesOutAgainWithItsKeyAndNoCheck", async () => {
+    const { drafts } = createTabMemory();
+    const sent: { body: unknown; key: string }[] = [];
+    let made = 0;
+    const keys = createNoteKeys(drafts, { userId: "U1", leadId: "L1" }, () => `key-${(made += 1)}`);
+    let answer: ApiResult<LeadNoteResult> = { ok: false, kind: "network" };
+    const flowDeps: NoteFlowDeps = {
+      addNote: async (_leadId, body, key) => {
+        sent.push({ body, key });
+        return answer;
+      },
+      keys,
+    };
+    await submitNote({ leadId: "L1", note: "called", nextAction: "2020-01-01T09:00" }, flowDeps);
+    const kept = keptNote(keys);
+    expect(kept).toEqual({ note: "called", nextActionAt: "2020-01-01T02:00:00.000Z" });
+    answer = ok;
+    expect((await submitNote({ leadId: "L1", kept: kept! }, flowDeps)).kind).toBe("saved");
+    expect(sent[1]).toEqual(sent[0]);
+    expect(keptNote(keys)).toBeNull();
+  });
+
+  it("note_refusedEndedTime_namesTheCallBack", async () => {
+    const { flowDeps } = deps(http(400, "VALIDATION_FAILED", [{ field: "completedNextActionAt", message: "bad" }], "c-4"));
+    expect(await submitNote({ leadId: "L1", note: "a", nextAction: "", completedNextActionAt: ENDED }, flowDeps)).toEqual({
+      kind: "rejected",
+      nextAction: true,
+      correlationId: "c-4",
+    });
+  });
+});
+
+describe("keptNote", () => {
+  it.each([
+    undefined,
+    "called",
+    "null",
+    "[]",
+    "7",
+    "{}",
+    '{"note":7}',
+    '{"note":"a","nextActionAt":7}',
+    '{"note":"a","completedNextActionAt":null}',
+  ])("keptNote_unreadableText_isNone: %s", (text) => {
+    expect(keptNote({ sent: () => text })).toBeNull();
   });
 });

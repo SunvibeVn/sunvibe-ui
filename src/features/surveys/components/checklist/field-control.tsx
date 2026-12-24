@@ -8,7 +8,7 @@ import { Select } from "@/components/ui/select";
 
 import { afterEdit } from "../../lib/checklist/field-offers";
 import { fieldAnchor } from "../../lib/checklist/readiness-view";
-import { needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
+import { enteredBy, needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
 import { problemsUnder, unitPath } from "../../lib/checklist/unit-path";
 import { spaceIdOfKey } from "../../lib/checklist/units";
 import type { ChecklistProblems } from "../../schemas/checklist";
@@ -71,7 +71,7 @@ type FieldControlProps = {
 /**
  * One field of a group (survey-checklist spec 6.2): the state choice, the value input, the source choice for sourced
  * fields with "Owner said" date, receiver (from `leadStaff`, "Me" first, nothing preselected) and "How it reached you"
- * exactly when the user creates or changes a statement naming someone else (W16-45), the stored provenance and the
+ * when a statement naming someone else is new, changed or entered by the user (W16-45), the stored provenance and the
  * messages on its JSON paths.
  */
 export function FieldControl({
@@ -112,7 +112,7 @@ export function FieldControl({
   const stateLabel = (state: Wrapper["state"]) =>
     state === "UNKNOWN" && unconfirmed ? t("checklist.states.UNCONFIRMED") : t(`checklist.states.${state}`);
   const sources = sourced ? SOURCES[sourced].filter((source) => source !== "OWNER_FORM" || ownerFormAllowed) : [];
-  const relayNeeded = needsRelayBasis(stored, unit, userId);
+  const relayNeeded = needsRelayBasis(stored, unit, userId, enteredBy(panel.metas.get(unitKey), userId));
   const receiverError = error("receivedByUserId") ?? (relayNeeded ? undefined : error("relayBasis", "text", 500));
   const options = receiverOptions(view.leadStaff ?? [], userId);
 

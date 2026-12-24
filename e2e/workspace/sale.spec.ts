@@ -16,6 +16,7 @@ import {
   hasSignInHint,
   closeConfirmDialog,
   entryActivity,
+  entryCallBack,
   entryStatus,
   header,
   historyPath,
@@ -56,7 +57,7 @@ import {
 // reached by the login redirect, "/" is a public page and the L2 source is a plain HTTP fetch with no browser session);
 // intake POSTs 0. One serial describe, one signed-in page; the leads are opened by clicks.
 //
-// Fixtures: the file only adds notes to L4 (two typed, then over a hundred for the pages). The SALE spec runs BEFORE the
+// Fixtures: the file only adds notes to L4 (two typed, two that set and end a call-back, then over a hundred for the pages). The SALE spec runs BEFORE the
 // leader and admin specs (playwright.workspace.config.ts) because they close L3, L4 and L8 and assign L1 to this SALE,
 // which would change the leads this SALE sees. Run BOTH seeds again before every `npm run e2e:workspace`.
 
@@ -183,7 +184,7 @@ test.describe("SALE in the workspace", () => {
     expect(sent.filter((call) => isDetailCall(call)), "detail calls while the list is shown").toHaveLength(0);
   });
 
-  test("W11-27, W14-30 and W14-33: the table has the C-46 columns and never a next action, assignee, phone, email or address", async () => {
+  test("W11-27, W14-30 and W14-33: the table has the C-46 columns, L3 stands first with its overdue call-back, and never an assignee, phone, email or address", async () => {
     // The SALE sees exactly these eight open leads (L11 and L12 of the survey seed too); the others (L1, L5, L6,
     // L10) are not theirs.
     for (const lead of [2, 3, 4, 7, 8, 9, 11, 12].map(fixture.lead)) await expect(leadLink(page, lead)).toBeVisible();
@@ -206,19 +207,24 @@ test.describe("SALE in the workspace", () => {
     await expect(cell(row, COL.created)).toHaveText(TIME);
     await expect(cell(row, COL.lastUpdate)).toHaveText(TIME);
     await expect(cell(row, COL.action).getByRole("link")).toHaveText("View");
-    // L8 repeats the phone of L7: flagged. Every NOTE is the badge or a dash, nothing else.
+    // L8 repeats the phone of L7: flagged. Every NOTE is a call-back, the badge or a dash, nothing else.
     await expect(cell(leadRow(page, L8), COL.note)).toHaveText(T.possibleDuplicate);
     for (const note of await table.locator("tbody tr").locator("td:nth-child(9)").allInnerTexts()) {
-      expect([T.possibleDuplicate, T.noNote], "a NOTE cell").toContain(note.trim());
+      const parts = note.split("\n").map((part) => part.trim()).filter((part) => part !== "");
+      const others = parts.filter((part) => !/^(Overdue call-back|Call back) \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/.test(part));
+      expect(parts.length, "a NOTE cell is never empty").toBeGreaterThan(0);
+      for (const part of others) expect([T.possibleDuplicate, T.noNote], "a NOTE cell").toContain(part);
     }
-    // C-47: L3's next action is in the past on an open lead; the list no longer shows it or flags it.
-    await expect(leadRow(page, L3)).not.toContainText(T.overdue);
+    // DS-1 and DS-13: the call-back of L3 has passed, so L3 stands first and says so.
+    const first = table.locator("tbody tr").first();
+    await expect(first.getByRole("link", { name: `View ${L3.code}`, exact: true })).toBeVisible();
+    await expect(cell(first, COL.note)).toContainText(T.overdueCallBack);
 
     const shown = await table.innerText();
     expect(shown).not.toMatch(/912\d{6}|\+84|@example\.com|Võ Văn Kiệt|Nguyễn Văn Linh|Bạch Đằng|Hoàng Sa/);
     expect(shown).not.toContain(fixture.sale.name);
     expect(shown).not.toContain(fixture.leader.name);
-    expect(shown).not.toMatch(/Next action|Assignee|Overdue/);
+    expect(shown).not.toMatch(/Next action|Assignee/);
 
     // At least 1200px wide, scrolling sideways inside its box; the page itself does not scroll sideways.
     const widths = await table.evaluate((element) => {
@@ -452,9 +458,10 @@ test.describe("SALE in the workspace", () => {
     await expect(contact).toContainText("hanh.e2e@example.com");
     await expect(contact.getByRole("button", { name: T.copyPhone, exact: true })).toBeVisible();
     await expect(contact.getByRole("button", { name: T.copyEmail, exact: true })).toBeVisible();
-    // D-2: the lead block shows no next action (not even L3's past one) and has no status button.
+    // DS-4: the lead block shows L3's passed call-back and says that it is overdue; D-2: it has no status button.
     await expect(detailHeader(page)).toContainText(T.status.CONTACTED);
-    await expect(detailHeader(page)).not.toContainText(/Next action|Overdue/);
+    await expect(detailHeader(page)).toContainText(T.callBack);
+    await expect(detailHeader(page).getByText(T.overdue, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Change status" })).toHaveCount(0);
 
     // The note goes to L4 (ON_HOLD), so L3 stays as seeded for the later specs.
@@ -469,7 +476,8 @@ test.describe("SALE in the workspace", () => {
     await expect(cell(newRow, HCOL.pic)).toHaveText(fixture.sale.name);
     await expect(cell(newRow, HCOL.pic).locator("input, select")).toHaveCount(0);
     await expect(history.locator("select option:checked")).toHaveText(T.keepStatus(T.status.ON_HOLD));
-    await expect(history.getByRole("textbox", { name: "Next action" })).toHaveCount(0);
+    // L4 has no call-back: the optional field is empty.
+    await expect(entryCallBack(page)).toHaveValue("");
 
     // An empty activity is refused before any call.
     await saveEntry(page);
@@ -506,6 +514,49 @@ test.describe("SALE in the workspace", () => {
     await expectListPage(page);
     await expect(cell(leadRow(page, L4), COL.lastUpdate)).toHaveText(noteTime as string);
     await expect(cell(leadRow(page, L4), COL.created)).toHaveText(TIME);
+  });
+
+  test("DS-1, DS-4 and DS-6: a call-back for tomorrow is set on L4 with a note, shown, and ended with the next note", async () => {
+    await openLead(page, L4);
+    const history = historySection(page);
+    // Tomorrow 09:00 in Vietnam, whatever the zone of the machine; Vietnam has no summer time.
+    const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" })
+      .format(new Date(Date.now() + 24 * 60 * 60 * 1000))
+      .split("-");
+    const time = `${day}/${month}/${year} 09:00`;
+
+    await openEntry(page);
+    const asked = uniqueText("call L4 tomorrow");
+    await entryActivity(page).fill(asked);
+    await entryCallBack(page).fill(`${year}-${month}-${day}T09:00`);
+    await saveEntry(page);
+    await expect(history.getByText(T.entrySaved)).toBeVisible();
+    await expect(history.locator("tbody tr").filter({ hasText: asked })).toContainText(T.callBackSet(time));
+    await expect(detailHeader(page)).toContainText(time);
+    await expect(detailHeader(page)).not.toContainText(T.overdue);
+
+    // The list names it; a call-back ahead does not move the lead: L3 still stands first.
+    await page.getByRole("link", { name: T.back }).click();
+    await expectListPage(page);
+    await expect(cell(leadRow(page, L4), COL.note)).toContainText(T.callBackAt(time));
+    const first = page.getByRole("table", { name: T.listCaption }).locator("tbody tr").first();
+    await expect(first.getByRole("link", { name: `View ${L3.code}`, exact: true })).toBeVisible();
+
+    // The field holds the time; emptied, the next note ends the call-back.
+    await openLead(page, L4);
+    await openEntry(page);
+    await expect(entryCallBack(page)).toHaveValue(`${year}-${month}-${day}T09:00`);
+    const reached = uniqueText("reached the owner of L4");
+    await entryActivity(page).fill(reached);
+    await entryCallBack(page).fill("");
+    await saveEntry(page);
+    await expect(history.getByText(T.entrySaved)).toBeVisible();
+    await expect(history.locator("tbody tr").filter({ hasText: reached })).toContainText(T.callBackDone(time));
+    await expect(detailHeader(page).getByText(T.callBack, { exact: true })).toHaveCount(0);
+
+    await page.getByRole("link", { name: T.back }).click();
+    await expectListPage(page);
+    await expect(cell(leadRow(page, L4), COL.note)).toHaveText(T.noNote);
   });
 
   test("SV-055: a History of more than two pages opens with the newest 50 entries and loads the rest without a gap or a repeat", async () => {

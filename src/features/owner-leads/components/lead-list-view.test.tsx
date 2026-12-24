@@ -334,6 +334,31 @@ describe("LeadListView when its tab is shown again (SV-200)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // acquisition-owner-lead-queue-ui DS-13: judged with the time the rows were read, so a mark and its place agree.
+  it("list_rowsKeptAfterAFailedRead_keepTheirMark", async () => {
+    const readAt = Date.parse("2026-11-05T01:59:00Z");
+    const now = vi.spyOn(Date, "now").mockReturnValue(readAt);
+    const dueSoon = (): ApiResult<LeadPage> => ({
+      ok: true,
+      status: 200,
+      replayed: false,
+      data: { items: [{ ...ROWS[0], nextActionAt: "2026-11-05T02:00:00Z" }], page: 0, size: 20, totalElements: 1 },
+    });
+    vi.mocked(listLeads).mockImplementation(async () => dueSoon());
+    await openList();
+    expect(screen.getAllByText("Call back 05/11/2026 09:00").length).toBeGreaterThan(0);
+
+    now.mockReturnValue(readAt + 120_000);
+    vi.mocked(listLeads).mockResolvedValueOnce({ ok: false, kind: "network" });
+    await comeBack();
+    expect(listLeads).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("Call back 05/11/2026 09:00").length).toBeGreaterThan(0);
+    expect(screen.queryAllByText(/^Overdue call-back/)).toEqual([]);
+
+    await comeBack();
+    expect(screen.getAllByText("Overdue call-back 05/11/2026 09:00").length).toBeGreaterThan(0);
+  });
+
   it("a 403 takes the rows away", async () => {
     await openList();
     vi.mocked(listLeads).mockResolvedValue({ ok: false, kind: "http", status: 403, code: "ACCESS_DENIED", fieldErrors: [] });

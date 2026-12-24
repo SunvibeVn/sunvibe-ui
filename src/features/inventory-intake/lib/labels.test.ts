@@ -34,6 +34,7 @@ describe("intake labels", () => {
       "EVIDENCE_HELD",
       "OWNER_NOT_CONFIRMED",
       "OWNER_NOT_ELIGIBLE",
+      "OWNER_RECHECK_REQUIRED",
       "RESTRICTED",
       "DUPLICATE",
       "REJECTED",

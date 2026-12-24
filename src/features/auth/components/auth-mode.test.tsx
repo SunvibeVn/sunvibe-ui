@@ -27,6 +27,23 @@ describe("AuthPanelCopy", () => {
   });
 });
 
+// SV-383: the copy leaves room for the floating switch, and only where one stands. The distance itself: authSwitch_clearOfThePanelCopy.
+describe("AuthPanelCopy beside the switch", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ["/login", "true", true],
+    ["/sign-up/verify", "true", true],
+    ["/forgot-password", "true", false],
+    ["/login", "false", false],
+  ])("authPanelCopy_roomForTheSwitch: %s, sign-up open %s", (pathname, open, room) => {
+    vi.stubEnv("NEXT_PUBLIC_AUTH_SIGNUP_OPEN", open);
+    route.pathname = pathname;
+    const { container } = render(<AuthPanelCopy />);
+    expect((container.firstElementChild as HTMLElement).classList.contains("lg:pr-5")).toBe(room);
+  });
+});
+
 // The toggle while sign-up is open (SV-140 pin): both links on every log-in and sign-up page, the current one marked.
 describe("AuthModeSwitch", () => {
   it.each([

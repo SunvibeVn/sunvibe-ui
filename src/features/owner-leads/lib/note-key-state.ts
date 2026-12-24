@@ -7,6 +7,8 @@ export type NoteKeys = {
   keyFor(text: string): string;
   /** The key kept now, if any. */
   held(): string | undefined;
+  /** The text the key kept now was made for: the entry that went out and has no answer yet. */
+  sent(): string | undefined;
   /**
    * Forgets the key: the note was saved, the server refused the key, or the person changed or gave up the text. The same
    * words typed again later are another note ("called, no answer" twice), and an old key would get the first one back.
@@ -37,6 +39,7 @@ export function createNoteKeys(
       return key;
     },
     held,
+    sent: () => kept()?.[1],
     drop: (key) => {
       if (key === undefined || key === held()) drafts.clear(place);
     },

@@ -212,6 +212,26 @@ html[data-workspace-bar] {
   }
 }
 
+/* A very low window (400% zoom, a small phone on its side): the bars that stick to the top and the bottom would cover
+   nearly all of it, and every focus with it (SV-422). They scroll with the page there. `relative`, not `static`: a menu
+   opens from its bar. A column pinned to the side stays. */
+@media (height <= 20rem) {
+  .sticky:not(.right-0) {
+    position: relative;
+    inset: auto;
+  }
+
+  html,
+  html:has([data-site-header]),
+  html:has([data-test-environment-notice]),
+  html[data-workspace-bar],
+  html[data-checklist-groups] {
+    scroll-padding-block: 0.5rem;
+    /* The room a checklist's fields leave for their save bar (group-panel.tsx). */
+    --save-bar: 0.5rem;
+  }
+}
+
 body {
   background: var(--color-surface);
   color: var(--color-ink);

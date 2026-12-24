@@ -52,6 +52,7 @@ function controller(overrides: Partial<ChecklistController> = {}): ChecklistCont
     locks: NO_LOCKS,
     earlier: null,
     notKept: {},
+    addNotKept: noop,
     clearNotKept: noop,
     message: null,
     turn: turnOf({ ...key, view }),
