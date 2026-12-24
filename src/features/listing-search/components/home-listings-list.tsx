@@ -1,17 +1,16 @@
-import { headers } from "next/headers";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
 import { buttonClass } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
-import { publicEnv } from "@/config/public-env";
 import type { ListingDetailTranslate } from "@/features/listing-detail";
 
-import { decideHomeListings } from "../lib/home-listings-flow";
-import { LAST_HOME_PAGE, homePageHref, homeRetryHref, parseHomePage } from "../lib/home-listings-state";
+import { appliedHomeSearch } from "../lib/home-area-model";
+import { LAST_HOME_PAGE, homeRetryHref } from "../lib/home-listings-state";
+import { HOME_LISTINGS_ID, type HomeSearch, homeHref, parseHomeSearch } from "../lib/home-search-state";
+import { loadHomeCatalog, loadHomeListings } from "../lib/home-search.server";
 import { listingCardModel } from "../lib/listing-card-model";
-import { SEARCH_PATH } from "../lib/search-state";
-import { readPublicListings } from "../services/public-listings-api";
+import { SEARCH_PATH, queryTextOf } from "../lib/search-state";
 import type { ListingSearchTranslate, PublicListingCard } from "../types";
 
 import { ListingResultCard } from "./listing-result-card";
@@ -69,30 +68,36 @@ function Failed({ s, searchParams }: { s: ListingSearchTranslate; searchParams: 
   );
 }
 
+/** The address of a page of the applied search, with the block's fragment, for a link that may open in a new tab (BR-15). */
+function pageHref(applied: HomeSearch, page: number): string {
+  return `${homeHref({ ...applied, page })}#${HOME_LISTINGS_ID}`;
+}
+
 /**
- * The block's content under its title (listing-search E07-S13 spec E07S13-D2, D4, section 5): it awaits the address and
- * the request's headers, reads the page once on the server, and shows the cards, the empty or past-end sentence, or the
- * failure. It never throws, so the home page answers 200 whatever the read gives.
+ * The block's content under its title (listing-search E07-S13 spec E07S13-D2, D4, section 5; E07-S9 spec 3.1, 3.5): it
+ * awaits the address, takes the home page's one load of the request (the catalog and the list with the applied search,
+ * home-search.server.ts), and shows the cards, the empty or past-end sentence, or the failure. Its links keep the
+ * applied search. It never throws, so the home page answers 200 whatever the reads give.
  */
 export async function HomeListingsList({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
-  const requestHeaders = await headers();
-  const state = await decideHomeListings({
-    enabled: publicEnv.listingPublicReadEnabled,
-    page: parseHomePage(query.page),
-    read: (page) => readPublicListings(page, requestHeaders),
-  });
+  const queryText = queryTextOf(query);
+  const state = await loadHomeListings(queryText);
   if (state.kind === "off") return null;
   const s: ListingSearchTranslate = await getTranslations("ListingSearch");
 
   if (state.kind === "failed") return <Failed s={s} searchParams={query} />;
   if (state.kind === "empty") return <p className={STATE}>{s("home.empty")}</p>;
+  // Any state but the failure was decided over a read catalog: the same one of the request, here for the links.
+  const catalog = await loadHomeCatalog();
+  if (catalog.kind !== "ok") return <Failed s={s} searchParams={query} />;
+  const applied = appliedHomeSearch(parseHomeSearch(queryText), catalog.catalog);
   if (state.kind === "past-end") {
     return (
       <div className="mt-4">
         <p className={COUNT_LINE}>{countLine(s, state.count, state.countCapped)}</p>
         <p className={STATE}>{s("home.pastEnd")}</p>
-        <Link href={homePageHref(1)} prefetch={false} className={`mt-4 ${buttonClass({ variant: "secondary" })}`}>
+        <Link href={pageHref(applied, 1)} prefetch={false} className={`mt-4 ${buttonClass({ variant: "secondary" })}`}>
           {s("home.firstPage")}
         </Link>
       </div>
@@ -118,7 +123,7 @@ export async function HomeListingsList({ searchParams }: { searchParams: Promise
           <Pagination
             page={page}
             totalPages={totalPages}
-            hrefFor={homePageHref}
+            hrefFor={(number) => pageHref(applied, number)}
             label={s("home.pages")}
             summary={s("home.pageSummary", { page, total: totalPages })}
             previousLabel={s("home.previous")}

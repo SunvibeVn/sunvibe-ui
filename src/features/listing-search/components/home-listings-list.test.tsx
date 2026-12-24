@@ -1,7 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The edges are replaced: the web switch, the request's headers, the server translator (the vi messages) and the read.
+// The edges are replaced: the web switch, the request's headers, the server translator (the vi messages), the list read
+// and the two catalog reads of the home page's one load (listing-search E07-S9 spec 3.5).
 const { flag } = vi.hoisted(() => ({ flag: { enabled: true } }));
 
 vi.mock("@/config/public-env", () => ({
@@ -19,7 +20,8 @@ vi.mock("next-intl/server", async () => {
     getTranslations: async (namespace: "ListingSearch") => createTranslator({ locale: "vi", messages, namespace }),
   };
 });
-vi.mock("../services/public-listings-api", () => ({ readPublicListings: vi.fn() }));
+vi.mock("../services/public-listings-api", () => ({ readPublicListingSearch: vi.fn() }));
+vi.mock("../services/place-catalog-api", () => ({ readProvinces: vi.fn(), readProvinceWards: vi.fn() }));
 // next/link as it is, with the props of each link recorded, so a test can read `prefetch` (E07S13-D4).
 const { linkProps } = vi.hoisted(() => ({ linkProps: [] as Record<string, unknown>[] }));
 vi.mock("next/link", async (importOriginal) => {
@@ -33,7 +35,9 @@ vi.mock("next/link", async (importOriginal) => {
 });
 
 import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
-import { readPublicListings } from "../services/public-listings-api";
+import { DA_NANG, HAI_CHAU, HOA_VANG, SON_TRA } from "../lib/search-place.test-support";
+import { readProvinceWards, readProvinces } from "../services/place-catalog-api";
+import { readPublicListingSearch } from "../services/public-listings-api";
 import type { PublicListingCard, PublicListingsResult } from "../types";
 
 import { HomeListingsList } from "./home-listings-list";
@@ -51,7 +55,7 @@ const CAP_NOTE = "Chỉ xem được 1.000 tin đầu ở đây.";
 const ok = (list: ReturnType<typeof listOf>): PublicListingsResult => ({ kind: "ok", list });
 
 async function show(query: Query, result: PublicListingsResult) {
-  vi.mocked(readPublicListings).mockResolvedValue(result);
+  vi.mocked(readPublicListingSearch).mockResolvedValue(result);
   return render(await HomeListingsList({ searchParams: Promise.resolve(query) }));
 }
 
@@ -84,7 +88,10 @@ function occurrences(container: HTMLElement, text: string): number {
 describe("HomeListingsList", () => {
   beforeEach(() => {
     flag.enabled = true;
-    vi.mocked(readPublicListings).mockReset();
+    vi.mocked(readPublicListingSearch).mockReset();
+    // The one province of every database today, with its wards (spec 7.8).
+    vi.mocked(readProvinces).mockReset().mockResolvedValue({ kind: "ok", items: [DA_NANG] });
+    vi.mocked(readProvinceWards).mockReset().mockResolvedValue({ kind: "ok", items: [HAI_CHAU, SON_TRA, HOA_VANG] });
   });
 
   it("homeListingsList_shown_countGridPagerCapInOrder", async () => {
@@ -104,7 +111,7 @@ describe("HomeListingsList", () => {
     expect(screen.getByRole("link", { name: "Trang trước" }).getAttribute("href")).toBe("/?page=49#home-listings");
     exact("Trang 50/50");
     expect(container.querySelector("[aria-disabled]")).toBeNull();
-    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[50, expect.any(Headers)]]);
+    expect(vi.mocked(readPublicListingSearch).mock.calls).toEqual([[{ page: 50 }, expect.any(Headers)]]);
   });
 
   it("homeListingsList_countLines_bothForms", async () => {
@@ -131,7 +138,7 @@ describe("HomeListingsList", () => {
     expect(screen.getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe("/?page=2#home-listings");
     exact("Trang 1/3");
     expect(container.querySelector("[aria-disabled]")).toBeNull();
-    expect(vi.mocked(readPublicListings).mock.calls[0][0]).toBe(1);
+    expect(vi.mocked(readPublicListingSearch).mock.calls[0][0]).toEqual({ page: 1 });
   });
 
   it("homeListingsList_empty_emptySentence", async () => {
@@ -260,19 +267,37 @@ describe("HomeListingsList", () => {
     }
   });
 
-  // spec 3.7 (US-11 AC-9, E-21): the home form's place and order in the home address change nothing in the block.
-  it("homeListingsList_formParams_readPageOnly", async () => {
+  // listing-search E07-S9 spec 3.1, 3.5 (BR-20 reverses E07-S8's "the form's parameters change nothing"; E-21, E-27): the
+  // home address's search is read as applied; an unknown ward and the old search card's four parameters are not.
+  it("homeListingsList_addressSearch_readAsApplied", async () => {
     const result = ok(listOf(cards(20), { count: 57, hasNext: true }));
-    const plain = await show({ page: "2" }, result);
-    const plainHtml = plain.container.innerHTML;
-    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[2, expect.any(Headers)]]);
-    plain.unmount();
-    vi.mocked(readPublicListings).mockReset();
+    await show(
+      {
+        page: "2",
+        ward: ["99999", "20242"],
+        "rent-from": "5000000",
+        "rent-to": "7999999",
+        sort: "rent-asc",
+        type: "APARTMENT",
+        area: "48",
+        minPrice: "1000000",
+        maxPrice: "9000000",
+      },
+      result,
+    );
 
-    const withForm = await show({ page: "2", province: "48", ward: ["20194", "20242"], sort: "rent-asc" }, result);
+    expect(vi.mocked(readPublicListingSearch).mock.calls).toEqual([
+      [{ page: 2, province: "48", ward: ["20242"], rentFrom: 5_000_000, rentTo: 7_999_999, sort: "RENT_ASC" }, expect.any(Headers)],
+    ]);
+    // The pager's addresses keep the applied search and nothing else.
+    expect(screen.getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe(
+      "/?ward=20242&rent-from=5000000&rent-to=7999999&sort=rent-asc&page=3#home-listings",
+    );
+    vi.mocked(readPublicListingSearch).mockReset();
 
-    expect(vi.mocked(readPublicListings).mock.calls).toEqual([[2, expect.any(Headers)]]);
-    expect(withForm.container.innerHTML).toBe(plainHtml);
+    await show({ page: "2", ward: "99999", type: "APARTMENT", area: "48", minPrice: "1000000", maxPrice: "9000000" }, result);
+
+    expect(vi.mocked(readPublicListingSearch).mock.calls).toEqual([[{ page: 2 }, expect.any(Headers)]]);
   });
 
   it("homeListingsList_noStructuredData", async () => {
@@ -287,7 +312,9 @@ describe("HomeListingsList", () => {
     const { container } = await show({ page: "2" }, ok(listOf(cards(3))));
 
     expect(container.innerHTML).toBe("");
-    expect(readPublicListings).not.toHaveBeenCalled();
+    expect(readPublicListingSearch).not.toHaveBeenCalled();
+    expect(readProvinces).not.toHaveBeenCalled();
+    expect(readProvinceWards).not.toHaveBeenCalled();
   });
 
   it("homeListingsList_numberedPaginationNoPrefetch", async () => {

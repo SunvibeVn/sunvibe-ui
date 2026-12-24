@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
 
-import { readPublicListingSearch, readPublicListings } from "./public-listings-api";
+import { readPublicListingSearch } from "./public-listings-api";
 
-// The home list's read on the web server (listing-search E07-S13 spec section 5, E07S13-D4, D15; AC-1, AC-6, AC-11):
+// The list read on the web server (listing-search E07-S13 spec section 5, E07S13-D4, D15; AC-1, AC-6, AC-11):
 // anonymous, with the host's key and the visitor's IP where configured, never throwing, and every answer it cannot use
-// read as one failure. createPublicClient calls globalThis.fetch when it runs, so the stub of fetch is the API.
+// read as one failure. createPublicClient calls globalThis.fetch when it runs, so the stub of fetch is the API. The
+// home page's former read of a page alone is asked as `readPublicListingSearch({ page })`, the one read of both pages
+// (listing-search E07-S9 spec 6.1, U10).
 const KEY = "test-key-0000000000000000000000000000";
 
 function json(status: number, body: unknown) {
@@ -34,7 +36,7 @@ const visitorRequest = (extra: Record<string, string> = {}) =>
     ...extra,
   });
 
-describe("readPublicListings", () => {
+describe("readPublicListingSearch, a page alone", () => {
   beforeEach(() => {
     vi.stubEnv("API_BASE_URL", "http://api.test:9000");
     vi.stubEnv("LISTING_READ_SERVICE_KEY", undefined);
@@ -53,7 +55,7 @@ describe("readPublicListings", () => {
     vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", "x-real-ip");
     const requests = answer(() => json(200, listOf(cards(3))));
 
-    await readPublicListings(3, visitorRequest({ "x-real-ip": "198.51.100.23" }));
+    await readPublicListingSearch({ page: 3 }, visitorRequest({ "x-real-ip": "198.51.100.23" }));
 
     expect(requests).toHaveLength(1);
     const [request] = requests;
@@ -66,7 +68,7 @@ describe("readPublicListings", () => {
     expect(request.headers.get("X-Sunvibe-Visitor-Ip")).toBe("198.51.100.23");
 
     vi.stubEnv("LISTING_READ_SERVICE_KEY", undefined);
-    await readPublicListings(1, visitorRequest({ "x-real-ip": "198.51.100.23" }));
+    await readPublicListingSearch({ page: 1 }, visitorRequest({ "x-real-ip": "198.51.100.23" }));
 
     expect(requests).toHaveLength(2);
     expect(requests[1].url).toBe("http://api.test:9000/api/v1/public/listings?page=1");
@@ -77,9 +79,9 @@ describe("readPublicListings", () => {
   it("readPublicListings_baseUrl_readAtCallTime", async () => {
     const requests = answer(() => json(200, listOf(cards(1))));
 
-    await readPublicListings(1, visitorRequest());
+    await readPublicListingSearch({ page: 1 }, visitorRequest());
     vi.stubEnv("API_BASE_URL", "http://other.test:9100");
-    await readPublicListings(1, visitorRequest());
+    await readPublicListingSearch({ page: 1 }, visitorRequest());
 
     expect(requests.map((request) => new URL(request.url).origin)).toEqual([
       "http://api.test:9000",
@@ -91,7 +93,7 @@ describe("readPublicListings", () => {
     vi.stubEnv("API_BASE_URL", "");
     vi.resetModules();
     const loaded = await import("./public-listings-api");
-    await expect(loaded.readPublicListings(1, visitorRequest())).resolves.toEqual({ kind: "failed" });
+    await expect(loaded.readPublicListingSearch({ page: 1 }, visitorRequest())).resolves.toEqual({ kind: "failed" });
     expect(requests).toHaveLength(2);
   });
 
@@ -101,7 +103,7 @@ describe("readPublicListings", () => {
       vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", source);
       const requests = answer(() => json(200, listOf(cards(1))));
 
-      await readPublicListings(1, visitorRequest());
+      await readPublicListingSearch({ page: 1 }, visitorRequest());
 
       const sent = [...requests[0].headers.entries()];
       expect(sent.filter(([name]) => name === "x-forwarded-for"), String(source)).toEqual([]);
@@ -123,7 +125,7 @@ describe("readPublicListings", () => {
     for (const [name, page, list] of usable) {
       answer(() => json(200, list));
 
-      await expect(readPublicListings(page, visitorRequest()), name).resolves.toEqual({ kind: "ok", list });
+      await expect(readPublicListingSearch({ page }, visitorRequest()), name).resolves.toEqual({ kind: "ok", list });
     }
   });
 
@@ -147,7 +149,7 @@ describe("readPublicListings", () => {
     for (const [name, page, body] of unusable) {
       answer(() => json(200, body));
 
-      await expect(readPublicListings(page, visitorRequest()), name).resolves.toEqual({ kind: "failed" });
+      await expect(readPublicListingSearch({ page }, visitorRequest()), name).resolves.toEqual({ kind: "failed" });
     }
   });
 
@@ -177,7 +179,7 @@ describe("readPublicListings", () => {
     for (const [name, respond] of failures) {
       answer(respond);
 
-      const result = await readPublicListings(1, visitorRequest({ "x-real-ip": "198.51.100.23" }));
+      const result = await readPublicListingSearch({ page: 1 }, visitorRequest({ "x-real-ip": "198.51.100.23" }));
 
       expect(result, name).toEqual({ kind: "failed" });
       expect(JSON.stringify(result), name).not.toContain(KEY);
@@ -195,7 +197,7 @@ describe("readPublicListings", () => {
     );
 
     let settled = false;
-    const outcome = readPublicListings(1, visitorRequest()).then((result) => {
+    const outcome = readPublicListingSearch({ page: 1 }, visitorRequest()).then((result) => {
       settled = true;
       return result;
     });
@@ -216,7 +218,7 @@ describe("readPublicListings", () => {
       () => new Response(null, { status: 307, headers: { Location: "http://elsewhere.test/api/v1/public/listings?page=2" } }),
     );
 
-    await expect(readPublicListings(1, visitorRequest())).resolves.toEqual({ kind: "failed" });
+    await expect(readPublicListingSearch({ page: 1 }, visitorRequest())).resolves.toEqual({ kind: "failed" });
 
     expect(requests).toHaveLength(1);
     expect(requests[0].redirect).toBe("manual");

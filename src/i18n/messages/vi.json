@@ -473,6 +473,7 @@
       "provinceEmpty": "Chọn tỉnh/thành",
       "ward": "Xã/phường",
       "wardEmpty": "Chọn xã/phường",
+      "areaProvince": "Cả {province}",
       "submit": "Tìm kiếm"
     },
     "notFound": {

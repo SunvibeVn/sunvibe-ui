@@ -786,6 +786,8 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         provinceEmpty: "Chọn tỉnh/thành",
         ward: "Xã/phường",
         wardEmpty: "Chọn xã/phường",
+        // listing-search E07-S9 spec 6.2 (BR-20): a whole province in "Khu vực", with two provinces or more.
+        areaProvince: "Cả {province}",
         submit: "Tìm kiếm",
       },
       // listing-search E07-S8 spec 6.2 (ASSUMPTION, BR-12's name for a link to the search page).
@@ -797,7 +799,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3);
+    expect(texts).toHaveLength(18 + 37 + 3 + 1);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );
