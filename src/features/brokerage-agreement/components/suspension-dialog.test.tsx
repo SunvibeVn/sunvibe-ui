@@ -98,6 +98,21 @@ describe("SuspensionDialog (brokerage-agreement E05-S8, S8-D6, UF-3)", () => {
     expect(props.onChanged).not.toHaveBeenCalled();
   });
 
+  it("suspensionDialog_noteOfTwoLines_sentAsOneAndKept: the note goes with one space for its line break; a refusal leaves the box as typed, and the box cuts no text (SV-326)", async () => {
+    vi.mocked(suspendAgreement).mockResolvedValueOnce({ ok: false, kind: "network" });
+    renderDialog();
+    fireEvent.change(reasonField(), { target: { value: "COMPLAINT" } });
+    fireEvent.change(noteField(), { target: { value: "Price differs.\nCall back." } });
+    fireEvent.click(suspendButton());
+
+    expect(await within(dialog()).findByRole("alert")).toBeTruthy();
+    expect(vi.mocked(suspendAgreement).mock.calls[0]?.[1]).toEqual({ reasonType: "COMPLAINT", note: "Price differs. Call back." });
+    expect(noteField().value).toBe("Price differs.\nCall back.");
+    // What the next press sends is what the dialog shows: React resets a form after its action.
+    expect(reasonField().value).toBe("COMPLAINT");
+    expect(noteField().hasAttribute("maxlength")).toBe(false);
+  });
+
   it("suspensionDialog_keepIt_noRequest: Keep it closes with no request; a blank note goes as null", async () => {
     const props = renderDialog();
     fireEvent.click(keepButton());

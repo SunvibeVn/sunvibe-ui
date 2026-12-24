@@ -51,6 +51,25 @@ describe("refuseActivation (brokerage-agreement E05-S6, S6-D4, E05S6-P9)", () =>
     });
   });
 
+  it("activationRefusalFlow_lineBreaks_sentAsOneSpace: a note of several lines goes as one; one over 500 characters as sent is refused before any request (SV-326)", async () => {
+    const { post } = await refuse(OK, `${"a".repeat(250)}\n\n\n${"a".repeat(249)}\n`);
+    expect(post).toHaveBeenCalledWith("A1", {
+      expectedDataVersion: 7,
+      versionNo: 2,
+      reasonType: "DOCUMENT_DIFFERS",
+      note: `${"a".repeat(250)} ${"a".repeat(249)}`,
+    });
+
+    const unsent = vi.fn(async () => OK);
+    const noteText = `${"a".repeat(250)}\n${"a".repeat(250)}`;
+    expect(
+      await refuseActivation("A1", { versionNo: 2, reasonType: "DOCUMENT_DIFFERS", noteText, dataVersion: 7 }, { refuseActivation: unsent }),
+    ).toEqual({ kind: "refused", reason: "noteTooLong" });
+    expect(unsent).not.toHaveBeenCalled();
+    // A blank one goes as null, so its length does not count.
+    expect((await refuse(OK, " ".repeat(600))).outcome).toEqual({ kind: "recorded" });
+  });
+
   it("activationRefusalFlow_refusals_byCode: each refusal is read by its status, code and field, never by message", async () => {
     expect((await refuse(http(403, "AGREEMENT_ACTIVATOR_NOT_INDEPENDENT"))).outcome).toEqual({ kind: "refused", reason: "notIndependent" });
     expect((await refuse(http(409, "AGREEMENT_NOT_AWAITING_ACTIVATION"))).outcome).toEqual({ kind: "refused", reason: "reload" });

@@ -28,6 +28,12 @@ async function run(answer: ApiResult<undefined>) {
 }
 
 describe("releaseSuspension (brokerage-agreement E05-S8, S8-D6, S8-D12, E05S8-P13)", () => {
+  it("suspensionReleaseFlow_lineBreaks_sentAsOneSpace: a reason of several lines goes as one (SV-326)", async () => {
+    const post = vi.fn(async () => OK);
+    await releaseSuspension("A1", { reason: "Checked.\n\nPrice agreed.\n", dataVersion: 7 }, { releaseAgreementSuspension: post });
+    expect(post).toHaveBeenCalledWith("A1", { expectedDataVersion: 7, reason: "Checked. Price agreed." });
+  });
+
   it("suspensionReleaseFlow_outcomes_byStatusAndCode: the reason as typed with the page's data version; each answer read by status, code and field", async () => {
     expect(await run(OK)).toEqual({ kind: "done" });
     expect(await run(http(400, "VALIDATION_FAILED", { fields: ["reason"] }))).toEqual({ kind: "fields", fields: ["reason"] });
