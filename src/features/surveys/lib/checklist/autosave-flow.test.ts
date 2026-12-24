@@ -17,7 +17,7 @@ const RISK_2 = unitKey.hazard("H2");
 const LIST = unitKey.hazardList;
 const EGRESS = "safety/egress";
 const TOO_LONG = "x".repeat(1001);
-const NOW = { leaving: false, focused: false, refused: null };
+const NOW = { leaving: false, focused: false, codesLeft: new Map<string, string>(), refused: null };
 
 const risk = (hazardId: string, description = "Loose rail") => ({
   hazardId,
@@ -224,7 +224,8 @@ describe("a number in a text (survey-checklist AS-D2, base spec A-11)", () => {
     const key = unitKey.spaceField("terms", P1, "monthlyRent");
     expect(sentKeys(automaticPlan(at("terms", { [key]: rent }), NOW))).toEqual([key]);
     const space = { spaceId: P1, code: "0900 000 00", location: "Floor 1", description: null };
-    expect(sentKeys(automaticPlan(at("identification", { [unitKey.space(P1)]: space }), NOW))).toEqual([unitKey.space(P1)]);
+    const codesLeft = new Map([[unitKey.space(P1), "0900 000 00"]]);
+    expect(sentKeys(automaticPlan(at("identification", { [unitKey.space(P1)]: space }), { ...NOW, codesLeft }))).toEqual([unitKey.space(P1)]);
   });
 
   it("automatic_unfinishedNumberInARisk_holdsTheRiskListOnly", () => {
@@ -513,5 +514,83 @@ describe("an observation without an answer (survey-checklist BR-16, AS-D2)", () 
   it("pressed_observationTakenBack_asksForAnAnswer", () => {
     const plan = pressedPlan(at("safety", { [ACCESS]: plain("VALUE", { noneObserved: null, note: null }) }), null);
     expect(plan).toMatchObject({ kind: "invalid", problems: { "content.accessRestrictions.value.noneObserved": "required" } });
+  });
+});
+
+describe("codes of spaces that were stored earlier (survey-checklist US-1 AC-3, amendment SV-445)", () => {
+  const withCodes = (...codes: string[]) =>
+    stored((content) => codes.forEach((code, index) => Object.assign(content.identification.spaces?.[index] ?? {}, { code })));
+
+  it.each([
+    ["Toà A", "Tòa A"],
+    ["-", "01/2026/0101"],
+  ])("anotherGroup_isSavedWhateverTheStoredCodesAre: %j, %j", (one, two) => {
+    const group = at("dimensions", { [NOTE_1]: "Two rooms" }, { view: withCodes(one, two) });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "send" });
+    expect(sentKeys(automaticPlan(group, NOW))).toEqual([NOTE_1]);
+  });
+
+  it("aCode_isSentAsTyped: only the spaces around it go", () => {
+    const edits = { [unitKey.space(P2)]: { spaceId: P2, code: " Nhà  Đôi ", location: "Floor 2", description: null } };
+    const plan = pressedPlan(at("identification", edits), null);
+    expect(plan).toMatchObject({ kind: "send", save: { body: { content: { spaces: [{ code: "P1" }, { code: "Nhà  Đôi" }] } } } });
+  });
+});
+
+describe("the code rule and what was stored before it (amendment SV-445)", () => {
+  const view = stored((content) => {
+    Object.assign(content.identification.spaces?.[0] ?? {}, { code: "Toà A" });
+    Object.assign(content.identification.spaces?.[1] ?? {}, { code: "Tòa A" });
+  });
+  const space = (code: string) => ({ spaceId: P2, code, location: "Floor 2", description: null });
+
+  it("g1_waitsUntilAStoredCodeIsCorrected, by a press and by itself", () => {
+    const note = at("identification", { "identification/generalNote": "Seen twice" }, { view });
+    expect(pressedPlan(note, null)).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.code": "duplicate" } });
+    expect(automaticPlan(note, NOW)).toMatchObject({ save: null, held: { reason: "group" } });
+
+    const corrected = { "identification/generalNote": "Seen twice", [unitKey.space(P2)]: space("Tòa B") };
+    expect(pressedPlan(at("identification", corrected, { view }), null)).toMatchObject({ kind: "send" });
+  });
+
+  it("anEditOfTheFirstSpace_thatMakesTheStoredSecondOneTheDuplicate_holdsTheGroup", () => {
+    const first = { spaceId: P1, code: "p2", location: "Floor 1", description: null };
+    const group = at("identification", { "identification/generalNote": "Seen twice", [unitKey.space(P1)]: first });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.code": "duplicate" } });
+    expect(automaticPlan(group, NOW)).toMatchObject({ save: null, held: { reason: "group" } });
+  });
+
+  it("aNewCodeThatIsRefused_waitsAlone", () => {
+    const edits = { "identification/generalNote": "Seen twice", [unitKey.space(P2)]: space("p1") };
+    expect(sentKeys(automaticPlan(at("identification", edits), NOW))).toEqual(["identification/generalNote"]);
+    const number = { ...edits, [unitKey.space(P2)]: space("01/2026/0101") };
+    expect(sentKeys(automaticPlan(at("identification", number), NOW))).toEqual(["identification/generalNote"]);
+  });
+});
+
+describe("a code that is being typed (survey-checklist AS-D2, SV-445)", () => {
+  const SPACE = unitKey.space(P2);
+  const code = (value: string, location = "Floor") => ({ spaceId: P2, code: value, location, description: null });
+  const typed = (value: string, left: [string, string][] = [], leaving = false) =>
+    automaticPlan(at("identification", { [SPACE]: code(value) }), { ...NOW, leaving, codesLeft: new Map(left) });
+
+  it.each(["101 202 303", "1-0-1-2-0-2-3-0-3", "1012023031"])("nineDigitsOrMore_waitUntilTheFieldWasLeftWithThem: %s", (value) => {
+    const held = { save: null, held: { reason: "number", count: 1 } };
+    expect(typed(value)).toEqual(held);
+    expect(typed(value, [], true)).toEqual(held);
+    expect(typed(value, [[SPACE, `${value}4`]])).toEqual(held);
+    expect(typed(value, [[unitKey.space(P1), value]])).toEqual(held);
+    expect(sentKeys(typed(value, [[SPACE, value]]))).toEqual([SPACE]);
+  });
+
+  it.each(["0801-0805", "P101", "101 202 30"])("fewerDigits_goAsBefore: %s", (value) => {
+    expect(sentKeys(typed(value))).toEqual([SPACE]);
+  });
+
+  it("storedLongCode_doesNotHoldAnotherChangeOfItsSpace", () => {
+    const content = emptyContent("PARTS");
+    Object.assign(content.identification.spaces?.[1] ?? {}, { code: "101 202 303" });
+    const plan = automaticPlan(at("identification", { [SPACE]: code("101 202 303", "Attic") }, { view: viewOf(content) }), NOW);
+    expect(sentKeys(plan)).toEqual([SPACE]);
   });
 });

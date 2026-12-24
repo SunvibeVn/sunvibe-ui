@@ -44,8 +44,8 @@ describe("spaceCodeSchema (spec 4.6, Review Focus 5)", () => {
   });
 
   it("spaceCodeSchema_phoneNumber_refusedAsTheServerDoes", () => {
-    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("phone");
-    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("phone");
+    expect(first(spaceCodeSchema.safeParse("Phòng 0905123456"))).toBe("codePhone");
+    expect(first(spaceCodeSchema.safeParse("0905123456"))).toBe("codePhone");
   });
 
   it("spaceCodeSchema_length_isCountedAfterNfc", () => {
@@ -100,6 +100,14 @@ describe("checkGroupInput (spec 4.6 limits, A-11 phone rule; paths as the server
       problems("identification", {
         [unitKey.space(P1)]: { spaceId: P1, code: "Tầng trên", location: "x", description: null },
         [unitKey.space(P2)]: { spaceId: P2, code: "Tang tren", location: "y", description: null },
+      }),
+    ).toEqual({});
+  });
+
+  it("takes a date and a parcel number in the texts of a space (SV-445 is about its code only)", () => {
+    expect(
+      problems("identification", {
+        [unitKey.space(P1)]: { spaceId: P1, code: "P1", location: "Parcel 01/2026/0101", description: "Seen 01/02/2026 101 m from the gate" },
       }),
     ).toEqual({});
   });
