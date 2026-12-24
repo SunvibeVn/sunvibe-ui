@@ -19,7 +19,7 @@ export const HAI_CHAU: PublicWard = { code: "20194", name: "Hải Châu", type: 
 export const SON_TRA: PublicWard = { code: "20242", name: "Sơn Trà", type: "WARD" };
 export const HOA_VANG: PublicWard = { code: "20308", name: "Hòa Vang", type: "COMMUNE" };
 
-/** A search with no filter, the default order, page 1, unless overridden. */
+/** A search with no filter (no place, no rent), the default order, page 1, unless overridden. */
 export function appliedOf(overrides: Partial<AppliedSearch> = {}): AppliedSearch {
-  return { province: null, wards: [], order: "latest", page: 1, ...overrides };
+  return { province: null, wards: [], rentFrom: null, rentTo: null, order: "latest", page: 1, ...overrides };
 }

@@ -19,10 +19,15 @@ const HOA_VANG: PublicWard = { code: "20333", name: "Hòa Vang", type: "COMMUNE"
 
 describe("search-text", () => {
   it("searchTitle_provinceWardOrNeither_br8Forms", () => {
-    expect(searchTitle(DA_NANG, [], s, t)).toBe("Tin cho thuê dài hạn tại Đà Nẵng");
-    expect(searchTitle(DA_NANG, [HAI_CHAU], s, t)).toBe("Tin cho thuê dài hạn tại Phường Hải Châu, Đà Nẵng");
-    expect(searchTitle(DA_NANG, [HAI_CHAU, HOA_VANG], s, t)).toBe("Tin cho thuê dài hạn");
-    expect(searchTitle(null, [], s, t)).toBe("Tin cho thuê dài hạn");
+    expect(searchTitle(DA_NANG, [], false, s, t)).toBe("Tin cho thuê tại Đà Nẵng");
+    expect(searchTitle(DA_NANG, [HAI_CHAU], false, s, t)).toBe("Tin cho thuê tại Phường Hải Châu, Đà Nẵng");
+    expect(searchTitle(DA_NANG, [HAI_CHAU, HOA_VANG], false, s, t)).toBe("Tin cho thuê");
+    expect(searchTitle(null, [], false, s, t)).toBe("Tin cho thuê");
+    // listing-search E07-S9 spec 3.7 point 5 (BR-8): the place is the title only when it is the only filter, so any
+    // applied rent gives the main title.
+    expect(searchTitle(DA_NANG, [], true, s, t)).toBe("Tin cho thuê");
+    expect(searchTitle(DA_NANG, [HAI_CHAU], true, s, t)).toBe("Tin cho thuê");
+    expect(searchTitle(null, [], true, s, t)).toBe("Tin cho thuê");
   });
 
   it("searchTexts_orderNamesAndChipLabels", () => {

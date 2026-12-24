@@ -96,6 +96,39 @@ describe("search-filter-flow", () => {
     expect(navigate.mock.calls).toEqual([[`/rentals/long-term?province=48&${kept.map((code) => `ward=${code}`).join("&")}`]]);
   });
 
+  // listing-search E07-S9 spec 3.7 points 1 and 2 (E07S9-D6, P9): the typed amounts in the canonical address.
+  it("submitSearchFilter_typedRents_canonicalAddress", () => {
+    const navigate = vi.fn();
+
+    submitSearchFilter(
+      form([
+        ["province", "48"],
+        ["wardsProvince", "48"],
+        ["ward", "20194"],
+        ["rentFrom", "5.000.000"],
+        ["rentTo", "8000000"],
+        ["sort", "rent-asc"],
+      ]),
+      { navigate },
+    );
+    // A text that is no amount is left out; the other end stays.
+    submitSearchFilter(form([["province", ""], ["rentFrom", "5tr"], ["rentTo", " 2 000 000 "]]), { navigate });
+    // An inverted pair is sent as typed, so that the page says its sentence.
+    submitSearchFilter(form([["rentFrom", "9.000.000"], ["rentTo", "1.000.000"]]), { navigate });
+    // Empty fields, or fields that are absent: no rent.
+    submitSearchFilter(form([["rentFrom", ""], ["rentTo", ""]]), { navigate });
+    // A rent of 0 is a value.
+    submitSearchFilter(form([["rentFrom", "0"]]), { navigate });
+
+    expect(navigate.mock.calls).toEqual([
+      ["/rentals/long-term?province=48&ward=20194&rent-from=5000000&rent-to=8000000&sort=rent-asc"],
+      ["/rentals/long-term?rent-to=2000000"],
+      ["/rentals/long-term?rent-from=9000000&rent-to=1000000"],
+      ["/rentals/long-term"],
+      ["/rentals/long-term?rent-from=0"],
+    ]);
+  });
+
   it("submitHomeSearch_placeOrNothing_canonicalTarget", () => {
     const navigate = vi.fn();
 

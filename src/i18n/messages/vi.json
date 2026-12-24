@@ -434,9 +434,12 @@
       "confirmed": "Người cho thuê xác nhận còn trống ngày {date}"
     },
     "search": {
-      "title": "Tin cho thuê dài hạn",
-      "titleProvince": "Tin cho thuê dài hạn tại {province}",
-      "titleWard": "Tin cho thuê dài hạn tại {ward}, {province}",
+      "title": "Tin cho thuê",
+      "titleProvince": "Tin cho thuê tại {province}",
+      "titleWard": "Tin cho thuê tại {ward}, {province}",
+      "rentChipFrom": "Giá từ {from}",
+      "rentChipTo": "Giá đến {to}",
+      "rentChipBoth": "Giá từ {from} đến {to}",
       "pageTitle": "{title} | 43space",
       "trustLink": "43space kiểm tra những gì?",
       "sortLatest": "Ngày xác nhận gần nhất",

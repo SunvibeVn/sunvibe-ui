@@ -745,9 +745,13 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
       // listing-search E07-S8 spec 6.2: the search page (BR-3, BR-4, BR-5, BR-6, BR-8, BR-9, BR-10; ASSUMPTION texts of
       // E07S8-D13 from `filters` on).
       search: {
-        title: "Tin cho thuê dài hạn",
-        titleProvince: "Tin cho thuê dài hạn tại {province}",
-        titleWard: "Tin cho thuê dài hạn tại {ward}, {province}",
+        // listing-search E07-S9 spec 6.2 (BR-8): the titles, and the rent chip in its three forms.
+        title: "Tin cho thuê",
+        titleProvince: "Tin cho thuê tại {province}",
+        titleWard: "Tin cho thuê tại {ward}, {province}",
+        rentChipFrom: "Giá từ {from}",
+        rentChipTo: "Giá đến {to}",
+        rentChipBoth: "Giá từ {from} đến {to}",
         pageTitle: "{title} | 43space",
         trustLink: "43space kiểm tra những gì?",
         sortLatest: "Ngày xác nhận gần nhất",
@@ -793,7 +797,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37);
+    expect(texts).toHaveLength(18 + 37 + 3);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

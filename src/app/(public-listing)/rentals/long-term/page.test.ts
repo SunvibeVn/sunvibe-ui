@@ -69,16 +69,24 @@ function props(query: Query = QUERY): PageProps<"/rentals/long-term"> {
 
 const DA_NANG = { code: "48", name: "Đà Nẵng" };
 const HAI_CHAU = { code: "20194", name: "Hải Châu", type: "WARD" as const };
-const APPLIED = { province: DA_NANG, wards: [HAI_CHAU], order: "rent-asc" as const, page: 2 };
+const APPLIED = { province: DA_NANG, wards: [HAI_CHAU], rentFrom: null, rentTo: null, order: "rent-asc" as const, page: 2 };
 const SHOWN: Outcome = {
   kind: "shown",
   applied: APPLIED,
+  rentIgnored: false,
   provinces: [DA_NANG],
   provinceWards: [HAI_CHAU],
+  catalog: { provinces: [DA_NANG], wardsByProvince: new Map([["48", [HAI_CHAU]]]) },
   list: { cards: [], count: 25, countCapped: false, hasNext: false },
   totalPages: 2,
 };
-const EMPTY: Outcome = { kind: "empty", applied: { ...APPLIED, page: 1 }, provinces: [DA_NANG], provinceWards: [HAI_CHAU] };
+const EMPTY: Outcome = {
+  kind: "empty",
+  applied: { ...APPLIED, page: 1 },
+  rentIgnored: false,
+  provinces: [DA_NANG],
+  provinceWards: [HAI_CHAU],
+};
 
 describe("the long-term rental search route", () => {
   beforeEach(() => {
@@ -153,7 +161,7 @@ describe("the long-term rental search route", () => {
     // Shown: the same load as the page (one opening, one cache key), then the head of spec 3.5.
     vi.mocked(loadSearchPage).mockResolvedValue(SHOWN);
     await expect(generateMetadata(props())).resolves.toEqual({
-      title: { absolute: "Tin cho thuê dài hạn tại Phường Hải Châu, Đà Nẵng | 43space" },
+      title: { absolute: "Tin cho thuê tại Phường Hải Châu, Đà Nẵng | 43space" },
       alternates: { canonical: "/rentals/long-term?province=48&ward=20194&sort=rent-asc&page=2" },
       robots: { index: false, follow: true },
     });

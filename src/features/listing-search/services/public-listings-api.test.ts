@@ -243,15 +243,16 @@ describe("readPublicListingSearch", () => {
     const requests = answer(() => json(200, listOf(cards(3), { count: 23 })));
 
     await readPublicListingSearch(
-      { page: 2, province: "48", ward: ["20194", "20242"], sort: "RENT_ASC" },
+      { page: 2, province: "48", ward: ["20194", "20242"], rentFrom: 5_000_000, rentTo: 8_000_000, sort: "RENT_ASC" },
       visitorRequest({ "x-real-ip": "198.51.100.23" }),
     );
 
     expect(requests).toHaveLength(1);
     const [request] = requests;
     expect(request.method).toBe("GET");
+    // listing-search E07-S9 spec 4.1: the two rents as the list API names them.
     expect(request.url).toBe(
-      "http://api.test:9000/api/v1/public/listings?page=2&province=48&ward=20194&ward=20242&sort=RENT_ASC",
+      "http://api.test:9000/api/v1/public/listings?page=2&province=48&ward=20194&ward=20242&rentFrom=5000000&rentTo=8000000&sort=RENT_ASC",
     );
     expect(request.credentials).toBe("omit");
     expect(request.redirect).toBe("manual");
@@ -264,6 +265,9 @@ describe("readPublicListingSearch", () => {
     // Page 1 of no filter and the default order: `page` alone, as the home read sends it (S8-AC-39).
     await readPublicListingSearch({ page: 1 }, visitorRequest());
     expect(requests[1].url).toBe("http://api.test:9000/api/v1/public/listings?page=1");
+    // A rent of 0 is sent as a value.
+    await readPublicListingSearch({ page: 1, rentFrom: 0 }, visitorRequest());
+    expect(requests[2].url).toBe("http://api.test:9000/api/v1/public/listings?page=1&rentFrom=0");
   });
 
   it("readPublicListingSearch_unusableAnswers_failed", async () => {

@@ -1,4 +1,4 @@
-import { provinceCodeSchema, searchOrderSchema, wardCodesSchema } from "../schemas/search-filter.schema";
+import { provinceCodeSchema, searchOrderSchema, typedRentSchema, wardCodesSchema } from "../schemas/search-filter.schema";
 
 import { MAX_WARDS, type SearchOrder, searchHref } from "./search-state";
 
@@ -39,15 +39,23 @@ function orderOf(formData: FormData): SearchOrder {
   return parsed.success ? parsed.data : "latest";
 }
 
+/** A typed rent of the form, when the text is an amount (0 included); else none, left out of the address. */
+function rentOf(formData: FormData, name: "rentFrom" | "rentTo"): number | null {
+  const parsed = typedRentSchema.safeParse(textOf(formData, name));
+  return parsed.success ? parsed.data : null;
+}
+
 /**
  * The filter form and the order form of the search page: the chosen province; its checked wards, only when they are
  * the wards of that province (`wardsProvince`, the province whose wards the form shows: another province chosen drops
- * them); the order the form carries; page 1. It returns the form's state, always null.
+ * them); the two rents, each when it is an amount, an inverted pair as typed so that the page says its sentence
+ * (listing-search E07-S9 spec 3.7 point 2); the order the form carries; page 1. It returns the form's state, always null.
  */
 export function submitSearchFilter(formData: FormData, deps: NavigationDeps): null {
   const province = provinceOf(formData);
   const wards = province !== null && textOf(formData, "wardsProvince") === province ? wardsOf(formData) : [];
-  deps.navigate(searchHref({ province, wards, order: orderOf(formData), page: 1 }));
+  const [rentFrom, rentTo] = [rentOf(formData, "rentFrom"), rentOf(formData, "rentTo")];
+  deps.navigate(searchHref({ province, wards, rentFrom, rentTo, order: orderOf(formData), page: 1 }));
   return null;
 }
 

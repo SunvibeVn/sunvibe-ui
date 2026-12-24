@@ -44,11 +44,20 @@ const EMPTY_ALL = "Hiện chưa có tin cho thuê nào trên 43space.";
 const WARDS = [HOA_VANG, SON_TRA, HAI_CHAU];
 
 function shown(applied: AppliedSearch, list: PublicListingList = listOf(cards(20), { count: 57, hasNext: true }), totalPages = 3): Settled {
-  return { kind: "shown", applied, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [], list, totalPages };
+  return {
+    kind: "shown",
+    applied,
+    rentIgnored: false,
+    provinces: [DA_NANG, HA_NOI],
+    provinceWards: applied.province ? WARDS : [],
+    catalog: { provinces: [DA_NANG, HA_NOI], wardsByProvince: new Map([["48", WARDS]]) },
+    list,
+    totalPages,
+  };
 }
 
 function empty(applied: AppliedSearch): Settled {
-  return { kind: "empty", applied, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [] };
+  return { kind: "empty", applied, rentIgnored: false, provinces: [DA_NANG, HA_NOI], provinceWards: applied.province ? WARDS : [] };
 }
 
 /** The page body of one search, as the route renders it; given to `rerender`, the next search in the same page. */
@@ -160,10 +169,12 @@ describe("SearchPageSection", () => {
 
   it("searchPageSection_titleAndTrustLink", async () => {
     const cases: [AppliedSearch, string][] = [
-      [appliedOf(), "Tin cho thuê dài hạn"],
-      [appliedOf({ province: DA_NANG }), "Tin cho thuê dài hạn tại Đà Nẵng"],
-      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU] }), "Tin cho thuê dài hạn tại Phường Hải Châu, Đà Nẵng"],
-      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU, SON_TRA] }), "Tin cho thuê dài hạn"],
+      [appliedOf(), "Tin cho thuê"],
+      [appliedOf({ province: DA_NANG }), "Tin cho thuê tại Đà Nẵng"],
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU] }), "Tin cho thuê tại Phường Hải Châu, Đà Nẵng"],
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU, SON_TRA] }), "Tin cho thuê"],
+      // listing-search E07-S9 spec 3.7 point 5: with a rent the main title.
+      [appliedOf({ province: DA_NANG, wards: [HAI_CHAU], rentFrom: 5_000_000 }), "Tin cho thuê"],
     ];
     for (const [applied, title] of cases) {
       const { unmount } = await show(shown(applied));
@@ -209,7 +220,7 @@ describe("SearchPageSection", () => {
     expect(screen.queryByText(EMPTY_ALL)).toBeNull();
     expect(container.querySelector("nav")).toBeNull();
     expect(container.querySelector('a[href^="/properties/"]')).toBeNull();
-    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Tin cho thuê dài hạn tại Phường Sơn Trà, Đà Nẵng");
+    expect(screen.getByRole("heading", { level: 1 }).textContent?.trim()).toBe("Tin cho thuê tại Phường Sơn Trà, Đà Nẵng");
   });
 
   it("searchPageSection_emptyAll_countZeroOrderInUse", async () => {

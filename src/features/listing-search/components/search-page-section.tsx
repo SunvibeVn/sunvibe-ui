@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import type { ListingDetailTranslate } from "@/features/listing-detail";
 
 import type { SearchPageOutcome } from "../lib/search-page-flow";
+import { rentApplied } from "../lib/search-state";
 import { searchTitle } from "../lib/search-text";
 import type { ListingSearchTranslate } from "../types";
 
@@ -61,7 +62,7 @@ export async function SearchPageSection({
   return (
     <div className="mx-auto w-full max-w-site px-(--layout-gutter) py-6 tablet:py-8">
       <h1 className="font-serif text-xl leading-[1.3] font-normal tracking-[-0.02em] break-words text-ink tablet:text-section">
-        {searchTitle(applied.province, applied.wards, s, t)}
+        {searchTitle(applied.province, applied.wards, rentApplied(applied), s, t)}
       </h1>
       <p className="mt-1 text-meta">
         <Link
