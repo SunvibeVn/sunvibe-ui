@@ -32,11 +32,16 @@ function evidenceEnv(extra) {
   return env;
 }
 
+/** A run with an output folder of its own: the default is also that of e2e-environment.test.mjs, and Playwright empties it (SV-443). */
+const playwright = (...args) => [CLI, "test", "-c", CONFIG, "--output", join(temp, "output"), ...args];
+
 function run(extra = {}, args = []) {
-  const result = spawnSync(process.execPath, [CLI, "test", "-c", CONFIG, ...args], { cwd: ROOT, env: evidenceEnv(extra), encoding: "utf8" });
+  const result = spawnSync(process.execPath, playwright(...args), { cwd: ROOT, env: evidenceEnv(extra), encoding: "utf8" });
   const line = result.stdout.split(/\r?\n/).filter((text) => text.startsWith("E2E evidence: "));
-  assert.equal(line.length, 1, result.stdout + result.stderr);
-  return { status: result.status, line: line[0], metadata: JSON.parse(readFileSync(join(temp, "report.json"), "utf8")).config.metadata };
+  // For the message of a failed assertion: an error after the evidence line is not in that line (SV-443).
+  const said = `Playwright ended with ${result.status ?? result.signal}:\n${result.stdout}${result.stderr}`;
+  assert.equal(line.length, 1, said);
+  return { status: result.status, said, line: line[0], metadata: JSON.parse(readFileSync(join(temp, "report.json"), "utf8")).config.metadata };
 }
 
 before(() => {
@@ -52,9 +57,9 @@ before(() => {
 after(() => rmSync(temp, { recursive: true, force: true }));
 
 test("the line names both commits, the command and the counts; the report holds the commits", () => {
-  const { status, line, metadata } = run();
+  const { status, said, line, metadata } = run();
   const ui = git(ROOT, "rev-parse", "HEAD");
-  assert.equal(status, 0);
+  assert.equal(status, 0, said);
   assert.match(line, new RegExp(`UI ${ui}\\b`));
   assert.match(line, new RegExp(`server checkout ${head} \\(clean\\)`));
   assert.match(line, /playwright test -c .*playwright\.config\.ts/);
@@ -66,21 +71,21 @@ test("the line names both commits, the command and the counts; the report holds 
 test("a filtered run shows its filter, and a failed one its failures", () => {
   assert.match(run({}, ["--grep", "passes"]).line, /--grep passes .*1 passed, 0 failed, 0 flaky, 0 skipped/);
   const failed = run({ FIXTURE_FAILS: "1" });
-  assert.equal(failed.status, 1);
+  assert.equal(failed.status, 1, failed.said);
   assert.match(failed.line, /\| FAILED: 1 passed, 1 failed, 0 flaky, 1 skipped$/);
 });
 
 test("a run that failed outside its tests, or ran out of time, does not read as a pass", () => {
   const teardown = run({ FIXTURE_TEARDOWN_FAILS: "1" });
-  assert.equal(teardown.status, 1);
+  assert.equal(teardown.status, 1, teardown.said);
   assert.match(teardown.line, /\| FAILED: 2 passed, 0 failed, 0 flaky, 1 skipped, 1 error outside the tests$/);
   const timedOut = run({}, ["--global-timeout=1"]);
-  assert.equal(timedOut.status, 1);
+  assert.equal(timedOut.status, 1, timedOut.said);
   assert.match(timedOut.line, /\| TIMEDOUT: /);
 });
 
 test("a list of the specs is no evidence", () => {
-  const result = spawnSync(process.execPath, [CLI, "test", "-c", CONFIG, "--list"], { cwd: ROOT, env: evidenceEnv({}), encoding: "utf8" });
+  const result = spawnSync(process.execPath, playwright("--list"), { cwd: ROOT, env: evidenceEnv({}), encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!result.stdout.includes("E2E evidence"), result.stdout);
 });
@@ -91,7 +96,7 @@ test("a UI server that was already running: the line does not claim the commit o
   try {
     const env = evidenceEnv({ FIXTURE_UI_URL: `http://localhost:${running.address().port}` });
     // Not spawnSync: it would stop the server above from answering.
-    const child = spawn(process.execPath, [CLI, "test", "-c", CONFIG], { cwd: ROOT, env });
+    const child = spawn(process.execPath, playwright(), { cwd: ROOT, env });
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     await new Promise((resolve) => child.once("close", resolve));

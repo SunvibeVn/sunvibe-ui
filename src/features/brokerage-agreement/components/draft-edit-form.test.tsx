@@ -216,7 +216,9 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
 
     fireEvent.click(screen.getAllByRole("button", { name: e.removeFee })[0] as HTMLElement);
     expect(fields(e.feeName).map((input) => input.value)).toEqual(["Electricity"]);
-    for (let count = 1; count < 20; count += 1) fireEvent.click(addFee());
+    // Looked up once: a search by role reads the style of the whole growing form at each press (SV-404).
+    const add = addFee();
+    for (let count = 1; count < 20; count += 1) fireEvent.click(add);
     expect(fields(e.feeName)).toHaveLength(20);
     expect(addFee().disabled).toBe(true);
   });
