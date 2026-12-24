@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { useFormDraft, useSessionReturn } from "@/features/lead-shared/client";
+import { useFocusHandover, useFormDraft, useSessionReturn } from "@/features/lead-shared/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type PressedPlan, pressedPlan } from "../../lib/checklist/autosave-flow";
@@ -14,7 +14,6 @@ import {
   checklistCorrectionKey,
   correctedEdits,
   correctionOutlived,
-  type DroppedEdit,
   droppedEdits,
   NO_CORRECTION_DRAFT,
   rebaseDraft,
@@ -91,11 +90,11 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     checklistCorrectionKey({ userId, leadId: page.leadId, checklistId: page.checklistId, group: panel.group }),
     NO_CORRECTION_DRAFT,
   );
-  const [kept, setKept] = useState<DroppedEdit[]>([]);
   /** Set from the press until the save ended, so a second click in the same frame sends nothing (Review Focus 3). */
   const saving = useRef(false);
   const aboveSaveBar = useAboveSaveBar();
   const section = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const focusProblem = useProblemFocus(section, panel.locked);
   // The save the outage stopped is an unsaved change again: its "Try again above" is gone from the page.
   useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
@@ -158,7 +157,6 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       panel.clearDraft(outcome.kind === "nothing" ? undefined : submitted);
       clearCorrection();
       page.clearNotKept(panel.group);
-      setKept([]);
       setReasons([]);
       setState(idle());
       return;
@@ -212,7 +210,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     });
   else status = t("checklist.panel.neverSaved");
 
-  const notKept = [...(page.notKept[panel.group] ?? []), ...kept];
+  const notKept = page.notKept[panel.group] ?? [];
+  const dismissFocus = useFocusHandover(notKept.length > 0, heading);
   // Nothing turns red by a save the page made.
   const statusColor = autoSpeaks && auto?.state !== "sending" ? "text-amber-700" : !autoSpeaks && (correcting || said.status === "failed") ? "text-rose-700" : "text-slate-600";
   // Read out are the result of Save, a failure and a reason to wait; not that something was typed or went by itself.
@@ -229,7 +228,12 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       className={`space-y-4 max-md:-scroll-mt-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGIN}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`cl-group-${panel.group}-title`} className="text-base font-semibold text-slate-900">
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          id={`cl-group-${panel.group}-title`}
+          className="rounded-sm text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+        >
           {title}
         </h2>
         <p aria-hidden="true" className={`hidden text-sm md:block ${statusColor}`}>
@@ -238,7 +242,16 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       </div>
 
       {notKept.length > 0 && (
-        <Alert tone="info">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</Alert>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <Alert tone="info">
+              <p className="whitespace-pre-line break-words">{t("checklist.panel.notKept", { items: notKeptText(notKept, codes, t) })}</p>
+            </Alert>
+          </div>
+          <Button variant="ghost" {...dismissFocus} onClick={() => page.clearNotKept(panel.group, { texts: true })}>
+            {t("notice.dismiss")}
+          </Button>
+        </div>
       )}
 
       {panel.conflict && (
@@ -269,7 +282,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
                   panel.content,
                   page.ctx,
                 );
-                setKept(droppedEdits(rebased.dropped, panel.edits));
+                page.addNotKept(panel.group, droppedEdits(rebased, panel.edits));
                 panel.replaceDraft(panel.version, rebased.edits);
               }}
             >

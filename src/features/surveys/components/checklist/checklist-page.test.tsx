@@ -17,10 +17,11 @@ import { SurveyCallsProvider } from "../survey/survey-calls-context";
 
 // Only the network and the router are fakes: the session, the API client, the queue and the page are the real ones.
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const address = vi.hoisted(() => ({ tab: "edit" }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams("tab=edit"),
+  useSearchParams: () => new URLSearchParams({ tab: address.tab }),
 }));
 
 // The saves of these tests are the pressed ones; what the page saves by itself is tested in use-autosave.test.tsx.
@@ -195,6 +196,7 @@ beforeEach(() => {
   Object.assign(server, { session: "ok", tokenValid: true, gone: false, downAfterList: false, items: [], reads: 0, uploadKeys: [], sentBytes: [], view: VIEW, afterSave: null, canHold: false, override: null });
   tabDrafts.resetFor(null);
   router.replace.mockClear();
+  address.tab = "edit";
   vi.stubGlobal("fetch", vi.fn(answer));
   vi.stubGlobal("XMLHttpRequest", SilentXhr);
   document.cookie = "sv_signed_in=gen-1; path=/";
@@ -304,6 +306,16 @@ function withoutP2(): ChecklistView {
 const group = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
 const compared = (no: number) => group(no).getAllByRole("listitem").filter((item) => item.textContent?.includes("Yours")).map((item) => [...item.querySelectorAll("p")].map((line) => line.textContent));
 
+/** An owner fix report that B heard, and `view` after someone else saved it with another word on how it reached them. */
+const reported = (relayBasis: string) => ({ ...hazard(P1), status: "OWNER_REPORTED_FIXED", statusNote: "Fixed", ownerReportedOn: "2026-10-20", receivedByUserId: B, relayBasis });
+function savedMeanwhile(view: ChecklistView): ChecklistView {
+  const content = emptyContent("PARTS");
+  content.safety.hazards = { state: "VALUE", value: [{ ...reported("Told in the office"), meta: siteMeta() }], naReason: null } as never;
+  const { groups } = viewOf(content);
+  return { ...view, groups: { ...groups, safety: { ...groups?.safety, version: 2 } } } as ChecklistView;
+}
+const TEXT_NOT_KEPT = "Not kept: P1 · Risks · How it reached you: Her message";
+
 describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 }, () => {
   it("compareView_hazardAndOtherItem_nameTheirSpace", async () => {
     server.view = withHazard(P1);
@@ -327,6 +339,74 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     typed("safety", { [unitKey.hazard(HAZARD)]: hazard(null) });
     await openChecklist();
     expect(compared(5)).toEqual([["Risks", "Saved now: P1 · Loose railing", "Yours: Whole property · Loose railing"]]);
+  });
+
+  it("saveMine_statementSavedMeanwhile_namesTheTextItDoesNotKeep", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    await openChecklist();
+
+    // Both sides say the same but for this text, so it is shown before the choice and after it: it can be copied.
+    expect(compared(5)).toEqual([
+      ["P1 · Risks", "Saved now: Loose railing · How it reached you: Told in the office", "Yours: Loose railing · How it reached you: Her message"],
+    ]);
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  });
+
+  it("notKept_aTypedText_staysThroughASaveAndThePreview_untilDismissed", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message"), "safety/egress": plain("VALUE", "Two exits") });
+    const show = await openChecklist();
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    await act(async () => void fireEvent.click(group(5).getByRole("button", { name: "Save" })));
+    await waitFor(() => expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+
+    address.tab = "preview";
+    await show("visible");
+    expect(screen.queryByText(TEXT_NOT_KEPT)).toBeNull();
+    address.tab = "edit";
+    await show("visible");
+    const dismiss = group(5).getByRole("button", { name: "Dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    expect(screen.queryByText(/^Not kept:/)).toBeNull();
+    expect(document.activeElement).toBe(group(5).getByRole("heading", { name: /^G5 / }));
+  });
+
+  it("ownG1Save_aTextTypedOnOverTheOwnStatement_staysAnUnsavedChange", async () => {
+    // Left by a save of G5 that went out while they were still typing: the same statement, on the version on screen.
+    const withReport = (view: ChecklistView): ChecklistView =>
+      ({ ...view, groups: { ...view.groups, safety: { ...VIEW.groups?.safety, content: savedMeanwhile(VIEW).groups?.safety?.content } } }) as ChecklistView;
+    server.view = withReport(VIEW);
+    const typedOn = { [unitKey.hazard(HAZARD)]: reported("Told in the office by phone") };
+    typed("safety", typedOn);
+    await openChecklist();
+
+    // The risk is in P1: the G1 save leaves G5 on its version.
+    server.afterSave = withReport(withoutP2());
+    fireEvent.click(group(1).getByRole("button", { name: "Remove P2" }));
+    await act(async () => void fireEvent.click(group(1).getByRole("button", { name: "Save" })));
+
+    // The G1 save has ended: the group can be saved.
+    await waitFor(() => expect(group(5).getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false));
+    expect(group(5).queryByText(/^Not kept:/)).toBeNull();
+    const draft = tabDrafts.get(checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "safety" }));
+    expect(readChecklistDraft(draft ?? "")).toEqual({ version: 1, edits: typedOn, created: [] });
+  });
+
+  it("notKept_aTypedText_goesWhenTheChecklistIsLeft", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    const show = await openChecklist();
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    await show("hidden");
+    await show("visible");
+    await screen.findByRole("region", { name: /^G5 / });
+    expect(screen.queryByText(/^Not kept:/)).toBeNull();
   });
 
   it("notKept_afterTheirSpaceWasRemoved_namesIt", async () => {
@@ -369,6 +449,8 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     await waitFor(() => expect(compared(3)[0][0]).toBe("P2 · Layout note"));
     fireEvent.click(group(3).getByRole("button", { name: "Save mine on top" }));
     expect(group(3).getByText("Not kept: P2 · Layout note")).toBeTruthy();
+    fireEvent.click(group(3).getByRole("button", { name: "Dismiss" }));
+    expect(group(3).queryByText(/^Not kept:/)).toBeNull();
   });
 });
 
@@ -577,6 +659,24 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     await settle();
     expect(kept()).toEqual(editsAndReasonGone);
+  });
+
+  it("typedText_404OfASnapshot_dropsTheTextNamedAsNotKept", async () => {
+    server.view = savedMeanwhile(WITH_TAKEOVER);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    const show = await openChecklist();
+    fireEvent.click(screen.getByRole("button", { name: "Save mine on top" }));
+    expect(screen.getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    server.override = (request) => (pathOf(request).endsWith("/takeovers/1") ? refuse(404) : null);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "View snapshot" })));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+
+    server.override = null;
+    await show("hidden");
+    await show("visible");
+    fireEvent.click(await screen.findByRole("button", { name: en.OwnerLeads.checklist.takeover.closeSnapshot }));
+    await screen.findByRole("region", { name: /^G5 / });
+    expect(screen.queryByText(/^Not kept:/)).toBeNull();
   });
 
   it("typedText_404OfTakingAPhotoOut_staysAndReadsAgain_andNothingGoes", async () => {
@@ -1477,5 +1577,22 @@ describe("ChecklistPage sends one command at a time (survey-checklist AS-D3)", {
     });
     expect(result.current.locks).toEqual(free);
     await act(async () => expect(await result.current.turn("dimensions", async ({ view }) => view.id, () => undefined)).toBe(VIEW.id));
+  });
+
+  it("submit_dropsTheTextNamedAsNotKept", async () => {
+    const inside = ({ children }: { children: ReactNode }) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <SurveyCallsProvider value={calls}>{children}</SurveyCallsProvider>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    server.override = (request) => (request.url.endsWith("/submission") ? Promise.resolve(json(200, { checklist: VIEW })) : null);
+    const { result } = renderHook(() => useChecklist(VIEW.leadId ?? "", VIEW.id ?? ""), { wrapper: inside });
+    await waitFor(() => expect(result.current?.load.state).toBe("ready"));
+    act(() => result.current.addNotKept("safety", [{ key: unitKey.hazard(HAZARD), spaceId: null, relay: "Her message" }]));
+    expect(result.current.notKept.safety).toHaveLength(1);
+    await act(async () => expect(await result.current.submit()).toEqual({ kind: "saved" }));
+    expect(result.current.notKept).toEqual({});
   });
 });

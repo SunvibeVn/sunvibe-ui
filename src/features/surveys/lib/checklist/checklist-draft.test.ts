@@ -12,16 +12,20 @@ import {
   correctionOutlived,
   draftAfterAnswer,
   dropChecklistDrafts,
+  droppedEdits,
   dropSettledEdits,
   rebaseDraft,
+  rebaseOtherDrafts,
   readChecklistDraft,
   readUnanswered,
   type SentEdits,
+  withNotKept,
   type UnansweredSave,
   writeChecklistDraft,
   writeUnanswered,
 } from "./checklist-draft";
-import { emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
+import type { ChecklistGroupPath } from "../../types";
+import { B, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
 import { inputOfContent, toGroupInput, unitsOfInput } from "./group-input";
 import { unitKey } from "./units";
 
@@ -106,6 +110,114 @@ describe("rebaseDraft (spec 6.2: after a 409, a G1 removal or a scope switch)", 
     newer.parts.accessRoute = { ...plain("VALUE", "Lane"), meta: siteMeta() } as never;
     const draft = { version: 1, created: [], edits: { "parts/accessRoute": plain("VALUE", "Lane") } };
     expect(rebaseDraft(draft, "parts", newer.parts, { spaces: [P1, P2], scope: "PARTS" })).toEqual({ edits: {}, dropped: [] });
+  });
+});
+
+describe("a statement that the newer content holds already (survey-checklist A-18, W16-45)", () => {
+  const heardByB = { confirmedOn: "2026-10-20", receivedByUserId: B };
+  const HOUSE_RULES = unitKey.commonTerm("houseRules");
+  const BED = unitKey.sharedItem("BED");
+  const HAZARD = unitKey.hazard("H1");
+  const PARTS = { spaces: [P1, P2], scope: "PARTS" as const };
+  const rules = (relayBasis: string | null, value = "No smoking") => sourced("VALUE", value, "OWNER_STATED", { ...heardByB, relayBasis });
+  const bed = (relayBasis: string | null) => ({ code: "BED", presence: "YES", source: "OWNER_STATED", ...heardByB, relayBasis });
+  const reported = (relayBasis: string | null) => ({
+    hazardId: "H1",
+    spaceId: null,
+    previous: null,
+    description: "Loose rail",
+    severity: "MINOR",
+    status: "OWNER_REPORTED_FIXED",
+    statusNote: "Fixed",
+    ownerReportedOn: "2026-10-20",
+    receivedByUserId: B,
+    relayBasis,
+  });
+  /** The newer content: someone else saved the three statements with another word on how they reached them. */
+  const newer = emptyContent("PARTS");
+  Object.assign(newer.terms.common ?? {}, { houseRules: { ...rules("Told in the office"), meta: siteMeta() } });
+  newer.amenities.sharedItems = [{ ...bed("Told in the office"), meta: siteMeta() }] as never;
+  newer.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...reported("Told in the office"), meta: siteMeta() }] } as never;
+
+  it.each([
+    ["field", "terms", HOUSE_RULES, rules],
+    ["item", "amenities", BED, bed],
+    ["fix report", "safety", HAZARD, reported],
+  ] as const)("rebase_%s_onlyTheRelayTextDiffers_isNamedAsNotKept", (_name, group, key, unit) => {
+    const draft = (relayBasis: string | null) => ({ version: 1, created: [], edits: { [key]: unit(relayBasis) } });
+    expect(rebaseDraft(draft("Her message"), group, newer[group] as never, PARTS)).toEqual({ edits: {}, dropped: [key], relayOnly: [key] });
+    // Nothing was typed: there is nothing to name.
+    expect(rebaseDraft(draft(null), group, newer[group] as never, PARTS)).toEqual({ edits: {}, dropped: [] });
+  });
+
+  it("dropped_relayTextOnly_carriesTheText", () => {
+    const area = unitKey.spaceField("dimensions", P2, "area");
+    const edits = { [HAZARD]: reported("Her message"), [area]: sourced("VALUE", 9, "MEASURED") };
+    expect(droppedEdits({ dropped: [HAZARD, area], relayOnly: [HAZARD] }, edits)).toEqual([
+      { key: HAZARD, spaceId: null, relay: "Her message" },
+      { key: area, spaceId: P2 },
+    ]);
+  });
+
+  /** The user's own G1 save (screen version 2, answer 3) over a draft of G5; `named` and `left` are what it makes of it. */
+  function cascade(version: number, edit: Record<string, unknown>, before = viewOf(newer, 2)) {
+    const { drafts } = createTabMemory();
+    const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group });
+    drafts.set(keyOf("safety"), writeChecklistDraft(version, { [HAZARD]: edit }, []));
+    const named = rebaseOtherDrafts(drafts, keyOf, [before], viewOf(newer, 3), before);
+    return { named, left: readChecklistDraft(drafts.get(keyOf("safety")) ?? "") };
+  }
+
+  it("cascade_relayTextTypedOnAfterTheOwnSave_stays", () => {
+    const edit = reported("Told in the office by phone");
+    expect(cascade(2, edit)).toEqual({ named: {}, left: { version: 3, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
+  it("cascade_relayTextInAnOpenConflict_waitsForTheChoice", () => {
+    const edit = reported("Her message");
+    expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
+  it("cascade_relayTextOfARiskInTheRemovedSpace_followsTheRisk", () => {
+    const GONE = "01JE2EGONE0000000000000001";
+    const inTheSpace = emptyContent("PARTS");
+    inTheSpace.identification.spaces?.push({ spaceId: GONE, code: "P3", location: "Floor 1", description: null } as never);
+    inTheSpace.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...reported("Told in the office"), spaceId: GONE, meta: siteMeta() }] } as never;
+    const edit = { ...reported("Told in the office by phone"), spaceId: GONE };
+    const detached = { [HAZARD]: { ...edit, spaceId: null } };
+    expect(cascade(2, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 3, edits: detached, created: [] } });
+    // In an open conflict too: the person has not chosen yet.
+    expect(cascade(1, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 1, edits: detached, created: [] } });
+  });
+
+  it("cascade_moveToTheRemovedSpaceUndone_namesItsRelayText", () => {
+    // The move to another space was the whole change: without it the statement is the stored one and its box is closed.
+    const moved = { ...reported("Her message"), spaceId: "01JE2EGONE0000000000000001" };
+    expect(cascade(2, moved)).toEqual({ named: { safety: [{ key: HAZARD, spaceId: moved.spaceId, relay: "Her message" }] }, left: null });
+  });
+
+  it("notKept_nextOnes_joinTheTextsNotDismissed", () => {
+    const area = { key: unitKey.spaceField("dimensions", P2, "area"), spaceId: P2 };
+    const text = { key: HAZARD, spaceId: null, relay: "Her message" };
+    const other = { ...text, relay: "Her second message" };
+    expect(withNotKept(undefined, [area])).toEqual([area]);
+    expect(withNotKept([area, text], [area, other])).toEqual([text, area, other]);
+    expect(withNotKept([text], [text])).toEqual([text]);
+  });
+
+  it("rebase_anotherStatement_keepsItsRelayText", () => {
+    const edits = { [HOUSE_RULES]: rules("Her message", "No pets") };
+    expect(rebaseDraft({ version: 1, created: [], edits }, "terms", newer.terms, PARTS)).toEqual({ edits, dropped: [] });
+  });
+
+  it("answer_relayTextTypedOn_stays", () => {
+    // AS-D4: what was typed since the save stays, also when only this text went on.
+    const sent: SentEdits = { edits: { [HOUSE_RULES]: rules("Told in") }, created: [] };
+    const content = emptyContent("PARTS");
+    Object.assign(content.terms.common ?? {}, { houseRules: { ...rules("Told in"), meta: siteMeta() } });
+    const typedOn = { [HOUSE_RULES]: rules("Told in the office") };
+    const after = draftAfterAnswer({ version: 1, edits: typedOn, created: [] }, sent, "terms", viewOf(content, 2));
+    expect(after).toEqual({ draft: { version: 2, edits: typedOn, created: [] }, dropped: [] });
   });
 });
 

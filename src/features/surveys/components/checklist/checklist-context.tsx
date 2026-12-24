@@ -69,9 +69,11 @@ export type ChecklistController = {
   rules: ChecklistRules;
   locks: PanelLocks;
   earlier: EarlierChecklist | null;
-  /** Edits a G1 removal or scope switch dropped, per group ("Not kept: ..."). */
+  /** Edits a G1 removal, a scope switch or "Save mine on top" dropped, per group ("Not kept: ..."). */
   notKept: Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
-  clearNotKept(group: ChecklistGroupPath): void;
+  addNotKept(group: ChecklistGroupPath, dropped: DroppedEdit[]): void;
+  /** After a save of the group; a text the person typed stays unless `texts`: they dismissed it. */
+  clearNotKept(group: ChecklistGroupPath, options?: { texts: boolean }): void;
   message: ChecklistPageMessage | null;
   /**
    * The turn of a group's Save among the commands of the page (survey-checklist AS-D3): the panel is locked from the
