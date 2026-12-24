@@ -375,6 +375,26 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
     expect(draftOf("safety")).toBeNull();
   });
 
+  it("takenBackChoice_ofASaveOnItsWay_theAnswerDecides", async () => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    const radio = (name: string) => within(region(5).getByRole("radiogroup", { name: "Risks" })).getByRole<HTMLInputElement>("radio", { name });
+    const { addHazard, removeHazard } = en.OwnerLeads.checklist.safety;
+    server.replies = ["hold"];
+    await acted(() => void fireEvent.click(radio("None seen")));
+    await wait(5_000);
+    await acted(() => void fireEvent.click(radio("Not checked")));
+    await press(5, addHazard);
+    await press(5, removeHazard);
+    await server.sent[0].end();
+    expect(radio("None seen").checked).toBe(true);
+    expect(draftOf("safety")).toBeNull();
+    await wait(30_000);
+    expect(names()).toHaveLength(1);
+  });
+
   it("riskChoice_putBack_anotherEditOfTheGroupIsSaved_nothingIsUnsaved", async () => {
     server.view = storedWith((content) => {
       content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };

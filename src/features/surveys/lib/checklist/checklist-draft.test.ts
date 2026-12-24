@@ -428,6 +428,20 @@ describe("the list of risks over newer content (survey-checklist AS-D12, SV-465)
     expect(rebased).toEqual({ edits: {}, dropped: [added] });
   });
 
+  it.each(["byHand", "withTheSpace"])("takenBackChoice_%s_leavesTheSameDraft", (how) => {
+    const added = unitKey.hazard("H2");
+    const content = emptyContent("PARTS");
+    content.safety.hazards = SEEN as never;
+    const at = { storedUnits: unitsOfInput("safety", inputOfContent("safety", content.safety, CTX)), sent: null };
+    const none = applyUnitChanges({ edits: {}, created: [] }, [[RISK, null], [LIST, NONE]], at);
+    const draft = applyUnitChanges(none, [[added, { ...risk("No light"), hazardId: "H2", spaceId: P2 }, true]], at);
+    const left =
+      how === "byHand"
+        ? applyUnitChanges(draft, [[added, null]], at)
+        : rebaseDraft({ version: 1, ...draft }, "safety", content.safety, { ...CTX, spaces: [P1] }, A);
+    expect(left.edits).toEqual({ [RISK]: null });
+  });
+
   it("noneSeen_thenARiskAdded_namesNothing", () => {
     const added = unitKey.hazard("H2");
     expect(over(SEEN, { [LIST]: NONE, [added]: { ...risk("No light"), hazardId: "H2" } }, [added])).toEqual([[added], []]);

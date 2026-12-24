@@ -167,7 +167,8 @@ export function readChecklistDraft(text: string): ChecklistDraft | null {
 /**
  * The edits after the user changed units: a value equal to the stored one is no edit, nor is a new entry taken away
  * again. While a save of the group has no answer (`sent`), the server may hold the sent value already, so an edit goes
- * only when it equals both, and a new entry that was sent stays as a removal (survey-checklist AS-D4).
+ * only when it equals both, and a new entry that was sent stays as a removal (survey-checklist AS-D4). A risk that is added
+ * or edited takes back "None seen" or "Not checked" for good: it does not return when the risk goes (AS-7e).
  */
 export function applyUnitChanges(
   draft: SentEdits,
@@ -184,6 +185,7 @@ export function applyUnitChanges(
       delete edits[key];
       created = created.filter((entry) => entry !== key);
     } else edits[key] = value;
+    if (value !== null && parseUnitKey(key)?.kind === "hazard") delete edits[unitKey.hazardList];
     if (isNew && !created.includes(key)) created.push(key);
   }
   return { edits, created };

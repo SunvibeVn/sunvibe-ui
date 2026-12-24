@@ -181,15 +181,16 @@ describe("what goes by itself (survey-checklist AS-D2)", () => {
   });
 });
 
+/** A risk is stored; "None seen" is chosen, a risk added, and that risk removed again. */
+function takenBack(view: ChecklistView) {
+  const content = view.groups?.safety?.content;
+  const storedUnits = unitsOfInput("safety", inputOfContent("safety", content, contextOf(view)));
+  const none = applyUnitChanges({ edits: {}, created: [] }, [[RISK, null], [LIST, { state: "VALUE", naReason: null }]], { storedUnits, sent: null });
+  const added = applyUnitChanges(none, [[RISK_2, risk("H2") as never, true]], { storedUnits, sent: null });
+  return applyUnitChanges(added, [[RISK_2, null]], { storedUnits, sent: null }).edits;
+}
+
 describe("a choice for the risks that a new risk took back (survey-checklist AS-7e)", () => {
-  /** A risk is stored; "None seen" is chosen, a risk added, and that risk removed again. */
-  function takenBack(view: ChecklistView) {
-    const content = view.groups?.safety?.content;
-    const storedUnits = unitsOfInput("safety", inputOfContent("safety", content, contextOf(view)));
-    const none = applyUnitChanges({ edits: {}, created: [] }, [[RISK, null], [LIST, { state: "VALUE", naReason: null }]], { storedUnits, sent: null });
-    const added = applyUnitChanges(none, [[RISK_2, risk("H2") as never, true]], { storedUnits, sent: null });
-    return applyUnitChanges(added, [[RISK_2, null]], { storedUnits, sent: null }).edits;
-  }
   const byOther = stored((content) => {
     content.safety.hazards = { state: "VALUE", naReason: null, meta: byB, value: [{ ...risk("H1"), meta: byB }] } as never;
   });
@@ -203,6 +204,13 @@ describe("a choice for the risks that a new risk took back (survey-checklist AS-
     expect(plan).toMatchObject({ kind: "send", input: { hazards: { state: "VALUE", value: [] } } });
     // Another person recorded the risk: the correction is asked for first.
     expect(pressedPlan(at("safety", editsOf(byOther), { view: byOther }), null).kind).toBe("correction");
+  });
+});
+
+describe("a choice that a risk took back, saved by itself (survey-checklist AS-7e)", () => {
+  it.each([false, true])("automatic_choiceTakenBack_riskRemoved_waitsForAChoice (leaving: %s)", (leaving) => {
+    const view = withRisks("H1");
+    expect(automaticPlan(at("safety", takenBack(view), { view }), { ...NOW, leaving })).toMatchObject({ save: null, held: { reason: "risks" } });
   });
 });
 
