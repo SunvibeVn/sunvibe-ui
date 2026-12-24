@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { Ref } from "react";
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { formatDateTime, isClosedLeadStatus } from "@/features/lead-shared";
 
+import { isOverdue } from "../lib/call-back-state";
 import { LeadActionsSlot } from "./lead-actions-slot";
 import { useLeadDetail } from "./lead-detail-context";
 import { LeadStatusBadge } from "./lead-status-badge";
@@ -16,13 +18,14 @@ const LINK =
 
 /**
  * The lead block of the detail (US-4, US-7), the region "Lead": request code (the page h1), status, assignee, created
- * time and the assign button on one row, and the closed banner. No next action and no status button: the status
- * changes in the history (owner 2026-10-23, D-2). A `<section>`, not a `<header>`: inside `main` a header is no
- * landmark, while the labelled section is the "Lead" region. `titleRef`: the h1, which takes the focus of a retry.
+ * time, the call-back when the lead has one (acquisition-owner-lead-queue-ui spec section 5) and the assign button on
+ * one row, and the closed banner. No status button: the status changes in the history (owner 2026-10-23, D-2). A
+ * `<section>`, not a `<header>`: inside `main` a header is no landmark, while the labelled section is the "Lead"
+ * region. `titleRef`: the h1, which takes the focus of a retry.
  */
 export function LeadDetailHeader({ titleRef }: { titleRef: Ref<HTMLHeadingElement> }) {
   const t = useTranslations("OwnerLeads");
-  const { lead, viewer } = useLeadDetail();
+  const { lead, viewer, readAt } = useLeadDetail();
   const status = lead.status;
   const closed = isClosedLeadStatus(status);
 
@@ -34,6 +37,7 @@ export function LeadDetailHeader({ titleRef }: { titleRef: Ref<HTMLHeadingElemen
   const assigneeText = assigneeName ?? (assigneeId ? t("history.actorUnknown") : t("detail.unassigned"));
 
   const createdAt = lead.createdAt === undefined ? "" : formatDateTime(lead.createdAt);
+  const callBackAt = lead.nextActionAt ?? undefined;
   const reason = lead.closeReason?.trim();
 
   return (
@@ -74,6 +78,15 @@ export function LeadDetailHeader({ titleRef }: { titleRef: Ref<HTMLHeadingElemen
             <dt className="text-slate-500">{t("detail.createdAt")}</dt>
             <dd className="mt-0.5 whitespace-nowrap text-slate-900">{createdAt}</dd>
           </div>
+          {callBackAt !== undefined && (
+            <div>
+              <dt className="text-slate-500">{t("detail.callBack")}</dt>
+              <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-900">
+                <span className="whitespace-nowrap">{formatDateTime(callBackAt)}</span>
+                {isOverdue(callBackAt, readAt) && <Badge tone="warning">{t("detail.overdue")}</Badge>}
+              </dd>
+            </div>
+          )}
         </dl>
         <LeadActionsSlot />
       </div>

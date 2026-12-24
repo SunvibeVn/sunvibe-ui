@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 
+import { fixReportText } from "../../lib/checklist/provenance-line";
 import { spaceCodes } from "../../lib/checklist/readiness-view";
-import { needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
+import { enteredBy, needsRelayBasis, receiverOptions } from "../../lib/checklist/receiver-options";
 import { problemsUnder, unitPath } from "../../lib/checklist/unit-path";
 import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistProblems } from "../../schemas/checklist";
@@ -46,9 +47,11 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
   const error = (path: string, kind: "text" | "date" = "text", max?: number) =>
     rel[path] === undefined ? undefined : checklistProblemText(t, rel[path], kind, max);
   const codes = spaceCodes(view);
-  const receiverError = error("receivedByUserId") ?? (needsRelayBasis(stored, hazard, userId) ? undefined : error("relayBasis", "text", 500));
+  const relayNeeded = needsRelayBasis(stored, hazard, userId, enteredBy(panel.metas.get(key), userId));
+  const receiverError = error("receivedByUserId") ?? (relayNeeded ? undefined : error("relayBasis", "text", 500));
   const set = (patch: Partial<ChecklistHazardInput>) => panel.setUnit(key, { ...hazard, ...patch });
   const reported = hazard.status === "OWNER_REPORTED_FIXED";
+  const receivedByName = panel.content?.hazards?.value?.find(({ hazardId }) => hazardId === hazard.hazardId)?.receivedByName;
 
   return (
     <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
@@ -174,7 +177,7 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
               ))}
             </Select>
           </FormField>
-          {needsRelayBasis(stored, hazard, userId) && (
+          {relayNeeded && (
             <SurveyTextField
               id={`${id}-relay`}
               label={t("checklist.receiver.relay")}
@@ -187,7 +190,7 @@ export function HazardEditor({ panel, hazard, earlier, problems }: HazardEditorP
           )}
         </div>
       )}
-      {stored && <Provenance unit={{ state: "VALUE" }} meta={panel.metas.get(key)} />}
+      {stored && <Provenance unit={{ state: "VALUE" }} meta={panel.metas.get(key)} report={fixReportText(stored, receivedByName, t)} />}
       <Button variant="ghost" className="px-3 py-1" onClick={() => panel.setUnit(key, null)}>
         {t("checklist.safety.removeHazard")}
       </Button>

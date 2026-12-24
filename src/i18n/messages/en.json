@@ -165,6 +165,8 @@
         "action": "ACTION"
       },
       "possibleDuplicate": "Potential Duplicate",
+      "callBack": "Call back {time}",
+      "callBackOverdue": "Overdue call-back {time}",
       "noNote": "—",
       "view": "View",
       "viewLabel": "View {code}",
@@ -198,6 +200,8 @@
       "unassigned": "Unassigned",
       "filterByAssignee": "View leads of {name}",
       "createdAt": "Created",
+      "callBack": "Call back",
+      "overdue": "Overdue",
       "assign": "Assign lead",
       "reassign": "Reassign",
       "closedBanner": "This lead is closed",
@@ -274,6 +278,11 @@
       "reasonPlaceholder": "Why is the lead closed?",
       "statusLabel": "Status after this entry",
       "keepStatus": "{status} (no change)",
+      "callBack": "Call back",
+      "callBackEnds": "The call-back of {time} ends when you save. Choose a new time to call again.",
+      "callBackReplaces": "This lead now has a call-back at {time}. Saving may replace it.",
+      "callBackSet": "Call back: {time}",
+      "callBackDone": "Call-back of {time} done",
       "save": "Save",
       "saved": "Entry saved.",
       "closedKeepText": "The lead is closed, so the entry was not saved. Your text is kept below to copy.",
@@ -396,7 +405,9 @@
         "reasonRequired": "Enter a reason.",
         "assigneeRequired": "Choose a staff member.",
         "activityRequired": "Enter the activity.",
-        "activityTooLong": "The activity has at most {max} characters."
+        "activityTooLong": "The activity has at most {max} characters.",
+        "callBackPast": "Choose a time that has not passed.",
+        "callBackInvalid": "Enter a whole date and time, or clear the field."
       }
     },
     "counter": "{count} / {max}",
@@ -1045,6 +1056,7 @@
         "heldCascade": "Not saved yet: a space was removed or the rental scope changed. Choose Save.",
         "heldRisks": "Not saved yet: choose “None seen” if there are no risks, or add the risk.",
         "heldGroup": "Not saved yet: something in this group needs a look. Choose Save to see what.",
+        "heldNumber": "Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is.",
         "heldOther": "Not saved yet: it is saved when you leave this group.",
         "reasonInvalid": "check the marked fields.",
         "reasonServer": "some details are not valid.",

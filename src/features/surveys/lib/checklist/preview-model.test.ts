@@ -67,6 +67,32 @@ describe("previewSections (spec 6.2 Preview, W16-31; the read-only Edit and the 
     expect(terms.spaces[0].rows.some((row) => row.key.includes("chargeOverrides"))).toBe(false);
   });
 
+  it("fixReport_ofARisk_saysHowItWasPassedOn_once", () => {
+    const content = emptyContent();
+    const report = {
+      hazardId: "H1",
+      spaceId: null,
+      previous: null,
+      description: "Loose railing",
+      severity: "MINOR",
+      status: "OWNER_REPORTED_FIXED",
+      statusNote: "Welded",
+      ownerReportedOn: "2026-10-20",
+      receivedByUserId: B,
+      receivedByName: "Binh Leader",
+      relayBasis: "Told in the office",
+      meta: siteMeta(),
+    };
+    content.safety.hazards = { state: "VALUE", naReason: null, meta: siteMeta(), value: [report] } as never;
+    const view = viewOf(content);
+    const safety = previewSections(view.groups!, view, t).find((section) => section.group === "safety")!;
+    const row = safety.asset.find((entry) => entry.field === "hazards" && entry.text.includes("Loose railing"))!;
+    const said = [row.text, ...row.provenance].join(" | ");
+    expect(said).toContain("Owner said on 20/10/2026 (heard by Binh Leader; passed on: Told in the office)");
+    expect(said.split("Owner said on")).toHaveLength(2);
+    expect(row.provenance[0]).toBe("Seen on site at survey #1 by Anh Sale, 23/10/2026");
+  });
+
   it("SV-005: places each hazard and other item under the space of its spaceId, at asset level when it has none", () => {
     const content = emptyContent();
     const hazard = (hazardId: string, spaceId: string | null, description: string) => ({

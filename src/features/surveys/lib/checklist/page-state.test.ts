@@ -109,6 +109,7 @@ describe("forgetLeadDrafts (survey-schedule spec 6.2: a lead that is gone takes 
   const forms = Object.keys({
     activity: 0,
     entryStatus: 0,
+    entryCallBack: 0,
     duplicate: 0,
     noteKey: 0,
     assignNote: 0,

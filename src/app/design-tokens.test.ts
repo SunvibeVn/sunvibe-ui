@@ -242,6 +242,9 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
     const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*9rem;?\s*\}\s*\}/);
     expect(bar).toBeGreaterThan(text.indexOf("html:has([data-site-header])"));
     expect(groups).toBeGreaterThan(bar);
+    // A very low window reserves next to nothing, on equal weight again: after all of them.
+    const low = text.search(/@media \(height <= 20rem\)\s*\{[^@]*html\[data-checklist-groups\]\s*\{\s*scroll-padding-block:\s*0\.5rem;/);
+    expect(low).toBeGreaterThan(groups);
   });
 });
 

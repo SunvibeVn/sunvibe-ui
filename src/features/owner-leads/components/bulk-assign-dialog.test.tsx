@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
@@ -106,6 +106,28 @@ async function ready(selection: LeadSelection = TWO) {
   await screen.findByRole("option", { name: "Lan Nguyen · Sale" });
   return props;
 }
+
+// SV-422: the list closes the dialog while its button is still disabled, or gone with the rows.
+describe("BulkAssignDialog closed by the list", () => {
+  it("bulkAssignDialog_openerDisabledAtTheEnd_focusOnAControlNearIt", async () => {
+    vi.mocked(listAssignees).mockResolvedValue(loaded(STAFF));
+    const page = (open: boolean, busy: boolean) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <button type="button">Filter</button>
+        <button type="button" disabled={busy}>Assign selected</button>
+        {open && <BulkAssignDialog userId="u-leader" selection={TWO} onClose={vi.fn()} onBusy={vi.fn()} onEnd={vi.fn()} onRefused={vi.fn()} />}
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(page(false, false));
+    screen.getByRole("button", { name: "Assign selected" }).focus();
+    rerender(page(true, false));
+    await screen.findByRole("option", { name: "Lan Nguyen · Sale" });
+    act(() => (document.activeElement as HTMLElement).blur());
+    rerender(page(false, true));
+    await act(async () => undefined);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Filter" }));
+  });
+});
 
 const pick = (userId: string) => fireEvent.change(assigneeSelect(), { target: { value: userId } });
 const type = (text: string) => fireEvent.change(noteBox(), { target: { value: text } });

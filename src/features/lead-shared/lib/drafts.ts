@@ -14,6 +14,8 @@ import { createListFlash } from "./list-flash";
 /**
  * `activity`, `entryStatus` (the chosen STATUS) and `duplicate` (pasted link or code of the original): the new history
  * entry (owner 2026-10-23, D-4).
+ * `entryCallBack`: the call-back chosen or emptied in that entry, bound to the call-back the lead had then
+ * (`call-back-state.ts` in owner-leads, acquisition-owner-lead-queue-ui DS-D4).
  * `noteKey`: the Idempotency-Key of the note being written, with the text it belongs to (`note-key-state.ts` in
  * owner-leads, SV-245).
  * `assignNote`: the assign dialog.
@@ -29,6 +31,7 @@ import { createListFlash } from "./list-flash";
 export type DraftForm =
   | "activity"
   | "entryStatus"
+  | "entryCallBack"
   | "duplicate"
   | "noteKey"
   | "assignNote"

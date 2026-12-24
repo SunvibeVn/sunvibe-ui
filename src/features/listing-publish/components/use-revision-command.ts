@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import type { RevisionCommand, RevisionCommandOutcome, RevisionRun } from "../lib/revision-model";
 import type { RevisionAnswer, RevisionProblem } from "../lib/revision-text";
@@ -30,7 +30,8 @@ export function useRevisionCommand({ rereading = false, onOutcome }: CommandOpti
   /** Set when a command starts, cleared once `busy` is: a click meanwhile is not even queued. */
   const sending = useRef(false);
 
-  useEffect(() => {
+  // A layout effect: it runs with the change that enables the buttons. A later one drops a press that comes in between.
+  useLayoutEffect(() => {
     if (busy === null) sending.current = false;
   }, [busy]);
 

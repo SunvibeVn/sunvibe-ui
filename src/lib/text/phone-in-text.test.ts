@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { containsPhoneNumber } from "./phone-in-text";
+import { containsPhoneNumber, containsPhoneNumberStart } from "./phone-in-text";
 
 // The vectors of the server's PhoneNumberDetectorTest (spec A-14, W15-7): the UI refuses what the server refuses.
 describe("containsPhoneNumber (survey BR-4, spec A-14)", () => {
@@ -97,5 +97,89 @@ describe("containsPhoneNumber (survey BR-4, spec A-14)", () => {
 
   it.each(["SĐT1:0905123456", "0905123456:15"])("finds a number next to a colon: %s", (text) => {
     expect(containsPhoneNumber(text)).toBe(true);
+  });
+});
+
+// The examples of SV-442: what an automatic save waits for while a number is being typed (survey-checklist AS-D2).
+describe("containsPhoneNumberStart (survey-checklist AS-D2)", () => {
+  it.each([
+    "call 0900 000 00",
+    "0900 00",
+    "028 3822 00",
+    "+84 900 000 0",
+    // The shortest and the longest start of each form, and the separators and digits of a complete number.
+    "090000",
+    "090000000",
+    "+8490000",
+    "+84900 000 00",
+    "(+84) 900-000-0",
+    "0900–000–00",
+    "0900\u200b000\u200b00",
+    "０９００００",
+    "from 05.12.26, call 0900 000 0",
+    "from 08:30, call 0900 000 0",
+  ])("finds %j", (text) => {
+    expect(containsPhoneNumber(text)).toBe(false);
+    expect(containsPhoneNumberStart(text)).toBe(true);
+  });
+
+  it.each([
+    "rent 8.400.000",
+    "84.500.000 a month",
+    "meter 004512",
+    "meter 0123456",
+    "from 05.12.26",
+    "05-12-20",
+    "05.12.26 - 07.12.26",
+    "850.000",
+    "P.0801",
+    "08:30 to 09:00",
+    "from 05.12.2026 09:00",
+    "",
+    "   ",
+  ])("does not find %j", (text) => {
+    expect(containsPhoneNumberStart(text)).toBe(false);
+  });
+
+  it("does not take the first pairs of a longer number for a date", () => {
+    expect(containsPhoneNumberStart("09.05.12.34")).toBe(true);
+    expect(containsPhoneNumberStart("09-05-12-34-5")).toBe(true);
+  });
+
+  it.each(["repainted 08-2025", "from 09.2026", "09.1990", "08-2025, then 09-2025", "from 05.12.26 to 02.2027"])(
+    "takes a month with its year for no number: %j",
+    (text) => {
+      expect(containsPhoneNumberStart(text)).toBe(false);
+    },
+  );
+
+  it.each(["09.1990.1", "09.1990 1", "09.1990.123", "09.19901", "090 09.1990", "02.1890", "02.2100"])(
+    "finds %j, which is more or other than a month with its year",
+    (text) => {
+      expect(containsPhoneNumber(text)).toBe(false);
+      expect(containsPhoneNumberStart(text)).toBe(true);
+    },
+  );
+
+  it("a complete number that begins like a month with its year is still a number", () => {
+    expect(containsPhoneNumber("09.1990.1234")).toBe(true);
+  });
+
+  // Known limits, accepted with the rule: what is found only waits for Save, the others go.
+  it.each([
+    ["0.500.000", true],
+    ["meter 0298765", true],
+    ["rooms 0801-0805", true],
+    ["open 0800 - 2200", true],
+    ["rent 5 050 000", true],
+    ["from 09 2026", true],
+    ["painted 100 m2 (08-2025)", true],
+    ["+840900 000 0", false],
+    ["+84-0900 000 00", false],
+    ["09.05.12 345", false],
+    ["84 900 000 00", false],
+    ["0900 0", false],
+  ])("known limit %j: %s", (text, found) => {
+    expect(containsPhoneNumberStart(text)).toBe(found);
   });
 });

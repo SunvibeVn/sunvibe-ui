@@ -26,15 +26,22 @@ export function entryMax(target: EntryTarget): number {
 
 /**
  * The status change of an entry whose STATUS changes. ACTIVITY is the optional note of an open target and the
- * required reason of a closing one. The UI sets no next action any more (owner 2026-10-23, D-5).
+ * required reason of a closing one. The call-back goes with an open target only: closing ends it in any case
+ * (acquisition-owner-lead-queue-ui DS-11).
  */
-export function entryStatusForm(target: LeadStatus, activity: string, original: OriginalChoice): StatusForm {
+export function entryStatusForm(
+  target: LeadStatus,
+  activity: string,
+  original: OriginalChoice,
+  callBack?: Pick<StatusForm, "nextAction" | "completedNextActionAt">,
+): StatusForm {
   const closing = isClosing(target);
   return {
     target,
     reason: closing ? activity : "",
     note: closing ? "" : activity,
     nextAction: "",
+    ...(!closing && callBack),
     original,
   };
 }
@@ -69,9 +76,9 @@ export function entryStatusDraft(target: string): string {
 }
 
 /**
- * True when the drafts of a lead hold an unsaved entry, so its row opens again (W11-43): typed ACTIVITY or a chosen
- * status. A typed original counts only through its DUPLICATE status; alone it is a leftover.
+ * True when the drafts of a lead hold an unsaved entry, so its row opens again (W11-43): typed ACTIVITY, a chosen
+ * status, or a call-back chosen for the time the lead has now. A typed original counts only through its DUPLICATE status; alone it is a leftover.
  */
-export function entryDraftOpen(drafts: { activity: string; status: string }): boolean {
-  return drafts.activity !== "" || drafts.status !== "";
+export function entryDraftOpen(drafts: { activity: string; status: string; callBack?: boolean }): boolean {
+  return drafts.activity !== "" || drafts.status !== "" || drafts.callBack === true;
 }

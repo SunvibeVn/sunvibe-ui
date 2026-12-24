@@ -3,11 +3,13 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { DESKTOP, PHONE } from "./staff";
 
 // What a phone-wide staff page must hold (survey-checklist SV-089 a): nothing past the edge of the screen, and a keyboard
-// focus that follows the page, down with Tab and up with Shift+Tab (SV-422), and is never under a fixed or sticky bar, at
-// desktop width as well. No wait of its own: call it on a loaded page.
+// focus that follows the page, down with Tab and up with Shift+Tab (SV-422), and is never under a fixed or sticky bar, in a
+// very low window and at desktop width as well. No wait of its own: call it on a loaded page.
 // Every fault of the page is in one message, and the test goes on after it, so one run shows them all.
 
 const CONTROLS = "a[href], button, input, select, textarea, summary";
+/** A 1280x1024 window at 400% zoom: the bars scroll with the page there (globals.css, SV-422). */
+const LOW = { width: 320, height: 256 } as const;
 /** Enough to walk from the page links into the forms. A walk takes a second or two, and a page has several. */
 const TAB_STEPS = 25;
 
@@ -107,17 +109,18 @@ async function faultsOfTheWalk(page: Page, scope: Locator, key: Key): Promise<st
 }
 
 /**
- * Checks the page on screen at phone width, then at its desktop size, which it keeps. At both the keyboard walks down from
- * the top of the main area and of each part in `walkFrom`, and up from their ends, `TAB_STEPS` stops each.
+ * Checks the page on screen at phone width, in a very low window, then at its desktop size, which it keeps. At each the
+ * keyboard walks down from the top of the main area and of each part in `walkFrom`, and up from their ends, `TAB_STEPS`
+ * stops each.
  */
 export async function expectPhoneReady(page: Page, ...walkFrom: Locator[]): Promise<void> {
-  for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
+  for (const [name, size] of [["phone", PHONE], ["low", LOW], ["desktop", DESKTOP]] as const) {
     await page.setViewportSize(size);
     const faults = name === "phone" ? await pastTheEdge(page) : [];
     for (const scope of [page.getByRole("main"), ...walkFrom]) {
       for (const key of ["Tab", "Shift+Tab"] as const) faults.push(...(await faultsOfTheWalk(page, scope, key)));
     }
     // Two walks may pass the same stop. Soft: what the test looks at next is checked too, and the test still fails.
-    expect.soft([...new Set(faults)], `faults of the page at ${name} width`).toEqual([]);
+    expect.soft([...new Set(faults)], `faults of the page at ${name} size`).toEqual([]);
   }
 }

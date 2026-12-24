@@ -20,12 +20,14 @@ export function mergeSummary(detail: LeadDetail, summary: LeadSummary): LeadDeta
   };
 }
 
+/** Absent and null are the same: an older server or entry has no ended time. */
 const sameActivity = (a: LeadActivity, b: LeadActivity): boolean =>
   a.type === b.type &&
   a.occurredAt === b.occurredAt &&
   a.note === b.note &&
   a.actorUserId === b.actorUserId &&
-  a.nextActionAt === b.nextActionAt;
+  a.nextActionAt === b.nextActionAt &&
+  (a.completedNextActionAt ?? null) === (b.completedNextActionAt ?? null);
 
 /**
  * The page after a note 201 (C-36): the new `activity` is appended (once) and the lead fields come from the body's

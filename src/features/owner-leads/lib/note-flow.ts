@@ -23,13 +23,13 @@ export type NoteOutcome =
   /** 409 `INVALID_STATE_TRANSITION`: the lead was closed meanwhile; reload, keep the text (W11-36). */
   | { kind: "closed"; correlationId?: string }
   /**
-   * 409 `CONCURRENT_MODIFICATION` of a note without a next action: the earlier sending of this note is still running
-   * (SV-245). Reload, keep the draft and its key: the next sending gets that note back.
+   * 409 `CONCURRENT_MODIFICATION` of a note without a new next action: the earlier sending of this note is still running
+   * (SV-245), also when it ends one. Reload, keep the draft and its key: the next sending gets that note back.
    */
   | { kind: "still-saving"; correlationId?: string }
   /** 409 `IDEMPOTENCY_KEY_REUSED`: nothing was saved; the key is dropped, so the next sending has a new one. */
   | { kind: "key-refused"; correlationId?: string }
-  /** Any other 409 (`CONCURRENT_MODIFICATION` with a next action): reload, keep the draft. */
+  /** Any other 409 (`CONCURRENT_MODIFICATION` with a new next action): reload, keep the draft and its key. */
   | { kind: "stale"; correlationId?: string }
   /** 404: the lead is gone for this user; back to the list with the notice (C-37). */
   | { kind: "gone" }
@@ -40,14 +40,36 @@ export type NoteOutcome =
   /** Network, 5xx, 429, unavailable or signed-out session, anything else: message with retry, draft kept. */
   | { kind: "failed"; correlationId?: string };
 
-type Input = { leadId: string; note: string; nextAction: string };
+type NewNote = {
+  leadId: string;
+  note: string;
+  /** `datetime-local` value, read as Vietnam time; empty means "keep the current one" and is not sent. */
+  nextAction: string;
+  /** The call-back this note ends, as the text the API gave; never together with `nextAction`. */
+  completedNextActionAt?: string;
+};
+/** An entry that went out before and has no answer yet (`keptNote`). */
+type KeptNote = { leadId: string; kept: AddNoteInput };
 
 /**
- * Checks and sends one note. The next action is the `datetime-local` value (Vietnam time); empty means "keep the
- * current one" and is not sent. The same note goes out under the same key until it is saved, whatever the answer was, so
- * a retry after a lost answer adds no second entry (SV-245). Never throws.
+ * The entry that went out under the key kept now, to send it again exactly so (acquisition-owner-lead-queue-ui DS-D4b);
+ * null without one, or when the kept text is no such entry.
  */
-export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<NoteOutcome> {
+export function keptNote(keys: Pick<NoteKeys, "sent">): AddNoteInput | null {
+  let body: unknown;
+  try {
+    body = JSON.parse(keys.sent() ?? "null");
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null) return null;
+  const { note, nextActionAt, completedNextActionAt } = body as Record<string, unknown>;
+  const timeOrNone = (value: unknown) => value === undefined || typeof value === "string";
+  if (typeof note !== "string" || !timeOrNone(nextActionAt) || !timeOrNone(completedNextActionAt)) return null;
+  return body as AddNoteInput;
+}
+
+function checkNote(input: NewNote): AddNoteInput | Extract<NoteOutcome, { kind: "invalid" }> {
   const noteError = noteProblem(input.note);
   let nextActionAt: string | undefined;
   let nextActionError = false;
@@ -65,9 +87,21 @@ export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<Note
       ...(nextActionError && { nextAction: "invalid" as const }),
     };
   }
+  return {
+    note: input.note.trim(),
+    ...(nextActionAt !== undefined && { nextActionAt }),
+    ...(input.completedNextActionAt !== undefined && { completedNextActionAt: input.completedNextActionAt }),
+  };
+}
 
-  const body: AddNoteInput = { note: input.note.trim() };
-  if (nextActionAt !== undefined) body.nextActionAt = nextActionAt;
+/**
+ * Checks and sends one note. The same note goes out under the same key until it is saved, whatever the answer was, so
+ * a retry after a lost answer adds no second entry (SV-245). A kept entry goes out as it is, without a check: it was
+ * right when it was sent first (DS-D4b). Never throws.
+ */
+export async function submitNote(input: NewNote | KeptNote, deps: NoteFlowDeps): Promise<NoteOutcome> {
+  const body = "kept" in input ? input.kept : checkNote(input);
+  if ("kind" in body) return body;
 
   const key = deps.keys.keyFor(JSON.stringify(body));
   const result = await (deps.addNote ?? addNote)(input.leadId, body, key);
@@ -91,7 +125,7 @@ export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<Note
         deps.keys.drop(key);
         return withCorrelation({ kind: "key-refused" }, correlationId);
       }
-      if (code === "CONCURRENT_MODIFICATION" && nextActionAt === undefined) {
+      if (code === "CONCURRENT_MODIFICATION" && body.nextActionAt === undefined) {
         return withCorrelation({ kind: "still-saving" }, correlationId);
       }
       return withCorrelation({ kind: "stale" }, correlationId);
@@ -101,7 +135,9 @@ export async function submitNote(input: Input, deps: NoteFlowDeps): Promise<Note
         {
           kind: "rejected",
           ...(Object.hasOwn(fields, "note") && { note: true as const }),
-          ...(Object.hasOwn(fields, "nextActionAt") && { nextAction: true as const }),
+          ...((Object.hasOwn(fields, "nextActionAt") || Object.hasOwn(fields, "completedNextActionAt")) && {
+            nextAction: true as const,
+          }),
         },
         correlationId,
       );

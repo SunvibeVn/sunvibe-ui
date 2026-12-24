@@ -79,6 +79,16 @@ export function provenanceLine(
 
 const day = (isoDate: string | null) => (isoDate ? formatDate(isoDate) : "");
 
+/** What the line of a risk's fix report is made of. */
+export type FixReport = { status?: string; ownerReportedOn?: string | null; relayBasis?: string | null };
+
+/** The line of the owner's fix report of a risk, heard by `receiver`; null for a risk without one (W16-45). */
+export function fixReportText(risk: FixReport | null | undefined, receiver: string | null | undefined, t: OwnerLeadsTranslate): string | null {
+  if (risk?.status !== "OWNER_REPORTED_FIXED" || !risk.ownerReportedOn) return null;
+  const origin = { kind: "owner", date: risk.ownerReportedOn, name: receiver ?? null, relay: risk.relayBasis ?? null } as const;
+  return originText(origin, t, (value) => value?.trim() || t("checklist.provenance.unknownName"));
+}
+
 function originText(origin: ProvenanceOrigin, t: OwnerLeadsTranslate, name: (value: string | null) => string): string {
   switch (origin.kind) {
     case "site":
