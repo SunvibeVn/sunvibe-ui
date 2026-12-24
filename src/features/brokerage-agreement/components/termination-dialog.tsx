@@ -123,7 +123,14 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
 
   return (
     <Dialog open onClose={close} title={t("stop.terminateDialog.title")}>
-      <form ref={formRef} action={submit} noValidate className="space-y-4">
+      <form
+        ref={formRef}
+        action={submit}
+        // The type is controlled: the reset React makes after a form action would clear it on screen only.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
         <fieldset aria-labelledby={legendId} className="space-y-2">
           <legend id={legendId} className="text-sm font-medium text-slate-700">

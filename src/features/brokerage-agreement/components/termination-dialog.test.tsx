@@ -114,6 +114,20 @@ describe("TerminationDialog (brokerage-agreement E05-S8, S8-D5, E05S8-P10, UF-2)
     expect(field("Reason for Sunvibe's decision")?.hasAttribute("maxlength")).toBe(false);
   });
 
+  it("terminationDialog_afterARefusal_showsWhatTheNextPressSends: the type and its answers stay chosen on screen (React resets a form after its action)", async () => {
+    vi.mocked(terminateAgreement).mockResolvedValue({ ok: false, kind: "network" });
+    renderDialog();
+    choose("The owner withdrew");
+    const how = () => field("How the owner said it") as unknown as HTMLSelectElement;
+    fireEvent.change(how(), { target: { value: "PHONE_CALL" } });
+    fireEvent.click(endButton());
+
+    expect(await within(dialog()).findByRole("alert")).toBeTruthy();
+    expect((within(dialog()).getByRole("radio", { name: "The owner withdrew" }) as HTMLInputElement).checked).toBe(true);
+    expect(how().value).toBe("PHONE_CALL");
+    expect(field("Reported on")?.value).toBe(vietnamToday(new Date()));
+  });
+
   it("terminationDialog_doubleClick_onePost: one request per click while it runs, Keep it disabled meanwhile, a 204 hands back once", async () => {
     let answer: (result: ApiResult<undefined>) => void = () => undefined;
     vi.mocked(terminateAgreement).mockReturnValue(new Promise((resolve) => (answer = resolve)));

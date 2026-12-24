@@ -76,6 +76,7 @@ export function ActivationRefusalDialog({
 
   /** Set when "Refuse" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   const [state, dispatch, pending] = useActionState(async (prev: RefusalState): Promise<RefusalState> => {
@@ -99,12 +100,12 @@ export function ActivationRefusalDialog({
     dispatch();
   };
 
-  // After a refusal the message takes the focus; the note's own refusal stays on its field.
+  // After a refusal its message takes the focus; else the note, whose error shows on its field.
   useEffect(() => {
     const { outcome } = state;
     if (state.round === 0 || outcome === null || outcome.kind === "recorded") return;
-    if (outcome.kind === "refused" && ["badNote", "noteTooLong", "reload"].includes(outcome.reason)) return;
-    messageRef.current?.focus();
+    if (messageRef.current !== null) messageRef.current.focus();
+    else formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
   const { outcome } = state;
@@ -144,7 +145,14 @@ export function ActivationRefusalDialog({
 
   return (
     <Dialog open onClose={close} title={t("activation.refusal.title", { number: versionNo })}>
-      <form action={submit} noValidate className="space-y-4">
+      <form
+        ref={formRef}
+        action={submit}
+        // The reason is controlled: the reset React makes after a form action would clear it on screen only.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         {message !== null && (
           <div ref={messageRef} tabIndex={-1} className="outline-none">
             {message}

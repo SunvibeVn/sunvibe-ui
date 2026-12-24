@@ -29,12 +29,13 @@ const DEFAULT_DEPS: ActivationRefusalFlowDeps = { refuseActivation: (agreementId
 const NOTE_FIELD = "note";
 
 /**
- * Refuses the activation of the confirmed version once (brokerage-agreement US-3 AC-3, S6-D4) with one of the two
- * reasons and the note as `noteAsSent` gives it, the server trimming and checking it; a blank one is sent as null
+ * Refuses the activation of the confirmed version once (brokerage-agreement US-3 AC-3, S6-D4) with the reason chosen
+ * and the note as `noteAsSent` gives it, the server trimming and checking it; a blank one is sent as null
  * (E05S6-P9 (f)), one over the bound sends nothing. The answer is read by kind, status, `code` and field, never by
- * message: 204 → `recorded`; 403 `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` → `notIndependent`; 409 `AGREEMENT_NOT_AWAITING_ACTIVATION` → `reload`; 409
- * `CONCURRENT_MODIFICATION` → `concurrent`; 400 whose entries all name `note` → `badNote`; 404 and 403 `FORBIDDEN` →
- * `notFound`; any other answer → `failed` with its support code. The note is never part of an outcome (BR-17).
+ * message: 204 → `recorded`; 403 `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` → `notIndependent`; 409
+ * `AGREEMENT_NOT_AWAITING_ACTIVATION` → `reload`; 409 `CONCURRENT_MODIFICATION` → `concurrent`; 400 whose entries all
+ * name `note` → `badNote`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code. The
+ * note is never part of an outcome (BR-17).
  */
 export async function refuseActivation(
   agreementId: string,

@@ -27,9 +27,9 @@ const REASON_FIELD = "reason";
 /**
  * Records once that the owner did not sign the version locked for signing (brokerage-agreement US-2 AC-3, S11-D5), with
  * the reason as `noteAsSent` gives it, the server trimming and checking it; a blank one is not sent (UF-3), and one
- * over the bound sends nothing. The answer is
- * read by kind, status, `code` and field, never by message (UF-8): 204 → `recorded`; 409
- * `AGREEMENT_NOT_AWAITING_PAPER_RECORD` or `CONCURRENT_MODIFICATION` → `reload`; 400 whose entries all name `reason` →
+ * over the bound sends nothing. The answer is read by kind, status, `code` and field, never by message (UF-8): 204 →
+ * `recorded`; 409 `AGREEMENT_NOT_AWAITING_PAPER_RECORD` or `CONCURRENT_MODIFICATION` → `reload`; 400 whose entries
+ * all name `reason` →
  * `badReason`; 403 `AGREEMENT_ASSIGNEE_ONLY` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer →
  * `failed` with its support code. The reason is never part of an outcome (BR-17).
  */
@@ -39,10 +39,8 @@ export async function submitNotSigned(
   deps: NotSignedFlowDeps = DEFAULT_DEPS,
 ): Promise<NotSignedOutcome> {
   const body: BrokerageAgreementNotSignedRequest = { expectedDataVersion: input.dataVersion, versionNo: input.versionNo };
-  if (input.reasonText.trim() !== "") {
-    if (!withinStopTextBound(input.reasonText)) return { kind: "refused", reason: "reasonTooLong" };
-    body.reason = noteAsSent(input.reasonText);
-  }
+  if (input.reasonText.trim() !== "") body.reason = noteAsSent(input.reasonText);
+  if (body.reason != null && !withinStopTextBound(body.reason)) return { kind: "refused", reason: "reasonTooLong" };
   const result = await deps.recordNotSigned(agreementId, body);
   if (result.ok) return { kind: "recorded" };
   if (result.kind !== "http") return { kind: "failed" };

@@ -43,7 +43,7 @@ describe("suspension and release forms (brokerage-agreement E05-S8, S8-D6, E05S8
       ["\n \n", ""],
       ["  Two  spaces  stay.  ", "  Two  spaces  stay.  "],
       // The other characters the server refuses go as typed: it names the field.
-      ["Tab\tstays\u2028and\u200Ethis", "Tab\tstays\u2028and\u200Ethis"],
+      ["Tab\tstays\u202Eand\u200Ethis", "Tab\tstays\u202Eand\u200Ethis"],
     ] as const) {
       expect(noteAsSent(typed)).toBe(sent);
     }

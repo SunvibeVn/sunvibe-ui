@@ -58,6 +58,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
 
   /** Set when "Record" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   // The action reads nothing of a render: what it sends comes with the press (see `submit`).
@@ -83,12 +84,12 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
     dispatch({ input: { agreementId, versionNo, dataVersion, reasonText: reason }, onRecorded });
   };
 
-  // After a refusal the message takes the focus; the reason's own refusal stays on its field.
+  // After a refusal its message takes the focus; else the reason, whose error shows on its field.
   useEffect(() => {
     const { outcome } = state;
     if (state.round === 0 || outcome === null || outcome.kind === "recorded") return;
-    if (outcome.kind === "refused" && (outcome.reason === "badReason" || outcome.reason === "reasonTooLong")) return;
-    messageRef.current?.focus();
+    if (messageRef.current !== null) messageRef.current.focus();
+    else formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
   const { outcome } = state;
@@ -126,6 +127,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
   return (
     <Dialog open onClose={close} title={t("notSigned.title", { number: versionNo })}>
       <form
+        ref={formRef}
         action={submit}
         // The reason is controlled: the reset React makes after a form action would clear it on screen.
         onReset={(event) => event.preventDefault()}

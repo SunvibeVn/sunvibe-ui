@@ -99,6 +99,7 @@ describe("NotSignedDialog (brokerage-agreement E05-S11, US-2 AC-3, S11-D5, UF-3,
     fireEvent.click(recordButton());
     expect(await within(dialog()).findByText("Enter at most 500 characters.")).toBeTruthy();
     expect(reasonField().getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(reasonField()));
     expect(within(dialog()).queryByRole("alert")).toBeNull();
     expect(reasonField().value).toBe(long);
     expect(recordNotSigned).not.toHaveBeenCalled();

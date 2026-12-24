@@ -109,8 +109,11 @@ describe("ActivationRefusalDialog (brokerage-agreement E05-S6, S6-D4, UF-2)", ()
     fireEvent.click(refuseButton());
     expect(await within(dialog()).findByText("Enter at most 500 characters.")).toBeTruthy();
     expect(noteField().getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(noteField()));
     expect(within(dialog()).queryByRole("alert")).toBeNull();
     expect(noteField().value).toBe(long);
+    // What the next press sends is what the dialog shows: React resets a form after its action.
+    expect(choice(r.DOCUMENT_DIFFERS).checked).toBe(true);
     expect(refuseActivation).not.toHaveBeenCalled();
 
     fireEvent.change(noteField(), { target: { value: `${"a".repeat(250)}\n\n\n${"a".repeat(249)}` } });

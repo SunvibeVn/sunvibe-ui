@@ -108,6 +108,8 @@ describe("SuspensionDialog (brokerage-agreement E05-S8, S8-D6, UF-3)", () => {
     expect(await within(dialog()).findByRole("alert")).toBeTruthy();
     expect(vi.mocked(suspendAgreement).mock.calls[0]?.[1]).toEqual({ reasonType: "COMPLAINT", note: "Price differs. Call back." });
     expect(noteField().value).toBe("Price differs.\nCall back.");
+    // What the next press sends is what the dialog shows: React resets a form after its action.
+    expect(reasonField().value).toBe("COMPLAINT");
     expect(noteField().hasAttribute("maxlength")).toBe(false);
   });
 
