@@ -63,6 +63,7 @@ const choice = (label: string) => screen.getByLabelText(new RegExp(`^${label}`),
 const box = () => screen.getByRole("checkbox") as HTMLInputElement;
 /** Why a tick was taken off: in the page before it has text, so that a screen reader reads the text out. */
 const note = () => document.querySelector('p[role="status"]');
+const why = () => note()?.textContent ?? "";
 const pick = (label: string, value: string) => fireEvent.change(choice(label), { target: { value } });
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 
@@ -96,14 +97,14 @@ describe("the booking dialog after a newer read", () => {
     await press(m.form.save);
     const onTop = () => screen.getByRole("alert").textContent;
     await read(dialog);
-    expect([box().checked, note()?.textContent]).toEqual([true, ""]);
+    expect([box().checked, why()]).toEqual([true, ""]);
     expect(onTop()).not.toContain(m.form.ownerConfirmedAgain);
 
     const lead = { ...PANEL.lead, version: 4, assignedUserId: "u-3", assignedUserName: "Anh Moi" };
     await read(dialog, { ...PANEL, version: 4, lead });
     // Typing in another field does not take the reason away.
     pick(m.form.duration, "90");
-    expect([box().checked, note()?.textContent]).toEqual([false, m.form.ownerConfirmedAgain]);
+    expect([box().checked, why()]).toEqual([false, m.form.ownerConfirmedAgain]);
     expect(box().getAttribute("aria-describedby")).toBe(note()?.id);
     // The box may be out of view, and Save books without the owner's word: the message on top says it too.
     expect(onTop()).toContain(m.form.ownerConfirmedAgain);
@@ -111,21 +112,19 @@ describe("the booking dialog after a newer read", () => {
     expect(vi.mocked(bookSurvey).mock.calls.map(([, body]) => body.ownerConfirmed)).toEqual([true, false]);
 
     fireEvent.click(box());
-    expect([box().checked, note()?.textContent]).toEqual([true, ""]);
+    expect([box().checked, why()]).toEqual([true, ""]);
     expect(onTop()).not.toContain(m.form.ownerConfirmedAgain);
   });
 
-  it("bookDialog_reopenedAfterAReassignment_saysOnTopThatTheTickIsOff", async () => {
+  it("bookDialog_theLeadIsReassignedBeforeAnythingIsSent_saysOnTopThatTheTickIsOff", async () => {
     const dialog = <BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null }} {...done} />;
-    const { unmount } = render(page(dialog));
-    await act(async () => undefined);
+    const read = await open(dialog);
+    const top = () => document.querySelector("form")?.firstElementChild?.textContent;
     fireEvent.click(box());
-    unmount();
-    const lead = { ...PANEL.lead, version: 4, assignedUserId: "u-3", assignedUserName: "Anh Moi" };
-    render(page(dialog, { ...PANEL, version: 4, lead }));
-    await act(async () => undefined);
+    expect(top()).not.toContain(m.form.ownerConfirmedAgain);
+    await read(dialog, { ...PANEL, lead: { ...PANEL.lead, assignedUserId: "u-3" } });
     expect(box().checked).toBe(false);
-    expect(document.querySelector("form")?.firstElementChild?.textContent).toContain(m.form.ownerConfirmedAgain);
+    expect(top()).toContain(m.form.ownerConfirmedAgain);
   });
 
   it("bookDialog_tickedAndTakenBack_leavesNoDraft", async () => {
