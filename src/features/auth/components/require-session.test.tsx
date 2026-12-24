@@ -143,6 +143,31 @@ describe("RequireSession (auth-browser-session §6)", () => {
   });
 });
 
+/** An outage as the server makes it: the session cannot be renewed (`markUnavailable()` alone means a refusal). */
+async function refreshAnswers(answer: object) {
+  api.refreshUnlocked.mockResolvedValue(answer);
+  await act(async () => void (await sessionStore.forceRefresh("at")));
+}
+const passes = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+describe("the full outage screen (survey-checklist AS-18)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("outageBlock_onlineSightAnd10Minutes_sendsNoRefresh", async () => {
+    await openPage();
+    await refreshAnswers(refused(503));
+    expect(page()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(outageText);
+
+    const before = api.refreshUnlocked.mock.calls.length;
+    await act(async () => void window.dispatchEvent(new Event("online")));
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await passes(600_000);
+    expect(api.refreshUnlocked).toHaveBeenCalledTimes(before);
+  });
+});
+
 describe("a page that holds work only it has stays through an outage (SV-191)", () => {
   /** As the staff workspace renders it: the role gate inside the session gate. */
   const keptPage = (
