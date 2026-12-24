@@ -112,14 +112,37 @@ describe("HomeListingsPanel", () => {
     expect(loading.textContent?.trim()).toBe(LOADING);
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Trang 2" })).toBeNull();
-    expect(screen.getByText("Trang 2").closest("[hidden]")).not.toBeNull();
+    expect(screen.getByText("Trang 2").closest("[inert]")).not.toBeNull();
 
     await act(async () => {
       answers[0](OUTCOMES[1]);
     });
     expect(screen.queryByText(LOADING)).toBeNull();
     expect(screen.getByRole("combobox", { name: "Sắp xếp:" })).toBeTruthy();
-    expect(screen.getByText("Trang 2").closest("[hidden]")).toBeNull();
+    expect(screen.getByText("Trang 2").closest("[inert]")).toBeNull();
+  });
+
+  it("homeListingsPanel_pending_listKeepsItsRoom", async () => {
+    // A sort moves nothing (spec 3.3): while it waits, the list keeps its room, so the page does not get shorter and the
+    // browser keeps its scroll position. It is out of sight, out of the tab order and away from a screen reader, and the
+    // loading sentence lies over its start, taking no room of its own.
+    const { answers } = open(OUTCOMES[0]);
+    await openPageTwo();
+    const list = screen.getByText("Trang 2").closest("[inert]");
+    expect(list, "inert, not removed from the layout").not.toBeNull();
+    expect(list?.closest("[hidden]"), "no hidden attribute").toBeNull();
+    expect(list?.getAttribute("aria-hidden")).toBe("true");
+    expect(list?.className.split(" ")).toContain("invisible");
+    const loading = screen.getByText(LOADING);
+    expect(loading.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "inset-x-0", "top-0"]));
+    expect(loading.parentElement, "laid over the list's place").toBe(list?.parentElement);
+    expect(loading.parentElement?.className.split(" ")).toContain("relative");
+
+    await act(async () => {
+      answers[0](OUTCOMES[1]);
+    });
+    expect(screen.getByText("Trang 2").closest("[aria-hidden]")).toBeNull();
+    expect(screen.getByText("Trang 2").closest(".invisible")).toBeNull();
   });
 
   it("homeListingsPanel_status_eachOutcome", async () => {
