@@ -38,13 +38,18 @@ describe("the listing-search entries", () => {
   it("listingSearchEntries_serverEntryReachesNoSearchForm", () => {
     const fromIndex = reached("index.ts");
     expect(fromIndex).toEqual(expect.arrayContaining(["components/search-page-section.tsx", "lib/search-page.server.ts"]));
-    // The home form is the one client module of the server entry (the home page renders it), and zod comes only with it,
-    // through the form values' schema (E07S8-P3).
-    expect(clientModules(fromIndex)).toEqual(["components/home-search-form.tsx"]);
-    expect(fromIndex.filter((file) => file.startsWith("schemas/"))).toEqual(["schemas/search-filter.schema.ts"]);
+    // The client modules of the server entry are the home page's (listing-search E07-S9 spec 6.1): the provider of the
+    // steps and its context, and the home form. zod comes only with the steps, through the home values' schema, never
+    // with the search page's (E07S8-P3).
+    expect(clientModules(fromIndex)).toEqual([
+      "components/home-search-context.tsx",
+      "components/home-search-form.tsx",
+      "components/home-search-provider.tsx",
+    ]);
+    expect(fromIndex.filter((file) => file.startsWith("schemas/"))).toEqual(["schemas/home-search.schema.ts"]);
     const withoutTheHomePanel = reached("index.ts", "components/home-search-panel.tsx");
-    expect(withoutTheHomePanel.filter((file) => file.startsWith("schemas/"))).toEqual([]);
-    expect(clientModules(withoutTheHomePanel)).toEqual([]);
+    expect(withoutTheHomePanel.filter((file) => file.startsWith("schemas/"))).toEqual(["schemas/home-search.schema.ts"]);
+    expect(clientModules(withoutTheHomePanel)).toEqual(["components/home-search-context.tsx", "components/home-search-provider.tsx"]);
   });
 
   it("listingSearchEntries_clientEntryHoldsTheSearchForms", () => {

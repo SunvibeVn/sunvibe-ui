@@ -2,12 +2,11 @@ import { provinceCodeSchema, searchOrderSchema, typedRentSchema, wardCodesSchema
 
 import { MAX_WARDS, type RawSearchQuery, type SearchOrder, parseSearchQuery, searchHref } from "./search-state";
 
-// The steps of the navigation forms (listing-search E07-S8 spec 3.2, 3.6, 6.4; E07S8-D18, P14, P18): the filter form
-// and the order form of the search page, and the home form. Each value is checked with its schema; a value that fails
-// is dropped and never shown (BR-6 ignores invalid values; BR-12 and E-26 forbid a form error). The target is the
-// canonical address of page 1; the navigation is injected (`router.push`, so each search is a history entry).
-
-type NavigationDeps = { navigate: (href: string) => void };
+// The steps of the search page's navigation forms (listing-search E07-S8 spec 3.2, 6.4; E07S8-D18, P14, P18): the filter
+// form and the order form (the home form's steps are home-search-flow.ts, E07-S9 spec 3.3). Each value is checked with
+// its schema; a value that fails is dropped and never shown (BR-6 ignores invalid values; BR-12 and E-26 forbid a form
+// error). The target is the canonical address of page 1; the navigation is injected (`router.push`, so each search is a
+// history entry).
 
 /**
  * The search page's forms also get the last search sent from the page while its answer has not shown (`sent`, its
@@ -92,16 +91,5 @@ export function submitSearchOrder(formData: FormData, deps: SearchNavigation): n
       ? filtersOf(formData)
       : { province: sent.provinces[0] ?? null, wards: sent.wards, rentFrom: sent.rentFrom, rentTo: sent.rentTo };
   deps.navigate(searchHref({ ...filters, order: orderOf(formData), page: 1 }));
-  return null;
-}
-
-/**
- * The home form (spec 3.6): the province and its ward, the province only, or nothing (`/rentals/long-term`), in the
- * default order at page 1. A ward without a province is dropped. It returns the form's state, always null.
- */
-export function submitHomeSearch(formData: FormData, deps: NavigationDeps): null {
-  const province = provinceOf(formData);
-  const wards = province === null ? [] : wardsOf(formData).slice(0, 1);
-  deps.navigate(searchHref({ province, wards }));
   return null;
 }

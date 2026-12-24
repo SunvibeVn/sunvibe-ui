@@ -109,6 +109,31 @@ export function homeHref(search: { area: HomeArea | null; range: HomeRange | nul
   return text ? `/?${text}` : "/";
 }
 
+/** The values of the form's two boxes, as their options write them ("" for the empty option). */
+export type HomeBoxes = { area: string; range: string };
+
+/** A pending choice of the boxes, bound to the applied area and range it was made on (`boxesKey`; E07S9-P5). */
+export type HomeChoice = HomeBoxes & { madeOn: string };
+
+/** The boxes the applied search fills. */
+function appliedBoxes(applied: HomeSearch): HomeBoxes {
+  return { area: applied.area ? `${applied.area.kind}:${applied.area.code}` : "", range: applied.range ?? "" };
+}
+
+/** The applied area and range, the part of a search the boxes show: a sort or a page change keeps it. */
+export function boxesKey(applied: HomeSearch): string {
+  const { area, range } = appliedBoxes(applied);
+  return `${area}|${range}`;
+}
+
+/**
+ * What the boxes show (spec 3.2; E07S9-D11): a pending choice while the applied area and range are those it was made on,
+ * so it survives a sort and a page change; else the applied values, so a choice of another search never comes back.
+ */
+export function shownBoxes(choice: HomeChoice | null, applied: HomeSearch): HomeBoxes {
+  return choice !== null && choice.madeOn === boxesKey(applied) ? { area: choice.area, range: choice.range } : appliedBoxes(applied);
+}
+
 /**
  * The list query of a home search, as the search page sends the same place, rents, order and page (spec 3.5): a ward as
  * `province` and `ward`, a whole province as `province`, through `toListQuery`.

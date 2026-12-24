@@ -737,6 +737,12 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         pageSummary: "Trang {page}/{total}",
         // listing-search E07-S8 spec 6.2 (BR-18).
         seeAll: "Xem tất cả và lọc tin",
+        // listing-search E07-S9 spec 6.2 (BR-4; Q-3 rows 3 and 5): "Sắp xếp:" with its three names, and "Xóa bộ lọc".
+        sort: "Sắp xếp:",
+        sortLatest: "Mới nhất",
+        sortRentAsc: "Giá thấp đến cao",
+        sortRentDesc: "Giá cao đến thấp",
+        clear: "Xóa bộ lọc",
       },
       card: {
         noPhoto: "Chưa có ảnh",
@@ -799,13 +805,23 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
       },
       // listing-search E07-S8 spec 6.2: the home form (BR-12, V9-19 5.3; ASSUMPTION: label, provinceEmpty, wardEmpty).
       homeForm: {
-        label: "Tìm tin cho thuê theo nơi",
+        // listing-search E07-S9 spec 6.2 (ASSUMPTION: the form's accessible name, without "dài hạn").
+        label: "Tìm căn hộ cho thuê",
         province: "Tỉnh/thành",
         provinceEmpty: "Chọn tỉnh/thành",
         ward: "Xã/phường",
         wardEmpty: "Chọn xã/phường",
-        // listing-search E07-S9 spec 6.2 (BR-20): a whole province in "Khu vực", with two provinces or more.
+        // listing-search E07-S9 spec 6.2 (BR-3, BR-20, LS-27): "Khu vực", a whole province in it with two provinces or
+        // more, and "Khoảng giá" with its four ranges.
+        area: "Khu vực",
+        areaEmpty: "Lựa chọn khu vực",
         areaProvince: "Cả {province}",
+        price: "Khoảng giá",
+        priceEmpty: "Lựa chọn khoảng giá",
+        range1: "Dưới 5 triệu/tháng",
+        range2: "5 – 8 triệu/tháng",
+        range3: "8 – 12 triệu/tháng",
+        range4: "Trên 12 triệu/tháng",
         submit: "Tìm kiếm",
       },
       // listing-search E07-S8 spec 6.2 (ASSUMPTION, BR-12's name for a link to the search page).
@@ -817,7 +833,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4);
+    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4 + 13);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

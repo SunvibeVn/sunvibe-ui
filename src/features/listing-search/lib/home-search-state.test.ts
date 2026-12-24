@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { HOME_RANGES, type HomeRange, homeHref, homeListQuery, parseHomeSearch } from "./home-search-state";
+import {
+  HOME_RANGES,
+  type HomeRange,
+  type HomeSearch,
+  boxesKey,
+  homeHref,
+  homeListQuery,
+  parseHomeSearch,
+  shownBoxes,
+} from "./home-search-state";
 import { DA_NANG, HAI_CHAU, appliedOf } from "./search-place.test-support";
 import { queryTextOf, toListQuery } from "./search-state";
 
@@ -167,5 +176,37 @@ describe("homeListQuery", () => {
 
     // Nothing applied: `page` alone, as the unfiltered search page sends it (S8-AC-39).
     expect(homeListQuery({ area: null, range: null, order: "latest", page: 7 })).toEqual({ page: 7 });
+  });
+});
+
+// The boxes of the home form (spec 3.2; E07S9-D11, P5): a pending choice is bound to the applied area and range it was
+// made on; the boxes show it while those are the applied ones, else the applied values.
+describe("shownBoxes", () => {
+  it("shownBoxes_choiceOfAnotherSearch_appliedValues", () => {
+    const applied: HomeSearch = { area: { kind: "ward", code: "20194", provinceCode: "48" }, range: "range2", order: "latest", page: 1 };
+    const key = boxesKey(applied);
+
+    // No choice: the applied values, as the box writes them; nothing applied: the empty options.
+    expect(shownBoxes(null, applied)).toEqual({ area: "ward:20194", range: "range2" });
+    expect(shownBoxes(null, { area: null, range: null, order: "rent-asc", page: 4 })).toEqual({ area: "", range: "" });
+    expect(shownBoxes(null, { ...applied, area: { kind: "province", code: "48", provinceCode: "48" }, range: null })).toEqual({
+      area: "province:48",
+      range: "",
+    });
+
+    // A choice made on this search: shown, also after a sort or a page change (another order or page, the same boxes).
+    const choice = { area: "ward:20242", range: "", madeOn: key };
+    expect(shownBoxes(choice, applied)).toEqual({ area: "ward:20242", range: "" });
+    expect(shownBoxes(choice, { ...applied, order: "rent-desc", page: 5 })).toEqual({ area: "ward:20242", range: "" });
+    expect(boxesKey({ ...applied, order: "rent-desc", page: 5 })).toBe(key);
+
+    // A choice made on another search: the applied values (another area, or another range).
+    expect(shownBoxes(choice, { ...applied, area: null })).toEqual({ area: "", range: "range2" });
+    expect(shownBoxes(choice, { ...applied, range: "range3" })).toEqual({ area: "ward:20194", range: "range3" });
+    expect(shownBoxes(choice, { ...applied, area: { kind: "province", code: "20194", provinceCode: "20194" } })).toEqual({
+      area: "province:20194",
+      range: "range2",
+    });
+    expect(boxesKey({ ...applied, area: null })).not.toBe(key);
   });
 });

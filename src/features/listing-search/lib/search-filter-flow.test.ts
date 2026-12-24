@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { submitHomeSearch, submitSearchFilter, submitSearchOrder } from "./search-filter-flow";
+import { submitSearchFilter, submitSearchOrder } from "./search-filter-flow";
 
-// The steps of the navigation forms (listing-search E07-S8 spec 3.2, 3.6, 6.4; E07S8-D18; S8-AC-16, S8-AC-33): the
+// The steps of the search page's forms (listing-search E07-S8 spec 3.2, 6.4; E07S8-D18; S8-AC-16): the
 // values checked one by one, a value that fails dropped and never shown, then one navigation to the canonical address of
 // page 1. No request body, no API call, no error state.
 function form(entries: Array<[string, string]>): FormData {
@@ -180,26 +180,4 @@ describe("search-filter-flow", () => {
     ]);
   });
 
-  it("submitHomeSearch_placeOrNothing_canonicalTarget", () => {
-    const navigate = vi.fn();
-
-    expect(submitHomeSearch(form([["province", "48"], ["ward", "20242"]]), { navigate })).toBeNull();
-    submitHomeSearch(form([["province", "48"], ["ward", ""]]), { navigate });
-    submitHomeSearch(form([["province", "48"]]), { navigate });
-    submitHomeSearch(form([["province", ""], ["ward", ""]]), { navigate });
-    submitHomeSearch(form([]), { navigate });
-    // A ward without a province, or a value outside the pattern: dropped.
-    submitHomeSearch(form([["province", ""], ["ward", "20242"]]), { navigate });
-    submitHomeSearch(form([["province", "48"], ["ward", "20 242"]]), { navigate });
-
-    expect(navigate.mock.calls).toEqual([
-      ["/rentals/long-term?province=48&ward=20242"],
-      ["/rentals/long-term?province=48"],
-      ["/rentals/long-term?province=48"],
-      ["/rentals/long-term"],
-      ["/rentals/long-term"],
-      ["/rentals/long-term"],
-      ["/rentals/long-term?province=48"],
-    ]);
-  });
 });

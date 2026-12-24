@@ -427,7 +427,12 @@
       "next": "Trang sau",
       "pages": "Các trang tin cho thuê",
       "pageSummary": "Trang {page}/{total}",
-      "seeAll": "Xem tất cả và lọc tin"
+      "seeAll": "Xem tất cả và lọc tin",
+      "sort": "Sắp xếp:",
+      "sortLatest": "Mới nhất",
+      "sortRentAsc": "Giá thấp đến cao",
+      "sortRentDesc": "Giá cao đến thấp",
+      "clear": "Xóa bộ lọc"
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
@@ -484,12 +489,20 @@
       "pageLabel": "Trang {page}"
     },
     "homeForm": {
-      "label": "Tìm tin cho thuê theo nơi",
+      "label": "Tìm căn hộ cho thuê",
       "province": "Tỉnh/thành",
       "provinceEmpty": "Chọn tỉnh/thành",
       "ward": "Xã/phường",
       "wardEmpty": "Chọn xã/phường",
+      "area": "Khu vực",
+      "areaEmpty": "Lựa chọn khu vực",
       "areaProvince": "Cả {province}",
+      "price": "Khoảng giá",
+      "priceEmpty": "Lựa chọn khoảng giá",
+      "range1": "Dưới 5 triệu/tháng",
+      "range2": "5 – 8 triệu/tháng",
+      "range3": "8 – 12 triệu/tháng",
+      "range4": "Trên 12 triệu/tháng",
       "submit": "Tìm kiếm"
     },
     "notFound": {
