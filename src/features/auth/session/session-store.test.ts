@@ -918,7 +918,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     ["500", [httpError(500)]],
     ["503", [httpError(503)]],
     ["rejectedCall", [new Error("no API URL")]],
-  ])("unavailable_noNetwork429Or5xx_isUnreachable", async (_name, answers) => {
+  ])("unavailable_noNetwork429Or5xx_isUnreachable: %s", async (_name, answers) => {
     const t = setup();
     t.respond(...answers);
     await t.store.getAccessToken();
@@ -929,7 +929,7 @@ describe("session store (W10-23, W10-25, W10-32, W10-33, W10-41)", () => {
     ["403", httpError(403)],
     ["400", httpError(400)],
     ["unreadable", ok({ ...session(), accessToken: undefined })],
-  ])("unavailable_403OrUnreadableAnswer_isRefused", async (_name, answer) => {
+  ])("unavailable_403OrUnreadableAnswer_isRefused: %s", async (_name, answer) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const t = setup();
     t.respond(answer);

@@ -1598,6 +1598,23 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(storedNote()).toBe("Two rooms");
   });
 
+  it("answerLost_pageLeft_thenNotAccepted_otherContentStored_saveMineOnTopGoesByItself", async () => {
+    const { leave, back } = await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await leave();
+    await wait(24_000);
+    expect(names()).toHaveLength(2);
+    await back();
+    expect(conflictOf(3)).toBe(true);
+    await press(3, "Save mine on top");
+    await wait(5_000);
+    expect(names()).toHaveLength(3);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("pressedSave_behindANotAcceptedRepeat_ofANewerGroup_isGivenUp", async () => {
     server.view = measuredByB();
     await open();

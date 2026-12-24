@@ -387,7 +387,8 @@ export function createSessionStore(deps: SessionStoreDeps) {
 
     /** A valid token, restoring the session first when needed; null when there is no usable session. */
     async getAccessToken(): Promise<string | null> {
-      // While unavailable nothing refreshes on its own; the page offers a retry (auth-browser-session S-17).
+      // While unavailable no call refreshes; the page offers a retry (auth-browser-session S-17), and a page that stays
+      // also chooses it by itself (survey-checklist AS-D8).
       if (current().status === "unavailable") return null;
       const hint = liveHint();
       if (!hint) return null;

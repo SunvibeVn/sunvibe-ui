@@ -615,25 +615,25 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   /**
    * An earlier try of a refused save may have been stored: a read says what is, before anything of the edit is dropped
-   * (AS-D4). False: it could not say, and the save stays without an answer.
+   * (AS-D4). Null: it could not say, and the save stays without an answer. Otherwise the save is over, with the view read.
    */
   const endByARead = useCallback(
-    async (save: UnansweredSave, refused: ApiResult<unknown>, reading: Promise<ReadResult>): Promise<boolean> => {
+    async (save: UnansweredSave, refused: ApiResult<unknown>, reading: Promise<ReadResult>): Promise<Pick<ReadResult, "view"> | null> => {
       const { view, result } = await reading;
-      if (kept()?.id !== save.id) return true;
+      if (kept()?.id !== save.id) return { view };
       if (view !== null) {
         forgetKept(view);
-        return true;
+        return { view };
       }
       // A page that was left acts on no read by itself, but its save must not go once more when the access is lost.
       const lost = live.current || result === null ? undefined : toChecklistUiError(result)?.kind;
       if (lost === "not-found") {
         leave("lead");
-        return true;
+        return { view };
       }
       if (lost === "forbidden") dispatchView({ type: "forbidden" });
       keepWaiting(save, result ?? refused, true);
-      return false;
+      return null;
     },
     [kept, forgetKept, leave, dispatchView, keepWaiting],
   );
@@ -667,14 +667,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       if (failure.kind === "unavailable" || failure.kind === "signed-out") return noAnswer(failure);
       const step = pageFailureStep(failure);
       if (stillKept && failure.kind === "stale") {
-        if (!(await endByARead(save, result, readResult()))) return noAnswer({ kind: "retry" });
+        if ((await endByARead(save, result, readResult())) === null) return noAnswer({ kind: "retry" });
       } else if (stillKept && sender === "again" && step.kind === "reload") {
-        if (!(await endByARead(save, result, readAfter(failure, step.message)))) return noAnswer({ kind: "retry" });
+        if ((await endByARead(save, result, readAfter(failure, step.message))) === null) return noAnswer({ kind: "retry" });
       } else if (stillKept && sender === "again" && isNotAccepted(result)) {
-        if (!(await endByARead(save, result, readResult()))) return noAnswer({ kind: "retry" });
+        const over = await endByARead(save, result, readResult());
+        if (over === null) return noAnswer({ kind: "retry" });
         await handlePageFailure(failure);
         // The group is newer: the person chooses between the versions, and the refusal holds nothing of that choice.
-        const now = viewRef.current?.groups?.[save.group]?.version ?? 0;
+        // A page that was left shows no view, so the one just read counts too.
+        const now = Math.max(...[over.view, sendView(), viewRef.current].map((view) => view?.groups?.[save.group]?.version ?? 0));
         if ((draftOf(save.group)?.version ?? now) < now) return failed({ kind: "stale" }, { kind: "refused", error: { kind: "stale" }, group: save.group });
       } else if (stillKept) {
         forgetKept();
@@ -683,7 +685,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf],
+    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf, sendView],
   );
 
   const sendSave = useCallback(
