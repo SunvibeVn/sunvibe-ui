@@ -765,6 +765,11 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         rentChipFrom: "Giá từ {from}",
         rentChipTo: "Giá đến {to}",
         rentChipBoth: "Giá từ {from} đến {to}",
+        // listing-search E07-S9 spec 6.2 (US-3, BR-3; ASSUMPTION: rentFrom, rentTo): the price group and its notice.
+        rent: "Giá thuê mỗi tháng, chưa gồm phí bắt buộc khác",
+        rentFrom: "Từ",
+        rentTo: "Đến",
+        rentIgnored: "Khoảng giá không hợp lệ nên đã được bỏ qua.",
         pageTitle: "{title} | 43space",
         trustLink: "43space kiểm tra những gì?",
         sortLatest: "Ngày xác nhận gần nhất",
@@ -812,7 +817,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12);
+    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

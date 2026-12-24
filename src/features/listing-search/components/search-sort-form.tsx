@@ -19,9 +19,10 @@ const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
 /**
  * The order form "Xếp theo" (listing-search E07-S8 spec 3.4 item 5, 6.4; BR-4, US-5 AC-1, US-6 AC-2; E07S8-P14, P18):
  * the three orders with the one in use selected; a change submits the form, which opens page 1 of the same filters in
- * that order by `router.push` (each search a history entry, so Back returns to the previous one). The applied filters
- * ride as hidden fields; the form is fully controlled, so React's reset after the action keeps the chosen order. The
- * form stays in place across searches: when the address of the applied values changes, it takes the new order.
+ * that order by `router.push` (each search a history entry, so Back returns to the previous one). The applied filters,
+ * the place and the rents, ride as hidden fields; the form is fully controlled, so React's reset after the action keeps
+ * the chosen order. The form stays in place across searches: when the address of the applied values changes, it takes
+ * the new order.
  */
 export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   const s = useTranslations("ListingSearch");
@@ -46,6 +47,9 @@ export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
       {applied.wards.map((ward) => (
         <input key={ward.code} type="hidden" name="ward" value={ward.code} />
       ))}
+      {/* The applied rents, with or without a place, so a sort keeps them (listing-search E07-S9 spec 3.7). */}
+      {applied.rentFrom !== null ? <input type="hidden" name="rentFrom" value={String(applied.rentFrom)} /> : null}
+      {applied.rentTo !== null ? <input type="hidden" name="rentTo" value={String(applied.rentTo)} /> : null}
       <label htmlFor={id} className="shrink-0 text-meta text-ink-muted">
         {s("search.sort")}
       </label>

@@ -174,6 +174,116 @@ describe("SearchFilterForm", () => {
     expect(document.activeElement).toBe(apply);
   });
 
+  // listing-search E07-S9 spec 3.7 points 1, 2 (US-3, BR-3, BR-6; E07S9-P9; S9-AC-10 to S9-AC-12): the price group after the
+  // wards, its applied value with dot groups, and the typed amounts sent by "Áp dụng" and by a change of province.
+  it("searchFilterForm_rentFields_appliedShownAndSent", async () => {
+    const applied = appliedOf({ province: DA_NANG, wards: [SON_TRA], rentFrom: 5_000_000, order: "rent-asc", page: 3 });
+    const { unmount } = render(
+      inVietnamese(<SearchFilterForm provinces={[DA_NANG, HA_NOI]} provinceWards={[HOA_VANG, SON_TRA, HAI_CHAU]} applied={applied} />),
+    );
+
+    const group = screen.getByRole("group", { name: "Giá thuê mỗi tháng, chưa gồm phí bắt buộc khác" });
+    expect(Boolean(screen.getByRole("group", { name: "Xã/phường" }).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    const from = within(group).getByRole("textbox", { name: "Từ" }) as HTMLInputElement;
+    const to = within(group).getByRole("textbox", { name: "Đến" }) as HTMLInputElement;
+    expect([from.value, to.value]).toEqual(["5.000.000", ""]);
+    for (const [field, name] of [[from, "rentFrom"], [to, "rentTo"]] as const) {
+      expect(field.type).toBe("text");
+      expect(field.inputMode).toBe("numeric");
+      expect(field.name).toBe(name);
+    }
+    // No suggested ranges: the two fields are the group's only controls.
+    expect(group.querySelectorAll("input, select, button")).toHaveLength(2);
+
+    fireEvent.change(to, { target: { value: "8.000.000" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
+    });
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=48&ward=20242&rent-from=5000000&rent-to=8000000&sort=rent-asc"]]);
+    unmount();
+
+    // A change of province searches at once with the typed amounts; a text that is no amount is left out.
+    router.push.mockReset();
+    render(inVietnamese(<SearchFilterForm provinces={[DA_NANG, HA_NOI]} provinceWards={[HOA_VANG, SON_TRA, HAI_CHAU]} applied={applied} />));
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ" }), { target: { value: "2 000 000" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Đến" }), { target: { value: "9tr" } });
+    await act(async () => {
+      fireEvent.change(provinceSelect(), { target: { value: "01" } });
+    });
+    expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=01&rent-from=2000000&sort=rent-asc"]]);
+  });
+
+  // spec 3.7 ("The two amounts take the applied values again ... whenever the applied address changes (Back, a chip)").
+  it("searchFilterForm_addressChanges_rentFieldsTakeAppliedValues", () => {
+    const form = (rentFrom: number | null, rentTo: number | null) =>
+      inVietnamese(
+        <SearchFilterForm
+          provinces={[DA_NANG]}
+          provinceWards={[HAI_CHAU]}
+          applied={appliedOf({ province: DA_NANG, rentFrom, rentTo })}
+        />,
+      );
+    const fields = () =>
+      [screen.getByRole("textbox", { name: "Từ" }), screen.getByRole("textbox", { name: "Đến" })].map(
+        (field) => (field as HTMLInputElement).value,
+      );
+    const { rerender } = render(form(2_000_000, 4_000_000));
+    fireEvent.change(screen.getByRole("textbox", { name: "Từ" }), { target: { value: "7000000" } });
+    expect(fields()).toEqual(["7000000", "4.000.000"]);
+
+    // Back to a search with other rents.
+    rerender(form(5_000_000, null));
+    expect(fields()).toEqual(["5.000.000", ""]);
+
+    // The rent's chip: no rent applied.
+    fireEvent.change(screen.getByRole("textbox", { name: "Đến" }), { target: { value: "9.000.000" } });
+    rerender(form(null, null));
+    expect(fields()).toEqual(["", ""]);
+  });
+
+  // spec 3.7, the second small repair (SV-391 item 6): a ward list longer than its box opens scrolled to the first checked
+  // ward, without moving the page.
+  it("searchFilterForm_checkedWardBelowEdge_boxScrolledToIt", () => {
+    const ROW = 44;
+    const BOX = 288;
+    // jsdom lays nothing out: each row of the box is 44 px high at its place in the list, the box shows 288 px.
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+        const row = this.tagName === "LI" ? this : null;
+        return row?.parentElement ? [...row.parentElement.children].indexOf(row) * ROW : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.tagName === "LI" ? ROW : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.tagName === "UL" ? BOX : 0;
+      }),
+    ];
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      // The tenth ward of twelve, below the box's edge (row 9 ends at 440 px).
+      const { unmount } = render(
+        inVietnamese(
+          <SearchFilterForm provinces={[DA_NANG]} provinceWards={TWELVE} applied={appliedOf({ province: DA_NANG, wards: [TWELVE[9], TWELVE[11]] })} />,
+        ),
+      );
+      const box = screen.getByRole("checkbox", { name: "Đặc khu Số 6" }).closest("ul") as HTMLUListElement;
+      expect(box.scrollTop).toBe(9 * ROW);
+      unmount();
+
+      // A checked ward in the first rows: the box stays at its top.
+      render(
+        inVietnamese(<SearchFilterForm provinces={[DA_NANG]} provinceWards={TWELVE} applied={appliedOf({ province: DA_NANG, wards: [TWELVE[2], TWELVE[10]] })} />),
+      );
+      expect((screen.getByRole("checkbox", { name: "Phường Hải Châu" }).closest("ul") as HTMLUListElement).scrollTop).toBe(0);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("searchFilterForm_focusMovedWhileSearching_staysThere", async () => {
     // The visitor moved on while the search opened: the focus is theirs.
     router.push.mockImplementation(() => provinceSelect().focus());

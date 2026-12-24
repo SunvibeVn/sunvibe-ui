@@ -2,8 +2,9 @@ import Link from "next/link";
 
 import type { ListingDetailTranslate } from "@/features/listing-detail";
 
+import { rentChipText } from "../lib/rent-text";
 import type { AppliedSearch } from "../lib/search-page-flow";
-import { appliedHref, searchHref } from "../lib/search-state";
+import { appliedHref, rentApplied, searchHref } from "../lib/search-state";
 import { chipRemoveLabel, wardText } from "../lib/search-text";
 import type { ListingSearchTranslate } from "../types";
 
@@ -23,11 +24,25 @@ function Cross() {
   );
 }
 
+/** One chip, its link the search without its filter. */
+function Chip({ label, href, s }: { label: string; href: string; s: ListingSearchTranslate }) {
+  return (
+    <li className="min-w-0">
+      <Link href={href} prefetch={false} aria-label={chipRemoveLabel(label, s)} className={CHIP}>
+        {label}
+        <Cross />
+      </Link>
+    </li>
+  );
+}
+
 /**
- * The applied filters as chips (listing-search E07-S8 spec 3.4 item 4; US-6 AC-4): the province, then each ward
- * "{kind} {name}" in the applied order, each a link to the same search without that filter, at page 1 (removing the
- * province removes its wards, a ward needs its province, BR-3), then "Xóa mọi bộ lọc", which removes every filter and
- * keeps the order (it is not a filter). Nothing when no filter applies. No link prefetches: each opens a list read.
+ * The applied filters as chips (listing-search E07-S8 spec 3.4 item 4; US-6 AC-4; E07-S9 spec 3.7 point 4): the
+ * province, each ward "{kind} {name}" in the applied order, then the rent ("Giá từ 5.000.000 ₫ đến 8.000.000 ₫"), each
+ * a link to the same search without that filter, at page 1: the province drops its wards too (a ward needs its
+ * province, BR-3) and keeps the rents; the rent drops both ends and keeps the place. Then "Xóa mọi bộ lọc", the only
+ * link that drops every filter; it keeps the order, which is not a filter. Nothing when no place and no rent applies.
+ * No link prefetches: each opens a list read.
  */
 export function SearchChipList({
   applied,
@@ -38,32 +53,26 @@ export function SearchChipList({
   s: ListingSearchTranslate;
   t: ListingDetailTranslate;
 }) {
-  const province = applied.province;
-  if (province === null) return null;
-  const withoutFilters = searchHref({ order: applied.order });
+  const { province, rentFrom, rentTo, order } = applied;
+  const withRent = rentApplied(applied);
+  if (province === null && !withRent) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <ul aria-label={s("search.applied")} className="flex min-w-0 flex-wrap gap-2">
-        <li className="min-w-0">
-          <Link href={withoutFilters} prefetch={false} aria-label={chipRemoveLabel(province.name, s)} className={CHIP}>
-            {province.name}
-            <Cross />
-          </Link>
-        </li>
-        {applied.wards.map((ward) => {
-          const label = wardText(ward, t);
-          const href = appliedHref({ ...applied, wards: applied.wards.filter((other) => other.code !== ward.code) });
-          return (
-            <li key={ward.code} className="min-w-0">
-              <Link href={href} prefetch={false} aria-label={chipRemoveLabel(label, s)} className={CHIP}>
-                {label}
-                <Cross />
-              </Link>
-            </li>
-          );
-        })}
+        {province ? <Chip label={province.name} href={searchHref({ rentFrom, rentTo, order })} s={s} /> : null}
+        {applied.wards.map((ward) => (
+          <Chip
+            key={ward.code}
+            label={wardText(ward, t)}
+            href={appliedHref({ ...applied, wards: applied.wards.filter((other) => other.code !== ward.code) })}
+            s={s}
+          />
+        ))}
+        {withRent ? (
+          <Chip label={rentChipText(rentFrom, rentTo, s)} href={appliedHref({ ...applied, rentFrom: null, rentTo: null })} s={s} />
+        ) : null}
       </ul>
-      <Link href={withoutFilters} prefetch={false} className={CLEAR_ALL}>
+      <Link href={searchHref({ order })} prefetch={false} className={CLEAR_ALL}>
         {s("search.clearAll")}
       </Link>
     </div>

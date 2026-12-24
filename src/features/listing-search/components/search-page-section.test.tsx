@@ -351,8 +351,9 @@ describe("SearchPageSection", () => {
     }
   });
 
-  it("searchPageSection_controls_onlyPlaceAndOrder", async () => {
-    // S8-AC-13a: the place and the order are the only choices; no price, area, room or free-text field.
+  it("searchPageSection_controls_placeRentAndOrder", async () => {
+    // S8-AC-13a as listing-search E07-S9 spec 3.7 point 1 changes it: the place, the two rents and the order are the only
+    // choices; no suggested range, area, room or free-text field.
     const { container } = await show(shown(appliedOf({ province: DA_NANG, wards: [HAI_CHAU] })));
 
     const selects = screen.getAllByRole("combobox") as HTMLSelectElement[];
@@ -362,8 +363,67 @@ describe("SearchPageSection", () => {
       ["checkbox", "Xã Hòa Vang"],
       ["checkbox", "Phường Sơn Trà"],
       ["checkbox", "Phường Hải Châu"],
+      ["text", "Từ"],
+      ["text", "Đến"],
     ]);
     expect(container.querySelector("textarea, [contenteditable]")).toBeNull();
     expect(screen.getAllByRole("button").map((button) => button.textContent?.trim())).toEqual(["Áp dụng"]);
+  });
+
+  // listing-search E07-S9 spec 3.7 point 3 (US-3 AC-6, E-2): an inverted pair in the address is said above the results, in a
+  // plain paragraph, so the count line stays the page's one status.
+  it("searchPageSection_rentIgnored_sentenceAboveResults", async () => {
+    const IGNORED = "Khoảng giá không hợp lệ nên đã được bỏ qua.";
+    for (const outcome of [{ ...shown(appliedOf({ province: DA_NANG })), rentIgnored: true }, { ...empty(appliedOf()), rentIgnored: true }]) {
+      const { unmount } = await show(outcome);
+
+      const sentence = exact(IGNORED);
+      expect(sentence.tagName).toBe("P");
+      expect(sentence.getAttribute("role")).toBeNull();
+      expect(sentence.closest("[role], [aria-live]")).toBeNull();
+      const statuses = screen.getAllByRole("status");
+      expect(statuses).toHaveLength(1);
+      expect(inOrder(sentence, statuses[0])).toBe(true);
+      unmount();
+    }
+
+    await show(shown(appliedOf({ province: DA_NANG })));
+    expect(screen.queryByText(IGNORED)).toBeNull();
+  });
+
+  // spec 3.7 points 4 and 6 (BR-9, E-3): a rent alone is a filter: with cards its chip and "Xóa mọi bộ lọc" above the count
+  // line; without, the sentence for filters with them.
+  it("searchPageSection_rentOnly_chipAndFilteredSentence", async () => {
+    const applied = appliedOf({ rentFrom: 5_000_000, rentTo: 8_000_000 });
+    const withCards = await show(shown(applied));
+    const chips = screen.getByRole("list", { name: "Bộ lọc đang áp" });
+    expect(within(chips).getByRole("link", { name: "Bỏ bộ lọc Giá từ 5.000.000 ₫ đến 8.000.000 ₫" })).toBeTruthy();
+    const clearAll = screen.getByRole("link", { name: "Xóa mọi bộ lọc" });
+    expect(inOrder(chips, clearAll, screen.getByRole("status"))).toBe(true);
+    withCards.unmount();
+
+    await show(empty(applied));
+    exact(EMPTY);
+    expect(screen.queryByText(EMPTY_ALL)).toBeNull();
+    expect(screen.getByRole("link", { name: "Bỏ bộ lọc Giá từ 5.000.000 ₫ đến 8.000.000 ₫" })).toBeTruthy();
+    expect(inOrder(screen.getByRole("status"), screen.getByText(EMPTY))).toBe(true);
+  });
+
+  // spec 3.7, the first small repair (SV-391 item 6): on phones "Bộ lọc" has a chevron that turns when the panel is open.
+  it("searchPageSection_filterPanel_chevronFollowsState", async () => {
+    const { container } = await show(shown(appliedOf({ province: DA_NANG })));
+
+    const panel = container.querySelector("details") as HTMLDetailsElement;
+    const summary = panel.querySelector(":scope > summary") as HTMLElement;
+    const icons = summary.querySelectorAll("svg");
+    expect(icons).toHaveLength(1);
+    expect(icons[0].getAttribute("aria-hidden")).toBe("true");
+    expect(summary.textContent?.trim()).toBe("Bộ lọc");
+    // The turn follows the `open` state of its own panel, through the panel's group.
+    expect(panel.classList.contains("group")).toBe(true);
+    expect(icons[0].classList.contains("group-open:rotate-180")).toBe(true);
+    const css = await utilitiesOf(icons[0].getAttribute("class") ?? "");
+    expect(css).toMatch(/\.group\)?:is\(\[open\]/);
+    expect(css).toContain("rotate: 180deg");
   });
 });

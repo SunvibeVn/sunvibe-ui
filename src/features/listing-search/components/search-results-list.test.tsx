@@ -111,6 +111,22 @@ describe("SearchResultsList", () => {
     expect(screen.getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe("/rentals/long-term?page=50");
   });
 
+  // listing-search E07-S9 spec 3.6 (BR-6): each page link is the canonical address of the same search, its rents included.
+  it("searchResultsList_pager_keepsTheRents", () => {
+    const applied = appliedOf({ province: DA_NANG, rentFrom: 0, rentTo: 8_000_000, order: "rent-asc", page: 2 });
+    render(
+      <SearchResultsList list={listOf(cards(20), { count: 57, hasNext: true })} applied={applied} catalog={CATALOG} totalPages={3} s={s} t={t} />,
+    );
+
+    const pager = screen.getByRole("navigation", { name: "Các trang kết quả tìm kiếm" });
+    expect(within(pager).getByRole("link", { name: "Trang trước" }).getAttribute("href")).toBe(
+      "/rentals/long-term?province=48&rent-from=0&rent-to=8000000&sort=rent-asc",
+    );
+    expect(within(pager).getByRole("link", { name: "Trang sau" }).getAttribute("href")).toBe(
+      "/rentals/long-term?province=48&rent-from=0&rent-to=8000000&sort=rent-asc&page=3",
+    );
+  });
+
   it("searchResultsList_noStructuredData", () => {
     const { container } = render(
       <SearchResultsList list={listOf(cards(5), { count: 45, hasNext: true })} applied={appliedOf()} catalog={CATALOG} totalPages={3} s={s} t={t} />,
