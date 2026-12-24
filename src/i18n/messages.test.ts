@@ -719,7 +719,8 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
   it("listingSearch_texts_exactWords", () => {
     expect(m).toEqual({
       home: {
-        title: "Tin cho thuê dài hạn",
+        // listing-search E07-S9 spec 6.2 (US-11 AC-1): the block's title, without "dài hạn".
+        title: "Tin cho thuê",
         trustLink: "43space kiểm tra những gì?",
         loading: "Đang tải danh sách tin…",
         count: "{count, number} tin",
@@ -733,7 +734,8 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         capNote: "Chỉ xem được 1.000 tin đầu ở đây.",
         previous: "Trang trước",
         next: "Trang sau",
-        pages: "Các trang tin cho thuê",
+        // listing-search E07-S9 spec 6.2: the pager's name, the prototype's.
+        pages: "Phân trang căn hộ",
         pageSummary: "Trang {page}/{total}",
         // listing-search E07-S8 spec 6.2 (BR-18).
         seeAll: "Xem tất cả và lọc tin",
@@ -743,6 +745,19 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
         sortRentAsc: "Giá thấp đến cao",
         sortRentDesc: "Giá cao đến thấp",
         clear: "Xóa bộ lọc",
+        // listing-search E07-S9 spec 3.4, 6.2 (US-11 AC-3, AC-4, BR-15, BR-16; Q-3 rows 3 and 4): the results row's count,
+        // the no-match sentence and the advice under the cap sentence.
+        found: "Tìm thấy {count, number} căn hộ",
+        foundCapped: "Tìm thấy hơn 1.000 căn hộ",
+        noMatch: "Chưa có căn hộ phù hợp. Hãy thử khu vực hoặc mức giá khác.",
+        capNarrow: "Hãy chọn khu vực hoặc khoảng giá để thu hẹp.",
+        // listing-search E07-S9 spec 6.2 (E07S9-D15; the prototype's words for status and statusNone; ASSUMPTION: the
+        // other three): the hidden status line.
+        status: "{count, number} căn hộ. Trang {page} trên {total}.",
+        statusNone: "Không có căn hộ phù hợp.",
+        statusCapped: "Hơn 1.000 căn hộ. Trang {page} trên {total}.",
+        statusPastEnd: "{count, number} căn hộ. Trang này không còn tin.",
+        statusFailed: "Chưa tải được danh sách tin.",
       },
       card: {
         noPhoto: "Chưa có ảnh",
@@ -833,7 +848,7 @@ describe("vi.json ListingSearch, the home page list (listing-search E07-S13 spec
 
   it("listingSearch_texts_noForbiddenWords", () => {
     const texts = leaves(m);
-    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4 + 13);
+    expect(texts).toHaveLength(18 + 37 + 3 + 1 + 12 + 4 + 13 + 9);
     const claims = texts.filter(([, text]) =>
       /đã kiểm chứng|chính chủ|đã xác minh|còn trống ngay|vào ở ngay|sẵn sàng/i.test(text),
     );

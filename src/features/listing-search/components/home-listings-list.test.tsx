@@ -33,6 +33,8 @@ vi.mock("next/link", async (importOriginal) => {
   }
   return { ...actual, default: RecordedLink };
 });
+// The steps of the results row go through the page's provider, whose router is replaced (spec 6.1).
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 import { PUBLIC_LISTING_CARD, cards, listOf } from "../lib/public-listing-card.test-support";
 import { DA_NANG, HAI_CHAU, HOA_VANG, SON_TRA } from "../lib/search-place.test-support";
@@ -41,9 +43,12 @@ import { readPublicListingSearch } from "../services/public-listings-api";
 import type { PublicListingCard, PublicListingsResult } from "../types";
 
 import { HomeListingsList } from "./home-listings-list";
+import { HomeListingsPanel } from "./home-listings-panel";
+import { inHomePage } from "./home-search.test-support";
 
 // The home list inside its section (listing-search E07-S13 spec E07S13-D2, D4, section 5; AC-1, AC-3, AC-5, AC-6, AC-8,
-// AC-9): one read of the page the address gives, then one of the states, each sentence the whole text of one element.
+// AC-9; as E07-S9 spec 3.4 changes it: US-11 AC-3, AC-4, AC-8, BR-15, BR-16; E07S9-D15): one read of the page the
+// address gives, then one of the states, each sentence the whole text of one element; the results row above the cards.
 type Query = Record<string, string | string[] | undefined>;
 
 const ORDER = "Xếp theo: Ngày xác nhận gần nhất";
@@ -51,12 +56,27 @@ const EMPTY = "Hiện chưa có tin cho thuê nào.";
 const FAILED = "Chưa tải được danh sách tin. Vui lòng thử lại sau ít phút.";
 const PAST_END = "Trang này không còn tin.";
 const CAP_NOTE = "Chỉ xem được 1.000 tin đầu ở đây.";
+const CAP_NARROW = "Hãy chọn khu vực hoặc khoảng giá để thu hẹp.";
+const NO_MATCH = "Chưa có căn hộ phù hợp. Hãy thử khu vực hoặc mức giá khác.";
+const CLEAR = "Xóa bộ lọc";
+const PAGES = "Phân trang căn hộ";
+
+/** A filtered home address: a ward of the catalog, the second range, an order and a page. */
+const FILTERED: Query = { ward: "20194", "rent-from": "5000000", "rent-to": "7999999", sort: "rent-desc" };
 
 const ok = (list: ReturnType<typeof listOf>): PublicListingsResult => ({ kind: "ok", list });
 
+/** The block's list, in the vi messages and the page's provider, as the home page holds it (spec 6.1). */
 async function show(query: Query, result: PublicListingsResult) {
   vi.mocked(readPublicListingSearch).mockResolvedValue(result);
-  return render(await HomeListingsList({ searchParams: Promise.resolve(query) }));
+  return render(inHomePage(await HomeListingsList({ searchParams: Promise.resolve(query) })));
+}
+
+/** The results row: the count's element, "Sắp xếp:" and the clear buttons in it. */
+function resultsRow() {
+  const sort = screen.getByRole("combobox", { name: "Sắp xếp:" }) as HTMLSelectElement;
+  const row = sort.closest("form")?.parentElement as HTMLElement;
+  return { row, sort };
 }
 
 /** The element whose own text is `text`, checked to hold that text and nothing more (E07S13-P15). */
@@ -70,13 +90,19 @@ function before(first: Node, second: Node): boolean {
   return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
+/** The names of a home address, in the order of spec 3.1. */
+const HOME_NAMES = ["ward", "province", "rent-from", "rent-to", "sort", "page"];
+
+/** A home address with the block's fragment whose query holds only the names of spec 3.1, each once, in their order. */
+function isHomeAddress(href: string): boolean {
+  const match = /^\/(?:\?([^#]+))?#home-listings$/.exec(href);
+  if (match === null) return false;
+  const at = [...new URLSearchParams(match[1] ?? "")].map(([name]) => HOME_NAMES.indexOf(name));
+  return at.every((index, position) => index !== -1 && (position === 0 || at[position - 1] < index));
+}
+
 /** Every address a link of the block may open (AC-9), besides the retry address of the request. */
-const ALLOWED = [
-  /^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/,
-  /^\/#home-listings$/,
-  /^\/\?page=([2-9]|[1-4][0-9]|50)#home-listings$/,
-  /^\/rentals\/long-term$/,
-];
+const ALLOWED = [/^\/properties\/([a-z0-9]+(-[a-z0-9]+)*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}$/];
 
 const SEE_ALL = "Xem tất cả và lọc tin";
 
@@ -94,41 +120,57 @@ describe("HomeListingsList", () => {
     vi.mocked(readProvinceWards).mockReset().mockResolvedValue({ kind: "ok", items: [HAI_CHAU, SON_TRA, HOA_VANG] });
   });
 
-  it("homeListingsList_shown_countGridPagerCapInOrder", async () => {
+  // Replaces homeListingsList_shown_countGridPagerCapInOrder (E07-S9 spec 3.4, 6.3; Q-3 rows 3 and 4): the results row in
+  // place of the count line, then the grid, the pager and the cap sentence.
+  it("homeListingsList_shown_resultsRowGridPagerInOrder", async () => {
     const { container } = await show({ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true })));
 
-    const count = exact(`Hơn 1.000 tin · ${ORDER}`);
+    const count = exact("Tìm thấy hơn 1.000 căn hộ");
     expect(count.tagName).toBe("P");
+    expect([...count.classList]).toEqual(expect.arrayContaining(["text-meta", "font-semibold", "tabular-nums", "text-ink"]));
+    // The row: the count (and "Xóa bộ lọc" while a filter applies) at one end, "Sắp xếp:" at the other, wrapping; 12 px
+    // above the cards; no rule under it.
+    const { row, sort } = resultsRow();
+    expect(row.contains(count)).toBe(true);
+    expect([...row.classList]).toEqual(
+      expect.arrayContaining(["flex", "flex-wrap", "items-center", "justify-between", "gap-x-3.5", "gap-y-2", "mb-3"]),
+    );
+    expect(row.className).not.toMatch(/border/);
+    expect(before(count, sort)).toBe(true);
+    expect(sort.disabled).toBe(false);
+    expect(sort.value).toBe("");
+    expect(screen.queryByRole("button", { name: CLEAR })).toBeNull();
     const grid = container.querySelector("ul");
     expect(grid?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(grid?.className).toContain("grid-cols-1");
     expect(grid?.className).toContain("tablet:grid-cols-3");
     expect(grid?.className).toContain("tablet:max-compact:grid-cols-2");
-    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    const pager = screen.getByRole("navigation", { name: PAGES });
     const cap = exact(CAP_NOTE);
-    expect(before(count, grid as Node) && before(grid as Node, pager) && before(pager, cap)).toBe(true);
+    expect(before(row, grid as Node) && before(grid as Node, pager) && before(pager, cap)).toBe(true);
     expect(screen.queryByText("Trang sau")).toBeNull();
     expect(screen.getByRole("link", { name: "Trang trước" }).getAttribute("href")).toBe("/?page=49#home-listings");
     exact("Trang 50/50");
     expect(container.querySelector("[aria-disabled]")).toBeNull();
+    expect(container.textContent).not.toContain(ORDER);
     expect(vi.mocked(readPublicListingSearch).mock.calls).toEqual([[{ page: 50 }, expect.any(Headers)]]);
   });
 
   it("homeListingsList_countLines_bothForms", async () => {
     const first = await show({}, ok(listOf(cards(20), { count: 142, hasNext: true })));
-    exact(`142 tin · ${ORDER}`);
+    exact("Tìm thấy 142 căn hộ");
     expect(first.container.querySelector("ul")?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(screen.queryByText(CAP_NOTE)).toBeNull();
     first.unmount();
 
     const capped = await show({}, ok(listOf(cards(20), { count: 1000, countCapped: true, hasNext: true })));
-    exact(`Hơn 1.000 tin · ${ORDER}`);
+    exact("Tìm thấy hơn 1.000 căn hộ");
     expect(capped.container.querySelector("ul")?.querySelectorAll(":scope > li")).toHaveLength(20);
     expect(screen.queryByText(CAP_NOTE)).toBeNull();
     capped.unmount();
 
     await show({}, ok(listOf(cards(3), { count: 1000 })));
-    exact(`1.000 tin · ${ORDER}`);
+    exact("Tìm thấy 1.000 căn hộ");
   });
 
   it("homeListingsList_pageOne_noPreviousEnd", async () => {
@@ -141,29 +183,100 @@ describe("HomeListingsList", () => {
     expect(vi.mocked(readPublicListingSearch).mock.calls[0][0]).toEqual({ page: 1 });
   });
 
+  // E07-S9 spec 3.4 (US-11 AC-4, AC-9, BR-16, E-17): no listing and no search, the results row with 0 and the sort box
+  // disabled beside the empty sentence; no "Xóa bộ lọc", no sample.
   it("homeListingsList_empty_emptySentence", async () => {
     for (const page of ["1", "7"]) {
       const { container, unmount } = await show({ page }, ok(listOf([])));
 
-      exact(EMPTY);
+      const count = exact("Tìm thấy 0 căn hộ");
+      const { sort } = resultsRow();
+      expect(sort.disabled).toBe(true);
+      const sentence = exact(EMPTY);
+      expect(before(count, sentence)).toBe(true);
+      expect(screen.queryByRole("button", { name: CLEAR })).toBeNull();
       expect(container.querySelector("ul, li, nav, a")).toBeNull();
-      expect(container.textContent).not.toContain(ORDER);
+      expect(container.textContent).not.toContain(NO_MATCH);
       expect(container.textContent).not.toContain(FAILED);
       unmount();
     }
   });
 
-  it("homeListingsList_pastEnd_sentenceAndFirstPageLink", async () => {
-    const { container } = await show({ page: "3" }, ok(listOf([], { count: 25 })));
+  // E07-S9 spec 3.4 (US-11 AC-4, BR-16, E-28): count 0 with an area or a range applied: the row with 0, the sort box
+  // disabled, the sentence and "Xóa bộ lọc" twice, in the row and with the sentence; no other suggestion.
+  it("homeListingsList_noMatch_sentenceClearDisabledSort", async () => {
+    const filters: Query[] = [FILTERED, { ward: "20242" }, { "rent-from": "12000000" }];
+    for (const query of filters) {
+      const { container, unmount } = await show(query, ok(listOf([])));
 
-    const count = exact(`25 tin · ${ORDER}`);
+      const count = exact("Tìm thấy 0 căn hộ");
+      const { row, sort } = resultsRow();
+      expect(sort.disabled, JSON.stringify(query)).toBe(true);
+      const sentence = exact(NO_MATCH);
+      const clears = screen.getAllByRole("button", { name: CLEAR });
+      expect(clears).toHaveLength(2);
+      expect(row.contains(clears[0])).toBe(true);
+      expect(before(count, sentence) && before(sentence, clears[1])).toBe(true);
+      expect(row.contains(clears[1])).toBe(false);
+      expect(sentence.parentElement?.contains(clears[1])).toBe(true);
+      expect(container.querySelector("ul, li, nav, a")).toBeNull();
+      expect(container.textContent).not.toContain(EMPTY);
+      unmount();
+    }
+  });
+
+  it("homeListingsList_pastEnd_sentenceAndFirstPageLink", async () => {
+    const plain = await show({ page: "3" }, ok(listOf([], { count: 25 })));
+
+    const count = exact("Tìm thấy 25 căn hộ");
     const sentence = exact(PAST_END);
     const link = screen.getByRole("link", { name: "Về trang đầu" });
     expect(link.getAttribute("href")).toBe("/#home-listings");
     expect(link.textContent?.trim()).toBe("Về trang đầu");
     expect(before(count, sentence) && before(sentence, link)).toBe(true);
-    expect(container.querySelector("ul, li, nav")).toBeNull();
+    expect(resultsRow().sort.disabled).toBe(false);
+    expect(plain.container.querySelector("ul, li, nav")).toBeNull();
+    expect(plain.container.querySelectorAll("a")).toHaveLength(1);
+    plain.unmount();
+
+    // With a filter: page 1 of the same search, and "Xóa bộ lọc" in the row.
+    const { container } = await show({ ...FILTERED, page: "3" }, ok(listOf([], { count: 25 })));
+    expect(screen.getByRole("link", { name: "Về trang đầu" }).getAttribute("href")).toBe(
+      "/?ward=20194&rent-from=5000000&rent-to=7999999&sort=rent-desc#home-listings",
+    );
+    expect(screen.getAllByRole("button", { name: CLEAR })).toHaveLength(1);
+    expect(resultsRow().sort.value).toBe("rent-desc");
     expect(container.querySelectorAll("a")).toHaveLength(1);
+  });
+
+  // E07-S9 spec 3.4 (US-11 AC-3, BR-15): page 50 with a capped count: the cap sentence, then the advice to narrow only
+  // while the area or the range has no applied value; no "Trang sau".
+  it("homeListingsList_page50Capped_adviceOnlyWhenABoxIsFree", async () => {
+    const capped = ok(listOf(cards(20), { count: 1000, countCapped: true }));
+    const cases: Array<[Query, boolean]> = [
+      [{ page: "50" }, true],
+      [{ page: "50", ward: "20194" }, true],
+      [{ page: "50", "rent-to": "4999999" }, true],
+      [{ ...FILTERED, page: "50" }, false],
+    ];
+    for (const [query, advice] of cases) {
+      const { unmount } = await show(query, capped);
+
+      const cap = exact(CAP_NOTE);
+      const narrow = screen.queryByText(CAP_NARROW);
+      expect(Boolean(narrow), JSON.stringify(query)).toBe(advice);
+      if (narrow !== null) {
+        expect(narrow.textContent?.trim()).toBe(CAP_NARROW);
+        expect(before(cap, narrow)).toBe(true);
+      }
+      expect(screen.queryByText("Trang sau")).toBeNull();
+      unmount();
+    }
+
+    // Below page 50, neither sentence.
+    await show({ page: "49" }, capped);
+    expect(screen.queryByText(CAP_NOTE)).toBeNull();
+    expect(screen.queryByText(CAP_NARROW)).toBeNull();
   });
 
   it("homeListingsList_failed_failureAndRetryAnchor", async () => {
@@ -192,12 +305,17 @@ describe("HomeListingsList", () => {
   });
 
   it("homeListingsList_links_onlyTheAllowedSet", async () => {
-    const retry = "/?page=7&type=HOUSE";
+    const retries = ["/?page=7&type=HOUSE", "/?ward=20194&rent-from=5000000&rent-to=7999999&sort=rent-desc&page=7&type=HOUSE"];
     const states: Array<[Query, PublicListingsResult]> = [
       [{ page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true }))],
       [{ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true }))],
       [{ page: "7" }, ok(listOf([], { count: 25 }))],
       [{ page: "7", type: "HOUSE" }, { kind: "failed" }],
+      // The same states of a filtered search: the links keep the applied search, and only it.
+      [{ ...FILTERED, page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true }))],
+      [{ ...FILTERED, page: "50", type: "HOUSE" }, ok(listOf(cards(20), { count: 1000, countCapped: true }))],
+      [{ ...FILTERED, page: "7" }, ok(listOf([], { count: 25 }))],
+      [{ ...FILTERED, page: "7", type: "HOUSE" }, { kind: "failed" }],
     ];
     for (const [query, result] of states) {
       const { container, unmount } = await show(query, result);
@@ -205,63 +323,37 @@ describe("HomeListingsList", () => {
       const hrefs = [...container.querySelectorAll("a[href]")].map((link) => link.getAttribute("href") ?? "");
       expect(hrefs.length, JSON.stringify(query)).toBeGreaterThan(0);
       for (const href of hrefs) {
-        expect(ALLOWED.some((pattern) => pattern.test(href)) || href === retry, href).toBe(true);
+        const allowed = ALLOWED.some((pattern) => pattern.test(href)) || isHomeAddress(href) || retries.includes(href);
+        expect(allowed, href).toBe(true);
+        if (isHomeAddress(href) && "ward" in query) expect(href, "the applied search").toMatch(/^\/\?ward=20194&rent-from=5000000&rent-to=7999999&sort=rent-desc/);
       }
-      // The search link once in the shown states (page 2, and page 50 with the cap), never past the end or on a failure.
-      const shown = result.kind === "ok" && result.list.cards.length > 0;
-      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(shown ? 1 : 0);
+      expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(0);
       expect(container.textContent).not.toContain("43space kiểm tra những gì?");
       unmount();
     }
   });
 
-  // listing-search E07-S8 spec 3.7 (US-11 AC-8, BR-15; E07S8-D15): one line under the pager with the search link, or
-  // the cap line carrying it after the cap sentence; no such link in the other states.
-  it("homeListingsList_seeAll_shownStatesOnly", async () => {
-    linkProps.length = 0;
-    const paged = await show({ page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true })));
-    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
-    const link = screen.getByRole("link", { name: SEE_ALL });
-    expect(link.getAttribute("href")).toBe("/rentals/long-term");
-    expect(link.textContent?.trim()).toBe(SEE_ALL);
-    const line = link.parentElement as HTMLElement;
-    expect(line.textContent?.trim()).toBe(SEE_ALL);
-    expect(pager.contains(line)).toBe(false);
-    expect(before(pager, line)).toBe(true);
-    expect(occurrences(paged.container, SEE_ALL)).toBe(1);
-    expect(linkProps.filter((props) => props.href === "/rentals/long-term").map((props) => props.prefetch)).toEqual([
-      false,
-    ]);
-    paged.unmount();
-
-    // One page: no pager, the line under the cards.
-    const single = await show({}, ok(listOf(cards(3), { count: 3 })));
-    const grid = single.container.querySelector("ul") as HTMLElement;
-    const lone = screen.getByRole("link", { name: SEE_ALL });
-    expect(grid.contains(lone)).toBe(false);
-    expect(before(grid, lone)).toBe(true);
-    expect(occurrences(single.container, SEE_ALL)).toBe(1);
-    single.unmount();
-
-    // Page 50 with a capped count: the cap sentence keeps its own element, and the link follows it on that line.
-    const capped = await show({ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true })));
-    const cap = exact(CAP_NOTE);
-    const capLink = screen.getByRole("link", { name: SEE_ALL });
-    expect(cap.contains(capLink)).toBe(false);
-    expect(cap.parentElement?.contains(capLink)).toBe(true);
-    expect(before(cap, capLink)).toBe(true);
-    expect(cap.parentElement?.textContent?.trim()).toBe(`${CAP_NOTE}${SEE_ALL}`);
-    expect(occurrences(capped.container, SEE_ALL)).toBe(1);
-    capped.unmount();
-
-    const others: Array<[Query, PublicListingsResult]> = [
-      [{}, ok(listOf([]))],
+  // Replaces homeListingsList_seeAll_shownStatesOnly (E07-S9 spec 3.4; US-11 AC-8; owner 2026-12-22, point 4): no link,
+  // button or text of the block leads to the search page, in any state.
+  it("homeListingsList_noLinkToSearchPage", async () => {
+    const states: Array<[Query, PublicListingsResult]> = [
+      [{ page: "2" }, ok(listOf(cards(20), { count: 57, hasNext: true }))],
+      [{}, ok(listOf(cards(3), { count: 3 }))],
+      [{ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true }))],
       [{ page: "7" }, ok(listOf([], { count: 25 }))],
+      [{}, ok(listOf([]))],
+      [FILTERED, ok(listOf([]))],
       [{ page: "2" }, { kind: "failed" }],
     ];
-    for (const [query, result] of others) {
+    for (const [query, result] of states) {
+      linkProps.length = 0;
       const { container, unmount } = await show(query, result);
-      expect(screen.queryByRole("link", { name: SEE_ALL }), JSON.stringify(query)).toBeNull();
+
+      const hrefs = [...container.querySelectorAll("[href], [action], [formaction]")].map(
+        (element) => element.getAttribute("href") ?? element.getAttribute("action") ?? element.getAttribute("formaction") ?? "",
+      );
+      for (const href of hrefs) expect(href, JSON.stringify(query)).not.toMatch(/^\/rentals/);
+      expect(linkProps.filter((props) => String(props.href).startsWith("/rentals")), JSON.stringify(query)).toEqual([]);
       expect(occurrences(container, SEE_ALL), JSON.stringify(query)).toBe(0);
       unmount();
     }
@@ -321,7 +413,7 @@ describe("HomeListingsList", () => {
     linkProps.length = 0;
     const { unmount } = await show({ page: "3" }, ok(listOf(cards(20), { count: 142, hasNext: true })));
 
-    const pager = screen.getByRole("navigation", { name: "Các trang tin cho thuê" });
+    const pager = screen.getByRole("navigation", { name: PAGES });
     const numbers = within(pager)
       .getAllByRole("link")
       .filter((link) => /^Trang \d+$/.test(link.getAttribute("aria-label") ?? ""));
@@ -342,5 +434,27 @@ describe("HomeListingsList", () => {
     // One page: no pager, as before the numbered look.
     await show({}, ok(listOf(cards(3), { count: 3 })));
     expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  // E07-S9 spec 3.4, 6.2 (E07S9-D15): each state hands the hidden status line its sentence, under the block's panel.
+  it("homeListingsList_status_eachState", async () => {
+    const states: Array<[Query, PublicListingsResult, string]> = [
+      [{ page: "3" }, ok(listOf(cards(20), { count: 142, hasNext: true })), "142 căn hộ. Trang 3 trên 8."],
+      [{ page: "50" }, ok(listOf(cards(20), { count: 1000, countCapped: true })), "Hơn 1.000 căn hộ. Trang 50 trên 50."],
+      [{ page: "7" }, ok(listOf([], { count: 25 })), "25 căn hộ. Trang này không còn tin."],
+      [FILTERED, ok(listOf([])), "Không có căn hộ phù hợp."],
+      [{}, ok(listOf([])), "Không có căn hộ phù hợp."],
+      [{ page: "2" }, { kind: "failed" }, "Chưa tải được danh sách tin."],
+    ];
+    for (const [query, result, sentence] of states) {
+      vi.mocked(readPublicListingSearch).mockResolvedValue(result);
+      const list = await HomeListingsList({ searchParams: Promise.resolve(query) });
+      const { unmount } = render(inHomePage(<HomeListingsPanel loading="Đang tải danh sách tin…">{list}</HomeListingsPanel>));
+
+      const statuses = document.querySelectorAll("[role='status']");
+      expect(statuses, JSON.stringify(query)).toHaveLength(1);
+      expect(statuses[0].textContent, JSON.stringify(query)).toBe(sentence);
+      unmount();
+    }
   });
 });

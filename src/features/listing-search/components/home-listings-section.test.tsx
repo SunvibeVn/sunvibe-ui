@@ -33,7 +33,7 @@ import { HomeListingsSection } from "./home-listings-section";
 // The home page section of shown listings (listing-search E07-S13 spec E07S13-D1, D4; AC-1, AC-7, AC-11): nothing while
 // the switch is off; else the titled section, whose shell holds the title, the trust link (listing-detail E07-S3 spec
 // E07S3-D16) and the loading sentence only.
-const TITLE = "Tin cho thuê dài hạn";
+const TITLE = "Tin cho thuê";
 const LINK = "43space kiểm tra những gì?";
 const LOADING = "Đang tải danh sách tin…";
 

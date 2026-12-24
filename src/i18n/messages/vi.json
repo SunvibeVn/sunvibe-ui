@@ -411,7 +411,7 @@
   },
   "ListingSearch": {
     "home": {
-      "title": "Tin cho thuê dài hạn",
+      "title": "Tin cho thuê",
       "trustLink": "43space kiểm tra những gì?",
       "loading": "Đang tải danh sách tin…",
       "count": "{count, number} tin",
@@ -425,14 +425,23 @@
       "capNote": "Chỉ xem được 1.000 tin đầu ở đây.",
       "previous": "Trang trước",
       "next": "Trang sau",
-      "pages": "Các trang tin cho thuê",
+      "pages": "Phân trang căn hộ",
       "pageSummary": "Trang {page}/{total}",
       "seeAll": "Xem tất cả và lọc tin",
       "sort": "Sắp xếp:",
       "sortLatest": "Mới nhất",
       "sortRentAsc": "Giá thấp đến cao",
       "sortRentDesc": "Giá cao đến thấp",
-      "clear": "Xóa bộ lọc"
+      "clear": "Xóa bộ lọc",
+      "found": "Tìm thấy {count, number} căn hộ",
+      "foundCapped": "Tìm thấy hơn 1.000 căn hộ",
+      "noMatch": "Chưa có căn hộ phù hợp. Hãy thử khu vực hoặc mức giá khác.",
+      "capNarrow": "Hãy chọn khu vực hoặc khoảng giá để thu hẹp.",
+      "status": "{count, number} căn hộ. Trang {page} trên {total}.",
+      "statusNone": "Không có căn hộ phù hợp.",
+      "statusCapped": "Hơn 1.000 căn hộ. Trang {page} trên {total}.",
+      "statusPastEnd": "{count, number} căn hộ. Trang này không còn tin.",
+      "statusFailed": "Chưa tải được danh sách tin."
     },
     "card": {
       "noPhoto": "Chưa có ảnh",
