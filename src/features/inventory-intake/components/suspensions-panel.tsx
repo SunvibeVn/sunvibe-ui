@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { REASON_MAX, type TextProblem } from "../lib/intake-text";
-import { suspendableUnits, suspensionBody, suspensionProblem, suspensionRows } from "../lib/suspension-form";
+import { type SuspendableUnit, suspendableUnits, suspensionBody, suspensionProblem, suspensionRows } from "../lib/suspension-form";
 import { addSuspension } from "../services/intake-api";
 
 import { COMMAND_IDLE, type CommandState, useIntake, useIntakeCommand, useIntakeLock } from "./intake-context";
@@ -47,7 +48,8 @@ function SuspensionForm() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, busy } = useIntake();
   const run = useIntakeCommand();
-  const [unitId, setUnitId] = useState("");
+  /** The unit to suspend, null for the whole lead. It stays in the list when a newer read no longer names it. */
+  const [chosen, setChosen] = useState<SuspendableUnit | null>(null);
   const [reason, setReason] = useState("");
   const unitField = useId();
   const reasonField = useId();
@@ -55,21 +57,32 @@ function SuspensionForm() {
   const [state, dispatch, pending] = useActionState(async (): Promise<AddState> => {
     const problem = suspensionProblem(reason);
     if (problem !== null) return { ...COMMAND_IDLE, problem };
-    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId, reason }, block)), apply);
+    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId: chosen?.unitId ?? "", reason }, block)), apply);
     return { ...outcome, problem: null };
   }, INITIAL);
   useIntakeLock("suspension", pending);
 
-  const units = suspendableUnits(block);
+  const named = suspendableUnits(block);
+  const gone = chosen !== null && !named.some((unit) => unit.unitId === chosen.unitId) ? chosen : null;
+  const units = gone === null ? named : [...named, gone];
   const reasonError = state.problem === null ? undefined : t(`text.${state.problem}`);
 
   return (
-    <form action={dispatch} noValidate className="space-y-3">
+    <form action={dispatch} onReset={keepFormValues} noValidate className="space-y-3">
       {state.message !== null && <IntakeMessage value={state.message} />}
       <fieldset disabled={pending} className="max-w-xl space-y-3">
         {units.length > 0 && (
-          <FormField id={unitField} label={t("suspensions.appliesTo")}>
-            <Select id={unitField} value={unitId} onChange={(event) => setUnitId(event.target.value)}>
+          <FormField
+            id={unitField}
+            label={t("suspensions.appliesTo")}
+            hint={gone === null ? undefined : t("suspensions.unitGone", { unit: gone.unitCode })}
+          >
+            <Select
+              id={unitField}
+              value={chosen?.unitId ?? ""}
+              aria-describedby={describedBy(unitField, undefined, gone !== null)}
+              onChange={(event) => setChosen(units.find((unit) => unit.unitId === event.target.value) ?? null)}
+            >
               <option value="">{t("suspensions.wholeLead")}</option>
               {units.map((unit) => (
                 <option key={unit.unitId} value={unit.unitId}>

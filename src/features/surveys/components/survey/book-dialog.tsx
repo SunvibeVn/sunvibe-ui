@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
-import { useFormDraft } from "@/features/lead-shared/client";
 import { formatDateTime, localInputToInstant } from "@/lib/format/vietnam-time";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type Place, placeDiffersFromLead } from "../../lib/survey/appointment-view";
-import { type BookingField, bookingDefaults, toBookBody, validateBooking } from "../../lib/survey/booking-form";
+import { type BookingField, toBookBody, validateBooking } from "../../lib/survey/booking-form";
 import {
   ACCESS_NOTE_MAX,
   CONTACT_MAX,
@@ -29,6 +29,7 @@ import { problemText } from "./survey-copy";
 import { SurveyMessage } from "./survey-message";
 import { useSurveyPanel } from "./survey-panel-context";
 import { SurveyTextField } from "./survey-text-field";
+import { useBookingDraft } from "./use-booking-draft";
 import { useSurveyCommand } from "./use-survey-command";
 
 /** API field -> field of this dialog, for a 400 (spec 7.3). */
@@ -68,15 +69,14 @@ type BookDialogProps = {
 export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProps) {
   const t = useTranslations("OwnerLeads");
   const { userId, leadId, lead, version } = useSurveyPanel();
-  const defaults = bookingDefaults(leadPlace);
-  const [form, setForm, clearForm] = useFormDraft({ userId, leadId, form: "surveyBook" }, defaults);
+  const { form, confirmAgain, set, clear } = useBookingDraft(userId, leadId, leadPlace);
 
   const { state, dispatch, pending } = useSurveyCommand<BookingField>({
     fields: FIELDS,
     check: () => validateBooking(form, { kind, leadPlace, now: Date.now() }),
     send: () => bookSurvey(leadId, toBookBody(form, { kind, leadPlace, leadVersion: version ?? 0 })),
     onSaved: (result) => {
-      clearForm(form);
+      clear();
       onSaved(result);
     },
   });
@@ -90,11 +90,11 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
     onSiteName: useId(),
     onSiteRole: useId(),
     confirmed: useId(),
+    confirmAgain: useId(),
     confirmationNote: useId(),
     resurveyReason: useId(),
   };
   const problem = state.problems;
-  const set = (change: Partial<typeof form>) => setForm({ ...form, ...change });
   const differs = placeDiffersFromLead(form.place, leadPlace);
 
   const startAt = minuteInstant(form.start, localInputToInstant);
@@ -119,7 +119,7 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form id={formId} action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
@@ -226,11 +226,15 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
                 type="checkbox"
                 className={BOX}
                 checked={form.ownerConfirmed}
+                aria-describedby={confirmAgain ? ids.confirmAgain : undefined}
                 onChange={(event) => set({ ownerConfirmed: event.target.checked })}
               />
               {t("survey.form.ownerConfirmed")}
             </label>
             <p className="text-xs text-slate-500">{t("survey.form.ownerConfirmedHint")}</p>
+            <p id={ids.confirmAgain} role="status" className="text-sm font-medium text-amber-900">
+              {confirmAgain ? t("survey.form.ownerConfirmedAgain") : ""}
+            </p>
           </div>
           {form.ownerConfirmed && (
             <SurveyTextField

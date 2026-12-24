@@ -9,6 +9,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { useFormDraft } from "@/features/lead-shared/client";
 import { vietnamDate } from "@/lib/format/vietnam-time";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { holderOptions, visitMode } from "../../lib/survey/appointment-view";
 import { toVisitBody, type VisitField, validateVisit, visitDefaults } from "../../lib/survey/visit-form";
@@ -90,7 +91,7 @@ export function VisitDialog({ appointment, onClose, onSaved }: VisitDialogProps)
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form id={formId} action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <SurveyTextField

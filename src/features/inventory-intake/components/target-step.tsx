@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type StepMode, targetModes } from "../lib/intake-steps";
 import { selectedSpaces, spaceLabel } from "../lib/selection-form";
@@ -82,7 +83,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
           {form.mode === "LINK" && (
             <InventorySearch startCode={bound} pickedId={form.propertyId} onPick={(item) => setForm((prev) => pickProperty(prev, item))} />
           )}
-          <form action={dispatch} noValidate className="space-y-3">
+          <form action={dispatch} onReset={keepFormValues} noValidate className="space-y-3">
             <fieldset disabled={pending} className="max-w-md space-y-3">
               {form.mode === "CREATE" && block.source?.rentalScope === "PARTS" && (
                 <FormField id={canonicalId} label={t("target.canonical")} required error={canonicalError} hint={t("target.canonicalHint")}>

@@ -9,6 +9,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import type { EligibilityKey } from "../lib/reason-text";
 import { type StopOutcome, suspend } from "../lib/suspension-flow";
@@ -104,7 +105,7 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
 
   return (
     <Dialog open onClose={close} title={t("stop.suspendDialog.title")}>
-      <form ref={formRef} action={submit} noValidate className="space-y-4">
+      <form ref={formRef} action={submit} onReset={keepFormValues} noValidate className="space-y-4">
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
         <FormField id={reasonId} label={t("stop.suspendDialog.reason")} error={reasonError}>
           <Select

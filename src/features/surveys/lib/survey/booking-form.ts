@@ -70,6 +70,19 @@ export function bookingDefaults(leadPlace: Place): BookingForm {
   };
 }
 
+/** Names a place, to tell whether a later read of the lead still gives the same one. */
+export function placeTag(place: Place): string {
+  return JSON.stringify([place.addressText, place.wardCode, place.latitude, place.longitude]);
+}
+
+/**
+ * The form as it stands now. The owner agreed to a visit at the lead's place as it was when the box was ticked
+ * (`confirmedPlace`): when a later read of the lead gives another place, the tick is off until it is made again.
+ */
+export function standingBooking<T extends BookingForm & { confirmedPlace: string }>(draft: T, leadPlace: Place): T {
+  return { ...draft, ownerConfirmed: draft.ownerConfirmed && draft.confirmedPlace === placeTag(leadPlace) };
+}
+
 /** The request place of a form place: trimmed address, the pilot province, the pin only when there is one. */
 export function toMeetingLocation(place: Place): MeetingLocationInput {
   const location: MeetingLocationInput = {

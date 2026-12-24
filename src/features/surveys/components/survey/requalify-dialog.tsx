@@ -10,6 +10,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { useFormDraft } from "@/features/lead-shared/client";
 import { vietnamDate } from "@/lib/format/vietnam-time";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { REQUALIFICATION_KIND_LABEL } from "../../lib/checklist/label-text";
 import {
@@ -68,6 +69,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
   /** Not a draft: every opening is confirmed again, and so is a consequence that changed under it. */
   const [tickedFor, setTickedFor] = useState<boolean | null>(null);
   const confirmed = tickStands(tickedFor, held);
+  const confirmAgain = tickedFor !== null && !confirmed;
   const [gate] = useState(createSubmitGate);
 
   const [state, dispatch, pending] = useActionState(async (prev: RequalifyState): Promise<RequalifyState> => {
@@ -117,6 +119,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
     scope: useId(),
     basisDate: useId(),
     confirmed: useId(),
+    confirmAgain: useId(),
   };
   const firstField = firstRequalifyField(state.problems);
   const firstId = firstField === null ? null : ids[firstField];
@@ -152,7 +155,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
         </>
       }
     >
-      <form id={formId} action={submit} noValidate className="space-y-4">
+      <form id={formId} action={submit} onReset={keepFormValues} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         {sendable === null && !pending && (
           <Alert>{t(read ? "survey.requalifyDialog.noLonger" : "survey.requalifyDialog.unknown")}</Alert>
@@ -220,7 +223,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
                 checked={confirmed}
                 aria-invalid={confirmedError !== undefined || undefined}
-                aria-describedby={describedBy(ids.confirmed, confirmedError)}
+                aria-describedby={describedBy(ids.confirmed, confirmedError) ?? (confirmAgain ? ids.confirmAgain : undefined)}
                 onChange={(event) => setTickedFor(event.target.checked ? held : null)}
               />
               {t(held ? "survey.requalifyDialog.confirmHeld" : "survey.requalifyDialog.confirmQualified")}
@@ -230,6 +233,9 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
                 {confirmedError}
               </p>
             )}
+            <p id={ids.confirmAgain} role="status" className="text-sm font-medium text-amber-900">
+              {confirmAgain ? t("survey.requalifyDialog.confirmAgain") : ""}
+            </p>
           </div>
         </fieldset>
       </form>

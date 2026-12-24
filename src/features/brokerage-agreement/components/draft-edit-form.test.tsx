@@ -95,6 +95,17 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
     vi.mocked(getSurveyTerms).mockResolvedValue({ ok: true, status: 200, replayed: false, data: EMPTY_PROPOSAL });
   });
 
+  it("draftEditForm_afterAnError_theChoicesStay: every choice still shows what the next save sends", async () => {
+    vi.mocked(updateDraft).mockResolvedValue({ ok: false, kind: "network" });
+    renderForm();
+    type(field(e.interior), "yes");
+    fireEvent.click(field(e.exterior));
+    await saveOnce();
+    expect([field(e.interior).value, field(e.exterior).checked]).toEqual(["yes", true]);
+    await saveOnce();
+    expect([sent(1).photoConsent, sent(1).exteriorPhotoConsent]).toEqual([true, true]);
+  });
+
   it("draftEditForm_shows_fieldsOfTheDraft: the type as text, the period, the advertising statement and every field", async () => {
     renderForm();
 

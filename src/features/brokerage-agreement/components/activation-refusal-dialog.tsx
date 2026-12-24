@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type ActivationRefusalOutcome, refuseActivation } from "../lib/activation-refusal-flow";
 import type { EligibilityKey } from "../lib/reason-text";
@@ -146,7 +147,7 @@ export function ActivationRefusalDialog({
 
   return (
     <Dialog open onClose={close} title={t("activation.refusal.title", { number: versionNo })}>
-      <form action={submit} noValidate className="space-y-4">
+      <form action={submit} onReset={keepFormValues} noValidate className="space-y-4">
         {message !== null && (
           <div ref={messageRef} tabIndex={-1} className="outline-none">
             {message}
