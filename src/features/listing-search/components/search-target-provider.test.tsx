@@ -168,6 +168,27 @@ describe("SearchTargetProvider", () => {
     ]);
   });
 
+  // SV-470: Back ends the wait without the answer, with the applied search of before.
+  it("searchTargetProvider_backWhileWaiting_boxesShowTheAppliedSearch", async () => {
+    const applied = appliedOf({ province: DA_NANG });
+    const steps = open(applied);
+    const values = () => ["Tỉnh/thành", "Xếp theo"].map((name) => (screen.getByRole("combobox", { name }) as HTMLSelectElement).value);
+    const back = () => act(async () => page.show(Promise.resolve(applied)));
+
+    await sortBy("rent-asc");
+    expect(values()).toEqual(["48", "rent-asc"]);
+    await back();
+    expect(values()).toEqual(["48", ""]);
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole("combobox", { name: "Tỉnh/thành" }), { target: { value: "01" } });
+    });
+    expect(values()).toEqual(["01", ""]);
+    await back();
+    expect(values()).toEqual(["48", ""]);
+    expect(steps).toHaveLength(2);
+  });
+
   it("searchTargetProvider_typedRentNotApplied_sortLeavesItOut", async () => {
     const steps = open(appliedOf({ province: DA_NANG, rentFrom: 2_000_000 }));
 

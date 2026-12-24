@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Suspense } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
@@ -20,6 +20,21 @@ const APPLIED: HomeSearch = { area: { kind: "ward", code: "20194", provinceCode:
 function sortSelect(): HTMLSelectElement {
   return screen.getByRole("combobox", { name: "Sắp xếp:" }) as HTMLSelectElement;
 }
+
+/** Opens an answer in the block of `HeldBlock`: a step's own, or the one of before on Back. */
+let show: (answer: Promise<HomeSearch>) => void = () => {};
+
+/** The box as the home block holds it: it stays on the page while a step waits for its answer. */
+function HeldBlock({ first, disabled = false }: { first: HomeSearch; disabled?: boolean }) {
+  const [step, setStep] = useState<Promise<HomeSearch> | null>(null);
+  useEffect(() => {
+    show = setStep;
+  }, []);
+  return <HomeSortForm applied={step === null ? first : use(step)} disabled={disabled} />;
+}
+
+/** Each `push` opens a step that waits. */
+const holdSteps = () => router.push.mockImplementation(() => show(new Promise(() => {})));
 
 describe("HomeSortForm", () => {
   beforeEach(() => {
@@ -67,17 +82,39 @@ describe("HomeSortForm", () => {
     expect(sortSelect().selectedOptions[0]?.textContent).toBe("Mới nhất");
   });
 
+  it("homeSortForm_backWhileSortWaits_orderOfTheAddress (SV-470)", async () => {
+    // Back ends the wait with the search of before.
+    const first: HomeSearch = { ...APPLIED, order: "latest" };
+    holdSteps();
+    render(
+      inHomePage(
+        <Suspense fallback={null}>
+          <HeldBlock first={first} />
+        </Suspense>,
+      ),
+    );
+
+    await act(async () => {
+      fireEvent.change(sortSelect(), { target: { value: "rent-asc" } });
+    });
+    expect(sortSelect().value).toBe("rent-asc");
+    await act(async () => show(Promise.resolve(first)));
+
+    expect(sortSelect().value).toBe("");
+  });
+
   // The order box as the home block holds it: in the list's Suspense hole, with the list's status sentence, which changes
   // the page's context in the commit that hydrates the list.
   describe("a choice made before the page's scripts ran", () => {
     const FIRST: HomeSearch = { area: null, range: null, order: "latest", page: 1 };
     let opened: ReturnType<typeof openServerHtml>;
     const open = (applied: HomeSearch, disabled = false) => {
+      holdSteps();
       opened = openServerHtml(() =>
         inHomePage(
           <Suspense fallback={null}>
             <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
-              <HomeSortForm applied={applied} disabled={disabled} />
+              <HeldBlock first={applied} disabled={disabled} />
             </HomeSummaryProvider>
           </Suspense>,
         ),

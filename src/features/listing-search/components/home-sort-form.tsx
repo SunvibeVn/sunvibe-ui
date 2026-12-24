@@ -31,12 +31,15 @@ const SELECT =
  */
 export function HomeSortForm({ applied, disabled }: { applied: HomeSearch; disabled: boolean }) {
   const s = useTranslations("ListingSearch");
-  const { sort } = useHomeSearch();
+  const { sort, waiting } = useHomeSearch();
   const [shownOrder, setShownOrder] = useState<SearchOrder>(applied.order);
+  const [shownWaiting, setShownWaiting] = useState(waiting);
   const [order, setOrder] = useState<SearchOrder>(applied.order);
-  if (shownOrder !== applied.order) {
+  if (shownOrder !== applied.order || shownWaiting !== waiting) {
     setShownOrder(applied.order);
-    setOrder(applied.order);
+    setShownWaiting(waiting);
+    // Another applied order, or the end of a wait: Back ends it without the order that was sent.
+    if (shownOrder !== applied.order || !waiting) setOrder(applied.order);
   }
   const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
     setOrder(orderOf(chosen));

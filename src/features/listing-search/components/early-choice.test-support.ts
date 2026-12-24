@@ -14,6 +14,12 @@ export function chooseAsBrowser(select: HTMLSelectElement, value: string): void 
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** A text as a browser takes it: the value, then `input`. */
+export function typeAsBrowser(field: HTMLInputElement, value: string): void {
+  field.value = value;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 /** The server's HTML of `node` on the page, with its hydration still to come. */
 export function openServerHtml(node: () => ReactElement) {
   const container = document.createElement("div");
