@@ -1,7 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense } from "react";
-import { type Root, hydrateRoot } from "react-dom/client";
-import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
@@ -9,6 +7,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { HOME_SORT_ID, type HomeSearch } from "../lib/home-search-state";
 
+import { chooseAsBrowser, openServerHtml } from "./early-choice.test-support";
 import { HomeSortForm } from "./home-sort-form";
 import { inHomePage } from "./home-search.test-support";
 import { HomeSummaryProvider } from "./home-summary-provider";
@@ -68,67 +67,60 @@ describe("HomeSortForm", () => {
     expect(sortSelect().selectedOptions[0]?.textContent).toBe("Mới nhất");
   });
 
-  describe("before the page is hydrated", () => {
+  // The order box as the home block holds it: in the list's Suspense hole, with the list's status sentence, which changes
+  // the page's context in the commit that hydrates the list.
+  describe("a choice made before the page's scripts ran", () => {
     const FIRST: HomeSearch = { area: null, range: null, order: "latest", page: 1 };
-    /** The select as the home block holds it: in the list's Suspense hole, with the list's status sentence. */
-    const hole = () =>
-      inHomePage(
-        <Suspense fallback={null}>
-          <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
-            <HomeSortForm applied={FIRST} disabled={false} />
-          </HomeSummaryProvider>
-        </Suspense>,
+    let opened: ReturnType<typeof openServerHtml>;
+    const open = (applied: HomeSearch, disabled = false) => {
+      opened = openServerHtml(() =>
+        inHomePage(
+          <Suspense fallback={null}>
+            <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
+              <HomeSortForm applied={applied} disabled={disabled} />
+            </HomeSummaryProvider>
+          </Suspense>,
+        ),
       );
-    let container: HTMLElement;
-    let root: Root | null = null;
-
-    beforeEach(() => {
-      container = document.createElement("div");
-      container.innerHTML = renderToString(hole());
-      document.body.append(container);
-    });
-    afterEach(async () => {
-      await act(async () => root?.unmount());
-      root = null;
-      container.remove();
-      vi.unstubAllGlobals();
+    };
+    afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    /** A choice as a browser makes it: only on an enabled select; the value, then `input`, then `change`. */
-    async function chooseAsBrowser(value: string) {
-      if (sortSelect().disabled) await vi.waitFor(() => expect(sortSelect().disabled).toBe(false));
-      const select = sortSelect();
-      select.value = value;
-      select.dispatchEvent(new Event("input", { bubbles: true }));
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    }
+    it("homeSortForm_choiceBeforeScripts_sortsOnce", async () => {
+      open(FIRST);
 
-    it("homeSortForm_choiceWhileHydrating_orderSent: the first choice the select takes is the order sent", async () => {
-      // Without `act`, which would hydrate at once: here the choice comes before any part of the page is hydrated.
-      vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
-      root = hydrateRoot(container, hole());
+      chooseAsBrowser(sortSelect(), "rent-desc");
+      await opened.hydrate();
 
-      await chooseAsBrowser("rent-desc");
-
-      await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
       expect(router.push.mock.calls).toEqual([["/?sort=rent-desc", { scroll: false }]]);
       expect(sortSelect().value).toBe("rent-desc");
     });
 
-    it("homeSortForm_serverHtml_disabledUntilHydrated: no choice is taken that nothing would answer", async () => {
-      expect(sortSelect().disabled).toBe(true);
+    it("homeSortForm_choiceWhileHydrating_sortsOnce: the choice itself starts the hydration", async () => {
+      open(FIRST);
 
-      // React reports an attribute that differs on the console, a text or an element that differs as a recoverable error.
+      opened.startHydration();
+      chooseAsBrowser(sortSelect(), "rent-desc");
+
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(router.push.mock.calls).toEqual([["/?sort=rent-desc", { scroll: false }]]);
+      expect(sortSelect().value).toBe("rent-desc");
+    });
+
+    it("homeSortForm_noEarlyChoice_noStep: nothing is sent, and the page is hydrated without a difference", async () => {
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-      const onRecoverableError = vi.fn();
-      await act(async () => {
-        root = hydrateRoot(container, hole(), { onRecoverableError });
-      });
+      for (const [applied, disabled] of [[FIRST, false], [APPLIED, false], [APPLIED, true]] as const) {
+        open(applied, disabled);
+        await opened.hydrate();
 
-      expect(sortSelect().disabled).toBe(false);
-      expect(sortSelect().value).toBe("");
-      expect(onRecoverableError).not.toHaveBeenCalled();
+        expect(router.push).not.toHaveBeenCalled();
+        expect(sortSelect().value).toBe(applied.order === "latest" ? "" : applied.order);
+        // The browser restores no value here on Back or a reload: the address says the order.
+        expect(sortSelect().form?.getAttribute("autocomplete")).toBe("off");
+        await opened.close();
+      }
       expect(consoleError).not.toHaveBeenCalled();
     });
   });

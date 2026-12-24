@@ -67,4 +67,17 @@ describe("home-search-flow", () => {
       ["/?sort=rent-desc"],
     ]);
   });
+
+  it("sortHome_whileASearchWaits_itsAreaAndRange", () => {
+    // An order chosen before the page's scripts ran can be carried out after a "Tìm kiếm" pressed as early.
+    const navigate = vi.fn();
+    sortHome(form([["sort", "rent-desc"]]), deps(navigate, "/?ward=20242&rent-from=12000000&page=2"));
+    sortHome(form([["sort", "rent-desc"]]), deps(navigate, "/?province=01"));
+    sortHome(form([["sort", "rent-desc"]]), deps(navigate, "/"));
+    expect(navigate.mock.calls).toEqual([
+      ["/?ward=20242&rent-from=12000000&sort=rent-desc"],
+      ["/?province=01&sort=rent-desc"],
+      ["/?sort=rent-desc"],
+    ]);
+  });
 });

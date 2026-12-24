@@ -1,5 +1,6 @@
 import { type APIRequestContext, type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 
+import { expectHydrated, isPageScript } from "./support/hydration";
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
 // listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-16, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34,
@@ -767,6 +768,29 @@ test.describe("the search page on a production build with a stub API (listing-se
     await expect(main.locator(`:is(h2, h3) > a[href="${hrefOf(Y)}"]`), "(2) its list").toBeVisible(SETTLE);
     expect(readsAfter(second).list, "(2) its list query").toContain("page=1&province=48&ward=20194&ward=20242&sort=RENT_DESC");
     expect(await selectedText(order), "(2) the order").toBe(RENT_DESC);
+  });
+
+  test("listingSearchBuild_orderBeforeScripts_carriedOutAddressWins (E07S9-D7)", async ({ page }) => {
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+
+    // (1) The order is chosen on the server's HTML, while every script of the page is held; it is carried out once.
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "(1) the first list").toHaveCount(20, SETTLE);
+    const before = markReads();
+    await order.selectOption("rent-desc");
+    release();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-desc$/, SETTLE);
+    await expect(order, "(1) the order").toHaveValue("rent-desc");
+    await expect.poll(() => readsAfter(before).list, { message: "(1) one list read", ...SETTLE }).toHaveLength(1);
+
+    // (2) A browser may restore what a form held: the first entry, opened again from its address, keeps its own order.
+    await page.goto("/trust-policy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "(2) the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "(2) after Back").toEqual(["?province=48", ""]);
   });
 
   test("listingSearchBuild_checkedWard_inViewPageNotScrolled (S9-AC-24; SV-391 item 6)", async ({ page }) => {

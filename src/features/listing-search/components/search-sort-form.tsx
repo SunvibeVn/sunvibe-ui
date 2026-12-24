@@ -12,11 +12,14 @@ import { type SearchOrder, appliedHref } from "../lib/search-state";
 import { orderName } from "../lib/search-text";
 
 import { useSearchTarget } from "./search-target-context";
+import { useEarlyChoice } from "./use-early-choice";
 
 const ORDERS: readonly SearchOrder[] = ["latest", "rent-asc", "rent-desc"];
 
 /** The value the form sends for an order: the default order is sent as no order. */
 const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
+
+const orderOf = (value: string) => ORDERS.find((candidate) => valueOf(candidate) === value) ?? "latest";
 
 /**
  * The order form "Xếp theo" (listing-search E07-S8 spec 3.4 item 5, 6.4; BR-4, US-5 AC-1, US-6 AC-2; E07S8-P14, P18):
@@ -25,7 +28,8 @@ const valueOf = (order: SearchOrder) => (order === "latest" ? "" : order);
  * the place and the rents, ride as hidden fields; while a search sent from the page has no answer, its place and rents
  * are taken instead, through the page's search target (listing-search E07-S9 spec 3.7 "Two quick choices"). The form
  * is fully controlled, so React's reset after the action keeps the chosen order. The form stays in place across
- * searches: when the address of the applied values changes, it takes the new order.
+ * searches: when the address of the applied values changes, it takes the new order. An order chosen before the page's
+ * scripts ran is carried out once, as if chosen then.
  */
 export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
   const s = useTranslations("ListingSearch");
@@ -47,9 +51,20 @@ export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
       }),
     null,
   );
+  const form = useEarlyChoice({ sort: valueOf(order) }, ({ sort: chosen }, element) => {
+    setOrder(orderOf(chosen));
+    // After the commit: the page's provider is hydrated in the same one, and forgets a search sent before its own effect.
+    queueMicrotask(() => element.requestSubmit());
+  });
   const province = applied.province?.code ?? "";
   return (
-    <form action={formAction} onReset={(event) => event.preventDefault()} className="flex w-full items-center gap-2 sm:w-auto">
+    <form
+      ref={form}
+      autoComplete="off"
+      action={formAction}
+      onReset={(event) => event.preventDefault()}
+      className="flex w-full items-center gap-2 sm:w-auto"
+    >
       <input type="hidden" name="province" value={province} />
       <input type="hidden" name="wardsProvince" value={province} />
       {applied.wards.map((ward) => (
@@ -67,7 +82,9 @@ export function SearchSortForm({ applied }: { applied: AppliedSearch }) {
           name="sort"
           value={valueOf(order)}
           onChange={(event) => {
-            setOrder(ORDERS.find((candidate) => valueOf(candidate) === event.target.value) ?? "latest");
+            // A choice that hydrated the form has been carried out already.
+            if (event.target.value === valueOf(order)) return;
+            setOrder(orderOf(event.target.value));
             event.currentTarget.form?.requestSubmit();
           }}
         >
