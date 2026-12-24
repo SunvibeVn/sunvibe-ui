@@ -125,3 +125,25 @@ describe("entryDraftOpen", () => {
     expect(entryDraftOpen({ activity: "", status: entryStatusDraft(KEEP_STATUS) })).toBe(false);
   });
 });
+
+describe("the call-back of an entry (acquisition-owner-lead-queue-ui DS-D2, DS-D3)", () => {
+  const ENDED = "2026-12-24T02:00:00Z";
+
+  it("statusForm_openTarget_takesTheCallBack", () => {
+    expect(entryStatusForm("ON_HOLD", "a", NO_ORIGINAL, { nextAction: "2026-12-24T09:00" }).nextAction).toBe("2026-12-24T09:00");
+    expect(
+      entryStatusForm("CONTACTED", "a", NO_ORIGINAL, { nextAction: "", completedNextActionAt: ENDED }).completedNextActionAt,
+    ).toBe(ENDED);
+  });
+
+  it("statusForm_closingTarget_ignoresTheCallBack", () => {
+    expect(entryStatusForm("REJECTED", "a", NO_ORIGINAL, { nextAction: "2026-12-24T09:00", completedNextActionAt: ENDED })).toEqual(
+      entryStatusForm("REJECTED", "a", NO_ORIGINAL),
+    );
+  });
+
+  it("entryDraft_callBackAlone_opensTheRow", () => {
+    expect(entryDraftOpen({ activity: "", status: "", callBack: true })).toBe(true);
+    expect(entryDraftOpen({ activity: "", status: "", callBack: false })).toBe(false);
+  });
+});

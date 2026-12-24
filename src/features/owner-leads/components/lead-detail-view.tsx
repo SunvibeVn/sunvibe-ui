@@ -43,7 +43,8 @@ import { LeadSurveyProvider } from "./lead-survey-provider";
 import { useLeadHistory } from "./use-lead-history";
 
 /** A detail answer, for one user and one lead. */
-type Loaded = { userId: string; leadId: string; lead: LeadDetail };
+/** `readAt`: when the last answer that brought the lead came; the Lead block judges "Overdue" with it (PD-5). */
+type Loaded = { userId: string; leadId: string; lead: LeadDetail; readAt: number };
 type Problem = { userId: string; leadId: string; error: LeadUiError };
 /** The survey block, for one user and one lead. */
 type SurveyLoaded = { userId: string; leadId: string; survey: SurveyState };
@@ -151,7 +152,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
       const error = toLeadUiError(result);
       if (error === null && result.ok) {
-        setLoaded({ userId, leadId, lead: result.data });
+        setLoaded({ userId, leadId, lead: result.data, readAt: Date.now() });
         setProblem(null);
         return true;
       }
@@ -289,9 +290,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   const applyNoteResult = useCallback(
     (result: LeadNoteResult, replayed = false) => {
+      const readAt = Date.now();
       setLoaded((prev) =>
         prev !== null && prev.userId === userId && prev.leadId === leadId
-          ? { ...prev, lead: mergeNoteResult(prev.lead, result) }
+          ? { ...prev, lead: mergeNoteResult(prev.lead, result), readAt }
           : prev,
       );
       if (result.activity && !replayed) void endHistoryRead(addToHistory(result.activity));
@@ -301,9 +303,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   const applyCommandResult = useCallback(
     (summary: LeadSummary) => {
+      const readAt = Date.now();
       setLoaded((prev) =>
         prev !== null && prev.userId === userId && prev.leadId === leadId
-          ? { ...prev, lead: mergeSummary(prev.lead, summary) }
+          ? { ...prev, lead: mergeSummary(prev.lead, summary), readAt }
           : prev,
       );
     },
@@ -373,6 +376,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     userId,
     leadId,
     lead: current.lead,
+    readAt: current.readAt,
     version: current.lead.version,
     viewer,
     survey,

@@ -37,12 +37,15 @@ const REJECTED: LeadSummary = {
   assignedUserId: null,
 };
 
+/** When the list was read. */
+const READ_AT = Date.parse("2026-11-05T00:00:00Z");
+
 const COLUMNS = en.OwnerLeads.list.columns;
 
 function renderTable(leads: readonly LeadSummary[]) {
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <LeadTable leads={leads} />
+      <LeadTable leads={leads} readAt={READ_AT} />
     </NextIntlClientProvider>,
   );
 }
@@ -122,7 +125,7 @@ describe("LeadTable with a selection", () => {
     };
     render(
       <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-        <LeadTable leads={[ASSIGNED, REJECTED]} selection={{ selected, onToggle, disabled }} />
+        <LeadTable leads={[ASSIGNED, REJECTED]} readAt={READ_AT} selection={{ selected, onToggle, disabled }} />
       </NextIntlClientProvider>,
     );
     return toggled;
@@ -163,5 +166,27 @@ describe("LeadTable with a selection", () => {
     renderSelectable([], true);
 
     expect((screen.getByRole("checkbox", { name: "Select SV-AAAA-0007" }) as HTMLInputElement).disabled).toBe(true);
+  });
+});
+
+describe("LeadTable, the call-back in NOTE (acquisition-owner-lead-queue-ui DS-13)", () => {
+  it("note_callBackAndDuplicate_callBackFirst", () => {
+    const withCallBack = (nextActionAt: string | undefined, possibleDuplicate: boolean): LeadSummary => ({ ...ASSIGNED, nextActionAt, possibleDuplicate });
+    renderTable([
+      withCallBack("2026-11-04T02:00:00Z", true),
+      withCallBack("2026-12-24T02:00:00Z", false),
+      withCallBack(undefined, true),
+      withCallBack(undefined, false),
+    ]);
+    const notes = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[8].firstElementChild as HTMLElement);
+    expect(notes.map((note) => [...note.children].map((part) => part.textContent))).toEqual([
+      ["Overdue call-back 04/11/2026 09:00", "Potential Duplicate"],
+      ["Call back 24/12/2026 09:00"],
+      ["Potential Duplicate"],
+      ["—"],
+    ]);
+    // The words say that it is overdue; the colour only repeats it.
+    expect(notes[0].children[0].className).toContain("warning");
+    expect(notes[1].children[0].className).not.toContain("warning");
   });
 });

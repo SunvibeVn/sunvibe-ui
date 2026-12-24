@@ -10,6 +10,7 @@ import { tabDrafts, useDraft, useFocusHandover } from "@/features/lead-shared/cl
 import { historyActivityText } from "@/features/surveys";
 
 import type { CommandMessage } from "../lib/command-flow";
+import { readChoice } from "../lib/call-back-state";
 import { HISTORY_ACTOR_KEY, historyActor } from "../lib/history-actor";
 import { entryDraftOpen, entryTargets } from "../lib/history-entry";
 import { collapseChecklistSaves, collapsedSavesText, type HistoryRow as HistoryRowModel } from "../lib/history-collapse";
@@ -32,7 +33,10 @@ const HEAD = "px-3 py-3 text-xs font-semibold uppercase tracking-wide text-slate
 const ADD =
   "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-gradient text-lg font-semibold leading-none text-white shadow-md shadow-orange-700/25 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
 
-/** One earlier entry: read-only, the history cannot be edited (D-4). */
+/**
+ * One earlier entry: read-only, the history cannot be edited (D-4). A call-back it set or ended stands under its text, on
+ * a line of its own (acquisition-owner-lead-queue-ui spec section 5).
+ */
 function HistoryRow({ activity, rowNumber, withAction }: { activity: LeadActivity; rowNumber: number; withAction: boolean }) {
   const t = useTranslations("OwnerLeads");
   const { lead } = useLeadDetail();
@@ -50,7 +54,19 @@ function HistoryRow({ activity, rowNumber, withAction }: { activity: LeadActivit
         {when}
       </td>
       <td role="cell" data-label={label("activity")} className={`${HISTORY_CELL} whitespace-pre-wrap break-words`}>
-        <span className="min-w-0">{historyActivityText({ ...activity, note: historyNoteText(activity, lead) }, t)}</span>
+        <span className="min-w-0">
+          {historyActivityText({ ...activity, note: historyNoteText(activity, lead) }, t)}
+          {activity.nextActionAt && (
+            <span className="mt-1 block text-xs text-slate-600">
+              {t("history.callBackSet", { time: formatDateTime(activity.nextActionAt) })}
+            </span>
+          )}
+          {activity.completedNextActionAt && (
+            <span className="mt-1 block text-xs text-slate-600">
+              {t("history.callBackDone", { time: formatDateTime(activity.completedNextActionAt) })}
+            </span>
+          )}
+        </span>
       </td>
       <td role="cell" data-label={label("pic")} className={HISTORY_CELL}>
         {actorName}
@@ -142,8 +158,15 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
   const { userId, leadId, lead, survey, busy } = useLeadDetail();
   const [kept, , clearKept] = useDraft({ userId, leadId, form: "activity" });
   const [keptStatus] = useDraft({ userId, leadId, form: "entryStatus" });
+  const [keptCallBack, , clearKeptCallBack] = useDraft({ userId, leadId, form: "entryCallBack" });
   // A draft from before (`unavailable`, a reload, Back/Forward) opens the row again.
-  const [open, setOpen] = useState(() => entryDraftOpen({ activity: kept, status: keptStatus }));
+  const [open, setOpen] = useState(() =>
+    entryDraftOpen({
+      activity: kept,
+      status: keptStatus,
+      callBack: readChoice(keptCallBack, lead.nextActionAt ?? undefined) !== undefined,
+    }),
+  );
   /** The last message of the row; kept here so it stays when the row closes (M-3). */
   const [message, setMessage] = useState<CommandMessage | null>(null);
   const [saved, setSaved] = useState(false);
@@ -331,6 +354,7 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
             variant="secondary"
             onClick={() => {
               clearKept();
+              clearKeptCallBack();
               createNoteKeys(tabDrafts, { userId, leadId }).drop();
               setRefused(null);
             }}
