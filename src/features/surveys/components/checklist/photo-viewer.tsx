@@ -71,6 +71,7 @@ export function PhotoViewer({ photo, spaceCode, holdControls = false, onRemove, 
   return (
     <Dialog
       open
+      returnNear
       onClose={onClose}
       title={t("checklist.media.viewer.title", { no: photo.mediaNo, pair: pair(spaceCode, photo.category) })}
       closeLabel={t("checklist.media.viewer.close")}
