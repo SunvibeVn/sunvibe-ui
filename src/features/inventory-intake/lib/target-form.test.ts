@@ -99,8 +99,8 @@ describe("searchProblem", () => {
     expect(searchProblem({ propertyCode: "0901234567", q: "" })).toBe("phone");
   });
 
-  it.each(["0901/234/567", "0901_234_567", "0901-234-567-8", "1.0901234567", "+84/901/234/567", "0901\uFF0F234\uFF0F567"])(
-    "keeps a number out of the query string whatever parts its digits: %s",
+  it.each(["0901/234/567", "0901_234_567", "0901-234-567-8", "1.0901234567", "+84/901/234/567", "0901\uFF0F234\uFF0F567", "1-0901234567", "101\u20130901234567", "0901234567\u2212101", "0901,234,567", "0901:234:567", "0901\\234\\567"])(
+    "keeps a number out of the query string whatever sign parts its digits: %s",
     (typed) => {
       expect(searchProblem({ propertyCode: typed, q: "" })).toBe("phone");
       expect(searchProblem({ propertyCode: "", q: `Lê Lợi ${typed}` })).toBe("phone");
