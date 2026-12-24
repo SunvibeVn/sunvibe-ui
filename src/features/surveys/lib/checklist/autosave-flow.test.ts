@@ -529,3 +529,54 @@ describe("an observation without an answer (survey-checklist BR-16, AS-D2)", () 
     expect(plan).toMatchObject({ kind: "invalid", problems: { "content.accessRestrictions.value.noneObserved": "required" } });
   });
 });
+
+describe("codes of spaces that were stored earlier (survey-checklist US-1 AC-3, amendment SV-445)", () => {
+  const withCodes = (...codes: string[]) =>
+    stored((content) => codes.forEach((code, index) => Object.assign(content.identification.spaces?.[index] ?? {}, { code })));
+
+  it.each([
+    ["Toà A", "Tòa A"],
+    ["-", "01/2026/0101"],
+  ])("anotherGroup_isSavedWhateverTheStoredCodesAre: %j, %j", (one, two) => {
+    const group = at("dimensions", { [NOTE_1]: "Two rooms" }, { view: withCodes(one, two) });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "send" });
+    expect(sentKeys(automaticPlan(group, NOW))).toEqual([NOTE_1]);
+  });
+
+  it("aCode_isSentAsTyped: only the spaces around it go", () => {
+    const edits = { [unitKey.space(P2)]: { spaceId: P2, code: " Nhà  Đôi ", location: "Floor 2", description: null } };
+    const plan = pressedPlan(at("identification", edits), null);
+    expect(plan).toMatchObject({ kind: "send", save: { body: { content: { spaces: [{ code: "P1" }, { code: "Nhà  Đôi" }] } } } });
+  });
+});
+
+describe("the code rule and what was stored before it (amendment SV-445)", () => {
+  const view = stored((content) => {
+    Object.assign(content.identification.spaces?.[0] ?? {}, { code: "Toà A" });
+    Object.assign(content.identification.spaces?.[1] ?? {}, { code: "Tòa A" });
+  });
+  const space = (code: string) => ({ spaceId: P2, code, location: "Floor 2", description: null });
+
+  it("g1_waitsUntilAStoredCodeIsCorrected, by a press and by itself", () => {
+    const note = at("identification", { "identification/generalNote": "Seen twice" }, { view });
+    expect(pressedPlan(note, null)).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.code": "duplicate" } });
+    expect(automaticPlan(note, NOW)).toMatchObject({ save: null, held: { reason: "group" } });
+
+    const corrected = { "identification/generalNote": "Seen twice", [unitKey.space(P2)]: space("Tòa B") };
+    expect(pressedPlan(at("identification", corrected, { view }), null)).toMatchObject({ kind: "send" });
+  });
+
+  it("anEditOfTheFirstSpace_thatMakesTheStoredSecondOneTheDuplicate_holdsTheGroup", () => {
+    const first = { spaceId: P1, code: "p2", location: "Floor 1", description: null };
+    const group = at("identification", { "identification/generalNote": "Seen twice", [unitKey.space(P1)]: first });
+    expect(pressedPlan(group, null)).toMatchObject({ kind: "invalid", problems: { "content.spaces.1.code": "duplicate" } });
+    expect(automaticPlan(group, NOW)).toMatchObject({ save: null, held: { reason: "group" } });
+  });
+
+  it("aNewCodeThatIsRefused_waitsAlone", () => {
+    const edits = { "identification/generalNote": "Seen twice", [unitKey.space(P2)]: space("p1") };
+    expect(sentKeys(automaticPlan(at("identification", edits), NOW))).toEqual(["identification/generalNote"]);
+    const number = { ...edits, [unitKey.space(P2)]: space("01/2026/0101") };
+    expect(sentKeys(automaticPlan(at("identification", number), NOW))).toEqual(["identification/generalNote"]);
+  });
+});
