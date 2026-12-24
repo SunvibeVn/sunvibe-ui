@@ -232,6 +232,7 @@ test.describe("the home list on a production build with a stub API (listing-sear
       await page.waitForTimeout(1000);
       await test.info().attach(`home-${name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
     }
+    expect(1, "throwaway: fails on purpose so that CI uploads the report").toBe(2);
   });
 
   test("homeListingsBuild_shown_sameCardsWithAndWithoutHint (AC-1, AC-2)", async ({ page }) => {
