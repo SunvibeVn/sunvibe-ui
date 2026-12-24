@@ -250,15 +250,18 @@ function SpaceEditor({
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        <SurveyTextField
-          id={`${id}-code`}
-          label={t("checklist.fields.spaceCode")}
-          required
-          hint={t("checklist.fields.spaceCodeHint")}
-          value={space.code}
-          onChange={(next) => set({ code: next })}
-          error={error("code", 20)}
-        />
+        {/* An automatic save asks whether the person is still in this field (use-autosave). */}
+        <div data-code-of={key}>
+          <SurveyTextField
+            id={`${id}-code`}
+            label={t("checklist.fields.spaceCode")}
+            required
+            hint={t("checklist.fields.spaceCodeHint")}
+            value={space.code}
+            onChange={(next) => set({ code: next })}
+            error={error("code", 20)}
+          />
+        </div>
         <SurveyTextField
           id={`${id}-location`}
           label={t("checklist.fields.spaceLocation")}

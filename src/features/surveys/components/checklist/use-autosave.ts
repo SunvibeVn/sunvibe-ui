@@ -9,6 +9,7 @@ import {
   automaticPlan,
   bodyIsStored,
   checklistRulesOf,
+  codeMayBecomePhoneNumber,
   type RefusedEdits,
   refusedEdits,
   sameEdits,
@@ -42,6 +43,9 @@ const LONGEST_TIMER_MS = 2 ** 31 - 1;
 const isSessionEnd = (end: CommandEnd) => end.kind === "unanswered" && (end.error.kind === "unavailable" || end.error.kind === "signed-out");
 const boxOf = (group: ChecklistGroupPath) => document.getElementById(`cl-group-${group}`);
 const isFocused = (group: ChecklistGroupPath) => boxOf(group)?.contains(document.activeElement) === true;
+/** The space whose code field holds this element (`IdentificationPanel`). */
+const codeFieldOf = (element: EventTarget | null) =>
+  (element instanceof Element ? element.closest<HTMLElement>("[data-code-of]")?.dataset.codeOf : undefined) ?? null;
 const inSight = () => document.visibilityState !== "hidden";
 
 /** The saver whose page showed the checklist last: one that was left stops when another page goes on with the drafts. */
@@ -91,7 +95,11 @@ function createSaver() {
 
   function planOf(group: ChecklistGroupPath, view: ChecklistView, leaving: boolean) {
     const rules = checklistRulesOf(view, page?.key?.userId ?? "");
-    return automaticPlan({ group, view, draft: draftOf(group), rules }, { leaving, focused: isFocused(group), refused: refused.get(group) ?? null });
+    const codeInUse = codeFieldOf(document.activeElement);
+    return automaticPlan(
+      { group, view, draft: draftOf(group), rules },
+      { leaving, focused: isFocused(group), codeInUse, refused: refused.get(group) ?? null },
+    );
   }
 
   /** What the page says of a group; undefined: nothing beyond "unsaved" or "saved". */
@@ -148,12 +156,14 @@ function createSaver() {
     look();
   }
 
-  /** Focus that left a group: a value that waited for this may go now (AS-D5). */
+  /** Focus that left a group, or the field of a code: a value that waited for this may go now (AS-D5, AS-D2). */
   function focusLeft({ target, relatedTarget }: FocusEvent): void {
     for (const group of CHECKLIST_GROUP_PATHS) {
       const box = boxOf(group);
       if (!(target instanceof Node) || box?.contains(target) !== true) continue;
-      if (relatedTarget instanceof Node && box.contains(relatedTarget)) continue;
+      const code = codeFieldOf(target);
+      const codeWaited = code !== null && codeMayBecomePhoneNumber(draftOf(group)?.edits[code]);
+      if (relatedTarget instanceof Node && box.contains(relatedTarget) && !codeWaited) continue;
       if (draftOf(group) !== null) touch(group);
     }
     show();

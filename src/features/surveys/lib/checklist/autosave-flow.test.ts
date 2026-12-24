@@ -566,3 +566,27 @@ describe("the code rule and what was stored before it (amendment SV-445)", () =>
     expect(sentKeys(automaticPlan(at("identification", number), NOW))).toEqual(["identification/generalNote"]);
   });
 });
+
+describe("a code that is being typed (survey-checklist AS-D2, SV-445)", () => {
+  const code = (spaceId: string, value: string) => ({ spaceId, code: value, location: "Floor", description: null });
+  const typing = (value: string, codeInUse: string | null = unitKey.space(P2)) =>
+    automaticPlan(at("identification", { [unitKey.space(P2)]: code(P2, value) }), { ...NOW, focused: true, codeInUse });
+
+  it.each(["101 202 303", "1-0-1-2-0-2-3-0-3", "1012023031"])("nineDigitsOrMore_waitWhileTheFieldIsInUse: %s", (value) => {
+    expect(typing(value)).toEqual({ save: null, held: { reason: "number", count: 1 } });
+    expect(sentKeys(typing(value, null))).toEqual([unitKey.space(P2)]);
+    expect(sentKeys(typing(value, unitKey.space(P1)))).toEqual([unitKey.space(P2)]);
+  });
+
+  it.each(["0801-0805", "P101", "101 202 30"])("fewerDigits_goAsBefore: %s", (value) => {
+    expect(sentKeys(typing(value))).toEqual([unitKey.space(P2)]);
+  });
+
+  it("leavingWithTheFieldInUse_holdsItToo", () => {
+    const edits = { [unitKey.space(P2)]: code(P2, "101 202 303") };
+    expect(automaticPlan(at("identification", edits), { ...NOW, leaving: true, codeInUse: unitKey.space(P2) })).toEqual({
+      save: null,
+      held: { reason: "number", count: 1 },
+    });
+  });
+});

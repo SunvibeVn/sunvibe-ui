@@ -23,3 +23,6 @@ export const hasLetterOrDigit = (code: string): boolean => /[\p{L}\p{N}]/u.test(
 
 /** In a code every separator stands between digits as a space does. Free text has its own rule. */
 export const codeHoldsPhoneNumber = (code: string): boolean => containsPhoneNumber(cleanText(code).replace(/[._/-]/g, " "));
+
+/** Digits enough for a phone number whose last one is still to come, whatever stands between them. */
+export const mayBecomePhoneNumber = (code: string): boolean => (code.match(/\d/g) ?? []).length >= 9;

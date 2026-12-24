@@ -688,6 +688,79 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
   });
 });
 
+describe("useAutosave: the code of a space while it is typed (survey-checklist AS-D2, SV-445)", { timeout: 60_000 }, () => {
+  const code = (space = 1) => region(1).getAllByRole<HTMLInputElement>("textbox", { name: /^Code/ })[space];
+  const place = () => region(1).getAllByRole("textbox", { name: /^Where it is/ })[1];
+  const typeCode = async (value: string) => {
+    await act(async () => code().focus());
+    await act(async () => void fireEvent.change(code(), { target: { value } }));
+  };
+  const codesSent = () => server.sent.map((each) => (each.body.content.spaces as Json[])[1].code);
+  const NOT_SAVED = "Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is.";
+
+  it("nineDigits_waitWhileTheFieldIsInUse_theOtherEditsGo_theTenthIsRefused", async () => {
+    await open();
+    await typeGeneral("Gate is red");
+    await typeCode("0900 000 00");
+    await wait(5_000);
+    expect(codesSent()).toEqual(["P2"]);
+    expect(server.sent[0].body.content.generalNote).toBe("Gate is red");
+    expect(statusOf(1)).toBe(NOT_SAVED);
+
+    await typeCode("0900 000 000");
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(autosave("identification")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
+    expect(code().value).toBe("0900 000 000");
+  });
+
+  it("validCodeOfNineDigits_isSavedOnceAfterTheFieldWasLeft", async () => {
+    await open();
+    await typeCode("101 202/303");
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    await act(async () => place().focus());
+    expect(statusOf(1)).toBe("Unsaved changes");
+    await wait(4_500);
+    expect(names()).toEqual([]);
+    await wait(500);
+    expect(codesSent()).toEqual(["101 202/303"]);
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(draftOf("identification")).toBeNull();
+  });
+
+  it("rangeOfEightDigits_isSavedWhileTheFieldIsInUse", async () => {
+    await open();
+    await typeCode("0801-0805");
+    await wait(5_000);
+    expect(codesSent()).toEqual(["0801-0805"]);
+    // Going on in the same group is no new change.
+    await act(async () => place().focus());
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+  });
+
+  it("pageOutOfSight_whileNineDigitsStandInTheField_areNotSentAndNamed", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await outOfSight();
+    expect(names()).toEqual([]);
+    expect(statusOf(1)).toBe(NOT_SAVED);
+    await inSight();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    expect(Object.keys(draftOf("identification")?.edits ?? {})).toEqual([unitKey.space(P2)]);
+  });
+
+  it("pressedSave_sendsAValidCodeFromTheField", async () => {
+    await open();
+    await typeCode("101 202 303");
+    await press(1);
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+});
+
 describe("useAutosave: how a statement reached the person, on a phone (survey-checklist W16-45)", { timeout: 60_000 }, () => {
   const RULES = unitKey.commonTerm("houseRules");
   const heard = (relayBasis: string | null) =>
