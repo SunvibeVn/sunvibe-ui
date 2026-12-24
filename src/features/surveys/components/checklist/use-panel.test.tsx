@@ -178,6 +178,15 @@ describe("usePanel, how a statement reached the person (survey-checklist A-18)",
     expect(panel.unit()).toEqual({ ...typed, description: "Loose rail on the stairs" });
   });
 
+  it("relay_putBackWhileTheScreenIsOlderThanTheDraft_leavesNoHiddenText", () => {
+    // The page was opened again and its first read is older than the answer the draft stands on: no conflict.
+    const panel = open("safety", RISK);
+    const typed = { ...REPORTED, ownerReportedOn: "2026-10-21", relayBasis: "Her message" };
+    act(() => tabDrafts.set(checklistDraftKey({ ...panel.page, group: "safety" }), writeChecklistDraft(9, { [RISK]: typed }, [])));
+    panel.edit({ ownerReportedOn: REPORTED.ownerReportedOn });
+    expect(panel.edits()).toEqual({});
+  });
+
   it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {
     const panel = open("terms", RULES);
     const { field } = focusFields();

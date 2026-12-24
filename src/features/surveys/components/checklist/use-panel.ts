@@ -72,7 +72,6 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const units = useMemo(() => unitsOfInput(group, input), [group, input]);
   const metas = useMemo(() => metaOfUnits(group, content), [group, content]);
   const draftVersion = draft?.version ?? null;
-  const isBehind = draftVersion !== null && draftVersion !== version;
 
   /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
   const typedRelays = useRef(new Map<string, TypedRelay>());
@@ -97,7 +96,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
           current: units.get(unitKey),
           mine: enteredBy(metas.get(unitKey), page.userId),
           inFlight: sent !== null && Object.hasOwn(sent.edits, unitKey) && !statedAsStored(stored, sent.edits[unitKey]),
-          inConflict: isBehind,
+          inConflict: draftVersion !== null && draftVersion < version,
         });
         // Without a focused field nothing would say that it was left (a select clicked in some browsers).
         const inField = document.activeElement?.matches("input, select, textarea, button") === true;
@@ -108,7 +107,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
       setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
     },
-    [edits, storedUnits, units, metas, sent, created, isBehind, draftVersion, version, setText, page.userId],
+    [edits, storedUnits, units, metas, sent, created, draftVersion, version, setText, page.userId],
   );
   const setUnit = useCallback(
     (unitKey: string, value: UnitValue, isNew = false) => setUnits([[unitKey, value, isNew]]),
@@ -131,7 +130,7 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
     metas,
     edits,
     created,
-    conflict: isBehind && sent === null && out?.cascade !== true,
+    conflict: draftVersion !== null && draftVersion !== version && sent === null && out?.cascade !== true,
     draftText: text,
     draftVersion,
     locked: isPanelLocked(page.locks, group),
