@@ -48,15 +48,43 @@ export function needsRelayBasis(stored: unknown, next: unknown, viewerUserId: st
 
 /**
  * A created or changed owner statement or fix report heard by the viewer keeps no relay basis (A-18: null when the
- * receiver is the caller); an unchanged unit keeps what it stores, as does a statement someone else heard.
+ * receiver is the caller). One put back to the stored statement is no edit, whoever heard it: the stored unit comes
+ * back with its relay basis. A changed one that someone else heard keeps what was typed.
  */
 export function withRelayRule<U>(next: U, stored: unknown, viewerUserId: string): U {
   if (statementOf(next) === null) return next;
   const unit = next as Statement;
-  if (unit.receivedByUserId !== viewerUserId) return next;
-  // An edit put back to the stored statement is no edit: the stored unit, with its relay basis, comes back.
   const storedRelay = statementOf(stored) === null ? undefined : ((stored as Statement).relayBasis ?? null);
   if (storedRelay !== undefined && sameUnit(stored, { ...unit, relayBasis: storedRelay })) return stored as U;
-  if (!unit.relayBasis) return next;
+  if (unit.receivedByUserId !== viewerUserId || !unit.relayBasis) return next;
   return { ...unit, relayBasis: null } as U;
+}
+
+/** What a person typed at "How it reached you" for a statement that is put back to `stored` for now. */
+export type TypedRelay = { stored: unknown; relayBasis: string | null };
+
+const relayOf = (unit: unknown): string | null => (unit as Statement | null | undefined)?.relayBasis ?? null;
+
+/**
+ * `withRelayRule` for one edit after another. An edit can pass through the stored value on its way (36 to 3 to 35):
+ * the box closes there and opens again with what the person typed, not with the text of who entered the stored one.
+ * `typed` is kept by the panel only, never in the draft: what is not on screen is not sent.
+ */
+export function settleRelay<U>(
+  next: U,
+  stored: unknown,
+  viewerUserId: string,
+  typed: TypedRelay | undefined,
+): { unit: U; typed: TypedRelay | undefined } {
+  const unit = withRelayRule(next, stored, viewerUserId);
+  const before = typed !== undefined && sameUnit(typed.stored, stored) ? typed : undefined;
+  if (statementOf(stored) !== null && unit === stored) {
+    const heardByOther = (next as Statement).receivedByUserId !== viewerUserId;
+    const changed = heardByOther && relayOf(next) !== relayOf(stored);
+    return { unit, typed: changed ? { stored, relayBasis: relayOf(next) } : before };
+  }
+  if (before !== undefined && needsRelayBasis(stored, unit, viewerUserId) && relayOf(unit) === relayOf(stored)) {
+    return { unit: { ...unit, relayBasis: before.relayBasis }, typed: undefined };
+  }
+  return { unit, typed: undefined };
 }

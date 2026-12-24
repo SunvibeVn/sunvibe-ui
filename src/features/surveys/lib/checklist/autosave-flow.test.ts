@@ -439,3 +439,23 @@ describe("a statement someone else heard (survey-checklist AS-D5)", () => {
     expect(automaticPlan(at("parts", { [FLOORS]: heard }), { ...NOW, focused: true }).held).toEqual({ reason: "other", count: 1 });
   });
 });
+
+describe("an observation without an answer (survey-checklist BR-16, AS-D2)", () => {
+  const ACCESS = "safety/accessRestrictions";
+  const GATE = "Gate closes at 23:00";
+
+  it("automatic_observationTakenBack_waits_theOthersGo_theStoredOneStays", () => {
+    const view = stored((content) => {
+      content.safety.accessRestrictions = { ...plain("VALUE", { noneObserved: false, note: GATE }), meta: siteMeta() } as never;
+    });
+    const plan = automaticPlan(at("safety", { [ACCESS]: plain("VALUE", { noneObserved: null, note: null }), [EGRESS]: plain("VALUE", "Two stairs") }, { view }), NOW);
+    expect(plan.held).toEqual({ reason: "invalid", count: 1 });
+    expect(sentKeys(plan)).toEqual([EGRESS]);
+    expect(plan.save?.body.content).toMatchObject({ accessRestrictions: { value: { noneObserved: false, note: GATE } } });
+  });
+
+  it("pressed_observationTakenBack_asksForAnAnswer", () => {
+    const plan = pressedPlan(at("safety", { [ACCESS]: plain("VALUE", { noneObserved: null, note: null }) }), null);
+    expect(plan).toMatchObject({ kind: "invalid", problems: { "content.accessRestrictions.value.noneObserved": "required" } });
+  });
+});

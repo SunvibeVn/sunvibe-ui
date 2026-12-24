@@ -1,0 +1,145 @@
+import { act, renderHook } from "@testing-library/react";
+import { Activity, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { SessionSnapshot } from "@/features/auth/client";
+import { tabDrafts } from "@/features/lead-shared/client";
+
+import { contextOf } from "../../lib/checklist/correction-rule";
+import { A, B, emptyContent, ownerMeta, sourced, viewOf } from "../../lib/checklist/fixtures.test-support";
+import { NO_LOCKS } from "../../lib/checklist/page-state";
+import { unitKey } from "../../lib/checklist/units";
+
+vi.mock("@/features/auth/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/client")>()),
+  useSession: (): SessionSnapshot => ({ status: "signed-in", user: { userId: A } }) as SessionSnapshot,
+}));
+
+import { inChecklist, pageController } from "./media-fixtures.test-support";
+import { usePanel } from "./use-panel";
+
+const RULES = unitKey.commonTerm("houseRules");
+const HEARD = sourced("VALUE", "No smoking", "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Told in the office" });
+
+const RISK = unitKey.hazard("H1");
+const REPORTED = {
+  hazardId: "H1",
+  spaceId: null,
+  previous: null,
+  description: "Loose rail",
+  severity: "MINOR",
+  status: "OWNER_REPORTED_FIXED",
+  statusNote: "Fixed",
+  ownerReportedOn: "2026-10-20",
+  receivedByUserId: B,
+  relayBasis: "Told in the office",
+};
+
+/** House rules (G8) and a risk's fix report (G5) that B heard, edited by A one change after the other. */
+function open(group: "terms" | "safety", key: string) {
+  const content = emptyContent("PARTS");
+  const meta = ownerMeta(B, "2026-10-20", B);
+  Object.assign(content.terms.common ?? {}, { houseRules: { ...HEARD, meta } });
+  content.safety.hazards = { state: "VALUE", naReason: null, meta, value: [{ ...REPORTED, meta }] } as never;
+  const view = viewOf(content);
+  const page = pageController({ view, ctx: contextOf(view), locks: NO_LOCKS });
+  let mode: "visible" | "hidden" = "visible";
+  const wrapper = ({ children }: { children: ReactNode }) => <Activity mode={mode}>{inChecklist(children, null, page)}</Activity>;
+  const { result, rerender } = renderHook(() => usePanel(group), { wrapper });
+  const unit = () => result.current.units.get(key) as Record<string, unknown>;
+  return {
+    unit,
+    edits: () => result.current.edits,
+    /** A page that is left stays mounted and hidden; Back shows it again. */
+    show: (visible: boolean) => {
+      mode = visible ? "visible" : "hidden";
+      act(() => rerender());
+    },
+    edit: (patch: Record<string, unknown>) => act(() => result.current.setUnit(key, { ...unit(), ...patch })),
+  };
+}
+
+/** A field the person is in, and the next one. */
+function focusFields() {
+  document.body.append(document.createElement("input"), document.createElement("input"));
+  const [field, next] = document.body.querySelectorAll<HTMLInputElement>("body > input");
+  field.focus();
+  return { field, next };
+}
+
+beforeEach(() => tabDrafts.resetFor(null));
+afterEach(() => {
+  tabDrafts.resetFor(null);
+  document.body.replaceChildren();
+});
+
+describe("usePanel, how a statement reached the person (survey-checklist A-18)", () => {
+  it("relay_typedThroughTheStoredValue_isTheTypedText", () => {
+    const panel = open("terms", RULES);
+    focusFields();
+    panel.edit({ value: "No smoking in rooms" });
+    panel.edit({ relayBasis: "Her message" });
+    panel.edit({ value: "No smoking " });
+    expect(panel.edits()).toEqual({});
+    panel.edit({ value: "No smoking indoors" });
+    expect(panel.unit()).toMatchObject({ value: "No smoking indoors", relayBasis: "Her message" });
+  });
+
+  it("relay_fieldLeftWhilePutBack_forgetsTheTypedText", () => {
+    const panel = open("terms", RULES);
+    const { next } = focusFields();
+    panel.edit({ value: "No smoking in rooms", relayBasis: "Her message" });
+    panel.edit({ value: "No smoking" });
+    next.focus();
+    panel.edit({ value: "No pets", confirmedOn: "2026-10-23" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+  });
+
+  it("relay_reportPutBack_anotherFieldOfTheRisk_leavesTheReportAsStored", () => {
+    const panel = open("safety", RISK);
+    const { next } = focusFields();
+    panel.edit({ ownerReportedOn: "2026-10-23", relayBasis: "Her message" });
+    panel.edit({ ownerReportedOn: "2026-10-20" });
+    expect(panel.edits()).toEqual({});
+    next.focus();
+    panel.edit({ description: "Loose rail on the stairs" });
+    expect(panel.unit()).toMatchObject({ description: "Loose rail on the stairs", relayBasis: "Told in the office" });
+  });
+
+  it.each(["nothing", "the page around it"])("relay_putBackWhile_%s_hasTheFocus_keepsNoText", (focused) => {
+    // A browser may give a clicked select no focus, or give it to the page's <main tabIndex={-1}>.
+    const panel = open("safety", RISK);
+    const main = document.createElement("main");
+    main.tabIndex = -1;
+    document.body.append(main);
+    if (focused !== "nothing") main.focus();
+    expect(document.activeElement).toBe(focused === "nothing" ? document.body : main);
+    panel.edit({ severity: "IMPORTANT", relayBasis: "Her message" });
+    panel.edit({ severity: "MINOR" });
+    panel.edit({ description: "Loose rail on the stairs" });
+    expect(panel.unit()).toMatchObject({ description: "Loose rail on the stairs", relayBasis: "Told in the office" });
+  });
+
+  it("relay_panelHiddenWhilePutBack_forgetsTheTypedText", () => {
+    const panel = open("terms", RULES);
+    focusFields();
+    panel.edit({ value: "No smoking in rooms", relayBasis: "Her message" });
+    panel.edit({ value: "No smoking" });
+    panel.show(false);
+    panel.show(true);
+    panel.edit({ value: "No pets" });
+    expect(panel.unit()).toMatchObject({ value: "No pets", relayBasis: "Told in the office" });
+  });
+
+  it("relay_windowLeftWhilePutBack_keepsTheTypedText", () => {
+    const panel = open("terms", RULES);
+    const { field } = focusFields();
+    panel.edit({ value: "No smoking in rooms", relayBasis: "Her message" });
+    panel.edit({ value: "No smoking" });
+    // The window lost the focus, the page did not: the field is still the active one.
+    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(document.activeElement).toBe(field);
+    panel.edit({ value: "No smoking indoors" });
+    expect(panel.unit()).toMatchObject({ value: "No smoking indoors", relayBasis: "Her message" });
+  });
+});

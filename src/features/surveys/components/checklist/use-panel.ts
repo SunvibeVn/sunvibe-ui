@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { useDraft } from "@/features/lead-shared/client";
 
@@ -14,7 +14,7 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { metaOfUnits } from "../../lib/checklist/correction-rule";
 import { type GroupEdits, inputOfContent, toGroupInput, type UnitValue, unitsOfInput } from "../../lib/checklist/group-input";
-import { withRelayRule } from "../../lib/checklist/receiver-options";
+import { settleRelay, type TypedRelay } from "../../lib/checklist/receiver-options";
 import { isPanelLocked } from "../../lib/checklist/page-state";
 import type { ChecklistContent, ChecklistGroupPath, ChecklistInput, ChecklistUnitMeta } from "../../types";
 
@@ -73,11 +73,31 @@ export function usePanel<G extends ChecklistGroupPath>(group: G): Panel<G> {
   const metas = useMemo(() => metaOfUnits(group, content), [group, content]);
   const draftVersion = draft?.version ?? null;
 
+  /** By unit: "How it reached you" as typed for a statement that is put back for now, until the field is left. */
+  const typedRelays = useRef(new Map<string, TypedRelay>());
+  useEffect(() => {
+    const held = typedRelays.current;
+    const forget = ({ target }: FocusEvent) => {
+      // The window lost the focus, not the field: the person goes on where they were.
+      if (document.activeElement !== target) held.clear();
+    };
+    document.addEventListener("focusout", forget);
+    return () => {
+      document.removeEventListener("focusout", forget);
+      held.clear();
+    };
+  }, []);
+
   const setUnits = useCallback(
     (changes: readonly (readonly [string, UnitValue, boolean?])[]) => {
-      const ruled = changes.map(
-        ([unitKey, raw, isNew]) => [unitKey, withRelayRule(raw, storedUnits.get(unitKey), page.userId), isNew] as const,
-      );
+      const ruled = changes.map(([unitKey, raw, isNew]) => {
+        const { unit, typed } = settleRelay(raw, storedUnits.get(unitKey), page.userId, typedRelays.current.get(unitKey));
+        // Without a focused field nothing would say that it was left (a select clicked in some browsers).
+        const inField = document.activeElement?.matches("input, select, textarea, button") === true;
+        if (typed !== undefined && inField) typedRelays.current.set(unitKey, typed);
+        else typedRelays.current.delete(unitKey);
+        return [unitKey, unit, isNew] as const;
+      });
       const next = applyUnitChanges({ edits, created: [...created] }, ruled, { storedUnits, sent });
       setText(writeChecklistDraft(draftVersion ?? version, next.edits, next.created));
     },
