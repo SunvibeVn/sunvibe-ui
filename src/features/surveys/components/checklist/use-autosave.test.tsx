@@ -81,7 +81,7 @@ const server = {
   reads: 0,
   readReply: "ok" as Reply,
   heldReads: [] as (() => void)[],
-  refresh: "ok" as "ok" | "down" | "hold",
+  refresh: "ok" as "ok" | "down" | "hold" | "forbidden" | "unreadable" | "tokenRefused",
   tokenValid: true,
   user: A,
   releaseRefresh: () => undefined as void,
@@ -146,6 +146,10 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith("/auth/session/refresh")) {
     if (server.refresh === "hold") await new Promise<void>((resolve) => (server.releaseRefresh = resolve));
     if (server.refresh === "down") return json(503);
+    if (server.refresh === "forbidden") return json(403);
+    if (server.refresh === "unreadable") return json(200, {});
+    if (server.refresh === "tokenRefused")
+      return json(200, { accessToken: "at2", expiresIn: 86_400, tokenType: "Bearer", user: { userId: server.user, fullName: "Anh Sale", roles: ["SALE"] } });
     server.tokenValid = true;
     return json(200, { accessToken: "at", expiresIn: 86_400, tokenType: "Bearer", user: { userId: server.user, fullName: "Anh Sale", roles: ["SALE"] } });
   }
@@ -2267,6 +2271,43 @@ describe("useAutosave: the session and another device (survey-checklist AS-17, A
     await flush();
     await wait(5_000);
     expect(server.reads).toBe(reads + 1);
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it.each(["tokenRefused", "forbidden", "unreadable"] as const)("sessionRefused_%s_doesNotSayThatThePageTries_andSavesAfterThePress", async (refresh) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    Object.assign(server, { refresh, tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(autosave("dimensions")?.state).toBe("session");
+    const said = "Not saved. We couldn't restore your session. Choose “Try again” above.";
+    expect(statusOf(3)).toBe(said);
+    await wait(120_000);
+    expect(names()).toEqual([]);
+
+    // While the press is answered the sentence stays the same.
+    server.refresh = "hold";
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(statusOf(3)).toBe(said);
+    server.refresh = "ok";
+    await act(async () => server.releaseRefresh());
+    await flush();
+    await wait(5_000);
+    // No press on Save: what was typed goes by itself.
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("sessionUnreachable_saysThatThePageTries_andItDoes", async () => {
+    await open();
+    Object.assign(server, { refresh: "down", tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(statusOf(3)).toBe("Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above.");
+    server.refresh = "ok";
+    await wait(70_000);
     expect(names()).toEqual(["dimensions"]);
     expect(storedNote()).toBe("Two rooms");
   });

@@ -16,10 +16,17 @@ import { type Autosave, type ChecklistController, ChecklistProvider, type Comman
 import { pageController } from "./media-fixtures.test-support";
 import { SubmitPanel } from "./submit-panel";
 
+const session = vi.hoisted(() => ({ status: "signed-in", cause: undefined as string | undefined }));
+vi.mock("@/features/auth/client", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/features/auth/client")>();
+  return { ...real, useSession: () => ({ ...session, user: null }) };
+});
+
 const VIEW = viewOf(emptyContent("PARTS"), 1, {
   readiness: { submissionAvailable: true, missing: [], unconfirmedTerms: [], warnings: [] },
 });
 const texts = en.OwnerLeads.checklist.submit;
+const REFUSED = "Not saved. We couldn't restore your session. Choose “Try again” above.";
 
 const page = (overrides: Partial<ChecklistController> = {}) =>
   pageController({ view: VIEW, ctx: contextOf(VIEW), locks: NO_LOCKS, spaceCodes: spaceCodes(VIEW), ...overrides });
@@ -41,6 +48,7 @@ function typeNote(controller: ChecklistController) {
 const pressSubmit = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: texts.button })));
 
 beforeEach(() => {
+  Object.assign(session, { status: "signed-in", cause: undefined });
   tabDrafts.resetFor(null);
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
     this.open = true;
@@ -88,8 +96,9 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
     const sendReady = vi.fn(() => new Promise<Ready>((resolve) => (end = resolve)));
     const controller = page({ autosave: { ...NO_AUTOSAVE, sendReady }, ...overrides });
     typeNote(controller);
-    render(inPage(controller));
-    return { controller, sendReady, end: (ready: Ready) => act(async () => end(ready)) };
+    const { rerender } = render(inPage(controller));
+    const again = () => rerender(inPage({ ...controller }));
+    return { controller, sendReady, again, end: (ready: Ready) => act(async () => end(ready)) };
   }
   const button = () => screen.getByRole<HTMLButtonElement>("button", { name: texts.button });
   const dialog = () => screen.queryByRole("dialog");
@@ -120,6 +129,41 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
     await pressSubmit();
     await end({ kind: "sent", view: null });
     expect(within(dialog() as HTMLElement).queryByText(texts.dialog.unsaved)).not.toBeNull();
+  });
+
+  it("submitPressed_sessionRefused_namesTheButtonOnly", async () => {
+    Object.assign(session, { status: "unavailable", cause: "refused" });
+    const { end } = openWith();
+    await pressSubmit();
+    await end({ kind: "no-answer", reason: "session" });
+    expect(dialog()).toBeNull();
+    expect(screen.getByText(REFUSED)).toBeTruthy();
+  });
+
+  it("submitPressed_unreachableThenRefused_namesTheButtonOnly", async () => {
+    Object.assign(session, { status: "unavailable", cause: "unreachable" });
+    const { end, again } = openWith();
+    await pressSubmit();
+    await end({ kind: "no-answer", reason: "session" });
+    expect(screen.getByText(/We keep trying/)).toBeTruthy();
+    Object.assign(session, { status: "restoring", cause: undefined });
+    again();
+    expect(screen.getByText(/We keep trying/)).toBeTruthy();
+    Object.assign(session, { status: "unavailable", cause: "refused" });
+    again();
+    expect(screen.queryByText(/We keep trying/)).toBeNull();
+    expect(screen.getByText(REFUSED)).toBeTruthy();
+  });
+
+  it("submitPressed_sessionBack_theTextGoes", async () => {
+    Object.assign(session, { status: "unavailable", cause: "unreachable" });
+    const { end, again } = openWith();
+    await pressSubmit();
+    await end({ kind: "no-answer", reason: "session" });
+    Object.assign(session, { status: "signed-in", cause: undefined });
+    again();
+    expect(screen.queryByText(/Not saved/)).toBeNull();
+    expect(dialog()).toBeNull();
   });
 
   it.each([
