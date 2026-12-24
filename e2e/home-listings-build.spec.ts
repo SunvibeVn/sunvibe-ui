@@ -699,14 +699,11 @@ test.describe("the home list on a production build with a stub API (listing-sear
 
     await expect(page, "the second step's address").toHaveURL(/\/\?ward=20194&rent-from=5000000&rent-to=7999999&sort=rent-desc$/, SETTLE);
     await expect(block.getByText("Tìm thấy 1 căn hộ", { exact: true }), "its list").toBeVisible(SETTLE);
-    expect(listQueries(stub, before).at(-1), "the second step's list query").toEqual({
-      page: "1",
-      province: "48",
-      ward: "20194",
-      rentFrom: "5000000",
-      rentTo: "7999999",
-      sort: "RENT_DESC",
-    });
+    // The held request of the replaced sort goes on after `release`, and nothing orders the two on the server: the second
+    // step's query is found by its ward, not by its place.
+    expect(listQueries(stub, before).filter((query) => "ward" in query), "the second step's list query, once").toEqual([
+      { page: "1", province: "48", ward: "20194", rentFrom: "5000000", rentTo: "7999999", sort: "RENT_DESC" },
+    ]);
   });
 
   test("homeSearchBuild_sameSearchAgain_listShows (E07S9-P4)", async ({ page }) => {
