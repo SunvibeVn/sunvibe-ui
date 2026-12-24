@@ -95,7 +95,7 @@ describe("compareRows (W16-27: a 409 shows both versions)", () => {
       [C, "Chi Manager"],
     ]);
     const rowsOf = (key: string, saved: unknown, mine: unknown) =>
-      compareRows({ [key]: mine }, new Map([[key, saved]]), CODES, t, (userId) => NAMES.get(userId) ?? null).map((row) => [row.label, row.savedNow, row.yours]);
+      compareRows({ [key]: mine }, new Map([[key, saved]]), CODES, t, (userId) => (userId === null ? null : (NAMES.get(userId) ?? null))).map((row) => [row.label, row.savedNow, row.yours]);
 
     it("risk_severity_isNamedWhereItDiffers", () => {
       expect(rowsOf(RISK, OPEN, { ...OPEN, description: "Loose rail upstairs", severity: "IMPORTANT" })).toEqual([
