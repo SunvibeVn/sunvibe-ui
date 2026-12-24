@@ -579,7 +579,7 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect([shown("called twice"), page(), tabDrafts.get(ACTIVITY)]).toEqual([true, STAYS, "typed"]);
     });
 
-    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_changesNothing", async (status) => {
+    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_onlyDropsTheTypedText", async (status) => {
       const reason = JSON.stringify({ fields: { reason: REASON }, version: REVISION });
       tabDrafts.set(DRAFT, reason);
       await openWithTwoReads();
@@ -587,7 +587,8 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await answerRead(0, status);
       await answerRead(1, status);
       expect([page().forbidden, page().left]).toEqual([false, 0]);
-      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([reason, "typed"]);
+      // As on a page that shows: a 403 drops the reason of the requalification, a 404 all that was typed for the lead.
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, status === 403 ? "typed" : undefined]);
     });
 
     it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sOnceShownAgain_changesNothing", async (status) => {
