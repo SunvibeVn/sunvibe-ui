@@ -214,6 +214,26 @@ test.describe("the home list on a production build with a stub API (listing-sear
     stub.setWardsAnswer("48", WARDS_48);
   });
 
+  // THROWAWAY (never merged): screenshots of the home cards for the owner's comparison with the prototype.
+  test("zzShots_homeCardsForTheOwner", async ({ page }) => {
+    const shots = [
+      { ...card("TD-1111-1111", "can-ho-gan-bien-my-khe", "Căn hộ gần biển Mỹ Khê", 7_500_000), wardName: "An Hải", areaSqm: 75, bedrooms: 2, bathrooms: 2, noSharedLandlord: true, flexibleHours: true, petsAllowed: true },
+      { ...card("TD-2222-2222", "can-ho-tai-hai-chau", "Căn hộ tại Hải Châu", 6_800_000), areaSqm: 48, bedrooms: 1, bathrooms: 1, noSharedLandlord: true, flexibleHours: true },
+      { ...card("TD-3333-3333", "can-ho-nhin-ra-thanh-pho", "Căn hộ nhìn ra thành phố", 9_000_000), wardName: "Ngũ Hành Sơn", areaSqm: 82, bedrooms: 2, bathrooms: 2, petsAllowed: true },
+      { ...card("TD-4444-4444", "can-ho-mot-phong-ngu", "Căn hộ một phòng ngủ tại Hải Châu", 5_500_000), areaSqm: 45, bedrooms: 1, bathrooms: 1, noSharedLandlord: true, flexibleHours: true },
+      { ...card("TD-5555-5555", "can-ho-ven-bien", "Căn hộ ven biển có ban công", 10_500_000), wardName: "An Hải", areaSqm: 90, bedrooms: 2, bathrooms: 2, noSharedLandlord: true, flexibleHours: true, petsAllowed: true },
+      { ...card("TD-6666-6666", "", "Căn hộ studio", 4_800_000), wardName: "Ngũ Hành Sơn", areaSqm: null, bedrooms: null, bathrooms: null },
+    ];
+    stub.setListAnswers([ok(shots), ok(shots), ok(shots), ok(shots)]);
+    for (const [name, width, height] of [["desktop", 1440, 900], ["phone", 390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await expect(cardLinks(homeListings(page)), `${name}: six cards`).toHaveCount(6, SETTLE);
+      await page.waitForTimeout(1000);
+      await test.info().attach(`home-${name}`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+    }
+  });
+
   test("homeListingsBuild_shown_sameCardsWithAndWithoutHint (AC-1, AC-2)", async ({ page }) => {
     stub.setListAnswers([ok(SHOWN)]);
     const block = homeListings(page);
