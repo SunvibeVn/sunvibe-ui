@@ -369,8 +369,11 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(screen.queryByText(TEXT_NOT_KEPT)).toBeNull();
     address.tab = "edit";
     await show("visible");
-    fireEvent.click(group(5).getByRole("button", { name: "Dismiss" }));
+    const dismiss = group(5).getByRole("button", { name: "Dismiss" });
+    dismiss.focus();
+    fireEvent.click(dismiss);
     expect(screen.queryByText(/^Not kept:/)).toBeNull();
+    expect(document.activeElement).toBe(group(5).getByRole("heading", { name: /^G5 / }));
   });
 
   it("ownG1Save_aTextTypedOnOverTheOwnStatement_staysAnUnsavedChange", async () => {
@@ -392,6 +395,18 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     expect(group(5).queryByText(/^Not kept:/)).toBeNull();
     const draft = tabDrafts.get(checklistDraftKey({ userId: A, leadId: VIEW.leadId ?? "", checklistId: VIEW.id ?? "", group: "safety" }));
     expect(readChecklistDraft(draft ?? "")).toEqual({ version: 1, edits: typedOn, created: [] });
+  });
+
+  it("notKept_aTypedText_goesWhenTheChecklistIsLeft", async () => {
+    server.view = savedMeanwhile(VIEW);
+    typed("safety", { [unitKey.hazard(HAZARD)]: reported("Her message") });
+    const show = await openChecklist();
+    fireEvent.click(group(5).getByRole("button", { name: "Save mine on top" }));
+    expect(group(5).getByText(TEXT_NOT_KEPT)).toBeTruthy();
+    await show("hidden");
+    await show("visible");
+    await screen.findByRole("region", { name: /^G5 / });
+    expect(screen.queryByText(/^Not kept:/)).toBeNull();
   });
 
   it("notKept_afterTheirSpaceWasRemoved_namesIt", async () => {
@@ -434,6 +449,8 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     await waitFor(() => expect(compared(3)[0][0]).toBe("P2 · Layout note"));
     fireEvent.click(group(3).getByRole("button", { name: "Save mine on top" }));
     expect(group(3).getByText("Not kept: P2 · Layout note")).toBeTruthy();
+    fireEvent.click(group(3).getByRole("button", { name: "Dismiss" }));
+    expect(group(3).queryByText(/^Not kept:/)).toBeNull();
   });
 });
 
@@ -1559,5 +1576,22 @@ describe("ChecklistPage sends one command at a time (survey-checklist AS-D3)", {
     });
     expect(result.current.locks).toEqual(free);
     await act(async () => expect(await result.current.turn("dimensions", async ({ view }) => view.id, () => undefined)).toBe(VIEW.id));
+  });
+
+  it("submit_dropsTheTextNamedAsNotKept", async () => {
+    const inside = ({ children }: { children: ReactNode }) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <SurveyCallsProvider value={calls}>{children}</SurveyCallsProvider>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    server.override = (request) => (request.url.endsWith("/submission") ? Promise.resolve(json(200, { checklist: VIEW })) : null);
+    const { result } = renderHook(() => useChecklist(VIEW.leadId ?? "", VIEW.id ?? ""), { wrapper: inside });
+    await waitFor(() => expect(result.current?.load.state).toBe("ready"));
+    act(() => result.current.addNotKept("safety", [{ key: unitKey.hazard(HAZARD), spaceId: null, relay: "Her message" }]));
+    expect(result.current.notKept.safety).toHaveLength(1);
+    await act(async () => expect(await result.current.submit()).toEqual({ kind: "saved" }));
+    expect(result.current.notKept).toEqual({});
   });
 });

@@ -160,11 +160,11 @@ describe("a statement that the newer content holds already (survey-checklist A-1
   });
 
   /** The user's own G1 save (screen version 2, answer 3) over a draft of G5; `named` and `left` are what it makes of it. */
-  function cascade(version: number, edit: Record<string, unknown>) {
+  function cascade(version: number, edit: Record<string, unknown>, before = viewOf(newer, 2)) {
     const { drafts } = createTabMemory();
     const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group });
     drafts.set(keyOf("safety"), writeChecklistDraft(version, { [HAZARD]: edit }, []));
-    const named = rebaseOtherDrafts(drafts, keyOf, [viewOf(newer, 2)], viewOf(newer, 3));
+    const named = rebaseOtherDrafts(drafts, keyOf, [before], viewOf(newer, 3), before);
     return { named, left: readChecklistDraft(drafts.get(keyOf("safety")) ?? "") };
   }
 
@@ -176,6 +176,18 @@ describe("a statement that the newer content holds already (survey-checklist A-1
   it("cascade_relayTextInAnOpenConflict_waitsForTheChoice", () => {
     const edit = reported("Her message");
     expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+  });
+
+  it("cascade_relayTextOfARiskInTheRemovedSpace_followsTheRisk", () => {
+    const GONE = "01JE2EGONE0000000000000001";
+    const inTheSpace = emptyContent("PARTS");
+    inTheSpace.identification.spaces?.push({ spaceId: GONE, code: "P3", location: "Floor 1", description: null } as never);
+    inTheSpace.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...reported("Told in the office"), spaceId: GONE, meta: siteMeta() }] } as never;
+    const edit = { ...reported("Told in the office by phone"), spaceId: GONE };
+    const detached = { [HAZARD]: { ...edit, spaceId: null } };
+    expect(cascade(2, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 3, edits: detached, created: [] } });
+    // In an open conflict too: the person has not chosen yet.
+    expect(cascade(1, edit, viewOf(inTheSpace, 2))).toEqual({ named: {}, left: { version: 1, edits: detached, created: [] } });
   });
 
   it("cascade_moveToTheRemovedSpaceUndone_namesItsRelayText", () => {

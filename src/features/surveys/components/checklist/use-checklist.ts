@@ -71,6 +71,10 @@ import {
 import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
 
+type NotKeptEdits = Partial<Record<ChecklistGroupPath, DroppedEdit[]>>;
+const withoutTexts = (named: NotKeptEdits): NotKeptEdits =>
+  Object.fromEntries(Object.entries(named).map(([group, edits]) => [group, edits.filter(({ relay }) => relay === undefined)]));
+
 const NO_CODES: ReadonlyMap<string, string> = new Map();
 
 export type ChecklistLoad = { state: "loading" } | { state: "ready"; view: ChecklistView } | { state: "error"; error: ChecklistUiError };
@@ -189,7 +193,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const [earlier, setEarlier] = useState<EarlierChecklist | null>(null);
   const [locks, setLocks] = useState<PanelLocks>(NO_LOCKS);
   const [message, setMessage] = useState<ChecklistPageMessage | null>(null);
-  const [notKept, setNotKept] = useState<Partial<Record<ChecklistGroupPath, DroppedEdit[]>>>({});
+  const [notKept, setNotKept] = useState<NotKeptEdits>({});
   /**
    * The codes of the spaces shown so far, for the edits of a space that was removed. They stay while the route is
    * hidden or its read is refused, as `notKept` and the drafts they name do, and show only beside those; a checklist
@@ -433,6 +437,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       viewRef.current = null;
       setLoaded(null);
       setEarlier(null);
+      // The names of edits stay for the return; what the person typed about the owner does not (W16-45).
+      setNotKept(withoutTexts);
     };
   }, [gate]);
 
@@ -487,7 +493,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         if (save.pressed) tabDrafts.clear(checklistCorrectionKey({ ...key, group: save.group }));
         if (save.cascade) {
           const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ ...key, group });
-          const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer);
+          const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer, sendView());
           for (const [group, edits] of Object.entries(others)) addNotKept(group as ChecklistGroupPath, edits);
         }
         setKept(null);
@@ -496,7 +502,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
-    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept],
+    [pageKey, draftOf, setDraft, pageDrafts, sendView, setKept, merge, addNotKept],
   );
 
   /**
