@@ -167,8 +167,16 @@ describe("compareRows (W16-27: a 409 shows both versions)", () => {
       ["otherRisks", { state: "VALUE", naReason: null, none: false }, []],
     ])("risk_addedOver_%s_namesTheChoiceItReplaces", (_name, list, named) => {
       const added = unitKey.hazard("H2");
-      const rows = compareRows({ [added]: { ...OPEN, hazardId: "H2", severity: "UNCLASSIFIED" } }, new Map([[unitKey.hazardList, list]]), CODES, t);
-      expect(rows.map((row) => [row.label, row.savedNow, row.yours])).toEqual([["P1 · Risks", "Nothing", "Loose rail"], ...named]);
+      const risk = { [added]: { ...OPEN, hazardId: "H2", severity: "UNCLASSIFIED" } };
+      const rows = (edits: Record<string, unknown>, created: string[]) =>
+        compareRows(edits, new Map([[unitKey.hazardList, list]]), CODES, t, () => null, created).map((row) => [row.label, row.savedNow, row.yours]);
+      expect(rows(risk, [added])).toEqual([["P1 · Risks", "Nothing", "Loose rail"], ...named]);
+      // The choice that the user took back by adding the risk is not theirs any more.
+      for (const state of ["UNKNOWN", "VALUE"]) {
+        expect(rows({ [unitKey.hazardList]: { state, naReason: null }, ...risk }, [added])).toEqual(rows(risk, [added]));
+      }
+      // Someone else removed the risk that the user edited: the edit is not kept, and the stored choice stays.
+      expect(rows(risk, [])).toEqual([["P1 · Risks", "Nothing", "Loose rail"]]);
     });
 
     const RULES = unitKey.commonTerm("houseRules");

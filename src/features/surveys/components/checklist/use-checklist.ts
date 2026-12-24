@@ -546,7 +546,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
           const others = rebaseOtherDrafts(pageDrafts, keyOf, [screenOfCascade(answer, save.versions)], answer, key.userId);
           Object.assign(named, others);
         }
-        for (const [group, edits] of Object.entries(named)) addNotKept(group as ChecklistGroupPath, edits);
+        // The person has left the page: the texts about the owner went with that (W16-45).
+        for (const [group, edits] of Object.entries(gate.open() ? named : withoutTexts(named))) addNotKept(group as ChecklistGroupPath, edits);
         setKept(null);
         setMessage(null);
         merge(answer);
@@ -554,7 +555,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         setAnswers((prev) => ({ ...prev, [save.group]: (prev[save.group] ?? 0) + 1 }));
       });
     },
-    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept, checklistId, userId, thisPage],
+    [pageKey, draftOf, setDraft, pageDrafts, setKept, merge, addNotKept, checklistId, userId, thisPage, gate],
   );
 
   /** Reads again after a refusal of the page, with its message. */

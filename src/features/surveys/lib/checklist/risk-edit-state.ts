@@ -30,6 +30,9 @@ const ALL = Object.keys(PARTS) as RiskPart[];
 const riskAt = (key: string, unit: unknown): Json | null =>
   parseUnitKey(key)?.kind === "hazard" && typeof unit === "object" ? (unit as Json | null) : null;
 
+/** True when the user has added or edited a risk: a choice for the whole list before that is taken back. */
+export const hasOwnRisk = (edits: GroupEdits): boolean => Object.entries(edits).some(([key, value]) => riskAt(key, value) !== null);
+
 const partsApart = (risk: Json, other: Json | null): RiskPart[] =>
   other === null ? ALL : ALL.filter((part) => FIELDS[part].some((field) => !sameUnit(risk[field], other[field])));
 

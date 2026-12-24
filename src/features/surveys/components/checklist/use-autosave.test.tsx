@@ -1562,32 +1562,51 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(conflictOf(3)).toBe(false);
   });
 
-  it("pageMountedAnew_takesAnAnswerThatMovedTheDraftsOfOtherGroups", async () => {
+  /** Edits in G3 and G4, and a save out that removes P2; `answer` ends it as the server does. */
+  async function withP2Removed() {
     const heard = { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Told in the office" };
     const rules = sourced("VALUE", "No smoking", "OWNER_STATED", heard);
     server.view = storedWith((content) => void Object.assign(content.terms.common ?? {}, { houseRules: { ...rules, meta: ownerMeta(B, "2026-10-20", B) } }));
-    const { mountAnew } = await open();
+    const opened = await open();
     await typeNote("Two rooms");
     await typeNote("Bath", 1);
     await edit("terms", { [unitKey.commonTerm("houseRules")]: { ...rules, relayBasis: "Her message" } });
     await edit("identification", { [unitKey.space(P2)]: null });
     server.replies = ["hold", "hold"];
     await press(1);
-    await mountAnew();
-    server.readReply = "hold";
     // A G1 save that removes a space makes a new version of the groups that knew it, all with its own time.
     const moved = { version: 2, updatedAt: "2026-10-23T05:00:01Z" };
     const groups = Object.fromEntries(Object.entries(server.view.groups ?? {}).map(([name, entry]) => [name, { ...entry, ...moved }]));
     const content = structuredClone(server.view.groups?.identification?.content) as { spaces: Json[] };
     content.spaces = content.spaces.filter(({ spaceId }) => spaceId === P1);
     const removed = { ...server.view, version: 2, groups: { ...groups, identification: { ...groups.identification, content } } };
-    await server.sent[0].end({ status: 200, body: removed });
+    const answer = () => {
+      server.view = removed as ChecklistView;
+      return server.sent[0].end({ status: 200, body: removed });
+    };
+    return { ...opened, answer };
+  }
+
+  it("pageMountedAnew_takesAnAnswerThatMovedTheDraftsOfOtherGroups", async () => {
+    const { mountAnew, answer } = await withP2Removed();
+    await mountAnew();
+    server.readReply = "hold";
+    await answer();
     expect(draftOf("dimensions")).toEqual({ version: 2, edits: { [NOTE_1]: "Two rooms" }, created: [] });
     expect(page().view.groups?.dimensions?.version).toBe(2);
     expect(conflictOf(3)).toBe(false);
     // What went with the space is named here; a text about the owner does not outlive the page it was typed on (W16-45).
     expect(draftOf("terms")).toBeNull();
     expect(page().notKept).toEqual({ dimensions: [{ key: NOTE_2, spaceId: P2 }] });
+  });
+
+  it("answerWhileThePageIsHidden_namesWhatWentWithTheSpace_notTheTextAboutTheOwner", async () => {
+    const { leave, back, answer } = await withP2Removed();
+    await leave();
+    await answer();
+    await back();
+    expect(page().notKept.dimensions).toEqual([{ key: NOTE_2, spaceId: P2 }]);
+    expect(page().notKept.terms).toBeUndefined();
   });
 
   describe("the answer to the save of a page that was left, on one that may not show the checklist (SV-158)", () => {

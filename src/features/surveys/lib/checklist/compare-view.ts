@@ -3,6 +3,7 @@ import type { OwnerLeadsKey, OwnerLeadsTranslate } from "@/features/lead-shared"
 import type { DroppedEdit } from "./checklist-draft";
 import { type FixReport, fixReportText, ownerSaidText } from "./provenance-line";
 import { relayOf } from "./receiver-options";
+import { hasOwnRisk } from "./risk-edit-state";
 import { sameUnit } from "./unit-equality";
 import { fieldOfKey, parseUnitKey, spaceOfUnit, unitKey } from "./units";
 import { unitText } from "./value-text";
@@ -152,20 +153,20 @@ function risksGoneWithTheList(edits: Readonly<Record<string, unknown>>, stored: 
   return [...stored.keys()].filter((key) => parseUnitKey(key)?.kind === "hazard" && !Object.hasOwn(edits, key)).map((key) => [key, null]);
 }
 
-const isRisk = (key: string) => parseUnitKey(key)?.kind === "hazard";
+/** The user's edits without a choice for the list of risks that a risk of theirs took back. */
+const withoutTakenBack = (edits: Readonly<Record<string, unknown>>) =>
+  hasOwnRisk(edits) ? Object.fromEntries(Object.entries(edits).filter(([key]) => key !== unitKey.hazardList)) : edits;
 
-/** The user's choice for the list of risks: "None seen" when they have entered none. */
-function yourList(edit: unknown, edits: Readonly<Record<string, unknown>>): unknown {
-  const seen = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null);
-  return { ...(edit as Json), none: !seen };
-}
-
-/** The stored "None seen" (or another recorded choice) that a risk of the user replaces: no edit of theirs names it. */
-function listReplacedByARisk(edits: Readonly<Record<string, unknown>>, stored: ReadonlyMap<string, unknown>): [string, Json][] {
+/** The stored "None seen" (or another recorded choice) that a new risk of the user replaces. */
+function listReplacedByARisk(
+  edits: Readonly<Record<string, unknown>>,
+  stored: ReadonlyMap<string, unknown>,
+  created: readonly string[],
+): [string, Json][] {
   const list = stored.get(unitKey.hazardList) as { state?: string; none?: boolean } | undefined;
   const says = list !== undefined && list.state !== "UNKNOWN" && (list.state !== "VALUE" || list.none === true);
-  const adds = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null && !stored.has(key));
-  return says && adds && !Object.hasOwn(edits, unitKey.hazardList) ? [[unitKey.hazardList, { state: "VALUE", naReason: null }]] : [];
+  const adds = hasOwnRisk(Object.fromEntries(created.map((key) => [key, edits[key] ?? null])));
+  return says && adds ? [[unitKey.hazardList, { state: "VALUE", naReason: null, none: false }]] : [];
 }
 
 export type CompareRow = { key: string; label: string; savedNow: string; yours: string };
@@ -176,14 +177,17 @@ export type CompareRow = { key: string; label: string; savedNow: string; yours: 
  * replaces nothing that is not shown here (SV-465).
  */
 export function compareRows(
-  edits: Readonly<Record<string, unknown>>,
+  typed: Readonly<Record<string, unknown>>,
   stored: ReadonlyMap<string, unknown>,
   codes: ReadonlyMap<string, string>,
   t: OwnerLeadsTranslate,
   nameOf: NameOf = () => null,
+  created: readonly string[] = [],
 ): CompareRow[] {
-  return [...Object.entries(edits), ...risksGoneWithTheList(edits, stored), ...listReplacedByARisk(edits, stored)].map(([key, edit]) => {
-    const value = key === unitKey.hazardList ? yourList(edit, edits) : edit;
+  const edits = withoutTakenBack(typed);
+  return [...Object.entries(edits), ...risksGoneWithTheList(edits, stored), ...listReplacedByARisk(edits, stored, created)].map(([key, edit]) => {
+    // Without a risk of the user's the choice "seen" says that there is none.
+    const value = key === unitKey.hazardList ? { none: true, ...(edit as Json) } : edit;
     const saved = stored.get(key) ?? undefined;
     const beside = partsBeside(key, saved, value, nameOf, t);
     const joined = (value: string, parts: (string | null)[]) => [value, ...parts].filter((part) => part !== null).join(" · ");

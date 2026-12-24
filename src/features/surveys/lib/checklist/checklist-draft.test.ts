@@ -415,6 +415,19 @@ describe("the list of risks over newer content (survey-checklist AS-D12, SV-465)
     expect(over({ ...choice, value }, { [LIST]: choice })).toEqual([[], []]);
   });
 
+  it.each([
+    ["noneSeen", false, NONE],
+    ["noneSeen", true, NONE],
+    ["notChecked", false, NOT_CHECKED],
+  ])("%s_takenBackByARisk_goesWithTheRisksSpace (open conflict: %s)", (_name, waits, choice) => {
+    // The risk stood in P2, which G1 no longer has: the choice before it must not turn up again and be saved.
+    const added = unitKey.hazard("H2");
+    const edits = { [LIST]: choice, [added]: { ...risk("No light"), hazardId: "H2", spaceId: P2 } };
+    const { safety } = emptyContent("PARTS");
+    const rebased = rebaseDraft({ version: 1, edits, created: [added] }, "safety", safety, { ...CTX, spaces: [P1] }, A, waits);
+    expect(rebased).toEqual({ edits: {}, dropped: [added] });
+  });
+
   it("noneSeen_thenARiskAdded_namesNothing", () => {
     const added = unitKey.hazard("H2");
     expect(over(SEEN, { [LIST]: NONE, [added]: { ...risk("No light"), hazardId: "H2" } }, [added])).toEqual([[added], []]);

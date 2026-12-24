@@ -263,7 +263,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
             {t("checklist.panel.conflict")}
           </p>
           <ul className="space-y-2 text-sm">
-            {compareRows(panel.edits, panel.storedUnits, codes, t, nameOf).map((row) => (
+            {compareRows(panel.edits, panel.storedUnits, codes, t, nameOf, panel.created).map((row) => (
               <li key={row.key} className="rounded-lg bg-white px-3 py-2">
                 <p className="font-medium text-slate-900">{row.label}</p>
                 <p className="break-words text-slate-700">

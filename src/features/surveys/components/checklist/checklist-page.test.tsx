@@ -411,6 +411,19 @@ describe("ChecklistPage names the space of an edit (SV-073)", { timeout: 40_000 
     ]);
   });
 
+  it("compareView_aNewRiskOverNoneSeen_namesBoth", async () => {
+    const newer = withHazard(null);
+    const { safety } = newer.groups ?? {};
+    const none = { ...safety, content: { ...safety?.content, hazards: { state: "VALUE", naReason: null, value: [] } } };
+    server.view = { ...newer, groups: { ...newer.groups, safety: none } } as ChecklistView;
+    typed("safety", { [unitKey.hazard(HAZARD)]: hazard(P1) }, [unitKey.hazard(HAZARD)]);
+    await openChecklist();
+    expect(compared(5)).toEqual([
+      ["P1 · Risks", "Saved now: Nothing", "Yours: Loose railing"],
+      ["Risks", "Saved now: None seen", "Yours: Risks seen"],
+    ]);
+  });
+
   it("saveMine_ownStatement_theTypedTextStaysAnEdit_andNeedsACorrection", async () => {
     // jsdom lays nothing out: it has no scrollIntoView.
     Element.prototype.scrollIntoView = () => undefined;

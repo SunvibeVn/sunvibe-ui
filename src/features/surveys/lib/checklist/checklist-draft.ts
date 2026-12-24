@@ -10,7 +10,7 @@ import {
 import { contextOf, type CorrectionReason, metaOfUnits } from "./correction-rule";
 import { inputOfContent, type GroupContext, type GroupEdits, type UnitValue, unitsOfInput } from "./group-input";
 import { enteredBy, relayOf, sameStatement, withRelayRule } from "./receiver-options";
-import { editsOver, type TouchedParts, touchedRisks } from "./risk-edit-state";
+import { editsOver, hasOwnRisk, type TouchedParts, touchedRisks } from "./risk-edit-state";
 import { sameUnit } from "./unit-equality";
 import { parseUnitKey, spaceIdOfKey, spaceOfUnit, unitKey } from "./units";
 
@@ -253,16 +253,14 @@ function detachSavedHazard(parsed: ReturnType<typeof parseUnitKey>, value: unkno
 }
 
 /**
- * What an edit of the list of risks does over the stored risks: its state and whether no risk is left, as the stored
- * list reads; null when "None seen" meets a stored risk that the user has not removed, which stays.
+ * The user's choice for the list of risks as the stored list reads: "None seen", or its state. Null when "None seen"
+ * meets a stored risk that the user has not removed, which stays.
  */
 function riskListOver(edit: unknown, edits: GroupEdits, stored: ReadonlyMap<string, UnitValue>): Record<string, unknown> | null {
   const list = edit as Record<string, unknown>;
   if (list.state !== "VALUE") return { ...list, none: false };
-  const isRisk = (key: string) => parseUnitKey(key)?.kind === "hazard";
-  const own = Object.entries(edits).some(([key, value]) => isRisk(key) && value !== null);
-  if (!own && [...stored.keys()].some((key) => isRisk(key) && !Object.hasOwn(edits, key))) return null;
-  return { ...list, none: !own };
+  const left = [...stored.keys()].some((key) => parseUnitKey(key)?.kind === "hazard" && !Object.hasOwn(edits, key));
+  return left ? null : { ...list, none: true };
 }
 
 /**
@@ -289,6 +287,8 @@ export function rebaseDraft<G extends ChecklistGroupPath>(
   const relayOnly: string[] = [];
   for (const [key, typed] of Object.entries(editsOver(draft.edits, draft.touched, stored))) {
     if (!key.startsWith(`${group}/`)) continue;
+    // A risk of the user's took back "None seen" or "Not checked": without the risk the choice must not come back.
+    if (key === unitKey.hazardList && hasOwnRisk(draft.edits)) continue;
     const parsed = parseUnitKey(key);
     // A saved hazard of a space G1 no longer has stays, detached at asset level (A-12): its edits follow it there.
     const value = detachSavedHazard(parsed, typed, stored.get(key), ctx);
