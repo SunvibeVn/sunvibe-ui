@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity, useEffect } from "react";
+import { Activity, useEffect, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
@@ -26,7 +26,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(`tab=${url.tab}`),
 }));
-const probe = vi.hoisted(() => ({ page: null as unknown }));
+const probe = vi.hoisted(() => ({ page: null as unknown, hides: () => undefined as void }));
 vi.mock("./takeovers-list", async () => {
   const { useChecklistPage } = await import("./checklist-context");
   return {
@@ -35,6 +35,7 @@ vi.mock("./takeovers-list", async () => {
       useEffect(() => {
         probe.page = page;
       });
+      useLayoutEffect(() => () => probe.hides(), []);
       return null;
     },
   };
@@ -804,6 +805,21 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
     await act(async () => place().focus());
     await wait(5_000);
     expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it("routeHidden_theBrowserTakesTheFocus_isNotLeavingTheField", async () => {
+    const { leave, back } = await open();
+    await typeCode("0900 000 00");
+    const field = code();
+    const focus = focusOnNothing();
+    probe.hides = () => void fireEvent.focusOut(field);
+    await leave();
+    probe.hides = () => undefined;
+    await back();
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
   });
 
   it("pageMountedAnew_whileACodeWaits_goesOnWaiting", async () => {
