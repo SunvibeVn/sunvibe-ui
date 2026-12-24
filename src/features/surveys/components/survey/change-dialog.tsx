@@ -8,7 +8,6 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { useFormDraft } from "@/features/lead-shared/client";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { placeOf } from "../../lib/survey/appointment-view";
 import {
@@ -105,7 +104,7 @@ export function ChangeDialog({ appointment, onClose, onSaved }: ChangeDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
+      <form id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">

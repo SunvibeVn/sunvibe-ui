@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { REASON_MAX, type TextProblem } from "../lib/intake-text";
 import { type SuspendableUnit, suspendableUnits, suspensionBody, suspensionProblem, suspensionRows } from "../lib/suspension-form";
@@ -68,7 +67,7 @@ function SuspensionForm() {
   const reasonError = state.problem === null ? undefined : t(`text.${state.problem}`);
 
   return (
-    <form action={dispatch} onReset={keepFormValues} noValidate className="space-y-3">
+    <form action={dispatch} noValidate className="space-y-3">
       {state.message !== null && <IntakeMessage value={state.message} />}
       <fieldset disabled={pending} className="max-w-xl space-y-3">
         {units.length > 0 && (

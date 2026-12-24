@@ -6,7 +6,6 @@ import { useActionState, useId, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/vietnam-time";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import type { StepMode } from "../lib/intake-steps";
 import { RENTAL_SCOPE_LABEL } from "../lib/labels";
@@ -60,7 +59,7 @@ function SelectionForm({ mode }: { mode: StepMode }) {
         <p className="text-sm text-slate-600">{t("selection.scope", { scope: t(RENTAL_SCOPE_LABEL[source.rentalScope]) })}</p>
       )}
       {acting && <p className="text-sm text-slate-600">{t("selection.intro")}</p>}
-      <form action={dispatch} onReset={keepFormValues} noValidate className="space-y-3">
+      <form action={dispatch} noValidate className="space-y-3">
         {state.message !== null && <IntakeMessage value={state.message} />}
         <fieldset disabled={pending || !acting} className="space-y-2" aria-describedby={state.problem ? errorId : undefined}>
           <legend className="sr-only">{t("selection.title")}</legend>

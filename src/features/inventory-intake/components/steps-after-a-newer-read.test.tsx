@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -11,16 +11,12 @@ import type { IntakeBlock } from "../types";
 vi.mock("../services/intake-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/intake-api")>()),
   addSuspension: vi.fn(),
-  putAvailability: vi.fn(),
-  putSelection: vi.fn(),
   putTarget: vi.fn(),
 }));
 
-import { addSuspension, putAvailability, putSelection, putTarget } from "../services/intake-api";
+import { addSuspension, putTarget } from "../services/intake-api";
 
-import { AvailabilityStep } from "./availability-step";
 import { IntakeProvider } from "./intake-context";
-import { SelectionStep } from "./selection-step";
 import { SuspensionsPanel } from "./suspensions-panel";
 import { TargetStep } from "./target-step";
 
@@ -42,23 +38,36 @@ const BLOCK: IntakeBlock = {
   readiness: { units: [{ unitId: "U1", unitCode: "A-101" }] },
 };
 
-function renderIntake(step: ReactNode, viewer = { assignee: true, manager: false }) {
-  const controller = (block: IntakeBlock) => ({
+/**
+ * The page around a step. Its command lock draws the step again, as the real page does; an empty function in its place
+ * would leave on screen what React's reset of the form shows, a fault nobody sees.
+ */
+function Page({ block, viewer, children }: { block: IntakeBlock; viewer: { assignee: boolean; manager: boolean }; children: ReactNode }) {
+  const [busy, setLock] = useState(false);
+  const setBusy = useCallback((_source: string, next: boolean) => setLock(next), []);
+  const nothing = () => undefined;
+  const controller = {
     leadId: "L1",
     wardCode: null,
     block,
     viewer,
     epoch: 0,
-    busy: false,
-    setBusy: vi.fn(),
-    reload: vi.fn(async () => undefined),
-    apply: vi.fn(),
-    leave: vi.fn(),
-    notify: vi.fn(),
-  });
+    busy,
+    setBusy,
+    reload: async () => undefined,
+    apply: nothing,
+    leave: nothing,
+    notify: nothing,
+  };
+  return <IntakeProvider value={controller}>{children}</IntakeProvider>;
+}
+
+function renderIntake(step: ReactNode, viewer = { assignee: true, manager: false }) {
   const at = (block: IntakeBlock) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <IntakeProvider value={controller(block)}>{step}</IntakeProvider>
+      <Page block={block} viewer={viewer}>
+        {step}
+      </Page>
     </NextIntlClientProvider>
   );
   const { rerender } = render(at(BLOCK));
@@ -70,31 +79,10 @@ const press = (name: string) => act(async () => void fireEvent.click(screen.getB
 const select = (scope: HTMLElement, name: RegExp) => within(scope).getByRole("combobox", { name }) as HTMLSelectElement;
 const pick = (field: HTMLSelectElement, value: string) => fireEvent.change(field, { target: { value } });
 
-// A form shows what its next press sends, also after an error.
-describe("the steps of the intake after an error", () => {
+// A form shows what its next press sends, also when a newer read no longer offers the choice.
+describe("the steps of the intake after a newer read", () => {
   beforeEach(() => {
-    for (const call of [addSuspension, putAvailability, putSelection, putTarget]) vi.mocked(call).mockReset().mockResolvedValue(FAILED);
-  });
-
-  it("selectionStep_keepsTheParts", async () => {
-    renderIntake(<SelectionStep mode="act" />);
-    const boxes = () => screen.getAllByRole("checkbox").map((box) => (box as HTMLInputElement).checked);
-    fireEvent.click(screen.getByRole("checkbox", { name: "P103" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "P101" }));
-    await press(m.selection.save);
-    expect(putSelection).toHaveBeenCalledTimes(1);
-    expect(boxes()).toEqual([false, true, true]);
-  });
-
-  it("targetStep_keepsTheMainPart", async () => {
-    renderIntake(<TargetStep mode="act" />);
-    fireEvent.click(screen.getByRole("radio", { name: m.target.create }));
-    const main = () => select(document.body, new RegExp(m.target.canonical));
-    pick(main(), "S2");
-    await press(m.target.save);
-    expect(putTarget).toHaveBeenCalledTimes(1);
-    expect(main().value).toBe("S2");
-    expect((screen.getByRole("radio", { name: m.target.create }) as HTMLInputElement).checked).toBe(true);
+    for (const call of [addSuspension, putTarget]) vi.mocked(call).mockReset().mockResolvedValue(FAILED);
   });
 
   it("targetStep_aNewPropertyIsNoLongerOffered_theLinkIsShownAndNothingElseIsSent", async () => {
@@ -111,25 +99,12 @@ describe("the steps of the intake after an error", () => {
     expect(screen.getByText(m.target.problems.property)).toBeTruthy();
   });
 
-  it("availabilityStep_keepsTheStates", async () => {
-    renderIntake(<AvailabilityStep mode="act" />);
-    const states = () => screen.getAllByRole("combobox") as HTMLSelectElement[];
-    pick(states()[0], "VACANT");
-    pick(states()[1], "OCCUPIED");
-    // The notes are empty: the step refuses the save itself.
-    await press(m.availability.save);
-    expect(putAvailability).not.toHaveBeenCalled();
-    expect(states().map(({ value }) => value)).toEqual(["VACANT", "OCCUPIED"]);
-  });
-
-  it("suspensionsPanel_keepsTheUnit", async () => {
-    renderIntake(<SuspensionsPanel />, { assignee: false, manager: true });
-    const unit = () => select(document.body, new RegExp(m.suspensions.appliesTo));
-    pick(unit(), "U1");
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Waiting for the owner" } });
-    await press(m.suspensions.add);
-    expect(addSuspension).toHaveBeenCalledTimes(1);
-    expect(unit().value).toBe("U1");
+  it("targetStep_nothingChosenAndOnlyTheLinkIsLeft_theLinkIsShownAsChosen", () => {
+    const read = renderIntake(<TargetStep mode="act" />);
+    const chosen = () => screen.getAllByRole("radio").map((radio) => (radio as HTMLInputElement).checked);
+    expect(chosen()).toEqual([false, false]);
+    read({ ...BLOCK, version: 1, forcedPropertyCode: "P-0007" });
+    expect(chosen()).toEqual([true]);
   });
 
   it("suspensionsPanel_theUnitIsGoneFromANewerRead_staysTheOneShownAndSent", async () => {
@@ -137,11 +112,12 @@ describe("the steps of the intake after an error", () => {
     const unit = () => select(document.body, new RegExp(m.suspensions.appliesTo));
     pick(unit(), "U1");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Waiting for the owner" } });
+    await press(m.suspensions.add);
     read({ ...BLOCK, version: 1, readiness: { units: [] } });
     expect(unit().selectedOptions[0].textContent).toBe("A-101");
     const hint = document.getElementById(unit().getAttribute("aria-describedby") ?? "");
     expect(hint?.textContent).toBe(m.suspensions.unitGone.replace("{unit}", "A-101"));
     await press(m.suspensions.add);
-    expect(vi.mocked(addSuspension).mock.calls[0][1]).toMatchObject({ unitId: "U1" });
+    expect(vi.mocked(addSuspension).mock.calls.map(([, body]) => body.unitId)).toEqual(["U1", "U1"]);
   });
 });

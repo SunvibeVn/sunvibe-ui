@@ -9,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import {
   availabilityBody,
@@ -75,7 +74,7 @@ function AvailabilityForm({ mode }: { mode: StepMode }) {
   return (
     <StepCard title={t("availability.title")}>
       {acting && <p className="text-sm text-slate-600">{t("availability.intro")}</p>}
-      <form action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
+      <form action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <IntakeMessage value={state.message} />}
         <fieldset disabled={pending || !acting} className="space-y-4">
           {rows.map((row) => {

@@ -10,7 +10,6 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import type { EligibilityKey } from "../lib/reason-text";
 import { channelChoiceText, introducedChoiceText, INTRODUCED_VALUES, terminationTypeText, WITHDRAWAL_CHANNELS } from "../lib/stop-text";
@@ -125,7 +124,7 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
 
   return (
     <Dialog open onClose={close} title={t("stop.terminateDialog.title")}>
-      <form ref={formRef} action={submit} onReset={keepFormValues} noValidate className="space-y-4">
+      <form ref={formRef} action={submit} noValidate className="space-y-4">
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
         <fieldset aria-labelledby={legendId} className="space-y-2">
           <legend id={legendId} className="text-sm font-medium text-slate-700">

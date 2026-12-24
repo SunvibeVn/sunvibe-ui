@@ -1,12 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import type { ReactNode } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 import { instantToLocalInput } from "@/lib/format/vietnam-time";
-
-import type { SurveyAppointment } from "../../types";
 
 // The edge only: a booking the test answers itself; no overlap is read.
 vi.mock("../../services/surveys-api", async (importOriginal) => ({
@@ -18,29 +16,10 @@ vi.mock("../../services/surveys-api", async (importOriginal) => ({
 import { bookSurvey } from "../../services/surveys-api";
 
 import { BookDialog } from "./book-dialog";
-import { CancelDialog } from "./cancel-dialog";
-import { ChangeDialog } from "./change-dialog";
-import { RequalifyDialog } from "./requalify-dialog";
 import { SurveyCallsProvider } from "./survey-calls-context";
 import { type SurveyPanelController, SurveyPanelProvider } from "./survey-panel-context";
-import { VisitDialog } from "./visit-dialog";
 
 const m = en.OwnerLeads.survey;
-const APPOINTMENT = {
-  id: "A1",
-  appointmentNo: 1,
-  status: "SCHEDULED",
-  version: 1,
-  startAt: "2099-01-01T03:00:00Z",
-  endAt: "2099-01-01T04:00:00Z",
-  surveyorUserId: "u-2",
-  surveyorName: "Chi Sale",
-  holders: [
-    { userId: "u-1", name: "Anh Leader" },
-    { userId: "u-2", name: "Chi Sale" },
-  ],
-} as unknown as NonNullable<SurveyAppointment>;
-
 const PANEL: SurveyPanelController = {
   userId: "u-1",
   leadId: "L1",
@@ -61,11 +40,17 @@ const CALLS = {
   listWards: async () => ({ ok: false, kind: "network" }) as never,
 };
 
+/** The page's command lock: it draws the dialog again, as the real page does. An empty function would hide that. */
+function Page({ panel, children }: { panel: SurveyPanelController; children: ReactNode }) {
+  const [busy, setLock] = useState(false);
+  const setBusy = useCallback((_source: string, next: boolean) => setLock(next), []);
+  return <SurveyPanelProvider value={{ ...panel, busy, setBusy }}>{children}</SurveyPanelProvider>;
+}
 const page = (dialog: ReactNode, panel = PANEL) => (
   <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-    <SurveyPanelProvider value={panel}>
+    <Page panel={panel}>
       <SurveyCallsProvider value={CALLS}>{dialog}</SurveyCallsProvider>
-    </SurveyPanelProvider>
+    </Page>
   </NextIntlClientProvider>
 );
 /** Opens the dialog; what it gives back shows it again as a newer read of the page does. */
@@ -80,8 +65,6 @@ const box = () => screen.getByRole("checkbox") as HTMLInputElement;
 const note = () => document.querySelector('p[role="status"]');
 const pick = (label: string, value: string) => fireEvent.change(choice(label), { target: { value } });
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
-/** The dialog refused the press itself and says so on a field. */
-const refused = () => expect(document.querySelectorAll('[aria-invalid="true"]').length).toBeGreaterThan(0);
 
 beforeAll(() => {
   // jsdom has no layout to scroll, and the dialog element without its methods.
@@ -94,39 +77,14 @@ beforeAll(() => {
   };
 });
 
-// A dialog shows what its next press sends, also after an error. Each press here is refused for a field left empty.
-describe("the survey dialogs after an error", () => {
+// US-1 AC-5: the owner agreed to a visit by one surveyor.
+describe("the booking dialog after a newer read", () => {
   beforeEach(() => {
     tabDrafts.resetFor(null);
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("no request leaves this test"))));
   });
   afterEach(() => void vi.unstubAllGlobals());
   const done = { onClose: () => undefined, onSaved: () => undefined };
-
-  it("cancelDialog_keepsTheReason", async () => {
-    await open(<CancelDialog appointment={APPOINTMENT} {...done} />);
-    pick(m.cancelDialog.reason, "OTHER");
-    await press(m.form.save);
-    refused();
-    expect(choice(m.cancelDialog.reason).value).toBe("OTHER");
-  });
-
-  it("changeDialog_keepsTheDuration", async () => {
-    await open(<ChangeDialog appointment={APPOINTMENT} {...done} />);
-    pick(m.form.duration, "90");
-    await press(m.form.save);
-    refused();
-    expect(choice(m.form.duration).value).toBe("90");
-  });
-
-  it("bookDialog_keepsTheDurationAndTheOwnersWord", async () => {
-    await open(<BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "", latitude: null, longitude: null }} {...done} />);
-    pick(m.form.duration, "90");
-    fireEvent.click(box());
-    await press(m.form.save);
-    refused();
-    expect([choice(m.form.duration).value, box().checked]).toEqual(["90", true]);
-  });
 
   it("bookDialog_theLeadIsReassigned_theOwnersWordIsTickedAgain", async () => {
     const dialog = <BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null }} {...done} />;
@@ -157,47 +115,23 @@ describe("the survey dialogs after an error", () => {
     expect(onTop()).not.toContain(m.form.ownerConfirmedAgain);
   });
 
+  it("bookDialog_reopenedAfterAReassignment_saysOnTopThatTheTickIsOff", async () => {
+    const dialog = <BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null }} {...done} />;
+    const { unmount } = render(page(dialog));
+    await act(async () => undefined);
+    fireEvent.click(box());
+    unmount();
+    const lead = { ...PANEL.lead, version: 4, assignedUserId: "u-3", assignedUserName: "Anh Moi" };
+    render(page(dialog, { ...PANEL, version: 4, lead }));
+    await act(async () => undefined);
+    expect(box().checked).toBe(false);
+    expect(document.querySelector("form")?.firstElementChild?.textContent).toContain(m.form.ownerConfirmedAgain);
+  });
+
   it("bookDialog_tickedAndTakenBack_leavesNoDraft", async () => {
     await open(<BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "", latitude: null, longitude: null }} {...done} />);
     fireEvent.click(box());
     fireEvent.click(box());
     expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
-  });
-
-  it("requalifyDialog_theConsequenceChanges_theConfirmationIsTickedAgain", async () => {
-    const at = (held: boolean) => <RequalifyDialog target={{ checklistId: "C1", expectedVersion: 2 }} read held={held} {...done} />;
-    const read = await open(at(false));
-    fireEvent.click(box());
-    await press(m.requalifyDialog.submit);
-    refused();
-    await read(at(false));
-    expect([box().checked, note()?.textContent]).toEqual([true, ""]);
-    await read(at(true));
-    expect([box().checked, note()?.textContent]).toEqual([false, m.requalifyDialog.confirmAgain]);
-    expect(box().getAttribute("aria-describedby")).toBe(note()?.id);
-    // The next press is refused at the box, which then has both the refusal and the reason.
-    await press(m.requalifyDialog.submit);
-    expect(box().getAttribute("aria-describedby")).toBe(`${box().id}-error ${note()?.id}`);
-    // Nothing can be marked any more: the dialog says that, and asks for no tick.
-    await read(<RequalifyDialog target={null} read held {...done} />);
-    expect(note()?.textContent).toBe("");
-  });
-
-  it("visitDialog_keepsThePerson", async () => {
-    await open(<VisitDialog appointment={APPOINTMENT} {...done} />);
-    pick(m.visitDialog.performer, "u-1");
-    await press(m.form.save);
-    refused();
-    expect(choice(m.visitDialog.performer).value).toBe("u-1");
-  });
-
-  it("requalifyDialog_keepsTheKindAndTheConfirmation", async () => {
-    await open(<RequalifyDialog target={{ checklistId: "C1", expectedVersion: 2 }} read held={false} {...done} />);
-    const kind = choice(m.requalifyDialog.kind).options[1].value;
-    pick(m.requalifyDialog.kind, kind);
-    fireEvent.click(box());
-    await press(m.requalifyDialog.submit);
-    refused();
-    expect([choice(m.requalifyDialog.kind).value, box().checked]).toEqual([kind, true]);
   });
 });

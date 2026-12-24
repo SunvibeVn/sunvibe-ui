@@ -634,7 +634,6 @@
         "confirmQualified": "I confirm: the lead goes back to Contacted for a new survey.",
         "confirmHeld": "I confirm: the lead stays on hold, and can then go back to Contacted for a new survey.",
         "confirmRequired": "Tick this box to go on.",
-        "confirmAgain": "What happens to the lead has changed. Read the sentence beside the box again, then tick it.",
         "noLonger": "This pass can no longer be requalified. It may already be done: close this window to see the survey.",
         "unknown": "The survey could not be read, so this may already be done. Close this window and check the survey first.",
         "submit": "Requalify"

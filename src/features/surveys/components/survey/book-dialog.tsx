@@ -3,12 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useId } from "react";
 
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { formatDateTime, localInputToInstant } from "@/lib/format/vietnam-time";
-import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type Place, placeDiffersFromLead } from "../../lib/survey/appointment-view";
 import { type BookingField, toBookBody, validateBooking } from "../../lib/survey/booking-form";
@@ -119,7 +119,8 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} onReset={keepFormValues} noValidate className="space-y-4">
+      <form id={formId} action={dispatch} noValidate className="space-y-4">
+        {state.message === null && confirmAgain && <Alert tone="warning">{t("survey.form.ownerConfirmedAgain")}</Alert>}
         {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain ? t("survey.form.ownerConfirmedAgain") : undefined} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
