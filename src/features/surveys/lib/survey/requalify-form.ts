@@ -131,7 +131,7 @@ type RequalifyDeps = {
   send(): Promise<ApiResult<ChecklistRequalified>>;
   /** Forgets the sent text; only after a mark. */
   clear(): void;
-  /** Reads the lead, its History and the survey block again (it waits for the lead only): the answer is not a `SurveyCommandResult`. */
+  /** Reads the lead, its History and the survey block again (it waits for all three): the answer is not a `SurveyCommandResult`. */
   reload(): Promise<unknown>;
 };
 

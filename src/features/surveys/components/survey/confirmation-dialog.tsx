@@ -43,7 +43,7 @@ export function ConfirmationDialog({ appointment, confirm, onClose, onSaved }: C
   const note = fields.note;
   const setNote = (value: string) => setFields({ note: value });
 
-  const { state, dispatch, pending } = useSurveyCommand<"note">({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<"note">({
     fields: { note: "note" },
     check: () => problemsOf<"note">(NOTE.safeParse({ note })),
     send: () => {
@@ -82,7 +82,7 @@ export function ConfirmationDialog({ appointment, confirm, onClose, onSaved }: C
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <p className="text-slate-700">
           {confirm ? t("survey.confirmDialog.textConfirm") : t("survey.confirmDialog.textUnconfirm")}
