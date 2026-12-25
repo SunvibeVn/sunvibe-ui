@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { ApiResult } from "@/features/auth/client";
+import { type ApiResult, signedInUserId } from "@/features/auth/client";
 import { useSessionReturn } from "@/features/lead-shared/client";
 
 import type { ChecklistUiError } from "../../lib/checklist-ui-error";
@@ -60,6 +60,8 @@ const hasPending = (list: MediaList | null): boolean => (list?.items ?? []).some
 
 /** How often the removal of a cancelled photo is sent. */
 const MAX_REMOVAL_TIMES = 5;
+/** The longest `Retry-After` the removals wait for on the spot; after a longer one the next list read sends them. */
+const MAX_REMOVAL_WAIT_SECONDS = 60;
 
 /** The server did not take the call, which says nothing about the call itself: it may be sent again. */
 function notTaken(result: ApiResult<unknown>): boolean {
@@ -104,6 +106,8 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const refusalsRef = useRef(0);
   /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
   const removalsRef = useRef(new Map<string, number>());
+  /** The removals that go now, one after the other: the server takes only a few commands of a person at a time. */
+  const givingRef = useRef<{ waiting: { mediaId: string; times: number }[]; running: boolean }>({ waiting: [], running: false });
 
   useEffect(() => {
     viewRef.current = view;
@@ -132,17 +136,35 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
 
   /**
    * Gives back the record of a photo the user cancelled. Without a connection, or while the server cannot take it, it
-   * is remembered: the bytes may have arrived, and the photo must not turn up on the checklist after all.
+   * is remembered: the bytes may have arrived, and the photo must not turn up on the checklist after all. The photos that
+   * wait for their turn go also when the page was left meanwhile, but never under another sign-in.
    */
   const giveBack = useCallback((mediaId: string) => {
-    const times = (removalsRef.current.get(mediaId) ?? 0) + 1;
+    const giving = givingRef.current;
+    giving.waiting.push({ mediaId, times: (removalsRef.current.get(mediaId) ?? 0) + 1 });
     removalsRef.current.delete(mediaId);
-    void removeMedia(mediaId, { correction: null }).then((result) => {
-      if (!live.current) return;
-      if (notTaken(result) && times < MAX_REMOVAL_TIMES) removalsRef.current.set(mediaId, times);
-      else pollerRef.current?.readNow();
-    });
-  }, []);
+    if (giving.running) return;
+    giving.running = true;
+    void (async () => {
+      let ended = false;
+      for (let next = giving.waiting.shift(); next !== undefined; next = giving.waiting.shift()) {
+        if (signedInUserId() !== userId) continue;
+        const { mediaId: id, times } = next;
+        const result = await removeMedia(id, { correction: null });
+        if (!notTaken(result) || times >= MAX_REMOVAL_TIMES) {
+          ended = true;
+          continue;
+        }
+        const seconds = !result.ok && result.kind === "http" ? (result.retryAfterSeconds ?? 0) : 0;
+        if (seconds > 0 && seconds <= MAX_REMOVAL_WAIT_SECONDS) {
+          await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+          giving.waiting.unshift({ mediaId: id, times: times + 1 });
+        } else if (live.current) removalsRef.current.set(id, times);
+      }
+      giving.running = false;
+      if (ended && live.current) pollerRef.current?.readNow();
+    })();
+  }, [userId]);
 
   /** `current`: the list on screen, when this answer says it is current; never when an older answer was refused. */
   const readList = useCallback(async (): Promise<PollResult & { current?: MediaList }> => {
