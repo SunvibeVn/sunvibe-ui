@@ -721,13 +721,32 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       expect(handlingBox()).toBeNull();
 
       marks.resolve(answer);
-      await waitFor(() => expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [false, false])));
-      for (const box of boxes()) fireEvent.click(box);
+      // A read that failed says nothing of the marks: the ticks stay.
+      await waitFor(() => expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [enabled, false])));
+      if (!enabled) for (const box of boxes()) fireEvent.click(box);
       // With a mark the form now waits for its reason; with no answer it sends as before, and the server decides.
       if (enabled) await waitFor(() => expect(submit().disabled).toBe(false));
       else await waitFor(() => expect(handlingBox()).not.toBeNull());
       view.unmount();
     }
+  });
+
+  it("revisionReviewView_marksUnreadableThenTheSame_ticksStay (SV-485)", async () => {
+    const [failed, again] = [deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>(), deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>()];
+    vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockReturnValueOnce(failed.promise).mockReturnValueOnce(again.promise);
+    await readyWithApproval();
+    vi.mocked(decideListingRevision).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] } as never);
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    fireEvent.click(submit());
+    const ticked = () => screen.queryAllByRole("checkbox", { checked: true }).length;
+    await act(async () => failed.resolve(http(500, "INTERNAL_ERROR")));
+    const marks = () => within(region(en.ListingPublish.takedownMarks.title));
+    fireEvent.click(await marks().findByRole("button"));
+    expect(ticked()).toBe(REVIEW.checklist.length);
+    await act(async () => again.resolve(NO_MARK));
+    expect(ticked()).toBe(REVIEW.checklist.length);
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
   });
 
   it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, each check is confirmed again, and the approval sends the typed reason", async () => {

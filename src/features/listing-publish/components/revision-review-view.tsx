@@ -16,7 +16,7 @@ import { type DecisionFormValues, EMPTY_DECISION_FORM } from "../lib/review-deci
 import { type DecisionFormState, decisionFormStateOf, type ReviewDecisionOutcome } from "../lib/review-decision-flow";
 import { rereadOutcome, type ReviewReady, reviewPageModel, revisionNoOf } from "../lib/revision-review-model";
 import { type Phrase, phraseText } from "../lib/revision-text";
-import { type CheckedState, checkedStateChanged, checkedStateOf } from "../lib/review-checks-state";
+import { type CheckedState, checkedStateChanged, checkedStateOf, lastSeen } from "../lib/review-checks-state";
 import { takedownMarkModel } from "../lib/takedown-mark-model";
 import { getListingRevisionReview } from "../services/review-api";
 import { getListingRevision } from "../services/revision-api";
@@ -226,9 +226,10 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * Where the reader may decide, the decision form follows. After a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409 both
  * reads run again in place: what is shown stays (no loading state) and the form waits until they answer; then the
  * form keeps what was chosen and typed exactly when the re-read says the reader may still decide, and sends the
- * re-read's data version. The ticks of the checks go when the re-read brings anything they are about in another state than
- * before (`checkedStateOf`): a tick says that the reviewer checked what is on screen (SV-485). An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown, without the
- * form, with "Try again".
+ * re-read's data version. The ticks of the checks go when the re-read brings anything they are about in another state
+ * than before (`checkedStateOf`): a tick says that the reviewer checked what is on screen (SV-485). An answer that
+ * removes the form keeps its sentence on the page; a failed re-read keeps what is shown, without the form, with
+ * "Try again".
  *
  * The open takedown marks (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14) are read once with
  * the review and again on each re-read in place, keeping the last answer until the next; "Takedown mark" shows that read
@@ -362,9 +363,9 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
   };
   const marksModel = takedownMarkModel(marksRead);
   const checkedNow = current === null ? null : checkedStateOf(current, marksModel, photos.model);
-  // The reads of a re-read answer one after the other, and each may bring a change; a failed one keeps what was before.
+  // The reads of a re-read answer one after the other, and each may bring a change; one that failed brings none.
   if (checkedBefore !== null && checkedNow !== null && checkedStateChanged(checkedBefore, checkedNow)) {
-    setCheckedBefore({ review: checkedNow.review, marks: checkedNow.marks ?? checkedBefore.marks, photos: checkedNow.photos ?? checkedBefore.photos });
+    setCheckedBefore(lastSeen(checkedBefore, checkedNow));
     if (values.checks.length > 0) {
       setValues({ ...values, checks: [] });
       setChecksAgain(true);
@@ -375,7 +376,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
   if (marksModel.kind === "details") marks = { count: marksModel.count, lines: marksModel.lines };
   else if (marksModel.kind === "sale") marks = { count: marksModel.count, lines: [] };
   const reread = () => {
-    setCheckedBefore(checkedNow);
+    setCheckedBefore(checkedNow === null ? null : lastSeen(checkedBefore, checkedNow));
     setRereading(true);
     setRereadAttempt((count) => count + 1);
   };
