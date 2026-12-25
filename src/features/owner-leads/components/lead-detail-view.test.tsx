@@ -294,6 +294,23 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(decodeURIComponent(window.location.href)).not.toContain(REASON);
   });
 
+  it("requalifyDialog_savedAndItsButtonGone_theFocusGoesToTheTitleOfTheSurvey", async () => {
+    await openLead();
+    const opener = await screen.findByRole("button", { name: "Requalify" });
+    opener.focus();
+    await fillRequalify();
+    within(dialog()).getByRole("button", { name: en.OwnerLeads.survey.requalifyDialog.submit }).focus();
+    server.allowed = false;
+    await send();
+
+    await screen.findByText(en.OwnerLeads.survey.saved);
+    expect([screen.queryByRole("dialog"), screen.queryByRole("button", { name: "Requalify" })]).toEqual([null, null]);
+    expect(opener.isConnected).toBe(false);
+    const title = document.getElementById("survey-title");
+    expect(title).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
   it("requalifyDialog_browserClosesItWhileSaving_comesBack", async () => {
     await openLead();
     await fillRequalify();
