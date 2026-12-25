@@ -7,6 +7,8 @@ import { type FieldKind, problemText, type SurveyT } from "../survey/survey-copy
 export function checklistProblemText(t: SurveyT, problem: ChecklistProblem, kind: FieldKind = "text", max?: number): string {
   switch (problem) {
     case "codeChars":
+    case "codeNoLetterOrDigit":
+    case "codePhone":
     case "duplicate":
     case "tooMany":
     case "server":

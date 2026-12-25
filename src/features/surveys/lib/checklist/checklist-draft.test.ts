@@ -25,7 +25,7 @@ import {
   writeUnanswered,
 } from "./checklist-draft";
 import type { ChecklistGroupPath } from "../../types";
-import { A, B, C, emptyContent, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
+import { A, B, C, emptyContent, ownerMeta, P1, P2, plain, siteMeta, sourced, viewOf } from "./fixtures.test-support";
 import { inputOfContent, toGroupInput, unitsOfInput } from "./group-input";
 import { unitKey } from "./units";
 
@@ -159,6 +159,8 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     ]);
   });
 
+  const REPORT_TOUCHED = { [HAZARD]: ["report"] };
+
   /** The user's own G1 save (screen version 2, answer 3) over a draft of G5; `named` and `left` are what it makes of it. */
   function cascade(version: number, edit: Record<string, unknown>, { before = viewOf(newer, 2), viewer = A } = {}) {
     const { drafts } = createTabMemory();
@@ -170,18 +172,18 @@ describe("a statement that the newer content holds already (survey-checklist A-1
 
   it("cascade_relayTextTypedOnAfterTheOwnSave_stays", () => {
     const edit = reported("Told in the office by phone");
-    expect(cascade(2, edit)).toEqual({ named: {}, left: { version: 3, edits: { [HAZARD]: edit }, created: [] } });
+    expect(cascade(2, edit)).toEqual({ named: {}, left: { version: 3, edits: { [HAZARD]: edit }, created: [], touched: REPORT_TOUCHED } });
   });
 
   it("cascade_relayTextInAnOpenConflict_waitsForTheChoice", () => {
     const edit = reported("Her message");
-    expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+    expect(cascade(1, edit)).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [], touched: REPORT_TOUCHED } });
   });
 
   it("cascade_relayTextOverAnotherPersonsReport_isNamed_butNotInAnOpenConflict", () => {
     const edit = reported("Her message");
     expect(cascade(2, edit, { viewer: C })).toEqual({ named: { safety: [{ key: HAZARD, spaceId: null, relay: "Her message" }] }, left: null });
-    expect(cascade(1, edit, { viewer: C })).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [] } });
+    expect(cascade(1, edit, { viewer: C })).toEqual({ named: {}, left: { version: 1, edits: { [HAZARD]: edit }, created: [], touched: REPORT_TOUCHED } });
   });
 
   it("cascade_relayTextOfARiskInTheRemovedSpace_followsTheRisk", () => {
@@ -191,9 +193,9 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     inTheSpace.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...reported("Told in the office"), spaceId: GONE, meta: siteMeta() }] } as never;
     const edit = { ...reported("Told in the office by phone"), spaceId: GONE };
     const detached = { [HAZARD]: { ...edit, spaceId: null } };
-    expect(cascade(2, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 3, edits: detached, created: [] } });
+    expect(cascade(2, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 3, edits: detached, created: [], touched: REPORT_TOUCHED } });
     // In an open conflict too: the person has not chosen yet.
-    expect(cascade(1, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 1, edits: detached, created: [] } });
+    expect(cascade(1, edit, { before: viewOf(inTheSpace, 2) })).toEqual({ named: {}, left: { version: 1, edits: detached, created: [], touched: REPORT_TOUCHED } });
   });
 
   it("cascade_moveToTheRemovedSpaceUndone_namesItsRelayText", () => {
@@ -276,6 +278,173 @@ describe("a statement that the newer content holds already (survey-checklist A-1
     const typedOn = { [HOUSE_RULES]: rules("Told in the office") };
     const after = draftAfterAnswer({ version: 1, edits: typedOn, created: [] }, sent, "terms", viewOf(content, 2), A);
     expect(after).toEqual({ draft: { version: 2, edits: typedOn, created: [] }, dropped: [] });
+  });
+});
+
+describe("a stored risk of which the user touched some parts only (SV-465)", () => {
+  const KEY = unitKey.hazard("H1");
+  const PARTS = { spaces: [P1, P2], scope: "PARTS" as const };
+  const RISK = { hazardId: "H1", spaceId: null, previous: null, description: "Loose rail", severity: "MINOR", status: "OPEN", statusNote: null, ownerReportedOn: null, receivedByUserId: null, relayBasis: null };
+  const REPORT = { status: "OWNER_REPORTED_FIXED", statusNote: "Fixed", ownerReportedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Told in the office" };
+  const LATER = { ...REPORT, ownerReportedOn: "2026-10-22", receivedByUserId: C, relayBasis: "Her message" };
+  const MINE = { ...RISK, ...REPORT, description: "Loose rail upstairs" };
+  const contentWith = (risk: Record<string, unknown>) => {
+    const content = emptyContent("PARTS");
+    content.safety.hazards = { state: "VALUE", naReason: null, value: [{ ...RISK, ...risk, meta: siteMeta() }] } as never;
+    return content;
+  };
+  const draft = (touched?: string[], edit: Record<string, unknown> | null = MINE): ChecklistDraft =>
+    ({ version: 1, edits: { [KEY]: edit }, created: [], ...(touched && { touched: { [KEY]: touched } }) }) as ChecklistDraft;
+
+  it("text_holdsTheTouchedPartsOfItsEditsOnly", () => {
+    const touched = { [KEY]: ["description"], "safety/hazards/H2": ["report"] } as never;
+    expect(readChecklistDraft(writeChecklistDraft(1, { [KEY]: MINE }, [], touched))).toEqual(draft(["description"]));
+    expect(JSON.parse(writeChecklistDraft(1, { [KEY]: MINE }, []))).toEqual({ version: 1, edits: { [KEY]: MINE }, created: [] });
+  });
+
+  it("saveMine_onlyTheDescriptionTouched_theNewerReportStays", () => {
+    const { edits, dropped } = rebaseDraft(draft(["description"]), "safety", contentWith(LATER).safety, PARTS, A);
+    expect(edits).toEqual({ [KEY]: { ...RISK, ...LATER, description: "Loose rail upstairs" } });
+    expect(dropped).toEqual([]);
+  });
+
+  it("saveMine_onlyTheDescriptionTouched_anotherTextOfTheReport_isNotNamed", () => {
+    const { edits, ...notKept } = rebaseDraft(draft(["description"]), "safety", contentWith({ ...REPORT, relayBasis: "By phone" }).safety, PARTS, C);
+    expect(edits).toEqual({ [KEY]: { ...MINE, relayBasis: "By phone" } });
+    expect(notKept).toEqual({ dropped: [] });
+  });
+
+  it("saveMine_partsNotKnown_theWholeEditStays", () => {
+    expect(rebaseDraft(draft(), "safety", contentWith(LATER).safety, PARTS, A).edits).toEqual({ [KEY]: MINE });
+  });
+
+  it("answer_partTypedOn_theRestIsAsStored", () => {
+    const sent: SentEdits = { edits: { [KEY]: { ...MINE, description: "Loose" } }, created: [] };
+    const after = draftAfterAnswer(draft(["description"]), sent, "safety", viewOf(contentWith({ ...REPORT, description: "Loose" }), 2), A);
+    expect(after).toEqual({ draft: { ...draft(["description"]), version: 2 }, dropped: [] });
+  });
+
+  it("answer_partPutBackMeanwhile_staysTouched", () => {
+    const sent: SentEdits = { edits: { [KEY]: MINE }, created: [] };
+    const back = { ...RISK, ...REPORT };
+    const after = draftAfterAnswer(draft(["description"], back), sent, "safety", viewOf(contentWith({ ...REPORT, description: MINE.description }), 2), A);
+    expect(after.draft).toEqual({ ...draft(["description"], back), version: 2 });
+  });
+
+  it("answer_overtakenByARead_aPartTheUserNeverTouched_isNotTheirs", () => {
+    // Someone else's newer report was read before the answer: the edit typed on it carries that report, untouched.
+    const sent: SentEdits = { edits: { [KEY]: { ...RISK, description: "Loose" } }, created: [] };
+    const typedOn = { ...RISK, ...LATER, description: "Loose rail upstairs" };
+    const after = draftAfterAnswer(draft(["description"], typedOn), sent, "safety", viewOf(contentWith({ description: "Loose" }), 2), A);
+    expect(after.draft).toEqual({ version: 2, edits: { [KEY]: { ...RISK, description: "Loose rail upstairs" } }, created: [], touched: { [KEY]: ["description"] } });
+  });
+
+  it("answer_nothingTouchedSince_leavesNoDraft", () => {
+    const sent: SentEdits = { edits: { [KEY]: MINE }, created: [] };
+    const readOn = { ...MINE, ...LATER };
+    expect(draftAfterAnswer(draft([], readOn), sent, "safety", viewOf(contentWith(MINE), 2), A)).toEqual({ draft: null, dropped: [] });
+  });
+
+  it.each([
+    ["alone", ["severity"], { ...RISK, description: "Loose" }],
+    ["withTheTextTypedOn", ["description", "severity"], { ...RISK, description: "Loose rail upstairs" }],
+  ])("answer_aPartSetBackOnANewerScreen_%s_staysTheUsers", (_name, touched, typed) => {
+    // The save stored "Loose". Someone else then made the risk important, a read showed that, and the user chose the
+    // severity again that the save had carried.
+    const sent: SentEdits = { edits: { [KEY]: { ...RISK, description: "Loose" } }, created: [] };
+    const typedOn = { ...draft(touched, typed), newer: [KEY] };
+    const after = draftAfterAnswer(typedOn, sent, "safety", viewOf(contentWith({ description: "Loose" }), 2), A);
+    expect(after).toEqual({ draft: { ...draft(touched, typed), version: 2 }, dropped: [] });
+    const onScreen = rebaseDraft(after.draft as ChecklistDraft, "safety", contentWith({ description: "Loose", severity: "IMPORTANT" }).safety, PARTS, A);
+    expect(onScreen.edits).toEqual({ [KEY]: typed });
+  });
+
+  it("text_holdsWhatWasTypedOnANewerScreen_whileItIsAnEdit", () => {
+    const text = writeChecklistDraft(1, { [KEY]: MINE }, [], {}, [KEY, "safety/egress"]);
+    expect(readChecklistDraft(text)).toEqual({ ...draft(), newer: [KEY] });
+  });
+
+  it("refused_partsNotTouched_takeTheStoredValues", () => {
+    const units = unitsOfInput("safety", inputOfContent("safety", contentWith(LATER).safety, PARTS));
+    expect(dropSettledEdits(draft(["description"]), units).edits).toEqual({ [KEY]: { ...MINE, ...LATER } });
+    expect(dropSettledEdits(draft(["severity"], { ...RISK, ...REPORT }), units).edits).toEqual({});
+  });
+
+  it.each([
+    ["withoutAConflict", 2, 3],
+    ["inAnOpenConflict", 1, 1],
+  ])("cascade_%s_whatG1DoesToTheSpace_touchesNothing", (_name, version, after) => {
+    const { drafts } = createTabMemory();
+    const keyOf = (group: ChecklistGroupPath) => checklistDraftKey({ userId: "u1", leadId: "L1", checklistId: "C1", group });
+    const GONE = "01JE2EGONE0000000000000001";
+    drafts.set(keyOf("safety"), writeChecklistDraft(version, { [KEY]: { ...MINE, spaceId: GONE } }, [], { [KEY]: ["description"] }));
+    rebaseOtherDrafts(drafts, keyOf, [viewOf(contentWith({ ...REPORT, spaceId: GONE }), 2)], viewOf(contentWith(REPORT), 3), A);
+    const left = readChecklistDraft(drafts.get(keyOf("safety")) ?? "");
+    expect(left).toEqual({ version: after, edits: { [KEY]: MINE }, created: [], touched: { [KEY]: ["description"] } });
+    // Someone else moves the risk to P2 then: it stands there.
+    const next = rebaseDraft(left as ChecklistDraft, "safety", contentWith({ ...LATER, spaceId: P2 }).safety, PARTS, A);
+    expect(next.edits).toEqual({ [KEY]: { ...MINE, ...LATER, spaceId: P2 } });
+  });
+});
+
+describe("the list of risks over newer content (survey-checklist AS-D12, SV-465)", () => {
+  const LIST = unitKey.hazardList;
+  const NONE = { state: "VALUE", naReason: null };
+  const NOT_CHECKED = { state: "UNKNOWN", naReason: null };
+  const over = (hazards: Record<string, unknown>, edits: Record<string, unknown>, created: string[] = []) => {
+    const content = emptyContent("PARTS");
+    content.safety.hazards = hazards as never;
+    const rebased = rebaseDraft({ version: 1, edits, created }, "safety", content.safety, CTX, A);
+    return [Object.keys(rebased.edits), rebased.dropped];
+  };
+  const SEEN = { ...NONE, value: [{ ...risk("Loose rail"), meta: siteMeta() }] };
+
+  it("noneSeen_overARiskAddedMeanwhile_isNamed_andTheRiskStays", () => {
+    expect(over(SEEN, { [LIST]: NONE })).toEqual([[], [LIST]]);
+  });
+
+  it("noneSeen_withEveryStoredRiskRemoved_stays", () => {
+    expect(over(SEEN, { [RISK]: null, [LIST]: NONE })).toEqual([[RISK, LIST], []]);
+    expect(over({ ...NOT_CHECKED, value: null }, { [LIST]: NONE })).toEqual([[LIST], []]);
+  });
+
+  it.each([
+    ["noneSeen", NONE, []],
+    ["notChecked", NOT_CHECKED, null],
+  ])("sameChoiceStoredMeanwhile_%s_isNoEdit", (_name, choice, value) => {
+    expect(over({ ...choice, value }, { [LIST]: choice })).toEqual([[], []]);
+  });
+
+  it.each([
+    ["noneSeen", false, NONE],
+    ["noneSeen", true, NONE],
+    ["notChecked", false, NOT_CHECKED],
+  ])("%s_takenBackByARisk_goesWithTheRisksSpace (open conflict: %s)", (_name, waits, choice) => {
+    // The risk stood in P2, which G1 no longer has: the choice before it must not turn up again and be saved.
+    const added = unitKey.hazard("H2");
+    const edits = { [LIST]: choice, [added]: { ...risk("No light"), hazardId: "H2", spaceId: P2 } };
+    const { safety } = emptyContent("PARTS");
+    const rebased = rebaseDraft({ version: 1, edits, created: [added] }, "safety", safety, { ...CTX, spaces: [P1] }, A, waits);
+    expect(rebased).toEqual({ edits: {}, dropped: [added] });
+  });
+
+  it.each(["byHand", "withTheSpace"])("takenBackChoice_%s_leavesTheSameDraft", (how) => {
+    const added = unitKey.hazard("H2");
+    const content = emptyContent("PARTS");
+    content.safety.hazards = SEEN as never;
+    const at = { storedUnits: unitsOfInput("safety", inputOfContent("safety", content.safety, CTX)), sent: null };
+    const none = applyUnitChanges({ edits: {}, created: [] }, [[RISK, null], [LIST, NONE]], at);
+    const draft = applyUnitChanges(none, [[added, { ...risk("No light"), hazardId: "H2", spaceId: P2 }, true]], at);
+    const left =
+      how === "byHand"
+        ? applyUnitChanges(draft, [[added, null]], at)
+        : rebaseDraft({ version: 1, ...draft }, "safety", content.safety, { ...CTX, spaces: [P1] }, A);
+    expect(left.edits).toEqual({ [RISK]: null });
+  });
+
+  it("noneSeen_thenARiskAdded_namesNothing", () => {
+    const added = unitKey.hazard("H2");
+    expect(over(SEEN, { [LIST]: NONE, [added]: { ...risk("No light"), hazardId: "H2" } }, [added])).toEqual([[added], []]);
   });
 });
 
@@ -447,6 +616,17 @@ describe("the edits after the answer to a save (survey-checklist AS-D4)", () => 
     expect(after.draft).toEqual(draftOf({ [NOTE]: "A" }, [], 2));
   });
 
+  it("answer_aStatementPutBackOnANewerScreen_stays", () => {
+    // The save stored this statement, someone else changed it, and the user entered it again before the answer.
+    const key = unitKey.commonTerm("houseRules");
+    const rules = sourced("VALUE", "No smoking", "OWNER_STATED", { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Her message" });
+    const content = emptyContent("PARTS");
+    Object.assign(content.terms.common ?? {}, { houseRules: { ...rules, meta: ownerMeta(B, "2026-10-20", A) } });
+    const sent: SentEdits = { edits: { [key]: rules }, created: [] };
+    const after = draftAfterAnswer({ ...draftOf({ [key]: rules }), newer: [key] }, sent, "terms", viewOf(content, 2), A);
+    expect(after).toEqual({ draft: draftOf({ [key]: rules }, [], 2), dropped: [] });
+  });
+
   it("answer_entryRemoved_staysRemoved", () => {
     const sent: SentEdits = { edits: { [RISK]: risk("Loose rail") }, created: [RISK] };
     const after = draftAfterAnswer(draftOf({ [RISK]: null }, [RISK]), sent, "safety", stored(2, null, "Loose rail"));
@@ -484,6 +664,6 @@ describe("the edits after the answer to a save (survey-checklist AS-D4)", () => 
     // Removed by someone else later, it is a removed entry, not one the person is adding.
     const sent: SentEdits = { edits: { [RISK]: risk("Loose rail") }, created: [RISK] };
     const after = draftAfterAnswer(draftOf({ [RISK]: risk("Loose rail on the left") }, [RISK]), sent, "safety", stored(2, null, "Loose rail"));
-    expect(after.draft).toEqual(draftOf({ [RISK]: risk("Loose rail on the left") }, [], 2));
+    expect(after.draft).toEqual({ ...draftOf({ [RISK]: risk("Loose rail on the left") }, [], 2), touched: { [RISK]: ["description"] } });
   });
 });

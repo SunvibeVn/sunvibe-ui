@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type ActivationOutcome, activateVersion } from "../lib/activation-flow";
 import {
@@ -228,7 +229,7 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
           </p>
         )}
         <PaperRecordPanel lines={model.paperRecord} />
-        <form ref={formRef} action={submit} noValidate className="space-y-3">
+        <form ref={formRef} action={submit} onReset={keepFormValues} noValidate className="space-y-3">
           {message !== null && (
             <div ref={messageRef} tabIndex={-1} className="outline-none">
               {message}

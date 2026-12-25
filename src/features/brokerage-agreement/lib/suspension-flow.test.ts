@@ -28,6 +28,11 @@ async function run(answer: ApiResult<undefined>, noteText = NOTE) {
 }
 
 describe("suspend (brokerage-agreement E05-S8, S8-D6, S8-D12, E05S8-P13)", () => {
+  it("suspensionFlow_lineBreaks_sentAsOneSpace: a note of several lines goes as one, and one of line breaks only as null (SV-326)", async () => {
+    expect((await run(OK, "Checked.\n\nCall back.\n")).post).toHaveBeenCalledWith("A1", { reasonType: "COMPLAINT", note: "Checked. Call back." });
+    expect((await run(OK, " \n\n ")).post).toHaveBeenCalledWith("A1", { reasonType: "COMPLAINT", note: null });
+  });
+
   it("suspensionFlow_outcomes_byStatusAndCode: the reason and the note as typed, a blank note as null, no data version; each answer read by status, code and field, never by message", async () => {
     const { outcome, post } = await run(OK, "  Checked.  ");
     expect(outcome).toEqual({ kind: "done" });

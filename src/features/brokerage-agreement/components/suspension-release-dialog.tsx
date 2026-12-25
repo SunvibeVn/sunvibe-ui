@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 import type { EligibilityKey } from "../lib/reason-text";
 import type { StopOutcome } from "../lib/suspension-flow";
-import { type ReleaseField, releaseErrors, releaseServerErrors, STOP_TEXT_MAX } from "../lib/suspension-form";
+import { type ReleaseField, releaseErrors, releaseServerErrors } from "../lib/suspension-form";
 import { releaseSuspension } from "../lib/suspension-release-flow";
 
 import { StopOutcomeNotice } from "./stop-outcome-notice";
@@ -99,7 +99,6 @@ export function SuspensionReleaseDialog({ agreementId, dataVersion, onClose, onD
             id={reasonId}
             name="reason"
             rows={3}
-            maxLength={STOP_TEXT_MAX}
             value={reason}
             disabled={busy}
             invalid={reasonError !== undefined}

@@ -1,5 +1,6 @@
 import { type APIRequestContext, type APIResponse, expect, type Locator, type Page, test } from "@playwright/test";
 
+import { expectHydrated, isPageScript } from "./support/hydration";
 import { type ListAnswer, type PublicListingStub, startPublicListingStub } from "./support/public-listing-stub";
 
 // listing-search E07-S8 (spec 3, 7.2, 7.4, 7.5; S8-AC-11, S8-AC-16, S8-AC-17 to S8-AC-24, S8-AC-27a, S8-AC-27b, S8-AC-34,
@@ -767,6 +768,129 @@ test.describe("the search page on a production build with a stub API (listing-se
     await expect(main.locator(`:is(h2, h3) > a[href="${hrefOf(Y)}"]`), "(2) its list").toBeVisible(SETTLE);
     expect(readsAfter(second).list, "(2) its list query").toContain("page=1&province=48&ward=20194&ward=20242&sort=RENT_DESC");
     expect(await selectedText(order), "(2) the order").toBe(RENT_DESC);
+  });
+
+  test("listingSearchBuild_orderBeforeScripts_carriedOutAddressWins (E07S9-D7)", async ({ page }) => {
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok(twentyCards(), 142, { hasNext: true })]);
+
+    // (1) The order is chosen on the server's HTML, while every script of the page is held; it is carried out once.
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "(1) the first list").toHaveCount(20, SETTLE);
+    const before = markReads();
+    await order.selectOption("rent-desc");
+    release();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&sort=rent-desc$/, SETTLE);
+    await expect(order, "(1) the order").toHaveValue("rent-desc");
+    await expect.poll(() => readsAfter(before).list, { message: "(1) one list read", ...SETTLE }).toHaveLength(1);
+
+    // (2) A browser may restore what a form held: the first entry, opened again from its address, keeps its own order.
+    await page.goto("/trust-policy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "(2) the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "(2) after Back").toEqual(["?province=48", ""]);
+  });
+
+  test("listingSearchBuild_filtersBeforeScripts_keptAddressWins (E07S9-D7)", async ({ page }) => {
+    const first = page.getByRole("checkbox", { name: "Phường Thanh Bình", exact: true });
+    const second = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    const from = page.getByLabel("Từ", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+
+    // (1) A ward and an amount on the server's HTML, while every script of the page is held: they stay for "Áp dụng".
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "(1) the list").toHaveCount(2, SETTLE);
+    const before = markReads();
+    await first.check();
+    await from.fill("5000000");
+    release();
+    await expectHydrated(from);
+    // Another choice renders the form again.
+    await second.check();
+    await expect(first, "(1) the early ward").toBeChecked();
+    await expect(from, "(1) the early amount").toHaveValue("5000000");
+    expect(readsAfter(before).list, "(1) nothing searched yet").toEqual([]);
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    await expect(page, "(1) the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20194&ward=20242&rent-from=5000000$/, SETTLE);
+
+    // (2) A browser may restore what a form held: the first entry, opened again from its address, holds no ward or amount.
+    await page.goto("/trust-policy");
+    await page.evaluate(() => window.history.go(-2));
+    await expect(page, "(2) the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expectHydrated(from);
+    expect([await first.isChecked(), await second.isChecked(), await from.inputValue()], "(2) after Back").toEqual([false, false, ""]);
+  });
+
+  test("listingSearchBuild_provinceBeforeScripts_searchedOnceWithoutWards (E07S9-D7)", async ({ page }) => {
+    // The ward belongs to the province that is no longer chosen: it is dropped, as with a change later on.
+    const province = page.getByLabel("Tỉnh/thành", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "the first list").toHaveCount(2, SETTLE);
+    const before = markReads();
+    await page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true }).check();
+    await page.getByLabel("Từ", { exact: true }).fill("5000000");
+    await province.selectOption("");
+    release();
+
+    await expect(page, "the address").toHaveURL(/\/rentals\/long-term\?rent-from=5000000$/, SETTLE);
+    await expect(province, "the province").toHaveValue("");
+    await expect.poll(() => readsAfter(before).list, { message: "one list read", ...SETTLE }).toEqual(["page=1&rentFrom=5000000"]);
+  });
+
+  test("listingSearchBuild_applyBeforeScripts_filtersSent (E07S9-D7)", async ({ page }) => {
+    // The ward, the amount and "Áp dụng", all before any script of the page has run: React carries out the press later.
+    stub.setListAnswers([ok([X, Y])]);
+    const release = await hold(page, isPageScript);
+    await page.goto(`${SEARCH}?province=48`, { waitUntil: "commit" });
+    await expect(cardLinks(page.getByRole("main")), "the first list").toHaveCount(2, SETTLE);
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    await ward.check();
+    await page.getByLabel("Từ", { exact: true }).fill("5000000");
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    release();
+
+    await expect(page, "the address").toHaveURL(/\/rentals\/long-term\?province=48&ward=20242&rent-from=5000000$/, SETTLE);
+    await expect(ward, "the ward").toBeChecked();
+    await expect(page.getByLabel("Từ", { exact: true }), "the amount").toHaveValue("5.000.000");
+  });
+
+  test("listingSearchBuild_backWhileSortWaits_orderOfTheAddress (SV-470)", async ({ page }) => {
+    // Two entries with the same applied search, because an inverted pair is dropped: Back from the second while its sort
+    // waits changes no applied value, only ends the wait.
+    const order = page.getByLabel("Xếp theo", { exact: true });
+    stub.setListAnswers([ok([X, Y])]);
+    await page.goto(`${SEARCH}?province=48`);
+    await expectHydrated(order);
+    await page.getByLabel("Từ", { exact: true }).fill("9000000");
+    await page.getByLabel("Đến", { exact: true }).fill("5000000");
+    const releasePair = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.has("rent-from"));
+    await page.getByRole("button", { name: "Áp dụng", exact: true }).click();
+    // A ward ticked while the pair waits has not been sent: it stays, and the two amounts go (spec 3.7).
+    const ward = page.getByRole("checkbox", { name: "Phường Hải Châu", exact: true });
+    await ward.check();
+    releasePair();
+    await expect(page.getByText(RENT_IGNORED, { exact: true }), "the second entry").toBeVisible(SETTLE);
+    await expect(page.getByLabel("Từ", { exact: true }), "the amount").toHaveValue("");
+    await expect(ward, "the ward").toBeChecked();
+
+    const release = await hold(page, (url) => url.pathname === SEARCH && url.searchParams.get("sort") === "rent-desc");
+    await order.selectOption("rent-desc");
+    await page.goBack();
+    await expect(page, "the first entry").toHaveURL(/\/rentals\/long-term\?province=48$/, SETTLE);
+    await expect(order, "the order").toHaveValue("", SETTLE);
+
+    // The late answer of the dropped sort changes nothing. The page aborts it once it has begun, so `finished()` would
+    // never return.
+    const late = page.waitForResponse((response) => new URL(response.url()).searchParams.get("sort") === "rent-desc", SETTLE);
+    release();
+    await late;
+    await expectHydrated(order);
+    expect([new URL(page.url()).search, await order.inputValue()], "after the late answer").toEqual(["?province=48", ""]);
   });
 
   test("listingSearchBuild_checkedWard_inViewPageNotScrolled (S9-AC-24; SV-391 item 6)", async ({ page }) => {

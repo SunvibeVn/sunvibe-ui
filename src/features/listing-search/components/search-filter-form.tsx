@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -16,6 +16,7 @@ import { wardText } from "../lib/search-text";
 import type { PublicProvince, PublicWard } from "../types";
 
 import { useSearchTarget } from "./search-target-context";
+import { useEarlyChoice } from "./use-early-choice";
 
 /**
  * Scrolls the ward box to the first checked ward when that ward is below the box's edge (listing-search E07-S9 spec
@@ -37,11 +38,13 @@ function scrollToFirstChecked(box: HTMLUListElement) {
  * `router.push`, the typed amounts with it, sent through the page's search target: while a search sent from the page
  * has no answer, the order is that search's (spec 3.7 "Two quick choices"). The form is fully controlled, so React's
  * reset after the action keeps what was chosen while the next page opens. The form stays in place across searches:
- * when the address of the applied values changes, it takes the new province, wards and amounts; when the answer to a
- * search sent from the page shows, it takes the applied amounts, so a dropped or left-out amount never stays in its
- * field. The ward box opens scrolled to the first checked ward. A browser takes the focus from "Áp dụng" while its
- * search opens (the button is disabled then), so the form gives it back once the search is over, unless the visitor
- * moved on.
+ * when the address of the applied values changes, it takes the new province, wards and amounts; when the wait for a
+ * search sent from the page ends (its answer shows, or Back drops it), it takes the applied province and amounts, so a
+ * dropped province or a left-out amount never stays.
+ * A choice made before the page's scripts ran counts once they have run: a province searches at once, wards and amounts
+ * stay for "Áp dụng" (E07S9-D7). The ward box opens scrolled to the first checked ward. A browser takes the focus from
+ * "Áp dụng" while its search opens (the button is disabled then), so the form gives it back once the search is over,
+ * unless the visitor moved on.
  */
 export function SearchFilterForm({
   provinces,
@@ -69,15 +72,13 @@ export function SearchFilterForm({
   const [rentFrom, setRentFrom] = useState(() => rentFieldText(applied.rentFrom));
   const [rentTo, setRentTo] = useState(() => rentFieldText(applied.rentTo));
   if (shownAddress !== address || shownWaiting !== target.waiting) {
-    const addressChanged = shownAddress !== address;
     setShownAddress(address);
     setShownWaiting(target.waiting);
-    if (addressChanged) {
+    // The wards with a new applied address only: one ticked during a wait has not been sent, and stays.
+    if (shownAddress !== address) setChecked(applied.wards.map((ward) => ward.code));
+    // The rest at the end of the wait for a search sent from the page, too.
+    if (shownAddress !== address || !target.waiting) {
       setProvince(appliedProvince);
-      setChecked(applied.wards.map((ward) => ward.code));
-    }
-    // A new applied address, or the answer to a search sent from the page shown (its wait over).
-    if (addressChanged || !target.waiting) {
       setRentFrom(rentFieldText(applied.rentFrom));
       setRentTo(rentFieldText(applied.rentTo));
     }
@@ -90,11 +91,24 @@ export function SearchFilterForm({
       }),
     null,
   );
+  const form = useEarlyChoice({ province, ward: checked, rentFrom, rentTo }, (chosen, element) => {
+    // The wards "Áp dụng" would send; without the scripts nothing stopped an eleventh.
+    setChecked(chosen.ward.slice(0, MAX_WARDS));
+    setRentFrom(chosen.rentFrom);
+    setRentTo(chosen.rentTo);
+    if (chosen.province === province) return;
+    setProvince(chosen.province);
+    // After the commit: the page's provider is hydrated in the same one, and forgets a search sent before its own effect.
+    queueMicrotask(() => element.requestSubmit());
+  });
   const full = checked.length >= MAX_WARDS;
 
-  /** The button that held the focus when the search was sent, until the search is over. */
+  /**
+   * The button that held the focus when the search was sent, until the search is over. A layout effect, in the commit that
+   * enables the button: a later one could take the button of the next press.
+   */
   const sentFrom = useRef<HTMLButtonElement | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (pending) return;
     const button = sentFrom.current;
     sentFrom.current = null;
@@ -115,6 +129,8 @@ export function SearchFilterForm({
 
   return (
     <form
+      ref={form}
+      autoComplete="off"
       action={formAction}
       onSubmit={(event) => {
         const focused = document.activeElement;
@@ -134,6 +150,8 @@ export function SearchFilterForm({
           name="province"
           value={province}
           onChange={(event) => {
+            // A choice that hydrated the form has been carried out already.
+            if (event.target.value === province) return;
             setProvince(event.target.value);
             event.currentTarget.form?.requestSubmit();
           }}
@@ -167,7 +185,11 @@ export function SearchFilterForm({
                         disabled={full && !isChecked}
                         onChange={(event) => {
                           const on = event.target.checked;
-                          setChecked((current) => (on ? [...current, ward.code] : current.filter((code) => code !== ward.code)));
+                          // Without the ward first: a press that hydrated the form has been counted already.
+                          setChecked((current) => {
+                            const others = current.filter((code) => code !== ward.code);
+                            return on ? [...others, ward.code] : others;
+                          });
                         }}
                         className="size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
                       />

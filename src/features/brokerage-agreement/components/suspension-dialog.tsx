@@ -14,7 +14,6 @@ import type { EligibilityKey } from "../lib/reason-text";
 import { type StopOutcome, suspend } from "../lib/suspension-flow";
 import {
   EMPTY_SUSPENSION_VALUES,
-  STOP_TEXT_MAX,
   type SuspensionField,
   suspensionErrors,
   suspensionServerErrors,
@@ -104,7 +103,14 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
 
   return (
     <Dialog open onClose={close} title={t("stop.suspendDialog.title")}>
-      <form ref={formRef} action={submit} noValidate className="space-y-4">
+      <form
+        ref={formRef}
+        action={submit}
+        // The reason is controlled: the reset React makes after a form action would clear it on screen only.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
         <FormField id={reasonId} label={t("stop.suspendDialog.reason")} error={reasonError}>
           <Select
@@ -132,7 +138,6 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
             id={noteId}
             name="note"
             rows={3}
-            maxLength={STOP_TEXT_MAX}
             value={values.note}
             disabled={busy}
             invalid={noteError !== undefined}

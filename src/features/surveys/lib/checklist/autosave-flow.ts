@@ -1,6 +1,7 @@
 import { todayInVietnam, vietnamDate } from "@/lib/format/vietnam-time";
 
 import { type ChecklistProblems, type ChecklistRules, checkGroupInput, startedNumberPaths } from "../../schemas/checklist";
+import { mayBecomePhoneNumber } from "../../schemas/checklist/space-code-policy";
 import type {
   ChecklistContent,
   ChecklistCorrectionInput,
@@ -152,6 +153,12 @@ const isRiskEdit = (key: string) => {
   return kind === "hazard" || kind === "hazardList";
 };
 
+/** The code of a space that may be a phone number still being typed; null for any other code. */
+export function longCodeOf(space: UnitValue | undefined): string | null {
+  const code = String((space as { code?: unknown } | null | undefined)?.code ?? "");
+  return mayBecomePhoneNumber(code) ? code : null;
+}
+
 /** Every risk of a stored list was taken away and nobody said that there is none: the page does not say it for them. */
 function risksWithoutAChoice(edits: GroupEdits, stored: ReadonlyMap<string, UnitValue>, input: ChecklistInput["safety"]): boolean {
   const had = [...stored.keys()].some((key) => parseUnitKey(key)?.kind === "hazard");
@@ -160,12 +167,13 @@ function risksWithoutAChoice(edits: GroupEdits, stored: ReadonlyMap<string, Unit
 
 /**
  * What the page saves of a group by itself. `leaving`: the person leaves the group's page or puts the phone away;
- * `focused`: they are still in the group; `refused`: what the server did not take.
+ * `focused`: they are still in the group; `codesLeft`: by space, the long code with which they left its field; `refused`:
+ * what the server did not take.
  * An edit that waits is taken out of the body, which then holds the stored value in its place.
  */
 export function automaticPlan<G extends ChecklistGroupPath>(
   at: GroupAtHand<G>,
-  gate: { leaving: boolean; focused: boolean; refused: RefusedEdits | null },
+  gate: { leaving: boolean; focused: boolean; codesLeft: ReadonlyMap<string, string>; refused: RefusedEdits | null },
 ): { save: SavePlan | null; held: Held | null } {
   const { group, view, draft, rules } = at;
   // On another version the compare view speaks.
@@ -202,6 +210,13 @@ export function automaticPlan<G extends ChecklistGroupPath>(
   const complete = page.inputWith(going);
   const started = ownersOf(group, complete, Object.keys(going), startedNumberPaths(group, complete, rules)).owners;
   hold("number", (key) => started.has(key));
+  // A code may hold many digits by right: a new one waits only until the person has left its field with it.
+  if (group === "identification") {
+    hold("number", (key, value) => {
+      const code = parseUnitKey(key)?.kind === "space" ? longCodeOf(value) : null;
+      return code !== null && code !== longCodeOf(page.stored.get(key)) && code !== gate.codesLeft.get(key);
+    });
+  }
   holdOnAProblem();
 
   const checked = Object.keys(going).length;

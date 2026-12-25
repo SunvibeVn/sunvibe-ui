@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { router } = vi.hoisted(() => ({ router: { push: vi.fn(), replace: vi.fn() } }));
@@ -6,8 +7,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import type { HomeSearch } from "../lib/home-search-state";
 
+import { chooseAsBrowser, openServerHtml } from "./early-choice.test-support";
 import { HomeSearchForm } from "./home-search-form";
 import { ONE_PROVINCE_AREAS, TWO_PROVINCE_AREAS, inHomePage } from "./home-search.test-support";
+import { HomeSortForm } from "./home-sort-form";
+import { HomeSummaryProvider } from "./home-summary-provider";
 
 // The home form (listing-search E07-S9 spec 3.2, 6.3; US-10 AC-4, BR-3, BR-12, BR-20; E07S9-D9, D11, D14): one labelled
 // form with the select "Khu vực", the select "Khoảng giá" and "Tìm kiếm", nothing else; the catalog's wards with their
@@ -134,5 +138,59 @@ describe("HomeSearchForm", () => {
     ]);
     expect(select.value).toBe("province:01");
     expect(rangeSelect().value).toBe("");
+  });
+
+  // The home page's two parts in their Suspense holes: the form, and the block whose status sentence renders the form
+  // again once the block is hydrated.
+  const page = (applied: HomeSearch) => () =>
+    inHomePage(
+      <>
+        <Suspense fallback={null}>
+          <HomeSearchForm areas={ONE_PROVINCE_AREAS} applied={applied} />
+        </Suspense>
+        <Suspense fallback={null}>
+          <HomeSummaryProvider summary="142 căn hộ. Trang 1 trên 8.">
+            <HomeSortForm applied={applied} disabled={false} />
+          </HomeSummaryProvider>
+        </Suspense>
+      </>,
+    );
+  const orderSelect = () => screen.getByRole("combobox", { name: "Sắp xếp:" }) as HTMLSelectElement;
+  const search = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" })));
+
+  it("homeSearchForm_choiceBeforeScripts_staysAndIsSearched", async () => {
+    const opened = openServerHtml(page(NOTHING));
+
+    chooseAsBrowser(areaSelect(), "ward:20194");
+    chooseAsBrowser(rangeSelect(), "range2");
+    await opened.hydrate();
+
+    // The choice stands and nothing is searched until "Tìm kiếm".
+    expect([areaSelect().value, rangeSelect().value]).toEqual(["ward:20194", "range2"]);
+    expect(router.push).not.toHaveBeenCalled();
+    await search();
+    expect(router.push.mock.calls).toEqual([["/?ward=20194&rent-from=5000000&rent-to=7999999", { scroll: false }]]);
+  });
+
+  it("homeSearchForm_boxAndOrderBeforeScripts_sortsAndBoxStays", async () => {
+    const opened = openServerHtml(page(NOTHING));
+
+    chooseAsBrowser(orderSelect(), "rent-desc");
+    chooseAsBrowser(rangeSelect(), "range2");
+    await opened.hydrate();
+
+    expect(router.push.mock.calls).toEqual([["/?sort=rent-desc", { scroll: false }]]);
+    expect(rangeSelect().value).toBe("range2");
+  });
+
+  it("homeSearchForm_noEarlyChoice_appliedValues", async () => {
+    const opened = openServerHtml(page({ area: { kind: "ward", code: "20194", provinceCode: "48" }, range: "range3", order: "latest", page: 1 }));
+
+    await opened.hydrate();
+
+    expect([areaSelect().value, rangeSelect().value]).toEqual(["ward:20194", "range3"]);
+    expect(router.push).not.toHaveBeenCalled();
+    // The browser restores no value here on Back or a reload: the address says the search.
+    expect(form().getAttribute("autocomplete")).toBe("off");
   });
 });

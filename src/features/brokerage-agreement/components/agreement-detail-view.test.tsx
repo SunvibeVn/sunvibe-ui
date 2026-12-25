@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
@@ -263,6 +263,21 @@ describe("AgreementDetailView, the owner's answer and a new draft (brokerage-agr
     expect(await screen.findByText("Version 2")).toBeTruthy();
     expect(getAgreement).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: en.BrokerageAgreement.newDraft.open })).toBeNull();
+  });
+
+  it("agreementDetailView_newDraftNotAllowed_focusOnTheSentence: once the page is read again, the sentence that a version is still pending takes the focus, not the title (SV-313)", async () => {
+    vi.mocked(getAgreement)
+      .mockResolvedValueOnce(answered({ ...DETAIL, status: "DRAFTING", dataVersion: 3, viewerIsAssignedSale: true, versions: [REJECTED] }))
+      .mockResolvedValueOnce(answered({ ...DETAIL, status: "AWAITING_CONFIRMATION", dataVersion: 5, viewerIsAssignedSale: true, versions: [REJECTED] }));
+    vi.mocked(openDraft).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "AGREEMENT_NEW_DRAFT_NOT_ALLOWED", fieldErrors: [] });
+    renderView();
+    const open = await screen.findByRole("button", { name: en.BrokerageAgreement.newDraft.open });
+    open.focus();
+    fireEvent.click(open);
+
+    const sentence = await screen.findByText(en.BrokerageAgreement.newDraft.pending);
+    await waitFor(() => expect(document.activeElement).toBe(sentence.closest('[tabindex="-1"]')));
+    expect(document.activeElement?.tagName).toBe("DIV");
   });
 
   it("agreementDetailView_answerLines_eachState: the deadline, a confirmation, a declined version without a reason and a lapse each read their line", async () => {

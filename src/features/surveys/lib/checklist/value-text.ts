@@ -81,12 +81,17 @@ export function valueText(field: string, value: unknown, t: OwnerLeadsTranslate)
     return key === null ? String(value ?? "") : t(key);
   }
   if (field === "rentalScope") return value ? t(`checklist.values.scope.${value as "WHOLE"}`) : t("checklist.values.scope.none");
-  if (field === "fit") return withNote(t, t(`checklist.values.fit.${v.assessment as "IN_SCOPE"}`), v.reason);
+  // A choice set back to its blank line, in a value that is started.
+  if (field === "fit") {
+    return withNote(t, t(v.assessment ? `checklist.values.fit.${v.assessment as "IN_SCOPE"}` : "checklist.states.UNKNOWN"), v.reason);
+  }
   if (PLAIN_TEXT.has(field)) return String(value ?? "");
   if (COUNTS.has(field)) return String(value ?? "");
   if (field === "area") return `${String(value ?? "")} m2`;
   if (field === "sharedBathroomUse") return t(`checklist.values.yesNo.${value as "YES"}`);
-  if (field === "actualAccess") return withNote(t, t(`checklist.values.extent.${v.extent as "ENTERED_ALL"}`), v.note);
+  if (field === "actualAccess") {
+    return withNote(t, t(v.extent ? `checklist.values.extent.${v.extent as "ENTERED_ALL"}` : "checklist.states.UNKNOWN"), v.note);
+  }
   if (field === "occupancy") return t(`checklist.values.occupancy.${value as "VACANT"}`);
   if (field === "availableFrom" || field === "expectedVacantFrom") return formatDate(String(value ?? ""));
   if (AREA_CHECKS.has(field)) {
@@ -115,7 +120,7 @@ export function valueText(field: string, value: unknown, t: OwnerLeadsTranslate)
     return t("checklist.values.months", { count: Number(value ?? 0) });
   }
   if (CHARGES.has(field)) {
-    const basis = t(`checklist.values.chargeBasis.${v.basis as "AMOUNT"}`);
+    const basis = t(v.basis ? `checklist.values.chargeBasis.${v.basis as "AMOUNT"}` : "checklist.states.UNCONFIRMED");
     const amount =
       v.basis === "AMOUNT"
         ? `${vnd((v.amount as Json | null)?.amount)} ${v.chargeUnit ? t(`checklist.values.chargeUnit.${v.chargeUnit as "PER_MONTH"}`) : ""}`.trim()
@@ -123,7 +128,9 @@ export function valueText(field: string, value: unknown, t: OwnerLeadsTranslate)
     return withNote(t, amount, v.note);
   }
   if (field === "otherFees" || field === "spaceFees") return feesText(value, t);
-  if (field === "pets") return withNote(t, t(`checklist.values.pets.${v.policy as "ALLOWED"}`), v.note);
+  if (field === "pets") {
+    return withNote(t, t(v.policy ? `checklist.values.pets.${v.policy as "ALLOWED"}` : "checklist.states.UNCONFIRMED"), v.note);
+  }
   return typeof value === "string" || typeof value === "number" ? String(value) : "";
 }
 

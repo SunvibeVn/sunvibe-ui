@@ -38,9 +38,6 @@ type NotSignedState = { outcome: NotSignedOutcome | null; round: number };
 
 const INITIAL: NotSignedState = { outcome: null, round: 0 };
 
-/** The server's bound on the reason, in UTF-16 units as the field counts them (spec section 4.2). */
-const REASON_MAX = 500;
-
 const REFUSAL_TEXT = {
   reload: "notSigned.errors.changed",
   notAssignee: "notSigned.errors.notAssignee",
@@ -50,9 +47,9 @@ const REFUSAL_TEXT = {
 /**
  * "Owner did not sign" (brokerage-agreement US-2 AC-3, S11-D5): what recording does, an optional private reason (BR-17),
  * then "Record" or "Keep it". It sends one request per click: a click while it runs sends nothing, and "Keep it" is
- * disabled meanwhile. The reason is checked by the server only: its refusal shows on the field. Every other refusal stays
- * in the dialog, read by its code (UF-8); a change made meanwhile offers "Reload". A 204 hands back, so the page reads the
- * agreement again and the assigned Sale may open a new draft.
+ * disabled meanwhile. A reason too long as sent, and the server's refusal of it, show on the field. Every other refusal
+ * stays in the dialog, read by its code (UF-8); a change made meanwhile offers "Reload". A 204 hands back, so the page
+ * reads the agreement again and the assigned Sale may open a new draft.
  */
 export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, onRecorded, onReload }: NotSignedDialogProps) {
   const t = useTranslations("BrokerageAgreement");
@@ -61,6 +58,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
 
   /** Set when "Record" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
   // The action reads nothing of a render: what it sends comes with the press (see `submit`).
@@ -86,12 +84,12 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
     dispatch({ input: { agreementId, versionNo, dataVersion, reasonText: reason }, onRecorded });
   };
 
-  // After a refusal the message takes the focus; the reason's own refusal stays on its field.
+  // After a refusal its message takes the focus; else the reason, whose error shows on its field.
   useEffect(() => {
     const { outcome } = state;
     if (state.round === 0 || outcome === null || outcome.kind === "recorded") return;
-    if (outcome.kind === "refused" && outcome.reason === "badReason") return;
-    messageRef.current?.focus();
+    if (messageRef.current !== null) messageRef.current.focus();
+    else formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
   const { outcome } = state;
@@ -99,11 +97,12 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
   const close = () => {
     if (!busy) onClose();
   };
-  const badReason = outcome?.kind === "refused" && outcome.reason === "badReason";
-  const reasonError = badReason ? t("notSigned.errors.badReason") : undefined;
+  let reasonError: string | undefined;
+  if (outcome?.kind === "refused" && outcome.reason === "badReason") reasonError = t("notSigned.errors.badReason");
+  if (outcome?.kind === "refused" && outcome.reason === "reasonTooLong") reasonError = t("stop.fieldErrors.note");
 
   let message: ReactNode = null;
-  if (outcome?.kind === "refused" && outcome.reason !== "badReason") {
+  if (outcome?.kind === "refused" && outcome.reason !== "badReason" && outcome.reason !== "reasonTooLong") {
     message = (
       <Alert tone="error">
         <p>{t(REFUSAL_TEXT[outcome.reason])}</p>
@@ -128,6 +127,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
   return (
     <Dialog open onClose={close} title={t("notSigned.title", { number: versionNo })}>
       <form
+        ref={formRef}
         action={submit}
         // The reason is controlled: the reset React makes after a form action would clear it on screen.
         onReset={(event) => event.preventDefault()}
@@ -145,9 +145,8 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
             id={reasonId}
             name="reason"
             rows={3}
-            maxLength={REASON_MAX}
             value={reason}
-            invalid={badReason}
+            invalid={reasonError !== undefined}
             aria-describedby={describedBy(reasonId, reasonError)}
             onChange={(event) => setReason(event.target.value)}
           />
