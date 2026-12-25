@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { instantToLocalInput } from "@/lib/format/vietnam-time";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
@@ -294,6 +295,23 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(decodeURIComponent(window.location.href)).not.toContain(REASON);
   });
 
+  it("requalifyDialog_savedAndItsButtonGone_theFocusGoesToTheTitleOfTheSurvey", async () => {
+    await openLead();
+    const opener = await screen.findByRole("button", { name: "Requalify" });
+    opener.focus();
+    await fillRequalify();
+    within(dialog()).getByRole("button", { name: en.OwnerLeads.survey.requalifyDialog.submit }).focus();
+    server.allowed = false;
+    await send();
+
+    await screen.findByText(en.OwnerLeads.survey.saved);
+    expect([screen.queryByRole("dialog"), screen.queryByRole("button", { name: "Requalify" })]).toEqual([null, null]);
+    expect(opener.isConnected).toBe(false);
+    const title = document.getElementById("survey-title");
+    expect(title).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
   it("requalifyDialog_browserClosesItWhileSaving_comesBack", async () => {
     await openLead();
     await fillRequalify();
@@ -324,6 +342,88 @@ const LEAD_FORMS = Object.keys({
   requirement: 0,
   checklistIntake: 0,
 } satisfies Record<Exclude<DraftKey["form"], "bulkAssignNote" | `checklist:${string}`>, 0>) as DraftKey["form"][];
+
+describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1 AC-5)", { timeout: 40_000 }, () => {
+  const t = en.OwnerLeads.survey;
+  const booking = () => screen.getByRole("dialog", { name: /^Book / });
+  const tick = () => within(booking()).getByRole<HTMLInputElement>("checkbox", { name: t.form.ownerConfirmed });
+  const accessNote = () => within(booking()).getByLabelText<HTMLTextAreaElement>(new RegExp(`^${t.form.accessNote}`));
+
+  it("bookDialog_openedAgain_theTickIsOff_andTheTextStays", async () => {
+    const noWards = async () => new Response("[]", { headers: { "Content-Type": "application/json" } });
+    server.override = (_method, path) => (path.endsWith("/wards") ? noWards() : null);
+    Object.assign(server, { allowed: false, block: { booking: { allowed: true, kind: "FIRST" } } });
+    const { unmount } = await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: t.book }));
+    fireEvent.change(accessNote(), { target: { value: "Ring the bell twice" } });
+    fireEvent.click(tick());
+    expect(tick().checked).toBe(true);
+    await press(booking(), t.form.close);
+    fireEvent.click(screen.getByRole("button", { name: t.book }));
+    expect([tick().checked, accessNote().value]).toEqual([false, "Ring the bell twice"]);
+
+    // The first visit was booked and made by someone else meanwhile: the owner's word was not for the second one.
+    fireEvent.click(tick());
+    await press(booking(), t.form.close);
+    unmount();
+    server.block = { booking: { allowed: true, kind: "RESURVEY" } };
+    await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: t.bookResurvey }));
+    expect([tick().checked, accessNote().value]).toEqual([false, "Ring the bell twice"]);
+  });
+
+  const FIRST = { booking: { allowed: true, kind: "FIRST" } };
+  /** Opens the dialog on `block`, ticks the box and saves: refused as stale, after `meanwhile`. */
+  async function saveAgainstAConflict(meanwhile: () => void, block: Record<string, unknown> = FIRST) {
+    const json = async (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", activities: [], duplicateCandidates: [] };
+    server.override = (method, path) => {
+      if (path.endsWith("/wards")) return json(200, []);
+      if (method === "POST" && path.endsWith("/survey-appointments")) {
+        meanwhile();
+        return json(409, { code: "CONCURRENT_MODIFICATION" });
+      }
+      return path.endsWith(`/owner-leads/${LEAD}`) ? json(200, lead) : null;
+    };
+    Object.assign(server, { allowed: false, block });
+    await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: block === FIRST ? t.book : t.bookResurvey }));
+    const reason = within(booking()).queryByLabelText(new RegExp(`^${t.form.resurveyReason}`));
+    if (reason !== null) fireEvent.change(reason, { target: { value: "The roof was repaired" } });
+    const start = instantToLocalInput(new Date(Date.now() + 86_400_000).toISOString());
+    fireEvent.change(within(booking()).getByLabelText(new RegExp(`^${t.form.start.replace(/[()]/g, "\\$&")}`)), { target: { value: start } });
+    fireEvent.click(tick());
+    await press(booking(), t.form.save);
+  }
+
+  it("bookDialog_backAfterAFailedReadOfTheSurvey_keepsItsTick", async () => {
+    await saveAgainstAConflict(() => (server.survey = 500));
+    await screen.findByText(t.loadFailed);
+    expect(screen.queryByRole("dialog", { name: /^Book / })).toBeNull();
+
+    server.survey = 200;
+    await press(screen.getByRole("region", { name: "Survey" }), en.OwnerLeads.errors.retry);
+    await screen.findByRole("dialog", { name: /^Book / });
+    // The same booking, never closed by the person: an unticked box here would book without the owner's word unseen.
+    expect(tick().checked).toBe(true);
+  });
+
+  const visit = (no: number) => ({ id: `01JE2EAPPT000000000000000${no}`, appointmentNo: no, kind: "FIRST", status: "VISITED", version: 2, startAt: "2026-12-01T02:00:00Z", durationMinutes: 60 });
+  const resurvey = (...appointments: ReturnType<typeof visit>[]) => ({ booking: { allowed: true, kind: "RESURVEY" }, appointments });
+
+  it.each([
+    ["theFirstVisitWasMade", FIRST, resurvey(visit(1))],
+    ["aReSurveyWasMade", resurvey(visit(1)), resurvey(visit(1), visit(2))],
+    ["theRequirementChanged", FIRST, { ...FIRST, intentCycle: 2 }],
+  ])("bookDialog_%sMeanwhile_theOwnersWordIsAskedForAgain", async (_case, before, after) => {
+    await saveAgainstAConflict(() => (server.block = after), before);
+    await waitFor(() => expect(tick().checked).toBe(false));
+    expect(within(booking()).getAllByRole("status").map((entry) => entry.textContent)).toContain(t.form.ownerConfirmedOtherVisit);
+    fireEvent.click(tick());
+    expect(tick().checked).toBe(true);
+    expect(booking().textContent).not.toContain(t.form.ownerConfirmedOtherVisit);
+  });
+});
 
 describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
   const OTHER_LEAD = "01JE2EHEAD0000000000000015";
@@ -579,7 +679,7 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect([shown("called twice"), page(), tabDrafts.get(ACTIVITY)]).toEqual([true, STAYS, "typed"]);
     });
 
-    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_changesNothing", async (status) => {
+    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_onlyDropsTheTypedText", async (status) => {
       const reason = JSON.stringify({ fields: { reason: REASON }, version: REVISION });
       tabDrafts.set(DRAFT, reason);
       await openWithTwoReads();
@@ -587,7 +687,8 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await answerRead(0, status);
       await answerRead(1, status);
       expect([page().forbidden, page().left]).toEqual([false, 0]);
-      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([reason, "typed"]);
+      // As on a page that shows: a 403 drops the reason of the requalification, a 404 all that was typed for the lead.
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, status === 403 ? "typed" : undefined]);
     });
 
     it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sOnceShownAgain_changesNothing", async (status) => {

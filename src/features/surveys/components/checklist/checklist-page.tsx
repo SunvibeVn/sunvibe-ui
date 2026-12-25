@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeftIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Tabs } from "@/components/ui/tabs";
+import { StickyNotice } from "@/components/layout/sticky-notice";
 import { SessionOutageNotice } from "@/features/auth/client";
 import { ReadFailureNotice, useFocusHandover } from "@/features/lead-shared/client";
 
@@ -183,11 +184,10 @@ export function ChecklistPage({ leadId, checklistId }: { leadId: string; checkli
       <ChecklistMediaScope>
         <LeaveGuard userId={controller.userId} leadId={controller.leadId} checklistId={checklistId} reviewTyped={hasReviewInput(reviewForm)} />
         <div className="space-y-4">
-          {/* Below the workspace bar, above the group navigation, under the menu drawer. */}
-          <div className="sticky top-16 z-[35] space-y-2 empty:hidden md:top-20">
+          <StickyNotice>
             <SessionOutageNotice />
             <AutosaveNotice />
-          </div>
+          </StickyNotice>
           {back}
           <ChecklistHeader titleRef={title} />
           {snapshot !== null ? (

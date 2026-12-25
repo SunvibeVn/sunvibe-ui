@@ -173,7 +173,7 @@ describe("a page that holds work only it has stays through an outage (SV-191)", 
   /** As the staff workspace renders it: the role gate inside the session gate. */
   const keptPage = (
     <RequireRole anyOf={["SALE"]}>
-      <SessionOutageNotice className="sticky" />
+      <SessionOutageNotice />
       <Page />
     </RequireRole>
   );

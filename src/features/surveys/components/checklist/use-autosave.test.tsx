@@ -1693,6 +1693,30 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(draftOf("dimensions")).toBeNull();
   });
 
+  it("answerLost_valuePutBack_theAnswerOfAnEarlierSaveOfAPageLeft_dropsNothing (SV-451)", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold", refusal(), "lost"];
+    await typeNote("A");
+    await wait(5_000);
+    // The page opened anew sends "A" once more: refused, and nothing is stored yet.
+    await mountAnew();
+    await wait(6_000);
+    expect(kept()).toBeNull();
+    await typeNote("B");
+    await wait(5_000);
+    expect(names()).toHaveLength(3);
+    expect(kept()?.group).toBe("dimensions");
+    await typeNote("");
+    // Now the server takes the first "A", which only the page that was left waits for.
+    await server.sent[0].end();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: null });
+    await wait(10_000);
+    expect(storedNote()).toBe("A");
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: null });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: A")).toBeTruthy();
+  });
+
   it("answerLost_sentTextTypedAgain_isStored", async () => {
     await open();
     server.replies = ["lost"];

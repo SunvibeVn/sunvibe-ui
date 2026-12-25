@@ -88,8 +88,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
   /**
-   * The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else
-   * are dropped.
+   * The user and lead the page is showing now; null while the route is hidden, after a 403 and after a 404. Answers for
+   * anything else are dropped.
    */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /**
@@ -108,22 +108,35 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     add: addToHistory,
   } = useLeadHistory(userId, leadId);
 
+  /**
+   * Drops what was typed and can no longer be sent (SV-158). A 404: everything typed for this lead, the checklist edits
+   * included. A 403: the reasons typed for a requalification. Any other answer drops nothing. A refusal does this also
+   * when the page no longer shows the lead, hidden by Next or after a 403; nothing else of it reaches the page then.
+   */
+  const forgetTyped = useCallback(
+    (error: LeadUiError) => {
+      if (userId === null) return;
+      const action = detailFailureAction(error);
+      if (action === "leave-to-list") forgetLeadDrafts(tabDrafts, { userId, leadId });
+      if (action === "forbidden") forgetRequalifications(tabDrafts, userId);
+    },
+    [userId, leadId],
+  );
+
   const leaveToList = useCallback(() => {
     if (userId === null) return;
+    live.current = null;
     // The lead is gone for this user (404, e.g. reassigned away): forget it and its survey block, so the route Next
     // keeps hidden (Activity) holds none of its data and never shows it again (survey-schedule BR-1, US-2 AC-3).
-    // Reads still on their way are dropped too, so none puts the data back after this.
-    newest.current += 1;
-    newestSurvey.current += 1;
+    // With `live` empty no read still on its way puts the data back after this; a refusal among them still drops text.
     setLoaded(null);
     setSurveyLoaded(null);
     forgetHistory();
-    // Everything typed for it goes too, the checklist edits included (SV-158): nothing of that can be sent any more.
-    forgetLeadDrafts(tabDrafts, { userId, leadId });
+    forgetTyped({ kind: "not-found" });
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, leadId, router, forgetHistory]);
+  }, [userId, router, forgetHistory, forgetTyped]);
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
@@ -137,10 +150,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
-      forgetRequalifications(tabDrafts, userId);
+      forgetTyped(error);
       setProblem({ userId, leadId, error });
     },
-    [userId, leadId, forgetHistory],
+    [userId, leadId, forgetHistory, forgetTyped],
   );
 
   const load = useCallback((): Promise<boolean> => {
@@ -148,9 +161,12 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     const mine = ++newest.current;
     return getLead(leadId, userId).then((result) => {
       const now = live.current;
-      if (mine !== newest.current || now === null || now.userId !== userId || now.leadId !== leadId) return false;
-
+      if (mine !== newest.current) return false;
       const error = toLeadUiError(result);
+      if (now === null || now.userId !== userId || now.leadId !== leadId) {
+        if (error !== null) forgetTyped(error);
+        return false;
+      }
       if (error === null && result.ok) {
         setLoaded({ userId, leadId, lead: result.data, readAt: Date.now() });
         setProblem(null);
@@ -173,7 +189,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       }
       return false;
     });
-  }, [userId, leadId, leaveToList, showForbidden]);
+  }, [userId, leadId, leaveToList, showForbidden, forgetTyped]);
 
   /**
    * Reads the survey block (spec 6.1). A 404 leaves for the list and a 403 shows the forbidden notice, like the detail
@@ -185,8 +201,12 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     const mine = ++newestSurvey.current;
     return getLeadSurvey(leadId, userId).then((result) => {
       const now = live.current;
-      if (mine !== newestSurvey.current || now === null || now.userId !== userId || now.leadId !== leadId) return;
+      if (mine !== newestSurvey.current) return;
       const error = toSurveyUiError(result);
+      if (now === null || now.userId !== userId || now.leadId !== leadId) {
+        if (error?.kind === "not-found" || error?.kind === "forbidden") forgetTyped({ kind: error.kind });
+        return;
+      }
       if (error === null && result.ok) {
         setSurveyLoaded({ userId, leadId, survey: { state: "ready", block: result.data ?? {} } });
         return;
@@ -200,7 +220,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
         setSurveyLoaded({ userId, leadId, survey: { state: "error", error: failure } });
       }
     });
-  }, [userId, leadId, leaveToList, showForbidden]);
+  }, [userId, leadId, leaveToList, showForbidden, forgetTyped]);
 
   const reloadSurvey = useCallback((): Promise<void> => {
     setSurveyLoaded((prev) =>
@@ -218,10 +238,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       read.then((error) => {
         if (error === null || userId === null) return;
         const action = detailFailureAction(error);
-        if (action === "leave-to-list") leaveToList();
+        if (live.current === null) forgetTyped(error);
+        else if (action === "leave-to-list") leaveToList();
         else if (action === "forbidden") showForbidden(error);
       }),
-    [userId, leaveToList, showForbidden],
+    [userId, leaveToList, showForbidden, forgetTyped],
   );
 
   /**
@@ -248,8 +269,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a lead reassigned meanwhile never shows its contact or appointment again while the new read runs (BR-1).
+  // Here, not in the effect above alone: that one ends later, and a 404 in between would leave for the list from the page
+  // the person has just opened.
   useLayoutEffect(
     () => () => {
+      live.current = null;
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();

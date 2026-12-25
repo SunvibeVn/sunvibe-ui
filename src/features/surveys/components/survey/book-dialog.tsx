@@ -10,8 +10,8 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { formatDateTime, localInputToInstant } from "@/lib/format/vietnam-time";
 
-import { type Place, placeDiffersFromLead } from "../../lib/survey/appointment-view";
-import { type BookingField, toBookBody, validateBooking } from "../../lib/survey/booking-form";
+import { type Place, placeDiffersFromLead, visitToBook } from "../../lib/survey/appointment-view";
+import { type BookingField, type OwnerTick, toBookBody, validateBooking } from "../../lib/survey/booking-form";
 import {
   ACCESS_NOTE_MAX,
   CONTACT_MAX,
@@ -55,6 +55,8 @@ const BOX = "h-4 w-4 accent-violet-600";
 type BookDialogProps = {
   kind: AppointmentKind;
   leadPlace: Place;
+  /** "Owner confirmed" and its setter: held by the section, as a failed read takes this dialog away for a while. */
+  tick: readonly [OwnerTick, (tick: OwnerTick) => void];
   onClose(): void;
   /** Saved: the section closes the dialog and shows the answer's overlaps. */
   onSaved(result: SurveyCommandResult): void;
@@ -64,12 +66,15 @@ type BookDialogProps = {
  * "Book survey" / "Book re-survey" (spec 6.2, US-1, US-3 AC-2): the start in Vietnam time, the duration, the meeting
  * place prefilled from the lead, a reason when it differs, access note and on-site contact with the reminder, "Owner
  * confirmed" (unticked) and, for a re-survey, its reason. The overlap pre-check warns before saving; a summary shows
- * what will be saved. Every field stays in the tab's draft until it is saved.
+ * what will be saved. Every field but "Owner confirmed" stays in the tab's draft until it is saved.
  */
-export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProps) {
+export function BookDialog({ kind, leadPlace, tick, onClose, onSaved }: BookDialogProps) {
   const t = useTranslations("OwnerLeads");
-  const { userId, leadId, lead, version } = useSurveyPanel();
-  const { form, confirmAgain, set, confirm, clear } = useBookingDraft({ userId, leadId }, leadPlace, lead.assignedUserId ?? "");
+  const { userId, leadId, lead, version, survey } = useSurveyPanel();
+  const visit = visitToBook(survey.state === "ready" ? survey.block : null);
+  const booking = useBookingDraft({ userId, leadId }, leadPlace, lead.assignedUserId ?? "", visit, tick);
+  const { form, set, confirm, clear } = booking;
+  const confirmAgain = booking.confirmAgain === null ? undefined : t(booking.confirmAgain);
 
   const { state, dispatch, pending } = useSurveyCommand<BookingField>({
     fields: FIELDS,
@@ -120,8 +125,8 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
       }
     >
       <form id={formId} action={dispatch} noValidate className="space-y-4">
-        {state.message === null && confirmAgain && <Alert tone="warning">{t("survey.form.ownerConfirmedAgain")}</Alert>}
-        {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain ? t("survey.form.ownerConfirmedAgain") : undefined} />}
+        {state.message === null && confirmAgain !== undefined && <Alert tone="warning">{confirmAgain}</Alert>}
+        {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
             <SurveyTextField
@@ -227,7 +232,7 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
                 type="checkbox"
                 className={BOX}
                 checked={form.ownerConfirmed}
-                aria-describedby={confirmAgain ? ids.confirmAgain : undefined}
+                aria-describedby={confirmAgain === undefined ? undefined : ids.confirmAgain}
                 onChange={(event) => confirm(event.target.checked)}
               />
               {t("survey.form.ownerConfirmed")}
@@ -235,7 +240,7 @@ export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProp
             <div>
               <p className="text-xs text-slate-500">{t("survey.form.ownerConfirmedHint")}</p>
               <p id={ids.confirmAgain} role="status" className="text-sm font-medium text-warning not-empty:mt-1">
-                {confirmAgain ? t("survey.form.ownerConfirmedAgain") : ""}
+                {confirmAgain ?? ""}
               </p>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
@@ -364,6 +365,31 @@ describe("AgreementDetailView, the signed agreement (brokerage-agreement E05-S11
     expect(within(region).getByRole("button", { name: n.open })).toBeTruthy();
     expect(getAgreement).toHaveBeenCalledTimes(1);
     for (const call of [listAgreements, recordPaper, recordNotSigned]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("detailView_hiddenWithTheRecordDialogOpen_nothingTypedStays: a page that Next hides while the dialog is open shows again without it, reads the agreement again, and opens it empty (SV-366)", async () => {
+    vi.mocked(getAgreement).mockResolvedValue(answered(AWAITING_RECORD));
+    const page = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <Activity mode={mode}>
+          <AgreementDetailView agreementId={AGREEMENT_ID} />
+        </Activity>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(page("visible"));
+    fireEvent.click(await screen.findByRole("button", { name: p.open }));
+    const number = () => within(screen.getByRole("dialog", { name: p.dialogTitle })).getByLabelText(p.number) as HTMLInputElement;
+    fireEvent.change(number(), { target: { value: "HDMG-E2E/001" } });
+    expect(number().value).toBe("HDMG-E2E/001");
+
+    rerender(page("hidden"));
+    rerender(page("visible"));
+    const open = await screen.findByRole("button", { name: p.open });
+    expect(getAgreement).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(open);
+    expect(number().value).toBe("");
+    expect(recordPaper).not.toHaveBeenCalled();
   });
 
   it("detailView_noVersionAwaitsRecord_callCountsUnchanged: without the recording statement, for a reader who is not the assignee, and on a draft, no region and the one read of today", async () => {

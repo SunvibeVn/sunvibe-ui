@@ -89,9 +89,9 @@ function tryByItself(): () => void {
  * restores nor ends the session), instead of the block that replaces it (SV-191). This notice then says so in the page,
  * with the block's own texts and buttons; signed in, it shows nothing.
  * While it is on screen the session is also tried again without a press (`tryByItself`).
- * A session that is over still takes the page away. `className` places the notice.
+ * A session that is over still takes the page away. The page places the notice (`StickyNotice`).
  */
-export function SessionOutageNotice({ className = "" }: { className?: string }) {
+export function SessionOutageNotice() {
   const page = useContext(KeepPageContext);
   if (page === null) throw new Error("SessionOutageNotice must be used inside RequireSession");
   const { keep, texts } = page;
@@ -113,7 +113,7 @@ export function SessionOutageNotice({ className = "" }: { className?: string }) 
   const retrying = chosen && snapshot.status === "restoring";
   const waitSeconds = rateLimitSeconds(snapshot);
   return (
-    <div className={`space-y-2 rounded-card border border-line bg-surface p-3 shadow-md ${className}`}>
+    <div className="space-y-2 rounded-card border border-line bg-surface p-3 shadow-md">
       <Alert tone="error" title={texts.unavailableTitle}>
         <p>{texts.unavailableBody}</p>
         {waitSeconds !== null && <p className="mt-1">{fillSeconds(texts.rateLimited, waitSeconds)}</p>}

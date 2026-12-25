@@ -238,8 +238,8 @@ describe("design tokens: the document equals the CSS (spec 4.11)", () => {
   it("designTokens_workspaceBarsReserveScrollPadding", () => {
     // SV-422. After the public rule, whose header a route left behind may still hold: on equal weight the later one wins.
     const text = css();
-    const bar = text.search(/html\[data-workspace-bar\]\s*\{\s*scroll-padding-top:\s*4\.5rem;?\s*\}/);
-    const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*9rem;?\s*\}\s*\}/);
+    const bar = text.search(/html\[data-workspace-bar\]\s*\{\s*scroll-padding-top:\s*max\(4\.5rem, var\(--notice-end, 0px\)\);?\s*\}/);
+    const groups = text.search(/@media \(width < 48rem\)\s*\{\s*html\[data-checklist-groups\]\s*\{\s*scroll-padding-top:\s*max\(9rem, var\(--notice-end, 0px\)\);?\s*\}\s*\}/);
     expect(bar).toBeGreaterThan(text.indexOf("html:has([data-site-header])"));
     expect(groups).toBeGreaterThan(bar);
     // A very low window reserves next to nothing, on equal weight again: after all of them.
