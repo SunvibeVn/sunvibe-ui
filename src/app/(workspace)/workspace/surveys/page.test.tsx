@@ -58,7 +58,8 @@ describe("The survey list when its tab is shown again after the token ran out (S
 
     Object.assign(server, { session: "down", tokenValid: false });
     await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-    await screen.findByText(outage);
+    const notice = await screen.findByText(outage);
+    expect(notice.closest("[data-notice-strip]")).not.toBeNull();
     expect(screen.getByText("You have no scheduled surveys.")).toBeTruthy();
 
     server.session = "ok";

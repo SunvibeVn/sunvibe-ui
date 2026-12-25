@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StickyNotice } from "./sticky-notice";
 
 // jsdom lays nothing out: the height of the strip and the place of the field are given here. What the browser does with
-// the padding is not tested here.
+// the padding is walked in e2e/workspace/survey-checklist.spec.ts.
+const TOP = 64;
 const layout = { strip: 0, field: { top: 0, bottom: 0 } };
 let resized: () => void = () => undefined;
 class Observer {
@@ -17,27 +18,31 @@ class Observer {
 }
 const scrolled = vi.fn();
 const end = () => document.documentElement.style.getPropertyValue("--notice-end");
-/** The strip is `height` px high from now on. */
-const grow = (height: number) => {
-  layout.strip = height;
+const strip = () => document.querySelector("[data-notice-strip]") as HTMLElement;
+const field = () => document.querySelector("textarea") as HTMLElement;
+/** The strip is `height` px high from now on, with the field in use at `at`. */
+const grow = (height: number, at = layout.field) => {
+  Object.assign(layout, { strip: height, field: at });
+  strip().style.top = `${TOP}px`;
   act(() => resized());
 };
-const page = (mode: "visible" | "hidden", notice: ReactNode = <p>No connection</p>) => (
+const page = (mode: "visible" | "hidden", around: (field: ReactNode) => ReactNode = (inner) => inner) => (
   <Activity mode={mode}>
-    <StickyNotice>
-      {notice}
-      <button type="button">Try again</button>
-    </StickyNotice>
-    <textarea aria-label="Note" />
+    <main>
+      <StickyNotice>
+        <button type="button">Try again</button>
+      </StickyNotice>
+      {around(<textarea aria-label="Note" />)}
+    </main>
   </Activity>
 );
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", Observer);
+  vi.stubGlobal("innerHeight", 844);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => layout.strip);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
-    const { top, bottom } = this.tagName === "TEXTAREA" ? layout.field : { top: 64, bottom: 64 + layout.strip };
-    return { top, bottom } as DOMRect;
+    return (this.tagName === "TEXTAREA" ? layout.field : { top: TOP, bottom: TOP + layout.strip }) as DOMRect;
   });
   Element.prototype.scrollIntoView = scrolled;
   scrolled.mockClear();
@@ -51,8 +56,6 @@ afterEach(() => {
 describe("StickyNotice (SV-422)", () => {
   it("stickyNotice_whileItShowsSomething_thePageKeepsItsHeightFree", () => {
     const { rerender, unmount } = render(page("visible"));
-    // The strip sticks 64 px from the top on a phone.
-    (document.querySelector(".sticky") as HTMLElement).style.top = "64px";
     grow(100);
     expect(end()).toBe("172px");
     grow(140);
@@ -64,31 +67,74 @@ describe("StickyNotice (SV-422)", () => {
     expect(end()).toBe("");
     act(() => rerender(page("visible")));
     grow(100);
+    expect(end()).toBe("172px");
     unmount();
     expect(end()).toBe("");
+  });
+
+  it("stickyNotice_moreThanHalfOfTheWindow_scrollsWithThePage", () => {
+    render(page("visible"));
+    act(() => field().focus());
+    grow(400, { top: 90, bottom: 130 });
+    expect([strip().style.position, end(), scrolled.mock.calls.length]).toEqual(["static", "", 0]);
+    // The window grows, the strip does not: its own size tells nothing.
+    vi.stubGlobal("innerHeight", 1200);
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect([strip().style.position, end()]).toEqual(["", "472px"]);
   });
 
   it.each([
     ["under the strip", { top: 90, bottom: 130 }, 1],
     ["partly under it", { top: 150, bottom: 300 }, 1],
     ["below it", { top: 164, bottom: 200 }, 0],
+    ["scrolled partly away before", { top: -100, bottom: 100 }, 0],
     ["scrolled away above it", { top: -80, bottom: -20 }, 0],
-  ])("stickyNotice_comesWhileAFieldHasTheFocus: %s", (_where, field, times) => {
+  ])("stickyNotice_comesWhileAFieldHasTheFocus: %s", (_where, at, times) => {
     render(page("visible"));
-    act(() => document.querySelector("textarea")?.focus());
-    layout.field = field;
-    grow(100);
+    act(() => field().focus());
+    grow(100, at);
     expect(scrolled).toHaveBeenCalledTimes(times);
     if (times === 1) {
       expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
-      expect(scrolled.mock.contexts[0]).toBe(document.querySelector("textarea"));
+      expect(scrolled.mock.contexts[0]).toBe(field());
     }
   });
 
-  it("stickyNotice_itsOwnButtonOrNothingHasTheFocus_nothingMoves", () => {
+  it.each([
+    ["grows over a field that was clear of it", 140, { top: 170, bottom: 210 }, 1],
+    ["grows, the field scrolled partly under it before", 140, { top: 120, bottom: 320 }, 0],
+    ["shrinks", 60, { top: 100, bottom: 140 }, 0],
+    ["changes its width only", 100, { top: 100, bottom: 140 }, 0],
+  ])("stickyNotice_onScreen_%s", (_change, height, at, times) => {
     render(page("visible"));
-    grow(100);
-    act(() => document.querySelector("button")?.focus());
+    act(() => field().focus());
+    grow(100, { top: 300, bottom: 340 });
+    grow(height, at);
+    expect(scrolled).toHaveBeenCalledTimes(times);
+  });
+
+  it.each([
+    ["a dialog", (inner: ReactNode) => <dialog open>{inner}</dialog>],
+    ["a part that sticks itself", (inner: ReactNode) => <nav className="sticky">{inner}</nav>],
+  ])("stickyNotice_theFocusIsIn_%s_nothingMoves", (_part, around) => {
+    render(page("visible", around));
+    act(() => field().focus());
+    grow(100, { top: 90, bottom: 130 });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("stickyNotice_theFocusIsOnItsOwnButtonOrBesideTheMainArea_nothingMoves", () => {
+    render(
+      <>
+        <aside>
+          <textarea aria-label="Menu" />
+        </aside>
+        {page("visible", () => null)}
+      </>,
+    );
+    act(() => field().focus());
+    grow(100, { top: 90, bottom: 130 });
+    act(() => strip().querySelector("button")?.focus());
     grow(140);
     expect(scrolled).not.toHaveBeenCalled();
   });
