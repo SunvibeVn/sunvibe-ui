@@ -247,9 +247,12 @@ function createSaver() {
     return save === null || !commands ? null : () => commands.send(save);
   };
 
-  /** Edits that say nothing else than the stored content are none; true when the group had only such. */
+  /**
+   * Edits that say nothing else than the stored content are none; true when the group had only such. Not while a save of
+   * the group has no answer: nobody knows then what is stored, and a value put back is an edit against it (SV-451).
+   */
   function dropIfStored(group: ChecklistGroupPath, view: ChecklistView): boolean {
-    if (page?.key == null || !isOnVersionOf(view, group)) return false;
+    if (page?.key == null || !isOnVersionOf(view, group) || page.commands.kept()?.group === group) return false;
     const { save, held } = planOf(group, view, true);
     if (save !== null || held !== null) return false;
     tabDrafts.clear(checklistDraftKey({ ...page.key, group }));
