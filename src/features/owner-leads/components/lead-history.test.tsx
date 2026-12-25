@@ -790,6 +790,24 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(router.replace).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["the lead", { lead: 403 }, "leadGate"],
+    ["the survey block", { surveyStatus: 403 }, "surveyGate"],
+  ] as const)("drops the reasons typed for other leads when a 403 of %s follows the 404 that left for the list", async (_name, refused, gate) => {
+    const otherReason = { ...REQUALIFY, leadId: "L-other" };
+    let letGo = (): void => undefined;
+    Object.assign(server, { refuse: 404, ...refused, [gate]: new Promise<void>((resolve) => (letGo = resolve)) });
+    tabDrafts.set(otherReason, "typed");
+    render(page());
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(tabDrafts.get(otherReason)).toBe("typed");
+    await act(async () => letGo());
+    await settle();
+    expect(tabDrafts.get(otherReason)).toBeUndefined();
+    expect(line(en.Session.forbiddenNotice)).toBeNull();
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the text typed when the page is shown again and reads the lead before an old refusal arrives", async () => {
     server.history = entries(60);
     const { rerender } = await openLead();
@@ -808,6 +826,43 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     expect(typed()).toEqual(expect.arrayContaining([NOTE, OTHER_LEAD]));
     expect(router.replace).not.toHaveBeenCalled();
     expect(rows()).toHaveLength(50);
+  });
+
+  it("keeps the text typed after coming back when an old refusal arrives while the page is hidden once more", async () => {
+    server.history = entries(60);
+    const { rerender } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 404;
+    const release = hold();
+    await showOlder();
+    await act(async () => rerender(page("hidden")));
+    Object.assign(server, { refuse: null, gate: null });
+    await act(async () => rerender(page("visible")));
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await release();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text typed when a newer read and then an older refusal arrive while the page is hidden", async () => {
+    server.refuse = 403;
+    const releaseOlder = hold();
+    const { rerender } = await openLead();
+    server.refuse = null;
+    const releaseNewer = hold();
+    await typeEntry("saved early");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.history.save })));
+    await settle();
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await releaseNewer();
+    await settle();
+    await releaseOlder();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
   });
 
   it("keeps the text typed when a refusal arrives while the page is hidden after a newer read has succeeded", async () => {
