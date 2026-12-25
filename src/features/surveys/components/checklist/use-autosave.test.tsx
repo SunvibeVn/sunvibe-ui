@@ -1709,10 +1709,10 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     await typeNote("");
     // Now the server takes the first "A", which only the page that was left waits for.
     await server.sent[0].end();
-    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "" });
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: null });
     await wait(10_000);
     expect(storedNote()).toBe("A");
-    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "" });
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: null });
     expect(conflictOf(3)).toBe(true);
     expect(region(3).getByText("Saved now: A")).toBeTruthy();
   });
