@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
 import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
+import { instantToLocalInput } from "@/lib/format/vietnam-time";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
@@ -352,6 +353,50 @@ describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1
     await openLead();
     fireEvent.click(await screen.findByRole("button", { name: t.bookResurvey }));
     expect([tick().checked, accessNote().value]).toEqual([false, "Ring the bell twice"]);
+  });
+
+  /** Opens the dialog on a first survey, ticks the box and saves: refused as stale, after `meanwhile`. */
+  async function saveAgainstAConflict(meanwhile: () => void) {
+    const json = async (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", activities: [], duplicateCandidates: [] };
+    server.override = (method, path) => {
+      if (path.endsWith("/wards")) return json(200, []);
+      if (method === "POST" && path.endsWith("/survey-appointments")) {
+        meanwhile();
+        return json(409, { code: "CONCURRENT_MODIFICATION" });
+      }
+      return path.endsWith(`/owner-leads/${LEAD}`) ? json(200, lead) : null;
+    };
+    Object.assign(server, { allowed: false, block: { booking: { allowed: true, kind: "FIRST" } } });
+    await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: t.book }));
+    const start = instantToLocalInput(new Date(Date.now() + 86_400_000).toISOString());
+    fireEvent.change(within(booking()).getByLabelText(new RegExp(`^${t.form.start.replace(/[()]/g, "\\$&")}`)), { target: { value: start } });
+    fireEvent.click(tick());
+    await press(booking(), t.form.save);
+  }
+
+  it("bookDialog_backAfterAFailedReadOfTheSurvey_keepsItsTick", async () => {
+    await saveAgainstAConflict(() => (server.survey = 500));
+    await screen.findByText(t.loadFailed);
+    expect(screen.queryByRole("dialog", { name: /^Book / })).toBeNull();
+
+    server.survey = 200;
+    await press(screen.getByRole("region", { name: "Survey" }), en.OwnerLeads.errors.retry);
+    await screen.findByRole("dialog", { name: /^Book / });
+    // The same booking, never closed by the person: an unticked box here would book without the owner's word unseen.
+    expect(tick().checked).toBe(true);
+  });
+
+  it("bookDialog_theVisitWasMadeMeanwhile_theOwnersWordIsAskedForAgain", async () => {
+    const visited = { id: "01JE2EAPPT0000000000000001", appointmentNo: 1, kind: "FIRST", status: "VISITED", version: 2, startAt: "2026-12-01T02:00:00Z", durationMinutes: 60 };
+    await saveAgainstAConflict(() => (server.block = { booking: { allowed: true, kind: "RESURVEY" }, appointments: [visited] }));
+    await waitFor(() => expect(booking().textContent).toContain(t.bookDialog.titleResurvey));
+    expect(tick().checked).toBe(false);
+    expect(within(booking()).getAllByRole("status").map((entry) => entry.textContent)).toContain(t.form.ownerConfirmedNextVisit);
+    fireEvent.click(tick());
+    expect(tick().checked).toBe(true);
+    expect(booking().textContent).not.toContain(t.form.ownerConfirmedNextVisit);
   });
 });
 

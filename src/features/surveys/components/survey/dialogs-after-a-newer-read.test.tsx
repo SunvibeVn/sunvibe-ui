@@ -130,6 +130,7 @@ describe("the booking dialog after a newer read", () => {
   it("bookDialog_tickedAndTakenBack_leavesNoDraft", async () => {
     await open(<BookDialog kind="FIRST" leadPlace={{ addressText: "1 Le Loi", wardCode: "", latitude: null, longitude: null }} {...done} />);
     fireEvent.click(box());
+    expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
     fireEvent.click(box());
     expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
   });

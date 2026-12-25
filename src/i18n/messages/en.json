@@ -551,6 +551,7 @@
         "ownerConfirmed": "Owner confirmed",
         "ownerConfirmedHint": "Tick only when the owner has agreed to this time.",
         "ownerConfirmedAgain": "The surveyor changed. Tick \"Owner confirmed\" again only if the owner has agreed to a visit by the new surveyor.",
+        "ownerConfirmedNextVisit": "A visit was made meanwhile. Tick \"Owner confirmed\" again only if the owner has agreed to this next visit.",
         "confirmationNote": "Confirmation note",
         "resurveyReason": "Re-survey reason",
         "reason": "Reason for the change",
