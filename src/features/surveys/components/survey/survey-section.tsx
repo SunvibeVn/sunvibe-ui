@@ -17,6 +17,7 @@ import {
   resumesToQualified,
   scheduledAppointment,
 } from "../../lib/survey/appointment-view";
+import { UNTICKED } from "../../lib/survey/booking-form";
 import { REQUALIFY_DEFAULTS, type RequalifyTarget, requalifyTarget } from "../../lib/survey/requalify-form";
 import type { SurveyCommandResult, SurveyOverlap } from "../../types";
 
@@ -59,6 +60,8 @@ export function SurveySection() {
   const [open, setOpen] = useState<OpenDialog>(null);
   /** The last save: "Saved." and the overlaps of its answer (A-10), until the next action. */
   const [saved, setSaved] = useState<{ overlaps: NonNullable<SurveyOverlap>[] } | null>(null);
+  /** "Owner confirmed" of the open booking: off whenever the person opens the dialog, kept while a read redraws it. */
+  const tick = useState(UNTICKED);
   const titleRef = useRef<HTMLHeadingElement>(null);
   /** Counts the dialogs that closed with their opener gone (a requalification refused after a reload). */
   const [titleAsked, askTitleFocus] = useReducer((count: number) => count + 1, 0);
@@ -91,6 +94,7 @@ export function SurveySection() {
   }, [saved, gone, titleAsked]);
   const start = (next: Exclude<OpenDialog, null>) => {
     setSaved(null);
+    tick[1](UNTICKED);
     setOpen(next);
   };
   const requalify = survey.state === "ready" ? requalifyTarget(survey.block) : null;
@@ -191,7 +195,7 @@ export function SurveySection() {
         <AppointmentHistory appointments={earlier} resumptions={block.resumptions ?? NO_ITEMS} />
         <RequirementChanges changes={changes} />
 
-        {open?.dialog === "book" && <BookDialog kind={kind} leadPlace={leadPlace} onClose={close} onSaved={done} />}
+        {open?.dialog === "book" && <BookDialog kind={kind} leadPlace={leadPlace} tick={tick} onClose={close} onSaved={done} />}
         {open?.dialog === "resume" && <ResumeDialog toQualified={toQualified} onClose={close} onSaved={() => done()} />}
         {target !== null && opened?.dialog === "edit" && (
           <ChangeDialog appointment={target} onClose={close} onSaved={() => done()} />

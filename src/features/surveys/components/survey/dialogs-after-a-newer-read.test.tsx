@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { type ReactNode, useCallback, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useState } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
@@ -13,9 +13,10 @@ vi.mock("../../services/surveys-api", async (importOriginal) => ({
   checkOverlaps: vi.fn(async () => ({ ok: false, kind: "network" })),
 }));
 
+import { UNTICKED } from "../../lib/survey/booking-form";
 import { bookSurvey } from "../../services/surveys-api";
 
-import { BookDialog } from "./book-dialog";
+import { BookDialog as TickedBookDialog } from "./book-dialog";
 import { SurveyCallsProvider } from "./survey-calls-context";
 import { type SurveyPanelController, SurveyPanelProvider } from "./survey-panel-context";
 
@@ -59,10 +60,14 @@ async function open(dialog: ReactNode) {
   await act(async () => undefined);
   return (newer: ReactNode, panel = PANEL) => act(async () => rerender(page(newer, panel)));
 }
+/** The dialog with its tick, which the survey section holds on the page. */
+function BookDialog(props: Omit<ComponentProps<typeof TickedBookDialog>, "tick">) {
+  return <TickedBookDialog {...props} tick={useState(UNTICKED)} />;
+}
 const choice = (label: string) => screen.getByLabelText(new RegExp(`^${label}`), { selector: "select" }) as HTMLSelectElement;
 const box = () => screen.getByRole("checkbox") as HTMLInputElement;
-/** Why a tick was taken off: in the page before it has text, so that a screen reader reads the text out. */
-const note = () => document.querySelector('p[role="status"]');
+/** Why a tick was taken off: in the page before it has text, so that a screen reader reads the text out. The overlap check has a line of its own, above it. */
+const note = () => [...document.querySelectorAll('p[role="status"]')].at(-1);
 const why = () => note()?.textContent ?? "";
 const pick = (label: string, value: string) => fireEvent.change(choice(label), { target: { value } });
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));

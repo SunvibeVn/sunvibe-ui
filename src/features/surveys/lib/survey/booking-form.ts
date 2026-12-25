@@ -70,14 +70,15 @@ export function bookingDefaults(leadPlace: Place): BookingForm {
   };
 }
 
-/** The booking with its tick. `confirmedSurveyor`: the surveyor (user id) "Owner confirmed" was ticked for. */
-export type TickedBooking = BookingForm & { confirmedSurveyor: string };
+/** "Owner confirmed" of one booking, with what it was ticked for: the surveyor (user id) and the visits made before. */
+export type OwnerTick = { ownerConfirmed: boolean; confirmedSurveyor: string; visitsBefore: number };
+export const UNTICKED: OwnerTick = { ownerConfirmed: false, confirmedSurveyor: "", visitsBefore: 0 };
 
 /**
  * The form as it stands now. The owner agreed to a visit by one surveyor (US-1 AC-5): once the lead has another one,
  * "Owner confirmed" is off, until it is ticked again or the lead is back with the surveyor it was ticked for.
  */
-export function standingBooking(booking: TickedBooking, surveyorId: string): BookingForm {
+export function standingBooking(booking: BookingForm & Pick<OwnerTick, "confirmedSurveyor">, surveyorId: string): BookingForm {
   return { ...booking, ownerConfirmed: booking.ownerConfirmed && booking.confirmedSurveyor === surveyorId };
 }
 
