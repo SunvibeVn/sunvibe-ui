@@ -678,6 +678,8 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       // Both reads of the page answered and are on screen; the marks have not.
       expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
       await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
+      // Each check is confirmed again (SV-485), so only the marks are left to wait for.
+      for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
       expect(submit().disabled).toBe(true);
       expect(handlingBox()).toBeNull();
 
