@@ -624,6 +624,20 @@ describe("a page that stays tries the session again by itself (survey-checklist 
     expect(wait()).toBeNull();
   });
 
+  it("outageNotice_named429_isNotSaidInTheNextOutage (SV-479)", async () => {
+    await outage(refused(429, { retryAfterSeconds: 60 }));
+    api.refreshUnlocked.mockResolvedValue(signedInAs("u1"));
+    await passes(60_000);
+    expect(status()).toBe("signed-in");
+    await refreshAnswers(refused(503));
+    expect(status()).toBe("unavailable");
+    api.refreshUnlocked.mockReturnValueOnce(new Promise(() => undefined));
+    await online();
+    await passes(30_000);
+    expect(status()).toBe("restoring");
+    expect(screen.queryByText(/Please wait/)).toBeNull();
+  });
+
   it("outageNotice_named429_aPressTakesTheWaitAway (SV-479)", async () => {
     await outage(refused(429, { retryAfterSeconds: 60 }));
     api.refreshUnlocked.mockReturnValueOnce(new Promise(() => undefined));

@@ -952,6 +952,10 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
       await wait(60_000);
       expect(codeSent()).toBe(false);
       isHeld();
+      // The save went again by itself and was answered: nothing says "not saved yet" any more (SV-479).
+      expect(storedNote()).toBe("Two rooms");
+      expect(screen.queryByText("Not saved yet. We keep trying while this page is on screen.")).toBeNull();
+      expect(document.activeElement).toBe(code());
     });
   });
 

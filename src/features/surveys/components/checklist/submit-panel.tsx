@@ -42,11 +42,13 @@ export function SubmitPanel() {
   useSessionReturn(() => setFailure((prev) => (prev?.texts.includes("checklist.panel.notSavedSession") ? null : prev)));
   const failureRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   // "Not saved yet" is true until every save has its answer; the page asks for them by itself (SV-479).
   const unanswered = Object.values(autosave.groups).some(({ state }) => state === "network" || state === "sending" || state === "session");
   const forgetNetwork = useEffectEvent(() => {
     if (failure?.texts.includes("checklist.panel.notSavedNetwork") !== true) return;
-    if (failureRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
+    // Without a scroll: nobody pressed anything (AS-4). The answer may have taken the button away.
+    if (failureRef.current?.contains(document.activeElement)) (buttonRef.current ?? titleRef.current)?.focus({ preventScroll: true });
     setFailure(null);
   });
   const waited = useRef(unanswered);
@@ -87,7 +89,7 @@ export function SubmitPanel() {
 
   return (
     <section aria-labelledby="cl-submit-title" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 id="cl-submit-title" className="text-base font-semibold text-slate-900">
+      <h2 id="cl-submit-title" ref={titleRef} tabIndex={-1} className="text-base font-semibold text-slate-900 focus:outline-none">
         {t("checklist.submit.title")}
       </h2>
       <ReadinessList title={t("checklist.preview.gaps")} lines={model.gaps} empty={t("checklist.preview.noGaps")} />
