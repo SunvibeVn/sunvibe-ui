@@ -55,6 +55,10 @@ const server = {
   reads: [] as string[],
   /** The status the reads of the lead get. */
   lead: 200,
+  /** The status the reads of the survey block get. */
+  surveyStatus: 200,
+  /** Holds the reads of the survey block until it resolves. */
+  surveyGate: null as Promise<void> | null,
   /** The status the next reads of the History get instead of a page. */
   refuse: null as number | null,
   /** The next older page is empty, as for a cursor that names no entry, and the read after it fails. */
@@ -139,6 +143,10 @@ async function answer(request: Request): Promise<Response> {
   const { pathname, searchParams } = new URL(request.url);
   if (pathname.endsWith("/auth/session/refresh")) {
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALE"] } });
+  }
+  if (pathname.endsWith("/survey")) {
+    await server.surveyGate;
+    if (server.surveyStatus !== 200) return json(server.surveyStatus, { code: "X" });
   }
   if (pathname.endsWith("/survey")) return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [], ...server.survey });
   if (pathname.includes(`/${APPOINTMENT}/`)) {
@@ -228,6 +236,8 @@ beforeEach(() => {
     survey: {},
     reads: [],
     lead: 200,
+    surveyStatus: 200,
+    surveyGate: null,
     refuse: null,
     unknownCursor: false,
     lateEntry: false,
@@ -709,6 +719,180 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(line(en.Session.forbiddenNotice)).toBeTruthy();
     expect(tabDrafts.get(REQUALIFY)).toBeUndefined();
+  });
+
+  const NOTE = { userId: USER, leadId: LEAD, form: "assignNote" } as const;
+  const OTHER_LEAD = { ...NOTE, leadId: "L-other" } as const;
+  /** The drafts still in the memory of the tab. */
+  const typed = () => [REQUALIFY, NOTE, OTHER_LEAD].filter((key) => tabDrafts.get(key) !== undefined);
+  const typeEverywhere = () => [REQUALIFY, NOTE, OTHER_LEAD].forEach((key) => tabDrafts.set(key, "typed"));
+  /** The answers let go have been handled once nothing more is on its way. */
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  describe.each([
+    [404, [OTHER_LEAD]],
+    [403, [NOTE, OTHER_LEAD]],
+  ])("a %i that arrives while the page is hidden drops the text typed (SV-158)", (status, kept) => {
+    it.each([
+      ["the lead", { lead: status }, "leadGate"],
+      ["the survey block", { surveyStatus: status }, "surveyGate"],
+      ["the History", { refuse: status }, "gate"],
+    ] as const)("of %s", async (_name, refused, gate) => {
+      let letGo = (): void => undefined;
+      Object.assign(server, { ...refused, [gate]: new Promise<void>((resolve) => (letGo = resolve)) });
+      const { rerender } = render(page());
+      await settle();
+      typeEverywhere();
+      await act(async () => rerender(page("hidden")));
+      await act(async () => letGo());
+      await settle();
+      expect(typed()).toEqual(kept);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("of an older page of the History", async () => {
+      server.history = entries(60);
+      const { rerender } = await openLead();
+      await waitFor(() => expect(rows()).toHaveLength(50));
+      server.refuse = status;
+      const release = hold();
+      await showOlder();
+      typeEverywhere();
+      await act(async () => rerender(page("hidden")));
+      await release();
+      await settle();
+      expect(typed()).toEqual(kept);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+  });
+
+  it("drops the text typed for the lead when a 404 of the History follows a 403 of the lead, and keeps the notice (SV-158)", async () => {
+    Object.assign(server, { lead: 403, refuse: 404 });
+    const release = hold();
+    render(page());
+    await screen.findByText(en.Session.forbiddenNotice);
+    typeEverywhere();
+    await release();
+    await settle();
+    expect(typed()).toEqual([OTHER_LEAD]);
+    expect(line(en.Session.forbiddenNotice)).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows no forbidden notice when a 403 of the History follows the 404 that left for the list", async () => {
+    Object.assign(server, { lead: 404, refuse: 403 });
+    const release = hold();
+    render(page());
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    await release();
+    await settle();
+    expect(line(en.Session.forbiddenNotice)).toBeNull();
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the lead", { lead: 403 }, "leadGate"],
+    ["the survey block", { surveyStatus: 403 }, "surveyGate"],
+  ] as const)("drops the reasons typed for other leads when a 403 of %s follows the 404 that left for the list", async (_name, refused, gate) => {
+    const otherReason = { ...REQUALIFY, leadId: "L-other" };
+    let letGo = (): void => undefined;
+    Object.assign(server, { refuse: 404, ...refused, [gate]: new Promise<void>((resolve) => (letGo = resolve)) });
+    tabDrafts.set(otherReason, "typed");
+    render(page());
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(tabDrafts.get(otherReason)).toBe("typed");
+    await act(async () => letGo());
+    await settle();
+    expect(tabDrafts.get(otherReason)).toBeUndefined();
+    expect(line(en.Session.forbiddenNotice)).toBeNull();
+    expect(router.replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the text typed when the page is shown again and reads the lead before an old refusal arrives", async () => {
+    server.history = entries(60);
+    const { rerender } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 404;
+    const release = hold();
+    await showOlder();
+    await act(async () => rerender(page("hidden")));
+    Object.assign(server, { refuse: null, gate: null });
+    await act(async () => rerender(page("visible")));
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    typeEverywhere();
+    await release();
+    await settle();
+    // Not the requalification: the Survey section drops that one itself, as this survey allows none.
+    expect(typed()).toEqual(expect.arrayContaining([NOTE, OTHER_LEAD]));
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(50);
+  });
+
+  it("keeps the text typed after coming back when an old refusal arrives while the page is hidden once more", async () => {
+    server.history = entries(60);
+    const { rerender } = await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    server.refuse = 404;
+    const release = hold();
+    await showOlder();
+    await act(async () => rerender(page("hidden")));
+    Object.assign(server, { refuse: null, gate: null });
+    await act(async () => rerender(page("visible")));
+    await waitFor(() => expect(rows()).toHaveLength(50));
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await release();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text typed when a newer read and then an older refusal arrive while the page is hidden", async () => {
+    server.refuse = 403;
+    const releaseOlder = hold();
+    const { rerender } = await openLead();
+    server.refuse = null;
+    const releaseNewer = hold();
+    await typeEntry("saved early");
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.history.save })));
+    await settle();
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await releaseNewer();
+    await settle();
+    await releaseOlder();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
+  });
+
+  it("keeps the text typed when a refusal arrives while the page is hidden after a newer read has succeeded", async () => {
+    server.refuse = 403;
+    const release = hold();
+    const { rerender } = await openLead();
+    Object.assign(server, { refuse: null, gate: null });
+    await typeEntry("saved early");
+    await save();
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await release();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
+  });
+
+  it.each([503, 200])("keeps the text typed when a %i arrives while the page is hidden", async (status) => {
+    Object.assign(server, { lead: status, surveyStatus: status, refuse: status === 200 ? null : status });
+    let answerLead = (): void => undefined;
+    server.leadGate = new Promise<void>((resolve) => (answerLead = resolve));
+    const release = hold();
+    const { rerender } = render(page());
+    await settle();
+    typeEverywhere();
+    await act(async () => rerender(page("hidden")));
+    await act(async () => answerLead());
+    await release();
+    await settle();
+    expect(typed()).toEqual([REQUALIFY, NOTE, OTHER_LEAD]);
   });
 
   it("reads the newest page once when React runs the effects twice (every read writes an access-log row)", async () => {

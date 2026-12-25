@@ -294,6 +294,23 @@ describe("LeadDetailView, the reason of a requalification (SV-158)", { timeout: 
     expect(decodeURIComponent(window.location.href)).not.toContain(REASON);
   });
 
+  it("requalifyDialog_savedAndItsButtonGone_theFocusGoesToTheTitleOfTheSurvey", async () => {
+    await openLead();
+    const opener = await screen.findByRole("button", { name: "Requalify" });
+    opener.focus();
+    await fillRequalify();
+    within(dialog()).getByRole("button", { name: en.OwnerLeads.survey.requalifyDialog.submit }).focus();
+    server.allowed = false;
+    await send();
+
+    await screen.findByText(en.OwnerLeads.survey.saved);
+    expect([screen.queryByRole("dialog"), screen.queryByRole("button", { name: "Requalify" })]).toEqual([null, null]);
+    expect(opener.isConnected).toBe(false);
+    const title = document.getElementById("survey-title");
+    expect(title).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(title));
+  });
+
   it("requalifyDialog_browserClosesItWhileSaving_comesBack", async () => {
     await openLead();
     await fillRequalify();
@@ -579,7 +596,7 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect([shown("called twice"), page(), tabDrafts.get(ACTIVITY)]).toEqual([true, STAYS, "typed"]);
     });
 
-    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_changesNothing", async (status) => {
+    it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sWhileHidden_onlyDropsTheTypedText", async (status) => {
       const reason = JSON.stringify({ fields: { reason: REASON }, version: REVISION });
       tabDrafts.set(DRAFT, reason);
       await openWithTwoReads();
@@ -587,7 +604,8 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await answerRead(0, status);
       await answerRead(1, status);
       expect([page().forbidden, page().left]).toEqual([false, 0]);
-      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([reason, "typed"]);
+      // As on a page that shows: a 403 drops the reason of the requalification, a 404 all that was typed for the lead.
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, status === 403 ? "typed" : undefined]);
     });
 
     it.each([403, 404])("ofAPageThatWasLeft_refusedWith%sOnceShownAgain_changesNothing", async (status) => {

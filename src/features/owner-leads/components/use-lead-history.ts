@@ -37,7 +37,8 @@ const hasNoPages = (result: ApiResult<LeadHistoryPage>): boolean =>
 /**
  * Reads a lead's History in pages (SV-055). Nothing is read ahead: every read writes an access-log row. `open` starts with
  * the newest page, `forget` drops everything and every answer still on its way (the page was hidden or left); nothing is
- * read between the two. What to do with a 403 or a 404 is the page's, so the reads give their failure back.
+ * read between the two. What to do with a 403 or a 404 is the page's, so the reads give their failure back, also one that
+ * arrives after `forget` and before the next `open`: the text typed for the lead goes with it (SV-158).
  */
 export function useLeadHistory(userId: string | null, leadId: string) {
   const [shown, setShown] = useState<LeadHistoryState | null>(null);
@@ -45,11 +46,13 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const current = useRef<LeadHistoryState | null>(null);
   /** Number of the newest opening; the answers of an earlier one are dropped. */
   const opening = useRef(0);
+  /** How often the page was opened. Not `opening`: that one also ends with `forget`. */
+  const visits = useRef(0);
   /** Number of the newest read of the first page; an older answer is dropped, unless it is a refusal. */
   const newest = useRef(0);
   /**
    * Reads of the first page up to this number no longer say anything: this one, sent after them, has succeeded, or the
-   * page they were for was left (as `settled` of the checklist page). An older page of the History is not counted here: a
+   * page was opened again since (as `settled` of the checklist page). An older page of the History is not counted here: a
    * refusal of it counts while the page is open, also after a later read has succeeded.
    */
   const settled = useRef(0);
@@ -64,9 +67,10 @@ export function useLeadHistory(userId: string | null, leadId: string) {
       const mine = ++newest.current;
       const result = await answer;
       const now = current.current;
-      if (mine <= settled.current || now === null) return null;
+      if (mine <= settled.current) return null;
       const error = result.ok || hasNoPages(result) ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
       if (error === null) settled.current = mine;
+      if (now === null) return error !== null && isRefusal(error) ? error : null;
       // A refusal counts even while a newer read is on its way, which may never be answered (SV-158).
       if (mine !== newest.current) return error !== null && isRefusal(error) ? error : null;
       if (error === null) {
@@ -82,6 +86,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const open = useCallback((): Read => {
     if (userId === null) return Promise.resolve(null);
     opening.current += 1;
+    visits.current += 1;
     settled.current = newest.current;
     // Not shown yet: until the first answer the section loads anyway.
     current.current = { userId, leadId, held: null, whole: false, failed: null, older: "idle" };
@@ -91,7 +96,6 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const forget = useCallback(() => {
     opening.current += 1;
     newest.current += 1;
-    settled.current = newest.current;
     put(null);
   }, [put]);
 
@@ -113,10 +117,15 @@ export function useLeadHistory(userId: string | null, leadId: string) {
     const cursor = before?.held?.older ?? null;
     if (before === null || cursor === null || before.older === "loading") return null;
     const mine = opening.current;
+    const visit = visits.current;
     put({ ...before, older: "loading" });
     const result = await readHistoryPage(leadId, cursor);
     const now = current.current;
-    if (mine !== opening.current || now === null || now.held === null) return null;
+    if (now === null) {
+      const late = toLeadUiError(result);
+      return visit === visits.current && late !== null && isRefusal(late) ? late : null;
+    }
+    if (mine !== opening.current || now.held === null) return null;
     if (result.ok) {
       const held = olderPage(now.held, cursor, result.data);
       put({ ...now, held, older: "idle" });
