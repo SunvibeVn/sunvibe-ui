@@ -88,8 +88,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, []);
   const [surveyLoaded, setSurveyLoaded] = useState<SurveyLoaded | null>(null);
   /**
-   * The user and lead the page is showing now; null while the route is hidden or after a 403. Answers for anything else
-   * are dropped.
+   * The user and lead the page is showing now; null while the route is hidden, after a 403 and after a 404. Answers for
+   * anything else are dropped.
    */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /**
@@ -128,9 +128,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     live.current = null;
     // The lead is gone for this user (404, e.g. reassigned away): forget it and its survey block, so the route Next
     // keeps hidden (Activity) holds none of its data and never shows it again (survey-schedule BR-1, US-2 AC-3).
-    // Reads still on their way are dropped too, so none puts the data back after this.
-    newest.current += 1;
-    newestSurvey.current += 1;
+    // With `live` empty no read still on its way puts the data back after this; a refusal among them still drops text.
     setLoaded(null);
     setSurveyLoaded(null);
     forgetHistory();
@@ -271,8 +269,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a lead reassigned meanwhile never shows its contact or appointment again while the new read runs (BR-1).
+  // Here, not in the effect above alone: that one ends later, and a 404 in between would leave for the list from the page
+  // the person has just opened.
   useLayoutEffect(
     () => () => {
+      live.current = null;
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
