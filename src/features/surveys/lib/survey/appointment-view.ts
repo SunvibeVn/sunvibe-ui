@@ -77,6 +77,11 @@ export function earlierAppointments(block: SurveyBlock | null | undefined): NonN
   return appointmentsOf(block).filter((entry) => entry.status !== "SCHEDULED");
 }
 
+/** Which visit a booking is for: the next one after those made, for the requirement of now. Only to compare. */
+export function visitToBook(block: SurveyBlock | null | undefined): string {
+  return `${block?.intentCycle ?? ""}:${appointmentsOf(block).filter((entry) => entry.status === "VISITED").length}`;
+}
+
 export type HolderOption = { userId: string; name: string | null };
 
 /**

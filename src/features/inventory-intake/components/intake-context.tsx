@@ -18,8 +18,9 @@ export type IntakeController = {
   block: IntakeBlock;
   viewer: IntakeViewer;
   /**
-   * Raised when a command's own answer replaces the block: the forms start again from it. A read that only moved the
-   * version leaves them alone, so a refusal keeps what was typed and the next submit sends the new version.
+   * Raised when a command's own answer replaces the block: the target, selection and availability forms start again from
+   * it, the suspension form only after its own command. A read that only moved the version leaves them alone, so a
+   * refusal keeps what was typed and the next submit sends the new version.
    */
   epoch: number;
   /** True while a command is on its way: the others are locked meanwhile. */

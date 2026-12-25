@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { REASON_MAX, type TextProblem } from "../lib/intake-text";
 import { type SuspendableUnit, suspendableUnits, suspensionBody, suspensionProblem, suspensionRows } from "../lib/suspension-form";
 import { addSuspension } from "../services/intake-api";
+import type { IntakeBlock } from "../types";
 
 import { COMMAND_IDLE, type CommandState, useIntake, useIntakeCommand, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
@@ -24,7 +25,7 @@ const INITIAL: AddState = { ...COMMAND_IDLE, problem: null };
 /** Manual suspensions (spec 4.11): a manager role who is not the assignee; the server decides the rest. */
 export function SuspensionsPanel() {
   const t = useTranslations("InventoryIntake");
-  const { block, viewer, epoch } = useIntake();
+  const { block, viewer } = useIntake();
   if (!viewer.manager || viewer.assignee) return null;
   const rows = suspensionRows(block);
   return (
@@ -38,11 +39,15 @@ export function SuspensionsPanel() {
           ))}
         </ul>
       )}
-      <SuspensionForm key={epoch} />
+      <SuspensionForm />
     </StepCard>
   );
 }
 
+/**
+ * Starts again after its own command only. The answer of another command, a release beside it for one, leaves the unit and
+ * the reason: without the unit the next press would suspend the whole lead.
+ */
 function SuspensionForm() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, busy } = useIntake();
@@ -55,10 +60,16 @@ function SuspensionForm() {
   const unitField = useId();
   const reasonField = useId();
 
+  const saved = (next: IntakeBlock) => {
+    apply(next);
+    setUnitId("");
+    setPicked(null);
+    setReason("");
+  };
   const [state, dispatch, pending] = useActionState(async (): Promise<AddState> => {
     const problem = suspensionProblem(reason);
     if (problem !== null) return { ...COMMAND_IDLE, problem };
-    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId, reason }, block)), apply);
+    const outcome = await run(() => addSuspension(leadId, suspensionBody({ unitId, reason }, block)), saved);
     return { ...outcome, problem: null };
   }, INITIAL);
   useIntakeLock("suspension", pending);
@@ -73,7 +84,12 @@ function SuspensionForm() {
     <form action={dispatch} noValidate className="space-y-3">
       {state.message !== null && <IntakeMessage value={state.message} />}
       <fieldset disabled={pending} className="max-w-xl space-y-3">
-        {units.length > 0 && (
+        {units.length === 0 ? (
+          <dl className="text-small">
+            <dt className="font-medium text-ink">{t("suspensions.appliesTo")}</dt>
+            <dd className="mt-0.5 text-ink">{t("suspensions.wholeLead")}</dd>
+          </dl>
+        ) : (
           <FormField
             id={unitField}
             label={t("suspensions.appliesTo")}
