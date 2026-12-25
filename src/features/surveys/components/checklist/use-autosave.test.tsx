@@ -2250,6 +2250,39 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
   });
 
+  it.each([
+    [403, { [NOTE_1]: "Two rooms" }],
+    [404, undefined],
+  ])("pageOpenedAnew_itsReadRefusedWith%s_theOldPageSendsNothingMore", async (status, left) => {
+    const { mountAnew } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status, body: { code: "X" } };
+    await mountAnew();
+    // The page that was left sends what was typed, one group after the other; the new one was refused meanwhile.
+    expect(names()).toEqual(["identification"]);
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    expect(draftOf("dimensions")?.edits).toEqual(left);
+  });
+
+  it("pageOpenedAnew_refusedOnceAndThenReadable_sendsTheRest", async () => {
+    const { mountAnew } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAnew();
+    await server.sent[0].end();
+    server.readReply = "ok";
+    await mountAnew();
+    await wait(6_000);
+    expect(names()).toEqual(["identification", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("submitFailed_theChecklistGoesOnSaving", async () => {
     await open();
     server.replies = [{ status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } }];
