@@ -1177,7 +1177,7 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
 
     // While the page is hidden the refusal takes what was typed (SV-158); once it is shown again its newer read decides.
     it.each([
-      ["whileHidden_takesTheReasonOnly", false, undefined],
+      ["whileHidden_takesWhatWasTyped_andMovesNobody", false, undefined],
       ["onceShownAgain_changesNothing", true, "typed"],
     ])("aReadOfAPageThatWasLeft_refused_%s", async (_name, back, left) => {
       await openWithTwoReads();
