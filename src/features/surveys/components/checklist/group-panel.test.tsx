@@ -343,6 +343,39 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["where the bar would be", 700, true],
+    ["above it", 100, false],
+  ])("a tap on a field %s: the bar comes back only beside it (SV-422)", async (_, top, inFlow) => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600, 300, 168));
+    vi.spyOn(note(1), "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 300, 40));
+    fireEvent.mouseDown(note(1));
+    act(() => note(1).focus());
+    fireEvent.click(note(1));
+    expect(bar.hasAttribute("data-in-flow")).toBe(inFlow);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe(inFlow ? "8px" : `${window.innerHeight - 146 + 8}px`);
+    await act(async () => new Promise((done) => setTimeout(done)));
+  });
+
+  it("a tap on Save that leaves the focus in the field keeps the bar where it was tapped (SV-193, SV-422)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", 89);
+    act(() => note(0).focus());
+    layBar("sticky", window.innerHeight - 146);
+    fireEvent.click(saveButton());
+    expect(document.activeElement).toBe(note(0));
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+  });
+
   it("the bar sticks again when the focus goes to another part of the page, not when it goes to its own button (SV-422)", () => {
     openPanel();
     type(0, "Two rooms in a row");

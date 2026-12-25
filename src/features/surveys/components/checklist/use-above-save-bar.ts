@@ -2,6 +2,10 @@
 
 import { type FocusEvent, type MouseEvent, useRef } from "react";
 
+const overlap = (one: HTMLElement, other: HTMLElement) => {
+  const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
+  return a.top < b.bottom && b.top < a.bottom;
+};
 const barOf = (group: HTMLElement) => group.querySelector<HTMLElement>("[data-save-bar]");
 
 /**
@@ -36,9 +40,17 @@ export function useAboveSaveBar() {
       setTimeout(() => (tapping.current = false));
     },
     // After the tap, so that the bar never comes under the finger or goes from under it.
-    onClick({ currentTarget: group }: MouseEvent<HTMLElement>) {
+    onClick({ currentTarget: group, target }: MouseEvent<HTMLElement>) {
       const { activeElement } = document;
-      if (activeElement instanceof HTMLElement && group.contains(activeElement)) makeRoom(group, activeElement);
+      const bar = barOf(group);
+      // A tap on Save may leave the focus in the field: its result is shown where it was tapped (SV-193).
+      if (bar === null || bar.contains(target as Node) || !(activeElement instanceof HTMLElement) || !group.contains(activeElement)) return;
+      const inFlow = bar.hasAttribute("data-in-flow");
+      makeRoom(group, activeElement);
+      if (!inFlow || !overlap(bar, activeElement)) return;
+      // The bar would come back over the control that was just tapped.
+      bar.setAttribute("data-in-flow", "");
+      group.style.setProperty("--save-bar", "8px");
     },
     onBlur({ currentTarget: group, target, relatedTarget }: FocusEvent<HTMLElement>) {
       kept.current = document.activeElement === target ? target : null;
