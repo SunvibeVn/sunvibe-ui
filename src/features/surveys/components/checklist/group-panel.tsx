@@ -309,13 +309,14 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
             {title}
           </p>
         )}
-        <div className="flex items-center gap-3">
+        {/* The status needs 8rem: with large text it goes under the button, or the bar would fill the screen (SV-422). */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {!correcting && (
             <Button pending={state.status === "saving"} disabled={panel.locked || !dirty || panel.conflict} onClick={() => void save(null)}>
               {state.status === "saving" ? t("checklist.panel.saving") : t("checklist.panel.save")}
             </Button>
           )}
-          <p role="status" aria-live={silent ? "off" : "polite"} className={`min-w-0 break-words text-sm ${statusColor}`}>
+          <p role="status" aria-live={silent ? "off" : "polite"} className={`min-w-0 flex-1 basis-32 break-words text-sm ${statusColor}`}>
             {status}
           </p>
         </div>

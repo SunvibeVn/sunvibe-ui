@@ -258,6 +258,14 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
   });
 
+  it("with large text the status goes under the button, not into a narrow column beside it (SV-422)", () => {
+    openPanel();
+    const status = screen.getAllByRole("status").find((node) => node.closest("[data-save-bar]") === saveButton().closest("[data-save-bar]")) as HTMLElement;
+    // The least width is in rem, so it grows with the text and no longer fits beside the button.
+    expect(status.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "basis-32"]));
+    expect(status.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
+  });
+
   /** The bar as a browser lays it out: `position` from the width of the screen, the height from its status text. */
   function layBar(position: "sticky" | "static", height: number) {
     const bar = saveButton().closest("[data-save-bar]") as HTMLElement;

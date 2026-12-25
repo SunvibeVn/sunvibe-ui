@@ -122,6 +122,21 @@ export async function expectFocusClearOfTheNotice(page: Page): Promise<void> {
 }
 
 /**
+ * The keyboard down and up `group` of a phone page with the text at 200%: no stop is off screen or under a part that
+ * sticks (SV-422). The bars grow with the text, so this is where they first leave no room for a field.
+ */
+export async function expectFocusClearWithLargeText(page: Page, group: Locator): Promise<void> {
+  const size = page.viewportSize();
+  await page.setViewportSize(PHONE);
+  await page.evaluate(() => void (document.documentElement.style.fontSize = "200%"));
+  const faults: string[] = [];
+  for (const key of ["Tab", "Shift+Tab"] as const) faults.push(...(await faultsOfTheWalk(page, group, key)));
+  await page.evaluate(() => void document.documentElement.style.removeProperty("font-size"));
+  if (size !== null) await page.setViewportSize(size);
+  expect.soft([...new Set(faults)].filter((fault) => !fault.includes(": goes back ")), "stops out of sight with the text at 200%").toEqual([]);
+}
+
+/**
  * Checks the page on screen at phone width, in a very low window, then at its desktop size, which it keeps. At each the
  * keyboard walks down from the top of the main area and of each part in `walkFrom`, and up from their ends, `TAB_STEPS`
  * stops each.
