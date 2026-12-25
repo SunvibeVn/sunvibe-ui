@@ -53,10 +53,11 @@ const REASON_KEY: Record<NotSavedReason, ReasonKey> = {
 /**
  * The bar of Save and its status. On a phone it stays at the bottom of the screen while its group is on it, so the
  * result of a save is seen where the button was tapped (SV-193); above the test-environment banner, which is there too.
+ * `data-in-flow`: it leaves no room for the field in use (use-above-save-bar.ts).
  */
 const SAVE_BAR =
   "sticky bottom-0 z-20 -mx-4 space-y-1 border-t border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 " +
-  "[html:has([data-test-environment-notice])_&]:bottom-14 md:static md:mx-0 md:border-0 md:p-0";
+  "[html:has([data-test-environment-notice])_&]:bottom-14 data-in-flow:static md:static md:mx-0 md:border-0 md:p-0";
 
 /** On a phone a control that takes the focus stops above the bar; on the way up the page's scroll padding holds it. */
 const FOCUS_MARGIN =

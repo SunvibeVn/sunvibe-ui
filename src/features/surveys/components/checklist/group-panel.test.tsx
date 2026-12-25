@@ -288,6 +288,23 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(rule).toContain(":is(a,button,input,select,textarea,[tabindex])");
   });
 
+  it("a bar that leaves no room for the field in focus scrolls with the page, until one has room again (SV-422)", () => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    expect(bar.className.split(" ")).toContain("data-in-flow:static");
+    // Nothing lies over the field, so it needs no room for the bar.
+    expect(panel().style.getPropertyValue("--save-bar")).toBe("8px");
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+    // The next control is small.
+    act(() => note(1).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe(`${window.innerHeight - 146 + 8}px`);
+  });
+
   it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {
     openPanel();
     type(0, "Two rooms in a row");
