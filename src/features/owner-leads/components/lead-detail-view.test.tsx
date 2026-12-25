@@ -325,6 +325,34 @@ const LEAD_FORMS = Object.keys({
   checklistIntake: 0,
 } satisfies Record<Exclude<DraftKey["form"], "bulkAssignNote" | `checklist:${string}`>, 0>) as DraftKey["form"][];
 
+describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1 AC-5)", { timeout: 40_000 }, () => {
+  const t = en.OwnerLeads.survey;
+  const booking = () => screen.getByRole("dialog", { name: /^Book / });
+  const tick = () => within(booking()).getByRole<HTMLInputElement>("checkbox", { name: t.form.ownerConfirmed });
+  const accessNote = () => within(booking()).getByLabelText<HTMLTextAreaElement>(new RegExp(`^${t.form.accessNote}`));
+
+  it("bookDialog_openedAgain_theTickIsOff_andTheTextStays", async () => {
+    Object.assign(server, { allowed: false, block: { booking: { allowed: true, kind: "FIRST" } } });
+    const { unmount } = await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: t.book }));
+    fireEvent.change(accessNote(), { target: { value: "Ring the bell twice" } });
+    fireEvent.click(tick());
+    expect(tick().checked).toBe(true);
+    await press(booking(), t.form.close);
+    fireEvent.click(screen.getByRole("button", { name: t.book }));
+    expect([tick().checked, accessNote().value]).toEqual([false, "Ring the bell twice"]);
+
+    // The first visit was booked and made by someone else meanwhile: the owner's word was not for the second one.
+    fireEvent.click(tick());
+    await press(booking(), t.form.close);
+    unmount();
+    server.block = { booking: { allowed: true, kind: "RESURVEY" } };
+    await openLead();
+    fireEvent.click(await screen.findByRole("button", { name: t.bookResurvey }));
+    expect([tick().checked, accessNote().value]).toEqual([false, "Ring the bell twice"]);
+  });
+});
+
 describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
   const OTHER_LEAD = "01JE2EHEAD0000000000000015";
   const EDITS = ["checklist:C1:dimensions", "checklist:C1:dimensions:correction"] as const;
