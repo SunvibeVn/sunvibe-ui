@@ -384,7 +384,7 @@
     "errors": {
       "generic": "Something went wrong. Please try again.",
       "network": "Could not reach 43space. Check your connection and try again.",
-      "busy": "The server is busy right now, so nothing was changed. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
+      "busy": "The server could not take this request just now. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
       "loadFailed": "Could not load the data.",
       "retry": "Try again",
       "supportCode": "Support code: {correlationId}",
@@ -1621,7 +1621,7 @@
     "errors": {
       "generic": "Something went wrong. Please try again.",
       "network": "Could not reach 43space. Check your connection and try again.",
-      "busy": "The server is busy right now, so nothing was changed. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
+      "busy": "The server could not take this request just now. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
       "supportCode": "Support code: {correlationId}",
       "ineligibleAssignee": "This person no longer takes leads. The staff list has been reloaded.",
       "badRequest": "Some details are not valid. Please check them.",

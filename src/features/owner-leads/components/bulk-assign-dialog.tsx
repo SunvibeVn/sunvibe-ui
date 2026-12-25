@@ -8,7 +8,6 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { ForbiddenNotice } from "@/features/auth/client";
-import type { BusyWait } from "@/features/lead-shared";
 import { useDraft } from "@/features/lead-shared/client";
 
 import { selectedAssignee } from "../lib/assignee-pick";
@@ -35,7 +34,6 @@ type BulkState = {
   /** 400 fields that have an input here (`assigneeUserId`, `note`). */
   rejected: readonly string[];
   message: BulkMessage | null;
-  busy?: BusyWait;
   correlationId: string | null;
 };
 
@@ -149,9 +147,6 @@ export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd, on
       case "forbidden":
         onRefused(outcome);
         return { ...INITIAL, message: "forbidden", correlationId: outcome.correlationId };
-      case "busy":
-        onRefused(outcome);
-        return { ...INITIAL, busy: outcome.busy, correlationId: outcome.correlationId };
       case "signed-out":
         // The session flow takes the user to sign-in; the note stays in the drafts until the sign-out drops it.
         return INITIAL;
@@ -195,9 +190,7 @@ export function BulkAssignDialog({ userId, selection, onClose, onBusy, onEnd, on
       ? t("errors.ineligibleAssignee")
       : shown.message === "badRequest" || shown.problems.leads === "count"
         ? t("errors.badRequest")
-        : shown.busy !== undefined
-          ? t("errors.busy", shown.busy)
-          : null;
+        : null;
   const support =
     shown.correlationId !== null ? (
       <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: shown.correlationId })}</p>

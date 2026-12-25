@@ -535,7 +535,6 @@ describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { t
       "/survey-checklists/C1/revisions",
       { ...visit, revisionStart: { allowed: true, checklistId: "C1", intakeRequired: false, blockedBy: null } },
       "Start revision #2",
-
     ],
   ] as const)("typedText_busyServer_%s_saysHowLongToWait_andDropsNothing", async (_name, path, block, button) => {
     if (block !== null) server.block = block;

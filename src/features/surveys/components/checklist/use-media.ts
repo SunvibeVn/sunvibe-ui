@@ -60,8 +60,9 @@ const hasPending = (list: MediaList | null): boolean => (list?.items ?? []).some
 
 /** How often the removal of a cancelled photo is sent. */
 const MAX_REMOVAL_TIMES = 5;
-/** The longest `Retry-After` the removals wait for on the spot; after a longer one the next list read sends them. */
+/** The longest `Retry-After` the removals wait for on the spot, and how often in a row; then a later list read sends them. */
 const MAX_REMOVAL_WAIT_SECONDS = 60;
+const MAX_REMOVAL_WAITS = 5;
 
 /** The server did not take the call, which says nothing about the call itself: it may be sent again. */
 function notTaken(result: ApiResult<unknown>): boolean {
@@ -104,8 +105,11 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   const refusedRef = useRef(false);
   /** How often the held details went: a list read sent before that says nothing about what may show now. */
   const refusalsRef = useRef(0);
-  /** Removals of cancelled photos the server did not answer, and how often: sent again once a list read is answered. */
-  const removalsRef = useRef(new Map<string, number>());
+  /**
+   * Removals of cancelled photos the server did not take: how often they were tried, and before when they are not sent.
+   * They go again once a list read is answered.
+   */
+  const removalsRef = useRef(new Map<string, { times: number; notBefore: number }>());
   /** The removals that go now, one after the other: the server takes only a few commands of a person at a time. */
   const givingRef = useRef<{ waiting: { mediaId: string; times: number }[]; running: boolean }>({ waiting: [], running: false });
 
@@ -137,29 +141,42 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
   /**
    * Gives back the record of a photo the user cancelled. Without a connection, or while the server cannot take it, it
    * is remembered: the bytes may have arrived, and the photo must not turn up on the checklist after all. The photos that
-   * wait for their turn go also when the page was left meanwhile, but never under another sign-in.
+   * wait for their turn go also when the page was left meanwhile, but never under another sign-in; closing the tab ends
+   * them. An answer that names a time to wait says nothing about the photo and is no try.
    */
   const giveBack = useCallback((mediaId: string) => {
     const giving = givingRef.current;
-    giving.waiting.push({ mediaId, times: (removalsRef.current.get(mediaId) ?? 0) + 1 });
+    giving.waiting.push({ mediaId, times: (removalsRef.current.get(mediaId)?.times ?? 0) + 1 });
     removalsRef.current.delete(mediaId);
     if (giving.running) return;
     giving.running = true;
     void (async () => {
       let ended = false;
+      let waits = 0;
+      const keep = (id: string, times: number, notBefore = 0) => {
+        if (live.current) removalsRef.current.set(id, { times, notBefore });
+      };
       for (let next = giving.waiting.shift(); next !== undefined; next = giving.waiting.shift()) {
-        if (signedInUserId() !== userId) continue;
         const { mediaId: id, times } = next;
-        const result = await removeMedia(id, { correction: null });
-        if (!notTaken(result) || times >= MAX_REMOVAL_TIMES) {
-          ended = true;
+        const signedIn = signedInUserId();
+        if (signedIn !== userId) {
+          // Nobody for now: the session may come back. Another person: never.
+          if (signedIn === null) keep(id, times - 1);
           continue;
         }
-        const seconds = !result.ok && result.kind === "http" ? (result.retryAfterSeconds ?? 0) : 0;
-        if (seconds > 0 && seconds <= MAX_REMOVAL_WAIT_SECONDS) {
-          await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-          giving.waiting.unshift({ mediaId: id, times: times + 1 });
-        } else if (live.current) removalsRef.current.set(id, times);
+        const result = await removeMedia(id, { correction: null });
+        const seconds = notTaken(result) && !result.ok && result.kind === "http" ? (result.retryAfterSeconds ?? 0) : 0;
+        if (seconds > 0) {
+          if (seconds <= MAX_REMOVAL_WAIT_SECONDS && waits < MAX_REMOVAL_WAITS) {
+            waits += 1;
+            await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+            giving.waiting.unshift(next);
+          } else keep(id, times - 1, Date.now() + seconds * 1000);
+          continue;
+        }
+        waits = 0;
+        if (notTaken(result) && times < MAX_REMOVAL_TIMES) keep(id, times);
+        else ended = true;
       }
       giving.running = false;
       if (ended && live.current) pollerRef.current?.readNow();
@@ -177,7 +194,7 @@ export function useMedia(page: ChecklistController): { media: MediaController; r
     } while (result.ok && refusals !== refusalsRef.current);
     if (result.ok) {
       refusedRef.current = false;
-      for (const mediaId of [...removalsRef.current.keys()]) giveBack(mediaId);
+      for (const [mediaId, { notBefore }] of [...removalsRef.current]) if (notBefore <= Date.now()) giveBack(mediaId);
       if (result.data === null) {
         // 204: unchanged, and the viewer still sees the lead (reads may start again after a 403 or pagehide).
         imagesRef.current?.confirmAccess();

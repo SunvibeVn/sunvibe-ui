@@ -68,10 +68,10 @@ export function useSurveyCommand<F extends string>(options: SurveyCommandOptions
         case "message": {
           if (step.reload) await controller.reload();
           const message: SurveyDialogMessage = {
-              message: step.message,
-              ...(step.busy && { busy: step.busy }),
-              ...(step.correlationId !== undefined && { correlationId: step.correlationId }),
-            };
+            message: step.message,
+            ...(step.busy && { busy: step.busy }),
+            ...(step.correlationId !== undefined && { correlationId: step.correlationId }),
+          };
           return { problems: {}, message };
         }
       }
