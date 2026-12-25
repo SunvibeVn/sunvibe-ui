@@ -480,7 +480,7 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     }
   });
 
-  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, the form keeps its seven ticks and Approve waits on the terms", async () => {
+  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, and Approve waits on the terms, also with every check confirmed again", async () => {
     vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, termsMatch: "NONE" }));
     vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
     vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "REVISION_TERMS_MISMATCH"));
@@ -494,14 +494,17 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.termsMismatch));
     expect(formShown()).toBe(true);
     for (const code of REVIEW.checklist) {
-      expect((screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement).checked).toBe(true);
+      const box = screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+      expect(box.checked).toBe(true);
     }
     expect(submit().disabled).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: v.outcomes.NEEDS_CHANGES }));
     expect(submit().disabled).toBe(false);
   });
 
-  it("revisionReviewView_rereadOtherChecklist_ticksKeptNewBoxesWait: when the re-read lists more checks, the form shows them, keeps the ticks and waits for the new ones (SV-413)", async () => {
+  it("revisionReviewView_rereadOtherChecklist_everyBoxOfItWaits: when the re-read lists more checks, the form shows them and waits for each of them, those ticked before included (SV-413, SV-485)", async () => {
     const five: ListingRevisionReview["checklist"] = [
       "CONTENT_MATCHES_UNIT",
       "TEXT_FOLLOWS_RULES",
@@ -522,10 +525,35 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     await waitFor(() => expect(boxes().length).toBe(7));
     // The form's answer commits when its action ends, which may be just after the re-read's answer.
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.concurrent));
-    expect(boxes().map((box) => box.checked)).toEqual([true, true, true, true, true, false, false]);
+    expect(boxes().map((box) => box.checked)).toEqual(seven.map(() => false));
+    for (const box of boxes().slice(0, 5)) fireEvent.click(box);
     expect(submit().disabled).toBe(true);
 
     for (const box of boxes().slice(5)) fireEvent.click(box);
+    expect(submit().disabled).toBe(false);
+  });
+
+  it("revisionReviewView_rereadAfterARefusal_ticksAreConfirmedAgain: a check is confirmed for the review that was read: once it was read again the boxes are off, the form says so, and the approval waits; the outcome stays (SV-485)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10 }));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    const boxes = () => within(screen.getByRole("group", { name: d.checks })).getAllByRole("checkbox") as HTMLInputElement[];
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
+    for (const box of boxes()) fireEvent.click(box);
+    expect(submit().disabled).toBe(false);
+    fireEvent.click(submit());
+
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.concurrent));
+    await waitFor(() => expect(boxes().map((box) => box.checked)).toEqual(REVIEW.checklist.map(() => false)));
+    expect((screen.getByRole("radio", { name: v.outcomes.APPROVED }) as HTMLInputElement).checked).toBe(true);
+    expect(submit().disabled).toBe(true);
+    const why = screen.getByText(d.checksAgain);
+    expect(screen.getByRole("group", { name: d.checks }).getAttribute("aria-describedby")).toBe(why.id);
+
+    for (const box of boxes()) fireEvent.click(box);
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
     expect(submit().disabled).toBe(false);
   });
 
@@ -661,7 +689,7 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
     }
   });
 
-  it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, the ticks stay, and the approval sends the typed reason", async () => {
+  it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, each check is confirmed again, and the approval sends the typed reason", async () => {
     vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockResolvedValueOnce(MARKS);
     await readyWithApproval();
     await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledTimes(1));
@@ -676,7 +704,12 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
     await waitFor(() => expect(handlingBox()).not.toBeNull());
     expect(getListingTakedownMarks).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
-    for (const code of REVIEW.checklist) expect((screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement).checked).toBe(true);
+    // One of the checks is about the takedowns, and the mark was not on the page when it was ticked.
+    for (const code of REVIEW.checklist) {
+      const box = screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+    }
     const form = submit().form as HTMLFormElement;
     expect(within(form).getByText(/^TD-7K2M-9QXP · Complaint · Nov 29, 2026, 4:00\sPM · by a staff member$/)).toBeTruthy();
     expect(submit().disabled).toBe(true);

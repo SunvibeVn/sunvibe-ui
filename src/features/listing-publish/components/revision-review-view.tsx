@@ -224,8 +224,8 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  *
  * Where the reader may decide, the decision form follows. After a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409 both
  * reads run again in place: what is shown stays (no loading state) and the form waits until they answer; then the
- * form keeps every value exactly when the re-read says the reader may still decide, and sends the re-read's data
- * version. An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown,
+ * form keeps what was chosen and typed exactly when the re-read says the reader may still decide, and sends the
+ * re-read's data version. The ticks of the checks go: each one says that the review then on screen was checked (SV-485). An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown,
  * without the form, with "Try again".
  *
  * The open takedown marks (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14) are read once with
@@ -258,6 +258,8 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
   const [rereadAttempt, setRereadAttempt] = useState(0);
   const [rereading, setRereading] = useState(false);
   const [values, setValues] = useState<DecisionFormValues>(EMPTY_DECISION_FORM);
+  /** A re-read took ticks off, and none was set since: the form says why. */
+  const [checksAgain, setChecksAgain] = useState(false);
   /** The sentence of the last answer that asked for a re-read, shown by the page when the form is gone. */
   const [answer, setAnswer] = useState<DecisionFormState | null>(null);
   const [recorded, setRecorded] = useState(false);
@@ -304,7 +306,9 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       const outcome = rereadOutcome(current, review, revision);
       setShown({ model: outcome.model, rereadFailed: outcome.rereadFailed });
       // The form's values go only when the re-read says the reader may no longer decide; a failed re-read keeps them.
-      if (!outcome.keepForm && !outcome.rereadFailed) setValues(EMPTY_DECISION_FORM);
+      if (outcome.rereadFailed) return;
+      setChecksAgain(outcome.keepForm && (checksAgain || values.checks.length > 0));
+      setValues(outcome.keepForm ? { ...values, checks: [] } : EMPTY_DECISION_FORM);
     },
   );
 
@@ -335,6 +339,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       setReads(NO_READS);
       setShown(null);
       setValues(EMPTY_DECISION_FORM);
+      setChecksAgain(false);
       setAnswer(null);
       setRecorded(false);
       setMarksRead(null);
@@ -407,7 +412,11 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
           checklist={current.checklist.map((item) => item.code)}
           termsMatch={current.termsMatch}
           values={values}
-          onValues={setValues}
+          checksAgain={checksAgain && values.checks.length === 0}
+          onValues={(next) => {
+            if (next.checks.length > 0) setChecksAgain(false);
+            setValues(next);
+          }}
           held={rereading || (waitsForMarks && marksAnsweredFor !== rereadAttempt)}
           onOutcome={decisionAnswered}
           marks={marks}

@@ -55,6 +55,8 @@ type ReviewDecisionFormProps = {
   /** The values, held by the page so a re-read in place keeps them (spec section 6). */
   values: DecisionFormValues;
   onValues: (values: DecisionFormValues) => void;
+  /** The page read the review again and took the ticks of the checks off: the form says why. */
+  checksAgain?: boolean;
   /** The page reads the review again: the data version may be old, so the decision waits. */
   held: boolean;
   /** Every answer reaches the page, which reads again after a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409. */
@@ -98,6 +100,7 @@ export function ReviewDecisionForm({
   termsMatch,
   values,
   onValues,
+  checksAgain = false,
   held,
   onOutcome,
   marks = NO_MARKS,
@@ -161,6 +164,7 @@ export function ReviewDecisionForm({
   const noteError = fields.errorFor("note") === undefined ? undefined : t(DECISION_ANSWER_KEYS.noteInvalid);
   const handlingId = idOf("handlingNote");
   const marksId = idOf("marks");
+  const checksAgainId = idOf("checksAgain");
   const handlingError = fields.errorFor("handlingNote") === undefined ? undefined : t(DECISION_ANSWER_KEYS.handlingNoteInvalid);
   const outcome = values.outcome;
   const handlingShown = outcome === "APPROVED" && marks.count > 0;
@@ -268,8 +272,13 @@ export function ReviewDecisionForm({
         </div>
       </fieldset>
       {outcome === "APPROVED" && (
-        <fieldset className="min-w-0 space-y-1.5">
+        <fieldset aria-describedby={checksAgain ? checksAgainId : undefined} className="min-w-0 space-y-1.5">
           <legend className="text-sm font-medium text-slate-700">{t("review.decision.checks")}</legend>
+          {checksAgain && (
+            <p id={checksAgainId} className="text-sm font-medium text-warning">
+              {t("review.decision.checksAgain")}
+            </p>
+          )}
           {checklist.map((code) => (
             <label key={code} className="flex items-start gap-2 text-sm text-slate-800">
               <input
