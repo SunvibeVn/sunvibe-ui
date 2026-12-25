@@ -25,7 +25,7 @@ import {
   workspaceE2eReady,
   WORKSPACE_E2E_SKIP_REASON,
 } from "./support/staff";
-import { expectPhoneReady } from "./support/phone";
+import { expectFocusClearOfTheNotice, expectPhoneReady } from "./support/phone";
 
 // Survey checklists in the staff workspace (survey-checklist spec 6.6): W16-25..W16-33, W16-45 and the W16-46 step.
 // The SALE works in a browser set to New York time: dates and times still read as Vietnam time (W16-33). Budget: 2
@@ -328,6 +328,7 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await layoutNote(g3, "P2").fill("Two small rooms");
     await g1.getByRole("textbox", { name: /^General note/ }).fill("Blue gate, ring once");
     await expect(byText(sale, C.offline)).toBeVisible({ timeout: 20_000 });
+    await expectFocusClearOfTheNotice(sale);
     await saleContext.setOffline(false);
     await expectSaved(g1, fixture.sale.name, NEXT_SAVE_MS);
     await expectSaved(g3, fixture.sale.name, NEXT_SAVE_MS);
