@@ -305,6 +305,59 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(panel().style.getPropertyValue("--save-bar")).toBe(`${window.innerHeight - 146 + 8}px`);
   });
 
+  it.each([
+    ["the last pixel fits", 0, false],
+    ["one pixel short", 1, true],
+  ])("the room is what the bars of the page leave, above and below: %s (SV-422)", (_, short, inFlow) => {
+    openPanel();
+    const real = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element === document.documentElement ? ({ scrollPaddingTop: "288px", scrollPaddingBottom: "96px" } as CSSStyleDeclaration) : real(element, pseudo),
+    );
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(100);
+    layBar("sticky", window.innerHeight - 288 - 96 - 8 - 100 + short);
+    act(() => note(0).focus());
+    styles.mockRestore();
+    expect(saveButton().closest("[data-save-bar]")?.hasAttribute("data-in-flow")).toBe(inFlow);
+  });
+
+  it("a tap decides about the bar once it is over, and scrolls nothing (SV-422)", async () => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    const tap = async (field: HTMLElement) => {
+      const before = bar.hasAttribute("data-in-flow");
+      fireEvent.mouseDown(field);
+      act(() => field.focus());
+      // The bar must not come under the finger, or go from under it, before the click.
+      expect(bar.hasAttribute("data-in-flow")).toBe(before);
+      fireEvent.mouseUp(field);
+      fireEvent.click(field);
+      await act(async () => new Promise((done) => setTimeout(done)));
+    };
+    await tap(note(0));
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    await tap(note(1));
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("the bar sticks again when the focus goes to another part of the page, not when it goes to its own button (SV-422)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    act(() => saveButton().focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    act(() => elsewhere.focus());
+    elsewhere.remove();
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+  });
+
   it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {
     openPanel();
     type(0, "Two rooms in a row");

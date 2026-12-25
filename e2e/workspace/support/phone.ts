@@ -121,19 +121,28 @@ export async function expectFocusClearOfTheNotice(page: Page): Promise<void> {
   }
 }
 
+/** A small phone: with large text its bars leave less room than a text field takes. */
+const SMALL_PHONE = { width: 375, height: 667 } as const;
+
 /**
- * The keyboard down and up `group` of a phone page with the text at 200%: no stop is off screen or under a part that
- * sticks (SV-422). The bars grow with the text, so this is where they first leave no room for a field.
+ * The keyboard down and up `group` on a phone and on a small one, with the text at 200%: no stop is off screen or under
+ * a part that sticks (SV-422). The bars grow with the text, so this is where they first leave no room for a field.
  */
 export async function expectFocusClearWithLargeText(page: Page, group: Locator): Promise<void> {
   const size = page.viewportSize();
-  await page.setViewportSize(PHONE);
-  await page.evaluate(() => void (document.documentElement.style.fontSize = "200%"));
-  const faults: string[] = [];
-  for (const key of ["Tab", "Shift+Tab"] as const) faults.push(...(await faultsOfTheWalk(page, group, key)));
-  await page.evaluate(() => void document.documentElement.style.removeProperty("font-size"));
-  if (size !== null) await page.setViewportSize(size);
-  expect.soft([...new Set(faults)].filter((fault) => !fault.includes(": goes back ")), "stops out of sight with the text at 200%").toEqual([]);
+  try {
+    await page.evaluate(() => void (document.documentElement.style.fontSize = "200%"));
+    for (const phone of [PHONE, SMALL_PHONE]) {
+      await page.setViewportSize(phone);
+      const faults: string[] = [];
+      for (const key of ["Tab", "Shift+Tab"] as const) faults.push(...(await faultsOfTheWalk(page, group, key)));
+      const outOfSight = [...new Set(faults)].filter((fault) => !fault.includes(": goes back "));
+      expect.soft(outOfSight, `stops out of sight with the text at 200%, ${phone.height} px high`).toEqual([]);
+    }
+  } finally {
+    await page.evaluate(() => void document.documentElement.style.removeProperty("font-size"));
+    if (size !== null) await page.setViewportSize(size);
+  }
 }
 
 /**
