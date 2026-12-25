@@ -18,12 +18,12 @@ class Observer {
 }
 const scrolled = vi.fn();
 const end = () => document.documentElement.style.getPropertyValue("--notice-end");
+const windowHeight = (height: number) => void vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(height);
 const strip = () => document.querySelector("[data-notice-strip]") as HTMLElement;
 const field = () => document.querySelector("textarea") as HTMLElement;
 /** The strip is `height` px high from now on, with the field in use at `at`. */
 const grow = (height: number, at = layout.field) => {
   Object.assign(layout, { strip: height, field: at });
-  strip().style.top = `${TOP}px`;
   act(() => resized());
 };
 const page = (mode: "visible" | "hidden", around: (field: ReactNode) => ReactNode = (inner) => inner) => (
@@ -39,7 +39,9 @@ const page = (mode: "visible" | "hidden", around: (field: ReactNode) => ReactNod
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", Observer);
-  vi.stubGlobal("innerHeight", 844);
+  windowHeight(844);
+  // The classes of the page, as far as they count here.
+  document.head.innerHTML = `<style>.sticky { position: sticky } .top-16 { top: ${TOP}px } .right-0 { right: 0 }</style>`;
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(() => layout.strip);
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function rect(this: Element) {
     return (this.tagName === "TEXTAREA" ? layout.field : { top: TOP, bottom: TOP + layout.strip }) as DOMRect;
@@ -49,6 +51,7 @@ beforeEach(() => {
   Object.assign(layout, { strip: 0, field: { top: 0, bottom: 0 } });
 });
 afterEach(() => {
+  document.head.innerHTML = "";
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -78,9 +81,20 @@ describe("StickyNotice (SV-422)", () => {
     grow(400, { top: 90, bottom: 130 });
     expect([strip().style.position, end(), scrolled.mock.calls.length]).toEqual(["static", "", 0]);
     // The window grows, the strip does not: its own size tells nothing.
-    vi.stubGlobal("innerHeight", 1200);
+    windowHeight(1200);
     act(() => void window.dispatchEvent(new Event("resize")));
     expect([strip().style.position, end()]).toEqual(["", "472px"]);
+    // The strip lies over the field now, but no notice came: the page stays (AS-4).
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("stickyNotice_theWindowIsTooLowForAnythingToStick_thePageKeepsNothingFree", () => {
+    render(page("visible"));
+    // As globals.css does in a window at most 20rem high.
+    document.head.innerHTML = "<style>.sticky { position: relative }</style>";
+    act(() => field().focus());
+    grow(100, { top: 90, bottom: 130 });
+    expect([end(), scrolled.mock.calls.length]).toEqual(["", 0]);
   });
 
   it.each([
@@ -114,13 +128,15 @@ describe("StickyNotice (SV-422)", () => {
   });
 
   it.each([
-    ["a dialog", (inner: ReactNode) => <dialog open>{inner}</dialog>],
-    ["a part that sticks itself", (inner: ReactNode) => <nav className="sticky">{inner}</nav>],
-  ])("stickyNotice_theFocusIsIn_%s_nothingMoves", (_part, around) => {
+    ["a dialog", 0, (inner: ReactNode) => <dialog open>{inner}</dialog>],
+    ["a part that sticks to the top", 0, (inner: ReactNode) => <nav className="sticky top-16">{inner}</nav>],
+    // The last column of the lead table: up and down it goes with the page.
+    ["a part that sticks to the side", 1, (inner: ReactNode) => <div className="sticky right-0">{inner}</div>],
+  ])("stickyNotice_comesWhileTheFocusIsIn_%s", (_part, times, around) => {
     render(page("visible", around));
     act(() => field().focus());
     grow(100, { top: 90, bottom: 130 });
-    expect(scrolled).not.toHaveBeenCalled();
+    expect(scrolled).toHaveBeenCalledTimes(times);
   });
 
   it("stickyNotice_theFocusIsOnItsOwnButtonOrBesideTheMainArea_nothingMoves", () => {

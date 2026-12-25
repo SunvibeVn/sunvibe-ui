@@ -5,14 +5,22 @@ import { type ReactNode, useLayoutEffect, useRef } from "react";
 /** Kept between the strip and what has the focus, for the focus ring. */
 const GAP_PX = 8;
 
+/** Whether scrolling the page moves `element`: not in a dialog, nor in a part that sticks to the top or the bottom. */
+function scrollsWithThePage(element: Element): boolean {
+  for (let node: Element | null = element; node !== null; node = node.parentElement) {
+    const { position, top, bottom } = getComputedStyle(node);
+    if (node.tagName === "DIALOG" || (position === "sticky" && [top, bottom].some((edge) => !Number.isNaN(Number.parseFloat(edge))))) return false;
+  }
+  return true;
+}
+
 /**
- * A strip that grew over the field in use brings it back into sight. Only a field that was clear of the strip before:
- * one the person scrolled away stays where it is (survey-checklist AS-4). A dialog, the menu, the bar and parts that
- * stick themselves are not moved by scrolling the page.
+ * A strip that grew over the field in use brings it back into sight. Only a field of the page that was clear of the
+ * strip before: one the person scrolled away stays where it is (survey-checklist AS-4).
  */
 function uncoverFocus(strip: HTMLElement, endBefore: number): void {
   const focused = document.activeElement;
-  if (focused === null || !strip.closest("main")?.contains(focused) || focused.closest("dialog, .sticky") !== null) return;
+  if (focused === null || !strip.closest("main")?.contains(focused) || !scrollsWithThePage(focused)) return;
   const [over, under] = [strip.getBoundingClientRect(), focused.getBoundingClientRect()];
   if (under.top >= endBefore && under.top < over.bottom && under.bottom > over.top) focused.scrollIntoView({ block: "nearest" });
 }
@@ -31,30 +39,38 @@ export function StickyNotice({ className = "", children }: { className?: string;
     // jsdom has none, and lays nothing out.
     if (box === null || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    /** Where the strip ended at the last look; 0 while it shows nothing or does not stick. */
-    let endBefore = 0;
-    const measure = () => {
-      const height = box.offsetHeight;
-      const top = Number.parseFloat(getComputedStyle(box).top) || 0;
-      const end = top + height;
-      const sticks = end + GAP_PX <= window.innerHeight / 2;
-      box.style.position = sticks ? "" : "static";
-      if (height === 0 || !sticks) {
-        endBefore = 0;
-        root.style.removeProperty("--notice-end");
-        return;
-      }
-      root.style.setProperty("--notice-end", `${end + GAP_PX}px`);
-      const before = endBefore;
-      endBefore = end;
-      if (end > before) uncoverFocus(box, before === 0 ? top : before);
+    let heightBefore = 0;
+    /** Where the strip ended at the last look; null while it shows nothing or does not stick. */
+    let endBefore: number | null = null;
+    const place = () => {
+      box.style.position = "";
+      const { position, top } = getComputedStyle(box);
+      const start = Number.parseFloat(top) || 0;
+      const end = start + box.offsetHeight;
+      // The height of the page's own window: a phone's address bar comes and goes without changing it.
+      const small = end + GAP_PX <= root.clientHeight / 2;
+      if (!small) box.style.position = "static";
+      // In a very low window the strip does not stick at all (globals.css).
+      const sticks = small && position === "sticky" && box.offsetHeight > 0;
+      if (sticks) root.style.setProperty("--notice-end", `${end + GAP_PX}px`);
+      else root.style.removeProperty("--notice-end");
+      const before = endBefore ?? start;
+      endBefore = sticks ? end : null;
+      return { sticks, before };
     };
-    const observer = new ResizeObserver(measure);
+    const resize = () => {
+      const grew = box.offsetHeight > heightBefore;
+      heightBefore = box.offsetHeight;
+      const { sticks, before } = place();
+      if (grew && sticks) uncoverFocus(box, before);
+    };
+    const observer = new ResizeObserver(resize);
     observer.observe(box);
-    window.addEventListener("resize", measure);
+    // Another window is no notice: it moves nothing.
+    window.addEventListener("resize", place);
     return () => {
       observer.disconnect();
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", place);
       root.style.removeProperty("--notice-end");
     };
   }, []);
