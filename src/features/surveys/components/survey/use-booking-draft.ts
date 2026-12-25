@@ -9,25 +9,25 @@ import { type BookingForm, bookingDefaults, type OwnerTick, standingBooking, UNT
  * The booking as typed, kept in the tab's drafts, with the "Owner confirmed" tick as it stands for the surveyor now.
  * The tick is no draft: the drafts of a lead's first survey and of its re-surveys are one, and the owner's word is for
  * the visit being booked. The section holds it, from the press that opens the dialog on.
- * `confirmAgain`: a later read showed another surveyor, or a visit made meanwhile, so the tick was taken off: the text
- * that says why.
+ * `confirmAgain`: a later read showed another surveyor, or the booking is for another visit now (a visit was made or
+ * the requirement changed), so the tick was taken off: the text that says why.
  */
 export function useBookingDraft(
   key: { userId: string; leadId: string },
   leadPlace: Place,
   surveyorId: string,
-  visitsBefore: number,
+  visit: string,
   [tick, setTick]: readonly [OwnerTick, (tick: OwnerTick) => void],
 ) {
   const [draft, setDraft, clearDraft] = useFormDraft({ ...key, form: "surveyBook" }, bookingDefaults(leadPlace));
-  const sameVisit = tick.visitsBefore === visitsBefore;
+  const sameVisit = tick.confirmedVisit === visit;
   const form = standingBooking({ ...draft, ...tick, ownerConfirmed: tick.ownerConfirmed && sameVisit }, surveyorId);
-  const why = sameVisit ? ("survey.form.ownerConfirmedAgain" as const) : ("survey.form.ownerConfirmedNextVisit" as const);
+  const why = sameVisit ? ("survey.form.ownerConfirmedAgain" as const) : ("survey.form.ownerConfirmedOtherVisit" as const);
   return {
     form,
     confirmAgain: tick.ownerConfirmed && !form.ownerConfirmed ? why : null,
     set: (change: Partial<Omit<BookingForm, "ownerConfirmed">>) => setDraft({ ...draft, ...change }),
-    confirm: (ownerConfirmed: boolean) => setTick(ownerConfirmed ? { ownerConfirmed, confirmedSurveyor: surveyorId, visitsBefore } : UNTICKED),
+    confirm: (ownerConfirmed: boolean) => setTick(ownerConfirmed ? { ownerConfirmed, confirmedSurveyor: surveyorId, confirmedVisit: visit } : UNTICKED),
     clear: () => clearDraft(draft),
   };
 }

@@ -70,9 +70,9 @@ export function bookingDefaults(leadPlace: Place): BookingForm {
   };
 }
 
-/** "Owner confirmed" of one booking, with what it was ticked for: the surveyor (user id) and the visits made before. */
-export type OwnerTick = { ownerConfirmed: boolean; confirmedSurveyor: string; visitsBefore: number };
-export const UNTICKED: OwnerTick = { ownerConfirmed: false, confirmedSurveyor: "", visitsBefore: 0 };
+/** "Owner confirmed" of one booking, with what it was ticked for: the surveyor (user id) and the visit (`visitToBook`). */
+export type OwnerTick = { ownerConfirmed: boolean; confirmedSurveyor: string; confirmedVisit: string };
+export const UNTICKED: OwnerTick = { ownerConfirmed: false, confirmedSurveyor: "", confirmedVisit: "" };
 
 /**
  * The form as it stands now. The owner agreed to a visit by one surveyor (US-1 AC-5): once the lead has another one,

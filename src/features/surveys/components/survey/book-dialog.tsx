@@ -10,7 +10,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { formatDateTime, localInputToInstant } from "@/lib/format/vietnam-time";
 
-import { type Place, placeDiffersFromLead, visitsMade } from "../../lib/survey/appointment-view";
+import { type Place, placeDiffersFromLead, visitToBook } from "../../lib/survey/appointment-view";
 import { type BookingField, type OwnerTick, toBookBody, validateBooking } from "../../lib/survey/booking-form";
 import {
   ACCESS_NOTE_MAX,
@@ -71,8 +71,8 @@ type BookDialogProps = {
 export function BookDialog({ kind, leadPlace, tick, onClose, onSaved }: BookDialogProps) {
   const t = useTranslations("OwnerLeads");
   const { userId, leadId, lead, version, survey } = useSurveyPanel();
-  const visitsBefore = survey.state === "ready" ? visitsMade(survey.block) : 0;
-  const booking = useBookingDraft({ userId, leadId }, leadPlace, lead.assignedUserId ?? "", visitsBefore, tick);
+  const visit = visitToBook(survey.state === "ready" ? survey.block : null);
+  const booking = useBookingDraft({ userId, leadId }, leadPlace, lead.assignedUserId ?? "", visit, tick);
   const { form, set, confirm, clear } = booking;
   const confirmAgain = booking.confirmAgain === null ? undefined : t(booking.confirmAgain);
 
