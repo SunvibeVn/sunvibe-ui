@@ -109,6 +109,19 @@ async function faultsOfTheWalk(page: Page, scope: Locator, key: Key): Promise<st
 }
 
 /**
+ * Shift+Tab from the end of the main area while a strip of notices is on screen: no stop lies under a part that sticks
+ * (SV-422), and none is off screen, at phone width and at the desktop size, which the page keeps. The direction of the
+ * walk is left out: a strip that sticks has no place of its own in the page.
+ */
+export async function expectFocusClearOfTheNotice(page: Page): Promise<void> {
+  for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
+    await page.setViewportSize(size);
+    const faults = (await faultsOfTheWalk(page, page.getByRole("main"), "Shift+Tab")).filter((fault) => !fault.includes(": goes back "));
+    expect.soft(faults, `stops out of sight at ${name} size`).toEqual([]);
+  }
+}
+
+/**
  * Checks the page on screen at phone width, in a very low window, then at its desktop size, which it keeps. At each the
  * keyboard walks down from the top of the main area and of each part in `walkFrom`, and up from their ends, `TAB_STEPS`
  * stops each.

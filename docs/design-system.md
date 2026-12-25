@@ -107,6 +107,7 @@ The default gutter is 20 px and the header is 64 px. From 760 px they are 40 px 
 Below 351 px the gutter is 16 px, and when the viewport is also below 651 px high the header is 56 px.
 Scroll padding uses the header height on pages with the sticky header and keeps the test banner's bottom padding.
 In the staff workspace it is 4.5rem, and 9rem below 48rem while the group navigation of a checklist is on screen.
+While the strip of notices of a staff page (`StickyNotice`, `src/components/layout/sticky-notice.tsx`) shows one, the scroll padding is at least the end of that strip. A strip that would take more than half of the window scrolls with the page.
 In a window at most 20rem high (400% zoom) every bar that sticks to the top or the bottom scrolls with the page, and the scroll padding is 0.5rem.
 
 ## Contrast pairs
