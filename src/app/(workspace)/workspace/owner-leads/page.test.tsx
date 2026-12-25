@@ -71,7 +71,8 @@ describe("The lead list when its tab is shown again after the token ran out (SV-
 
     Object.assign(server, { session: "down", tokenValid: false, codes: ["SV-AAAA-0002", "SV-AAAA-0001"] });
     await comeBack();
-    await screen.findByText(outage);
+    const notice = await screen.findByText(outage);
+    expect(notice.closest("[data-notice-strip]")).not.toBeNull();
     expect(screen.getAllByRole("link", { name: "View SV-AAAA-0001" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("textbox", { name: "Request code" })).toBe(code);
     const refreshes = () => vi.mocked(fetch).mock.calls.filter(([request]) => (request as Request).url.endsWith("/auth/session/refresh")).length;

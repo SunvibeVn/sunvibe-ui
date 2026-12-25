@@ -236,7 +236,8 @@ describe("ChecklistPage when the session cannot be refreshed (SV-191)", { timeou
     server.items = [PHOTO];
     server.downAfterList = true;
     await openChecklist();
-    await screen.findByText(outage);
+    const notice = await screen.findByText(outage);
+    expect(notice.closest("[data-notice-strip]")).not.toBeNull();
     // The notice shows first, the image a moment later.
     expect(await screen.findByText("No image")).toBeTruthy();
     Object.assign(server, { session: "ok", downAfterList: false });

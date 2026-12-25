@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { StickyNotice } from "@/components/layout/sticky-notice";
 import { SessionOutageNotice } from "@/features/auth/client";
 import { SurveyListView } from "@/features/surveys";
 
@@ -14,7 +15,9 @@ export default function SurveysPage() {
   return (
     <>
       {/* The list also reads by itself when the tab is shown again: without an answer to that, it stays (SV-200). */}
-      <SessionOutageNotice className="sticky top-16 z-[35] mb-4 md:top-20" />
+      <StickyNotice className="mb-4">
+        <SessionOutageNotice />
+      </StickyNotice>
       <SurveyListView />
     </>
   );
