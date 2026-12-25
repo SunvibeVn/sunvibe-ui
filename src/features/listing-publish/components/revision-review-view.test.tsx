@@ -550,11 +550,26 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect((screen.getByRole("radio", { name: v.outcomes.APPROVED }) as HTMLInputElement).checked).toBe(true);
     expect(submit().disabled).toBe(true);
     const why = screen.getByText(d.checksAgain);
+    expect(why.getAttribute("role")).toBe("status");
     expect(screen.getByRole("group", { name: d.checks }).getAttribute("aria-describedby")).toBe(why.id);
 
     for (const box of boxes()) fireEvent.click(box);
     expect(screen.queryByText(d.checksAgain)).toBeNull();
     expect(submit().disabled).toBe(false);
+  });
+
+  it("revisionReviewView_rereadFailsThenAnswers_ticksAreConfirmedAgain: the ticks go also when only 'Try again' brought the review (SV-485)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(http(500, "INTERNAL_ERROR")).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(submit());
+    expect(await screen.findByText(v.rereadFailed)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: v.retry }));
+    expect(await screen.findByText(d.checksAgain)).toBeTruthy();
+    expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(REVIEW.checklist.length);
   });
 
   it("revisionReviewView_decided_rereadShowsRecorded: after a 200 both reads run again in place; 'Decision recorded.', the new status and no form", async () => {
@@ -678,12 +693,15 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       // Both reads of the page answered and are on screen; the marks have not.
       expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
       await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
-      // Each check is confirmed again (SV-485), so only the marks are left to wait for.
-      for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+      // One of the checks is about the marks: none is confirmed again before those are on the page (SV-485).
+      const boxes = () => REVIEW.checklist.map((code) => screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement);
+      expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [false, true]));
       expect(submit().disabled).toBe(true);
       expect(handlingBox()).toBeNull();
 
       marks.resolve(answer);
+      await waitFor(() => expect(boxes().some((box) => box.disabled)).toBe(false));
+      for (const box of boxes()) fireEvent.click(box);
       // With a mark the form now waits for its reason; with no answer it sends as before, and the server decides.
       if (enabled) await waitFor(() => expect(submit().disabled).toBe(false));
       else await waitFor(() => expect(handlingBox()).not.toBeNull());

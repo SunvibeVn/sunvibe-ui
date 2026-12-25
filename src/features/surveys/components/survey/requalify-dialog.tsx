@@ -68,7 +68,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
   /** Not a draft: every opening is confirmed again, and so is a consequence that changed under it. */
   const [tickedFor, setTickedFor] = useState<boolean | null>(null);
   const confirmed = tickStands(tickedFor, held);
-  const confirmAgain = tickedFor !== null && !confirmed ? t("survey.requalifyDialog.confirmAgain") : undefined;
+  const confirmAgain = sendable !== null && tickedFor !== null && !confirmed ? t("survey.requalifyDialog.confirmAgain") : undefined;
   const [gate] = useState(createSubmitGate);
 
   const [state, dispatch, pending] = useActionState(async (prev: RequalifyState): Promise<RequalifyState> => {

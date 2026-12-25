@@ -144,8 +144,8 @@ describe("the booking dialog after a newer read", () => {
 
 describe("the requalify dialog after a newer read (SV-485)", () => {
   beforeEach(() => tabDrafts.resetFor(null));
-  const dialog = (held: boolean) => (
-    <RequalifyDialog target={{ checklistId: "C1", expectedVersion: 4 }} read held={held} onClose={() => undefined} onSaved={() => undefined} />
+  const dialog = (held: boolean, target: { checklistId: string; expectedVersion: number } | null = { checklistId: "C1", expectedVersion: 4 }) => (
+    <RequalifyDialog target={target} read held={held} onClose={() => undefined} onSaved={() => undefined} />
   );
 
   it("requalifyDialog_theLeadIsHeldMeanwhile_theTickIsOff_andTheDialogSaysWhy", async () => {
@@ -164,6 +164,14 @@ describe("the requalify dialog after a newer read (SV-485)", () => {
     fireEvent.click(box());
     expect([box().checked, why()]).toEqual([true, ""]);
     expect(top()).not.toContain(again);
+  });
+
+  it("requalifyDialog_thePassCanNoLongerBeMarked_nobodyIsAskedToTickAgain", async () => {
+    const read = await open(dialog(false));
+    fireEvent.click(box());
+    await read(dialog(true, null));
+    expect([box().checked, why()]).toEqual([false, ""]);
+    expect(screen.queryByText(m.requalifyDialog.confirmAgain)).toBeNull();
   });
 
   it("requalifyDialog_neverTicked_theLeadIsHeldMeanwhile_nothingIsSaid", async () => {

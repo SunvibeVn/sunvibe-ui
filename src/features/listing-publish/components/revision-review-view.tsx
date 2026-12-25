@@ -225,8 +225,9 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  * Where the reader may decide, the decision form follows. After a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409 both
  * reads run again in place: what is shown stays (no loading state) and the form waits until they answer; then the
  * form keeps what was chosen and typed exactly when the re-read says the reader may still decide, and sends the
- * re-read's data version. The ticks of the checks go: each one says that the review then on screen was checked (SV-485). An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown,
- * without the form, with "Try again".
+ * re-read's data version. The ticks of the checks go: each one says that the review then on screen was checked (SV-485).
+ * An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown, without the
+ * form, with "Try again".
  *
  * The open takedown marks (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14) are read once with
  * the review and again on each re-read in place, keeping the last answer until the next; "Takedown mark" shows that read
@@ -308,7 +309,7 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       // The form's values go only when the re-read says the reader may no longer decide; a failed re-read keeps them.
       if (outcome.rereadFailed) return;
       setChecksAgain(outcome.keepForm && (checksAgain || values.checks.length > 0));
-      setValues(outcome.keepForm ? { ...values, checks: [] } : EMPTY_DECISION_FORM);
+      setValues((kept) => (outcome.keepForm ? { ...kept, checks: [] } : EMPTY_DECISION_FORM));
     },
   );
 

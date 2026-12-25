@@ -274,17 +274,13 @@ export function ReviewDecisionForm({
       {outcome === "APPROVED" && (
         <fieldset aria-describedby={checksAgain ? checksAgainId : undefined} className="min-w-0 space-y-1.5">
           <legend className="text-sm font-medium text-slate-700">{t("review.decision.checks")}</legend>
-          {checksAgain && (
-            <p id={checksAgainId} className="text-sm font-medium text-warning">
-              {t("review.decision.checksAgain")}
-            </p>
-          )}
           {checklist.map((code) => (
             <label key={code} className="flex items-start gap-2 text-sm text-slate-800">
               <input
                 type="checkbox"
                 checked={values.checks.includes(code)}
-                disabled={pending}
+                // Not while the page reads again: a check is for what is on it then.
+                disabled={pending || held}
                 aria-required
                 onChange={() => set("checks", { checks: toggled(values.checks, code, checklist) })}
                 className={CHOICE_CLASS}
@@ -292,6 +288,10 @@ export function ReviewDecisionForm({
               <span>{t(checkKey(code))}</span>
             </label>
           ))}
+          {/* Always in the page, so that a screen reader says it when it fills. */}
+          <p id={checksAgainId} role="status" className="text-sm font-medium text-warning">
+            {checksAgain ? t("review.decision.checksAgain") : ""}
+          </p>
         </fieldset>
       )}
       {handlingShown && (

@@ -57,7 +57,8 @@ export function pickProperty(form: TargetForm, item: InventorySearchItem): Targe
 export function standingTarget(typed: TargetForm, block: IntakeBlock): TargetForm {
   const modes = targetModes(block);
   const form = modes.length > 1 ? typed : { ...typed, mode: modes[0] };
-  if (form.propertyId === "" || form.pickedFor === boundCode(block)) return form;
+  const bound = boundCode(block);
+  if (form.propertyId === "" || form.pickedFor === bound || form.propertyCode === bound) return form;
   return { ...form, propertyId: "", propertyCode: "", units: [], mappings: {} };
 }
 

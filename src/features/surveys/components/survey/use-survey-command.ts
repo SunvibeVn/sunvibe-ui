@@ -82,7 +82,7 @@ export function useSurveyCommand<F extends string>(options: SurveyCommandOptions
   );
   useSurveyLock(pending);
   useEffect(() => {
-    if (Object.keys(state.problems).length > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (Object.keys(state.problems).length > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')?.focus();
   }, [state]);
   return { state, dispatch, pending, formRef };
 }
