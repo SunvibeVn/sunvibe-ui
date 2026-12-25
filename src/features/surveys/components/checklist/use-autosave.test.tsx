@@ -2341,6 +2341,27 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["identification"]);
   });
 
+  it("pageStoppedByAnotherOne_shownAgain_aSecondRefusalOfThatOne_doesNotLetItSend", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await acted(() => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(server.heldReads).toHaveLength(1);
+    server.readReply = "hold";
+    await backBelow();
+    const reads = server.reads;
+    await acted(() => server.heldReads.shift()?.());
+    expect(server.reads).toBe(reads + 1);
+    await server.sent[0].end();
+    await outOfSight();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+  });
+
   it("pageOnScreen_aCommandOfAnotherPageRefused_stillSendsWhenItIsLeft", async () => {
     const { mountAnew, leave } = await open();
     const old = page();

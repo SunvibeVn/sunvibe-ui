@@ -81,8 +81,8 @@ type OpenPage = {
   userId: string;
   view(): ChecklistView | null;
   take(answer: ChecklistView, notKept: NotKeptEdits): void;
-  /** Another page of the checklist was refused: this one reads again, and goes by its own read until then. */
-  readAgain(): void;
+  /** Another page of the checklist was refused: this one reads again; `sends`: until then its own last read counts. */
+  readAgain(sends: boolean): void;
 };
 const openPages = new Set<OpenPage>();
 const pagesOf = (checklistId: string, userId: string | null) =>
@@ -441,9 +441,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     (error: ChecklistUiError, overtaken: boolean) => {
       if (userId === null || (error.kind !== "not-found" && error.kind !== "forbidden")) return;
       sendsRef.current = null;
-      if (!overtaken || error.kind === "not-found") refuseLeftPages();
       const onScreen = pagesOf(checklistId, userId).filter(({ page }) => page !== thisPage);
-      for (const page of onScreen) page.readAgain();
+      const sending = onScreen.map((page) => page.view() !== null);
+      if (!overtaken || error.kind === "not-found") refuseLeftPages();
+      onScreen.forEach((page, index) => page.readAgain(sending[index]));
       if (onScreen.length > 0 || overtaken) return;
       if (error.kind === "not-found") leave("lead");
       if (error.kind !== "forbidden") return;
@@ -592,9 +593,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       dispatchView({ type: "answer", view: answer });
       for (const [group, edits] of Object.entries(named)) addNotKept(group as ChecklistGroupPath, edits);
     };
-    const readAgain = () => {
+    const readAgain = (sends: boolean) => {
       const { refusals } = accessOf(userId, checklistId);
-      if (sendsRef.current !== null) sendsRef.current = { ...sendsRef.current, refusals };
+      if (sends && sendsRef.current !== null) sendsRef.current = { ...sendsRef.current, refusals };
       rereadRef.current();
     };
     const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take, readAgain };
