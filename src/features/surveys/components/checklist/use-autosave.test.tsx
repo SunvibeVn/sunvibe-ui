@@ -2326,6 +2326,61 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(storedNote()).toBe("Two rooms");
   });
 
+  it("pageStoppedByAnotherOne_shownAgain_sendsNothingBeforeItsReadIsAnswered", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    server.readReply = "hold";
+    await backBelow();
+    await server.sent[0].end();
+    await outOfSight();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+  });
+
+  it("pageOnScreen_aCommandOfAnotherPageRefused_stillSendsWhenItIsLeft", async () => {
+    const { mountAnew, leave } = await open();
+    const old = page();
+    await mountAnew();
+    await acted(() => void old.fail({ kind: "forbidden" }, "lead"));
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pageOnScreen_askedToReadAgain_andLeftBeforeTheAnswer_stillSends", async () => {
+    const { mountAnew, leave } = await open();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await readNow();
+    server.readReply = "ok";
+    await mountAnew();
+    await typeNote("Two rooms");
+    server.readReply = "hold";
+    await acted(() => server.heldReads.shift()?.());
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
+  it("anOlderReadOfAnotherPageRefused403_afterThisOneWasRead_theRestStillGoes", async () => {
+    const { mountAnew, leave } = await open();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await readNow();
+    server.readReply = "ok";
+    await mountAnew();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await leave();
+    await releaseReads();
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification", "dimensions"]);
+  });
+
   it("pageOpenedAnew_refusedOnceAndThenReadable_sendsTheRest", async () => {
     const { mountAnew } = await open();
     await typeGeneral("Back door is open");
