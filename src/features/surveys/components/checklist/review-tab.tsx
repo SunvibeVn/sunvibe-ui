@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
-import type { OwnerLeadsKey } from "@/features/lead-shared";
+import type { BusyWait, OwnerLeadsKey } from "@/features/lead-shared";
 
 import { previewModel } from "../../lib/checklist/preview-model";
 import { sameContentLines } from "../../lib/checklist/refused-photo-model";
@@ -34,7 +34,7 @@ import { EvidenceReviewList } from "./evidence-review-list";
 import { useChecklistMedia } from "./media-context";
 import type { ChainLoad } from "./use-revision-chain";
 
-type Failure = { texts: OwnerLeadsKey[]; correlationId?: string };
+type Failure = { texts: OwnerLeadsKey[]; busy?: BusyWait; correlationId?: string };
 
 function OpenItems({ title, lines }: { title: string; lines: readonly string[] }) {
   if (lines.length === 0) return null;
@@ -118,9 +118,9 @@ export function ReviewTab({ form, onChange, chain, onRetryChain }: ReviewTabProp
       setConfirming(false);
       onChange((current) => afterDecision(current, result));
       if (result.kind === "failed" || result.kind === "unknown") {
-        const { correlationId } = result.error;
+        const { correlationId, busy } = result.error;
         const texts: OwnerLeadsKey[] = result.kind === "unknown" ? ["checklist.review.errors.unknown"] : decisionFailureTexts(result.error);
-        setFailure(correlationId === undefined ? { texts } : { texts, correlationId });
+        setFailure({ texts, ...(result.kind === "failed" && busy && { busy }), ...(correlationId !== undefined && { correlationId }) });
       }
     });
 
@@ -163,7 +163,8 @@ export function ReviewTab({ form, onChange, chain, onRetryChain }: ReviewTabProp
           {invalid && <Alert tone="error">{t("checklist.review.form.fixProblems")}</Alert>}
           {failure !== null && (
             <Alert tone="error">
-              {failure.texts.map((text) => (
+              {failure.busy !== undefined && <p>{t("errors.busy", failure.busy)}</p>}
+              {(failure.busy === undefined ? failure.texts : []).map((text) => (
                 <p key={text}>{t(text)}</p>
               ))}
               {failure.correlationId !== undefined && (

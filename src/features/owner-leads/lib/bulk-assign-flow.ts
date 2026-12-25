@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import type { BusyWait } from "@/features/lead-shared";
 
 import { assignLeads, type AssignLeadsInput } from "../services/owner-leads-api";
 import type { AssignLeadsResult } from "../types";
@@ -43,7 +44,9 @@ export type BulkAssignRefusal =
   /** A 400 on the person or the note: messages at those inputs. */
   | { kind: "fields"; fields: string[]; correlationId: string | null }
   /** Any other 400 (the general message), 422 or 403. */
-  | { kind: "rejected" | "ineligible" | "forbidden"; correlationId: string | null };
+  | { kind: "rejected" | "ineligible" | "forbidden"; correlationId: string | null }
+  /** The server was busy and did not take the request (SV-485). */
+  | { kind: "busy"; busy: BusyWait; correlationId: string | null };
 
 /** What one bulk request ended with, for the dialog (acquisition-owner-lead-bulk-assign D-11). */
 export type BulkAssignOutcome =
@@ -68,7 +71,7 @@ const DEFAULT_DEPS: BulkAssignFlowDeps = { assignLeads: (input) => assignLeads(i
 /**
  * Sends one bulk assignment and maps the answer (acquisition-owner-lead-bulk-assign D-11): 400 on `assigneeUserId` or
  * `note` → `fields`, any other 400 → `rejected`; 422 → `ineligible`; 403 → `forbidden`; every 409 → `conflict`
- * (nothing was assigned); a lost answer, an unavailable session, 404, 429, 5xx and any other status → `unknown`.
+ * (nothing was assigned); a busy server that took nothing → `busy`; a lost answer, an unavailable session, 404, 429, 5xx and any other status → `unknown`.
  */
 export async function sendBulkAssign(
   request: AssignLeadsInput,
@@ -94,6 +97,6 @@ export async function sendBulkAssign(
     case "invalid-transition":
       return { kind: "conflict", correlationId };
     default:
-      return { kind: "unknown", correlationId };
+      return error?.busy === undefined ? { kind: "unknown", correlationId } : { kind: "busy", busy: error.busy, correlationId };
   }
 }

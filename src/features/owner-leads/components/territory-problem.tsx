@@ -25,7 +25,9 @@ export function ProblemAlert({ problem }: { problem: TerritoryProblem }) {
         ? t("errors.badRequest")
         : problem.kind === "field"
           ? t("errors.userIdInvalid")
-          : t("errors.generic");
+          : problem.busy !== undefined
+            ? t("errors.busy", problem.busy)
+            : t("errors.generic");
   return (
     <Alert tone="error">
       <p>{text}</p>

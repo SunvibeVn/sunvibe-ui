@@ -343,6 +343,15 @@ describe("BulkAssignDialog (acquisition-owner-lead-bulk-assign D-9, D-11, D-12)"
     expect(tabDrafts.get(NOTE_KEY)).toBe("Chuyển lead");
   });
 
+  it("stays open with the person and the note when the server is busy, and says how long to wait (SV-485)", async () => {
+    const props = await assignWith({ ok: false, kind: "http", status: 503, code: "CHANGE_IN_PROGRESS", fieldErrors: [], retryAfterSeconds: 2 });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("nothing was changed. Wait 2 seconds, then try again.");
+    expect(props.onEnd).not.toHaveBeenCalled();
+    expect(props.onRefused).toHaveBeenCalledWith({ kind: "busy", busy: { unit: "seconds", count: 2 }, correlationId: null });
+    expect([assigneeSelect().value === "", noteBox().value, assignButton().disabled]).toEqual([false, "Chuyển lead", false]);
+  });
+
   it("ends with an unknown result when the answer is lost, and keeps the note", async () => {
     const props = await assignWith({ ok: false, kind: "network" });
 

@@ -1,4 +1,4 @@
-import type { EligibleAssignee, Territory } from "@/features/lead-shared";
+import type { BusyWait, EligibleAssignee, Territory } from "@/features/lead-shared";
 
 import type { LeadUiError } from "./lead-ui-error";
 
@@ -37,7 +37,7 @@ export function prepareTerritoryAssign(selected: string, currentUserId: string |
 export type TerritoryProblemKind = "ineligible" | "field" | "bad-request" | "forbidden" | "generic";
 
 /** What the territories page shows for a failed change or removal. */
-export type TerritoryProblem = { kind: TerritoryProblemKind; correlationId?: string };
+export type TerritoryProblem = { kind: TerritoryProblemKind; busy?: BusyWait; correlationId?: string };
 
 /**
  * Maps a `toLeadUiError` result of a territory call (spec 5.2): 422 -> `ineligible` (message, the picker reloads);
@@ -57,6 +57,6 @@ export function territoryProblem(error: LeadUiError): TerritoryProblem {
     case "forbidden":
       return withCode("forbidden");
     default:
-      return withCode("generic");
+      return { ...withCode("generic"), ...(error.busy && { busy: error.busy }) };
   }
 }

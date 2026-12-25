@@ -1,5 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
-import type { LeadStatus, LeadSummary } from "@/features/lead-shared";
+import type { BusyWait, LeadStatus, LeadSummary } from "@/features/lead-shared";
 
 import { toLeadUiError, withCorrelation } from "./lead-ui-error";
 
@@ -20,8 +20,8 @@ export type CommandFailure =
   | { kind: "forbidden"; correlationId?: string }
   /** 404: the lead is gone for this user; back to the list with the notice (C-37). */
   | { kind: "gone" }
-  /** Network, 5xx, 429, or a session that is unavailable or signed out: generic message, retry, draft kept. */
-  | { kind: "failed"; correlationId?: string };
+  /** Network, 5xx, 429, or a session that is unavailable or signed out: generic message, retry, draft kept. `busy`: the server took nothing. */
+  | { kind: "failed"; busy?: BusyWait; correlationId?: string };
 
 export type CommandOutcome = { kind: "saved"; summary: LeadSummary } | CommandFailure;
 
@@ -49,7 +49,7 @@ export function toCommandOutcome(result: ApiResult<LeadSummary>): CommandOutcome
     case "not-found":
       return { kind: "gone" };
     default:
-      return withCorrelation({ kind: "failed" }, correlationId);
+      return withCorrelation({ kind: "failed", ...(error?.busy && { busy: error.busy }) }, correlationId);
   }
 }
 
@@ -58,7 +58,8 @@ export function toCommandOutcome(result: ApiResult<LeadSummary>): CommandOutcome
  * (for example after a reload brought another status). Field problems stay at the inputs of the dialog instead.
  */
 export type CommandMessage =
-  | { kind: "stale" | "still-saving" | "ineligible" | "forbidden" | "failed" | "bad-request"; correlationId?: string }
+  | { kind: "stale" | "still-saving" | "ineligible" | "forbidden" | "bad-request"; correlationId?: string }
+  | { kind: "failed"; busy?: BusyWait; correlationId?: string }
   | { kind: "invalid-transition"; allowed?: LeadStatus[]; correlationId?: string }
   | { kind: "assigned" };
 
@@ -76,6 +77,8 @@ export function failureMessage(failure: CommandFailure): CommandMessage | null {
       return failure.allowed === undefined
         ? { kind: "invalid-transition", ...support }
         : { kind: "invalid-transition", allowed: failure.allowed, ...support };
+    case "failed":
+      return { kind: "failed", ...(failure.busy && { busy: failure.busy }), ...support };
     default:
       return { kind: failure.kind, ...support };
   }

@@ -55,7 +55,7 @@ export function CommandMessageView({ message }: { message: CommandMessage }) {
       text = t("errors.badRequest");
       break;
     case "failed":
-      text = t("errors.generic");
+      text = message.busy === undefined ? t("errors.generic") : t("errors.busy", message.busy);
       break;
   }
 

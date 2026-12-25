@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { OwnerLeadsKey } from "@/features/lead-shared";
+import type { BusyWait, OwnerLeadsKey } from "@/features/lead-shared";
 import { useSessionReturn } from "@/features/lead-shared/client";
 
 import { sessionText } from "../../lib/checklist/autosave-text";
@@ -18,7 +18,7 @@ import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import { useUnsavedChanges } from "./use-leave-guard";
 import { useOutageCause } from "./use-outage-cause";
 
-type Failure = { texts: OwnerLeadsKey[]; correlationId?: string };
+type Failure = { texts: OwnerLeadsKey[]; busy?: BusyWait; correlationId?: string };
 
 /**
  * "Submit for review" under the known gaps of an editable draft (survey-checklist submission spec 6.1, U-1): the button
@@ -68,7 +68,8 @@ export function SubmitPanel() {
       if (outcome.kind === "saved") return;
       const step = submitFailureStep(outcome.error);
       if (step.kind === "message") {
-        setFailure(step.correlationId === undefined ? { texts: step.texts } : { texts: step.texts, correlationId: step.correlationId });
+        const { texts, busy, correlationId } = step;
+        setFailure({ texts, ...(busy && { busy }), ...(correlationId !== undefined && { correlationId }) });
       }
     });
 
@@ -81,7 +82,8 @@ export function SubmitPanel() {
       {failure !== null && (
         <div ref={failureRef} tabIndex={-1} aria-live="polite" className="focus:outline-none">
           <Alert tone="error">
-            {failure.texts.map((text) => (
+            {failure.busy !== undefined && <p>{t("errors.busy", failure.busy)}</p>}
+            {(failure.busy === undefined ? failure.texts : []).map((text) => (
               <p key={text}>{t(text === "checklist.panel.notSavedSession" ? sessionText(outageCause) : text)}</p>
             ))}
             {failure.correlationId !== undefined && (

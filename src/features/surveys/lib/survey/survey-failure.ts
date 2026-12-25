@@ -1,3 +1,5 @@
+import type { BusyWait } from "@/features/lead-shared";
+
 import type { SurveyProblem } from "../../schemas/survey/survey-text";
 import type { SurveyUiError } from "../survey-ui-error";
 
@@ -20,8 +22,8 @@ export type SurveyErrorMessage =
 export type SurveyFailureStep<F extends string> =
   /** 400 naming fields of the dialog: shown at those fields. */
   | { kind: "fields"; problems: Partial<Record<F, SurveyProblem>> }
-  /** A message in the dialog; `reload` loads the lead and the survey block again (the draft stays). */
-  | { kind: "message"; message: SurveyErrorMessage; reload: boolean; correlationId?: string }
+  /** A message in the dialog; `reload` loads the lead and the survey block again (the draft stays). `busy` speaks for "failed". */
+  | { kind: "message"; message: SurveyErrorMessage; reload: boolean; busy?: BusyWait; correlationId?: string }
   /** 404: back to the list with the notice. */
   | { kind: "leave" }
   /** Signed out or unavailable: the session screens answer; the dialog keeps its text. */
@@ -67,7 +69,7 @@ export function surveyFailure<F extends string>(
     default: {
       const known = MESSAGES[error.kind];
       return known === undefined
-        ? { kind: "message", message: "failed", reload: false, ...support }
+        ? { kind: "message", message: "failed", reload: false, ...(error.busy && { busy: error.busy }), ...support }
         : { kind: "message", ...known, ...support };
     }
   }

@@ -40,6 +40,9 @@ export function BulkAssignNotice({ end, onDismiss }: BulkAssignNoticeProps) {
     case "ineligible":
       texts = [t("bulkAssign.ineligible")];
       break;
+    case "busy":
+      texts = [t("errors.busy", end.busy)];
+      break;
     case "forbidden":
       texts = [session("forbiddenNotice")];
       break;

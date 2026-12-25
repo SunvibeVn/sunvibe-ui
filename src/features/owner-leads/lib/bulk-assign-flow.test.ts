@@ -145,6 +145,14 @@ describe("sendBulkAssign (acquisition-owner-lead-bulk-assign D-11)", () => {
     });
   });
 
+  it("a busy server that took nothing is a refusal, not an unknown outcome (SV-485)", async () => {
+    for (const [status, code] of [[503, "CHANGE_IN_PROGRESS"], [429, "RATE_LIMITED"]] as const) {
+      const refused = { ok: false as const, kind: "http" as const, status, code, fieldErrors: [], retryAfterSeconds: 2 };
+      const outcome = await sendBulkAssign({ assigneeUserId: "u-1", leads: [] }, { assignLeads: () => Promise.resolve(refused) });
+      expect(outcome).toEqual({ kind: "busy", busy: { unit: "seconds", count: 2 }, correlationId: null });
+    }
+  });
+
   it("reads a lost answer, an unavailable session, 404, 429, 5xx and any other status as an unknown outcome", async () => {
     expect(await send({ ok: false, kind: "network" })).toEqual({ kind: "unknown", correlationId: null });
     expect(await send({ ok: false, kind: "unavailable" })).toEqual({ kind: "unknown", correlationId: null });
