@@ -64,7 +64,7 @@ type BookDialogProps = {
  * "Book survey" / "Book re-survey" (spec 6.2, US-1, US-3 AC-2): the start in Vietnam time, the duration, the meeting
  * place prefilled from the lead, a reason when it differs, access note and on-site contact with the reminder, "Owner
  * confirmed" (unticked) and, for a re-survey, its reason. The overlap pre-check warns before saving; a summary shows
- * what will be saved. Every field stays in the tab's draft until it is saved.
+ * what will be saved. Every field but "Owner confirmed" stays in the tab's draft until it is saved.
  */
 export function BookDialog({ kind, leadPlace, onClose, onSaved }: BookDialogProps) {
   const t = useTranslations("OwnerLeads");

@@ -70,15 +70,15 @@ export function bookingDefaults(leadPlace: Place): BookingForm {
   };
 }
 
-/** The booking as typed. `confirmedSurveyor`: the surveyor (user id) "Owner confirmed" was ticked for. */
-export type BookingDraft = BookingForm & { confirmedSurveyor: string };
+/** The booking with its tick. `confirmedSurveyor`: the surveyor (user id) "Owner confirmed" was ticked for. */
+export type TickedBooking = BookingForm & { confirmedSurveyor: string };
 
 /**
  * The form as it stands now. The owner agreed to a visit by one surveyor (US-1 AC-5): once the lead has another one,
  * "Owner confirmed" is off, until it is ticked again or the lead is back with the surveyor it was ticked for.
  */
-export function standingBooking(draft: BookingDraft, surveyorId: string): BookingForm {
-  return { ...draft, ownerConfirmed: draft.ownerConfirmed && draft.confirmedSurveyor === surveyorId };
+export function standingBooking(booking: TickedBooking, surveyorId: string): BookingForm {
+  return { ...booking, ownerConfirmed: booking.ownerConfirmed && booking.confirmedSurveyor === surveyorId };
 }
 
 /** The request place of a form place: trimmed address, the pilot province, the pin only when there is one. */

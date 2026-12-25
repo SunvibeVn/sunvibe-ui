@@ -332,6 +332,8 @@ describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1
   const accessNote = () => within(booking()).getByLabelText<HTMLTextAreaElement>(new RegExp(`^${t.form.accessNote}`));
 
   it("bookDialog_openedAgain_theTickIsOff_andTheTextStays", async () => {
+    const noWards = async () => new Response("[]", { headers: { "Content-Type": "application/json" } });
+    server.override = (_method, path) => (path.endsWith("/wards") ? noWards() : null);
     Object.assign(server, { allowed: false, block: { booking: { allowed: true, kind: "FIRST" } } });
     const { unmount } = await openLead();
     fireEvent.click(await screen.findByRole("button", { name: t.book }));
