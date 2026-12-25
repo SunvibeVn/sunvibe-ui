@@ -408,6 +408,30 @@ describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1
     expect(tick().checked).toBe(true);
   });
 
+  it("bookDialog_refusedAsStale_saveStaysClosedUntilTheSurveyIsReadAgain", async () => {
+    let answerSurvey = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (answerSurvey = resolve));
+    // Also when this test fails: an action that never ends holds those of the tests after it.
+    releaseMark = () => answerSurvey();
+    await saveAgainstAConflict(() => {
+      const others = server.override;
+      server.override = (method, path) => {
+        if (!path.endsWith("/survey")) return others?.(method, path) ?? null;
+        const block = { leadId: LEAD, appointments: [], resumptions: [], survey: {}, ...FIRST, intentCycle: 2 };
+        return gate.then(() => new Response(JSON.stringify(block), { headers: { "Content-Type": "application/json" } }));
+      };
+    });
+    const buttons = () => within(booking()).getAllByRole<HTMLButtonElement>("button").filter((button) => button.type === "submit");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    // The lead was read again, the block was not: the tick on screen may be for a visit that is gone.
+    expect(buttons().map((button) => button.disabled)).toEqual([true]);
+
+    await act(async () => answerSurvey());
+    await waitFor(() => expect(buttons().map((button) => button.disabled)).toEqual([false]));
+    expect(tick().checked).toBe(false);
+    expect(booking().textContent).toContain(t.form.ownerConfirmedOtherVisit);
+  });
+
   const visit = (no: number) => ({ id: `01JE2EAPPT000000000000000${no}`, appointmentNo: no, kind: "FIRST", status: "VISITED", version: 2, startAt: "2026-12-01T02:00:00Z", durationMinutes: 60 });
   const resurvey = (...appointments: ReturnType<typeof visit>[]) => ({ booking: { allowed: true, kind: "RESURVEY" }, appointments });
 
