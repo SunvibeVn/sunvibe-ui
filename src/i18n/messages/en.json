@@ -3566,7 +3566,7 @@
         "heading": "Your decision",
         "outcome": "Decision",
         "checks": "Confirm each check",
-        "checksAgain": "This page was read again, so the ticks were taken off. Look at the revision again, then confirm each check.",
+        "checksAgain": "Something these checks are about has changed since you ticked them, so the ticks were taken off. Look at the page again, then confirm each check.",
         "changeReasons": "What needs to change",
         "rejectionGroup": "Why it is rejected",
         "note": "Note",

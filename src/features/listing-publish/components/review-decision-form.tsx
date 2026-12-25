@@ -55,7 +55,7 @@ type ReviewDecisionFormProps = {
   /** The values, held by the page so a re-read in place keeps them (spec section 6). */
   values: DecisionFormValues;
   onValues: (values: DecisionFormValues) => void;
-  /** The page read the review again and took the ticks of the checks off: the form says why. */
+  /** The page read again, something the checks are about had changed, and their ticks went: the form says why. */
   checksAgain?: boolean;
   /** The page reads the review again: the data version may be old, so the decision waits. */
   held: boolean;

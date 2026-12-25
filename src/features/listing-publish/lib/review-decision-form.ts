@@ -6,7 +6,7 @@ type Body = ListingRevisionDecisionRequest;
 
 /**
  * What a reviewer chose and typed (spec section 6, E06S4-D6). The page holds these values, so a re-read in place keeps
- * them exactly while the reader may still decide, but for the ticks of the checks, which are for the review then read;
+ * them exactly while the reader may still decide, but for the ticks of the checks once something they are about changed;
  * each outcome's own fields stay while another outcome is chosen, and only the chosen outcome's fields are sent.
  */
 export type DecisionFormValues = {

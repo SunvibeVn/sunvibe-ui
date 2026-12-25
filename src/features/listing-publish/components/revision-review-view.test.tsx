@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -558,8 +558,29 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     expect(submit().disabled).toBe(false);
   });
 
+  // What the checks are about: the data version (above), the terms match and the agreement here; the marks and the photos below.
+  it.each([
+    ["theSame", {}, true],
+    ["anotherUnitState", { unit: { ...REVIEW.unit, availabilityDiffers: false } }, true],
+    ["anotherTermsMatch", { termsMatch: "PENDING_START" as const }, false],
+    ["anotherAgreement", { advertising: { ...REVIEW.advertising!, endDate: "2027-01-31" } }, false],
+  ])("revisionReviewView_rereadBrings_%s_ticksStayOnlyWhenNothingTheyAreAboutChanged (SV-485)", async (_name, change, stay) => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, code: "TD-REREAD", ...change }));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(submit());
+    expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
+    expect(screen.getAllByRole("checkbox", { checked: stay })).toHaveLength(REVIEW.checklist.length);
+    expect(screen.queryByText(d.checksAgain) === null).toBe(stay);
+    await waitFor(() => expect(submit().disabled).toBe(!stay));
+    expect((screen.getByRole("radio", { name: v.outcomes.APPROVED }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it("revisionReviewView_rereadFailsThenAnswers_ticksAreConfirmedAgain: the ticks go also when only 'Try again' brought the review (SV-485)", async () => {
-    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(http(500, "INTERNAL_ERROR")).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(http(500, "INTERNAL_ERROR")).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10 }));
     vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
     vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
     renderView();
@@ -695,12 +716,12 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
       // One of the checks is about the marks: none is confirmed again before those are on the page (SV-485).
       const boxes = () => REVIEW.checklist.map((code) => screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement);
-      expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [false, true]));
+      expect(boxes().every((box) => box.disabled)).toBe(true);
       expect(submit().disabled).toBe(true);
       expect(handlingBox()).toBeNull();
 
       marks.resolve(answer);
-      await waitFor(() => expect(boxes().some((box) => box.disabled)).toBe(false));
+      await waitFor(() => expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [false, false])));
       for (const box of boxes()) fireEvent.click(box);
       // With a mark the form now waits for its reason; with no answer it sends as before, and the server decides.
       if (enabled) await waitFor(() => expect(submit().disabled).toBe(false));
@@ -797,6 +818,28 @@ describe("RevisionReviewView and the photos (listing-publish E06-S13, US-4 AC-2,
     vi.mocked(getListingRevisionPhotos).mockReset();
     vi.mocked(getListingTakedownMarks).mockReset().mockReturnValue(new Promise(() => undefined));
     vi.mocked(getListingEarlierListings).mockReset().mockReturnValue(new Promise(() => undefined));
+  });
+
+  it.each([
+    ["theSameList", ["P1", "P2"], true],
+    ["anotherPhoto", ["P1", "P3"], false],
+  ])("revisionReviewView_rereadBringsPhotos_%s_ticksStayOnlyWhenTheyAreTheSame (SV-485)", async (_name, photoIds, stay) => {
+    const again = deferred<Awaited<ReturnType<typeof getListingRevisionPhotos>>>();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(listOf("P1", "P2")).mockReturnValueOnce(again.promise);
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, code: "TD-REREAD" }));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] } as never);
+    renderView();
+    await waitFor(() => expect(openNames("Photos")).toHaveLength(2));
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(screen.getByRole("button", { name: v.decision.submit }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
+    // The list answers after the review: until then nothing of it changed.
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(REVIEW.checklist.length);
+    await act(async () => again.resolve(listOf(...photoIds)));
+    expect(screen.getAllByRole("checkbox", { checked: stay })).toHaveLength(REVIEW.checklist.length);
+    expect(screen.queryByText(v.decision.checksAgain) === null).toBe(stay);
   });
 
   it("revisionReviewView_photos_oneListReadForThePage: the photos section and the added photos of the difference show the one list the page reads with its first reads; a read again in place reads it once more and keeps it on screen until then", async () => {
