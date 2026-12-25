@@ -17,6 +17,7 @@ import messages from "@/i18n/messages/vi.json";
 import { DA_NANG, HAI_CHAU, HA_NOI, HOA_VANG, SON_TRA, appliedOf } from "../lib/search-place.test-support";
 import type { PublicWard } from "../types";
 
+import { chooseAsBrowser, openServerHtml, typeAsBrowser } from "./early-choice.test-support";
 import { SearchFilterForm } from "./search-filter-form";
 import { SearchTargetProvider } from "./search-target-provider";
 
@@ -372,5 +373,159 @@ describe("SearchFilterForm", () => {
 
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(provinceSelect());
+  });
+
+  it("searchFilterForm_applyPressedAsTheSearchEnds_focusBackOnApply: pressed again in the moment the button is enabled, before the passive effects (useEffect) of that render ran", async () => {
+    const answers: Array<() => void> = [];
+    const applied = appliedOf({ province: DA_NANG });
+    function Page() {
+      const [step, setStep] = useState<Promise<AppliedSearch> | null>(null);
+      useEffect(() => {
+        page.show = setStep;
+      }, []);
+      return <SearchFilterForm provinces={[DA_NANG]} provinceWards={[HAI_CHAU]} applied={step === null ? applied : use(step)} />;
+    }
+    router.push.mockImplementation(() => page.show(new Promise<AppliedSearch>((resolve) => answers.push(() => resolve(applied)))));
+    render(
+      inVietnamese(
+        <SearchTargetProvider>
+          <Suspense fallback={null}>
+            <Page />
+          </Suspense>
+        </SearchTargetProvider>,
+      ),
+    );
+    const apply = screen.getByRole("button", { name: "Áp dụng" }) as HTMLButtonElement;
+    // Outside `act` React runs its passive effects in a later task, as in a browser; the observer runs right after the commit.
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+    // A browser takes the focus from a button once it is disabled; jsdom does not, and ignores `blur` on it.
+    const loseFocus = () => {
+      const other = document.body.appendChild(document.createElement("input"));
+      other.focus();
+      other.remove();
+    };
+    let pressed = false;
+    const observer = new MutationObserver(() => {
+      if (apply.disabled && document.activeElement === apply) loseFocus();
+      if (apply.disabled || pressed) return;
+      pressed = true;
+      apply.focus();
+      apply.click();
+    });
+    observer.observe(apply, { attributes: true });
+    try {
+      apply.focus();
+      apply.click();
+      await vi.waitFor(() => expect([answers.length, apply.disabled]).toEqual([1, true]));
+      answers[0]();
+      await vi.waitFor(() => expect([answers.length, apply.disabled]).toEqual([2, true]));
+      expect(pressed).toBe(true);
+      answers[1]();
+      await vi.waitFor(() => expect(apply.disabled).toBe(false));
+      await vi.waitFor(() => expect(document.activeElement).toBe(apply));
+    } finally {
+      observer.disconnect();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // listing-search E07S9-D7, clarification 2026-12-24.
+  describe("a choice made before the page's scripts ran", () => {
+    const open = (applied: AppliedSearch, provinceWards: PublicWard[] = [HOA_VANG, SON_TRA, HAI_CHAU]) =>
+      openServerHtml(() => inVietnamese(<SearchFilterForm provinces={[DA_NANG, HA_NOI]} provinceWards={provinceWards} applied={applied} />));
+    const ward = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+    const amount = (name: "Từ" | "Đến") => screen.getByRole("textbox", { name }) as HTMLInputElement;
+    const apply = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Áp dụng" }));
+      });
+
+    it("searchFilterForm_wardsAndRentBeforeScripts_keptForApply", async () => {
+      const opened = open(appliedOf({ province: DA_NANG, wards: [SON_TRA], rentTo: 8_000_000, order: "rent-asc" }));
+
+      ward("Phường Hải Châu").click();
+      ward("Phường Sơn Trà").click();
+      typeAsBrowser(amount("Từ"), "5000000");
+      await opened.hydrate();
+      // Nothing is searched before "Áp dụng".
+      expect(router.push).not.toHaveBeenCalled();
+
+      // Another choice renders the form again: the early ones stay.
+      fireEvent.click(ward("Xã Hòa Vang"));
+      expect(boxes().map((box) => box.checked)).toEqual([true, false, true]);
+      expect([amount("Từ").value, amount("Đến").value]).toEqual(["5000000", "8.000.000"]);
+      await apply();
+      expect(router.push.mock.calls).toEqual([
+        ["/rentals/long-term?province=48&ward=20194&ward=20308&rent-from=5000000&rent-to=8000000&sort=rent-asc"],
+      ]);
+    });
+
+    it("searchFilterForm_provinceBeforeScripts_searchesOnceWithoutWards", async () => {
+      const opened = open(appliedOf({ province: DA_NANG, order: "rent-asc", page: 2 }));
+
+      ward("Phường Hải Châu").click();
+      typeAsBrowser(amount("Từ"), "5000000");
+      chooseAsBrowser(provinceSelect(), "01");
+      await opened.hydrate();
+
+      // As a change of province later on: at once, with the typed amounts and without the wards of the other province.
+      expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=01&rent-from=5000000&sort=rent-asc"]]);
+      expect(provinceSelect().value).toBe("01");
+      expect(amount("Từ").value).toBe("5000000");
+    });
+
+    it("searchFilterForm_provinceWhileHydrating_searchesOnce: the choice itself starts the hydration", async () => {
+      const opened = open(appliedOf({}));
+
+      opened.startHydration();
+      chooseAsBrowser(provinceSelect(), "48");
+
+      await vi.waitFor(() => expect(router.push).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(router.push.mock.calls).toEqual([["/rentals/long-term?province=48"]]);
+      expect(provinceSelect().value).toBe("48");
+    });
+
+    it("searchFilterForm_wardWhileHydrating_countedOnce: the press itself starts the hydration", async () => {
+      const opened = open(appliedOf({ province: DA_NANG }), TWELVE);
+
+      opened.startHydration();
+      ward("Phường Hải Châu").click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      vi.unstubAllGlobals();
+
+      expect(ward("Phường Hải Châu").checked).toBe(true);
+      // Nine more wards make ten: only then are the other two disabled.
+      const others = boxes().filter((box) => !box.checked);
+      for (const box of others.slice(0, 8)) fireEvent.click(box);
+      expect(boxes().filter((box) => box.disabled)).toHaveLength(0);
+      fireEvent.click(others[8]);
+      expect(boxes().filter((box) => box.disabled)).toHaveLength(2);
+    });
+
+    it("searchFilterForm_twelveWardsBeforeScripts_firstTenKept", async () => {
+      const opened = open(appliedOf({ province: DA_NANG }), TWELVE);
+
+      for (const box of boxes()) box.click();
+      await opened.hydrate();
+
+      // The ten that "Áp dụng" sends (BR-6), so none drops out without a word later.
+      expect(boxes().map((box) => box.checked)).toEqual(TWELVE.map((_, index) => index < 10));
+      expect(boxes().map((box) => box.disabled)).toEqual(TWELVE.map((_, index) => index >= 10));
+    });
+
+    it("searchFilterForm_noEarlyChoice_noSearch", async () => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      const opened = open(appliedOf({ province: DA_NANG, wards: [HAI_CHAU, SON_TRA], rentFrom: 5_000_000 }));
+
+      await opened.hydrate();
+
+      expect(router.push).not.toHaveBeenCalled();
+      expect(boxes().map((box) => box.checked)).toEqual([false, true, true]);
+      // The browser restores no value here on Back or a reload: the address says the search.
+      expect(provinceSelect().form?.getAttribute("autocomplete")).toBe("off");
+      expect(consoleError).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
   });
 });

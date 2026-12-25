@@ -17,10 +17,10 @@ import { unitKey } from "../../lib/checklist/units";
 import type { ChecklistView } from "../../types";
 import { SurveyCallsProvider } from "../survey/survey-calls-context";
 
-const session = vi.hoisted(() => ({ status: "signed-in" }));
+const session = vi.hoisted(() => ({ status: "signed-in", cause: undefined as string | undefined }));
 vi.mock("@/features/auth/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/client")>()),
-  useSession: (): SessionSnapshot => ({ status: session.status, user: { userId: A } }) as SessionSnapshot,
+  useSession: (): SessionSnapshot => ({ status: session.status, cause: session.cause, user: { userId: A } }) as SessionSnapshot,
 }));
 
 import { type ChecklistController, ChecklistProvider, type CommandOutcome, type GroupAutosave, NO_AUTOSAVE } from "./checklist-context";
@@ -100,7 +100,7 @@ function openPanel(outcome: CommandOutcome = { kind: "saved" }, overrides: Parti
 }
 
 beforeEach(() => {
-  session.status = "signed-in";
+  Object.assign(session, { status: "signed-in", cause: undefined });
   tabDrafts.resetFor(null);
   // jsdom lays nothing out: it has no scrollIntoView.
   Element.prototype.scrollIntoView = scrolled;
@@ -190,9 +190,17 @@ describe("GroupPanel (survey-checklist spec 6.2, 6.3)", () => {
     type(0, "Two rooms in a row");
     await press(saveButton());
 
-    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. Choose “Try again” above, then save.");
+    expect(status()).toBe("Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above.");
     expect(note(0).value).toBe("Two rooms in a row");
     expect(saveButton().disabled).toBe(false);
+  });
+
+  it("pressedSave_sessionRefused_namesTheButtonOnly", async () => {
+    Object.assign(session, { status: "unavailable", cause: "refused" });
+    openPanel({ kind: "failed", error: { kind: "unavailable" } });
+    type(0, "Two rooms in a row");
+    await press(saveButton());
+    expect(status()).toBe("Not saved. We couldn't restore your session. Choose “Try again” above.");
   });
 
   it("once the session is back, a save it had stopped is an unsaved change again (SV-191)", async () => {

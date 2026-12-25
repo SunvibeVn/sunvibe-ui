@@ -94,6 +94,15 @@ describe("termination form (brokerage-agreement E05-S8, S8-D5, E05S8-P5, E05S8-P
     });
   });
 
+  it("terminationForm_lineBreaks_sentAsOneSpace: every type's note of several lines goes as one, and the bound counts it so (SV-326)", () => {
+    for (const values of [WITHDREW, LET, SUNVIBE]) {
+      expect(terminationBody({ ...values, note: "Sold.\n\nCall back.\n" }).note).toBe("Sold. Call back.");
+      expect(terminationErrors({ ...values, note: `${"a".repeat(250)}\n\n\n${"a".repeat(249)}` }, TODAY)).toEqual({});
+      expect(terminationErrors({ ...values, note: `${"a".repeat(250)}\n${"a".repeat(250)}` }, TODAY).note).toBeDefined();
+    }
+    expect(terminationBody({ ...WITHDREW, note: "\n\n" }).note).toBeNull();
+  });
+
   it("terminationForm_serverEntries_fieldErrors: a server 400 names the form's fields; a refused note reads its character rule", () => {
     expect(terminationServerErrors(["note"])).toEqual({ errors: { note: "stop.fieldErrors.badText" }, other: false });
     expect(terminationServerErrors(["reportedOn", "channel"])).toEqual({

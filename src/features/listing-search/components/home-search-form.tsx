@@ -11,6 +11,7 @@ import type { HomeAreaGroup } from "../lib/home-area-model";
 import { HOME_RANGES, type HomeBoxes, type HomeSearch, boxesKey, shownBoxes } from "../lib/home-search-state";
 
 import { useHomeSearch } from "./home-search-context";
+import { useEarlyChoice } from "./use-early-choice";
 
 /** The variant of a small phone: at most 350 px wide and at most 650 px high (spec 6.3). */
 // The prototype's measures (spec 6.3): 94.5 % of the section, at most 850.5 px; the button under the box up to 900 px and
@@ -68,8 +69,8 @@ function SearchButton({ label }: { label: string }) {
  * first when there are two or more), "Khoảng giá" (the tag; the four ranges) and "Tìm kiếm"; no heading, paragraph or
  * link. The boxes show the applied values, or the pending choice made on the applied area and range: a choice changes
  * nothing until "Tìm kiếm", survives a sort and a page change, and is dropped once another area or range is applied
- * ("Xóa bộ lọc", Back). "Tìm kiếm" searches in place through the page's provider; the form posts to no address and
- * stores nothing.
+ * ("Xóa bộ lọc", Back). A choice made before the page's scripts ran is such a pending choice too. "Tìm kiếm" searches in
+ * place through the page's provider; the form posts to no address and stores nothing.
  */
 export function HomeSearchForm({ areas, applied }: { areas: HomeAreaGroup[]; applied: HomeSearch }) {
   const s = useTranslations("ListingSearch");
@@ -86,8 +87,12 @@ export function HomeSearchForm({ areas, applied }: { areas: HomeAreaGroup[]; app
 
   const pick = (change: Partial<HomeBoxes>) => choose({ ...boxes, ...change, madeOn: key });
 
+  const form = useEarlyChoice(boxes, pick);
+
   return (
     <form
+      ref={form}
+      autoComplete="off"
       action={(formData) => search(formData, applied)}
       onReset={(event) => event.preventDefault()}
       aria-label={s("homeForm.label")}

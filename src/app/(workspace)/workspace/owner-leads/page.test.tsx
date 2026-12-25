@@ -75,10 +75,12 @@ describe("The lead list when its tab is shown again after the token ran out (SV-
     expect(screen.getAllByRole("link", { name: "View SV-AAAA-0001" }).length).toBeGreaterThan(0);
     expect(screen.getByRole("textbox", { name: "Request code" })).toBe(code);
     const refreshes = () => vi.mocked(fetch).mock.calls.filter(([request]) => (request as Request).url.endsWith("/auth/session/refresh")).length;
-    // Nothing refreshes by itself while the session cannot be restored (auth-browser-session S-17).
+    // Coming into sight tries the session once, and not again within 30 s (survey-checklist AS-D8).
     const before = refreshes();
     await comeBack();
-    expect(refreshes()).toBe(before);
+    await vi.waitFor(() => expect(refreshes()).toBe(before + 1));
+    await comeBack();
+    expect(refreshes()).toBe(before + 1);
 
     server.session = "ok";
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));

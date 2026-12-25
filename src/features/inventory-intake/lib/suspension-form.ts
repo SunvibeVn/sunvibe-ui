@@ -17,8 +17,11 @@ export function suspensionRows(block: Pick<IntakeBlock, "suspensions">): Suspens
   }));
 }
 
+/** A unit a suspension can name, with the code the page shows for it. */
+export type SuspendableUnit = { unitId: string; unitCode: string };
+
 /** The units of the result a suspension can name. */
-export function suspendableUnits(block: Pick<IntakeBlock, "readiness">): { unitId: string; unitCode: string }[] {
+export function suspendableUnits(block: Pick<IntakeBlock, "readiness">): SuspendableUnit[] {
   return (block.readiness?.units ?? []).flatMap((unit) =>
     unit.unitId && unit.unitCode ? [{ unitId: unit.unitId, unitCode: unit.unitCode }] : [],
   );

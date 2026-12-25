@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity, useEffect } from "react";
+import { Activity, useEffect, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { englishSessionTexts, RequireRole, RequireSession } from "@/features/auth/client";
@@ -26,7 +26,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(`tab=${url.tab}`),
 }));
-const probe = vi.hoisted(() => ({ page: null as unknown }));
+const probe = vi.hoisted(() => ({ page: null as unknown, hides: () => undefined as void }));
 vi.mock("./takeovers-list", async () => {
   const { useChecklistPage } = await import("./checklist-context");
   return {
@@ -35,6 +35,7 @@ vi.mock("./takeovers-list", async () => {
       useEffect(() => {
         probe.page = page;
       });
+      useLayoutEffect(() => () => probe.hides(), []);
       return null;
     },
   };
@@ -80,7 +81,7 @@ const server = {
   reads: 0,
   readReply: "ok" as Reply,
   heldReads: [] as (() => void)[],
-  refresh: "ok" as "ok" | "down" | "hold",
+  refresh: "ok" as "ok" | "down" | "hold" | "forbidden" | "unreadable" | "tokenRefused",
   tokenValid: true,
   user: A,
   releaseRefresh: () => undefined as void,
@@ -145,6 +146,10 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith("/auth/session/refresh")) {
     if (server.refresh === "hold") await new Promise<void>((resolve) => (server.releaseRefresh = resolve));
     if (server.refresh === "down") return json(503);
+    if (server.refresh === "forbidden") return json(403);
+    if (server.refresh === "unreadable") return json(200, {});
+    if (server.refresh === "tokenRefused")
+      return json(200, { accessToken: "at2", expiresIn: 86_400, tokenType: "Bearer", user: { userId: server.user, fullName: "Anh Sale", roles: ["SALE"] } });
     server.tokenValid = true;
     return json(200, { accessToken: "at", expiresIn: 86_400, tokenType: "Bearer", user: { userId: server.user, fullName: "Anh Sale", roles: ["SALE"] } });
   }
@@ -164,7 +169,8 @@ async function answer(request: Request): Promise<Response> {
   const asked = server.view;
   if (reply === "hold") await new Promise<void>((resolve) => server.heldReads.push(resolve));
   if (reply === "lost") throw new TypeError("Failed to fetch");
-  return typeof reply === "string" ? json(200, asked) : json(reply.status, reply.body);
+  if (typeof reply === "string") return json(200, asked);
+  return json(reply.status, reply.body, reply.retryAfter === undefined ? {} : { "Retry-After": String(reply.retryAfter) });
 }
 
 /** The time of the fake clock at which the page was opened; `Sent.at` counts from here. */
@@ -276,7 +282,14 @@ function otherSaves(text: string) {
   content.spaces[0].layoutNote = text;
   server.view = changed(server.view, "dimensions", content, "Binh Leader");
 }
+const STALE: Reply = { status: 409, body: { code: "CHECKLIST_CONCURRENT_MODIFICATION", errors: [{ field: "expectedVersion", message: "x" }] } };
 const refusal = (...fields: string[]): Reply => ({ status: 400, body: { code: "VALIDATION_FAILED", errors: fields.map((field) => ({ field, message: "x" })) } });
+/** A save the server does not take, and what the status of its group is then. */
+const NOT_ACCEPTED: [status: string, reply: Reply, state: string][] = [
+  ["400", refusal(), "waiting"],
+  ["413", { status: 413 }, "refused"],
+  ["422", { status: 422, body: { code: "SURVEYOR_INELIGIBLE" } }, "waiting"],
+];
 
 /** Another tab of the browser signs in as B; this tab restores that sign-in until `server.releaseRefresh`. */
 async function otherUserSignsIn() {
@@ -364,6 +377,26 @@ describe("useAutosave: when a change is saved (survey-checklist AS-1, AS-2)", { 
     else await outOfSight();
     expect(names()).toEqual([]);
     expect(draftOf("safety")).toBeNull();
+  });
+
+  it("takenBackChoice_ofASaveOnItsWay_theAnswerDecides", async () => {
+    server.view = storedWith((content) => {
+      content.safety.hazards = { ...content.safety.hazards, state: "UNKNOWN", naReason: null };
+    });
+    await open();
+    const radio = (name: string) => within(region(5).getByRole("radiogroup", { name: "Risks" })).getByRole<HTMLInputElement>("radio", { name });
+    const { addHazard, removeHazard } = en.OwnerLeads.checklist.safety;
+    server.replies = ["hold"];
+    await acted(() => void fireEvent.click(radio("None seen")));
+    await wait(5_000);
+    await acted(() => void fireEvent.click(radio("Not checked")));
+    await press(5, addHazard);
+    await press(5, removeHazard);
+    await server.sent[0].end();
+    expect(radio("None seen").checked).toBe(true);
+    expect(draftOf("safety")).toBeNull();
+    await wait(30_000);
+    expect(names()).toHaveLength(1);
   });
 
   it("riskChoice_putBack_anotherEditOfTheGroupIsSaved_nothingIsUnsaved", async () => {
@@ -685,6 +718,273 @@ describe("useAutosave: what waits for the person (survey-checklist AS-9, AS-10, 
     await wait(5_000);
     expect(names()).toEqual(["parts"]);
     expect(Object.keys(draftOf("parts")?.edits ?? {})).toEqual(["parts/totalFloors"]);
+  });
+});
+
+describe("useAutosave: the code of a space while it is typed (survey-checklist AS-D2, SV-445)", { timeout: 60_000 }, () => {
+  const code = (space = 1) => region(1).getAllByRole<HTMLInputElement>("textbox", { name: /^Code/ })[space];
+  const place = () => region(1).getAllByRole("textbox", { name: /^Where it is/ })[1];
+  const typeCode = async (value: string) => {
+    await act(async () => code().focus());
+    await act(async () => void fireEvent.change(code(), { target: { value } }));
+  };
+  const codesSent = () => server.sent.map((each) => (each.body.content.spaces as Json[])[1].code);
+  const NOT_SAVED = "Not saved yet: a text may hold part of a phone number. Change it, or choose Save to store it as it is.";
+
+  it("nineDigits_waitWhileTheFieldIsInUse_theOtherEditsGo_theTenthIsRefused", async () => {
+    await open();
+    await typeGeneral("Gate is red");
+    await typeCode("0900 000 00");
+    await wait(5_000);
+    expect(codesSent()).toEqual(["P2"]);
+    expect(server.sent[0].body.content.generalNote).toBe("Gate is red");
+    expect(statusOf(1)).toBe(NOT_SAVED);
+
+    await typeCode("0900 000 000");
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(autosave("identification")).toEqual({ state: "waiting", held: { reason: "invalid", count: 1 } });
+    expect(code().value).toBe("0900 000 000");
+  });
+
+  it("validCodeOfNineDigits_isSavedOnceAfterTheFieldWasLeft", async () => {
+    await open();
+    await typeCode("101 202/303");
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    await act(async () => place().focus());
+    expect(statusOf(1)).toBe("Unsaved changes");
+    await wait(4_500);
+    expect(names()).toEqual([]);
+    await wait(500);
+    expect(codesSent()).toEqual(["101 202/303"]);
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    expect(draftOf("identification")).toBeNull();
+  });
+
+  it("rangeOfEightDigits_isSavedWhileTheFieldIsInUse", async () => {
+    await open();
+    await typeCode("0801-0805");
+    await wait(5_000);
+    expect(codesSent()).toEqual(["0801-0805"]);
+  });
+
+  it("pageOutOfSight_whileNineDigitsStandInTheField_areNotSentAndNamed", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await outOfSight();
+    expect(names()).toEqual([]);
+    expect(statusOf(1)).toBe(NOT_SAVED);
+    await inSight();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    expect(Object.keys(draftOf("identification")?.edits ?? {})).toEqual([unitKey.space(P2)]);
+  });
+
+  it("pageOutOfSight_theOtherEditsGo_andTheCodeOnceItsFieldWasLeft", async () => {
+    await open();
+    await typeGeneral("Gate is red");
+    await typeCode("101 202 303");
+    await outOfSight();
+    expect(codesSent()).toEqual(["P2"]);
+    expect(server.sent[0].body.content.generalNote).toBe("Gate is red");
+    await inSight();
+    await wait(60_000);
+    expect(names()).toHaveLength(1);
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["P2", "101 202 303"]);
+  });
+
+  /** The browser takes the focus from a field that is gone or hidden; jsdom leaves it there. */
+  const focusOnNothing = () => vi.spyOn(document, "activeElement", "get").mockReturnValue(document.body);
+  const isHeld = () => expect(Object.keys(draftOf("identification")?.edits ?? {})).toEqual([unitKey.space(P2)]);
+
+  it("tabChange_fromTheField_sendsNothing_alsoNotAfterTheReturn", async () => {
+    const { tab } = await open();
+    await typeCode("0900 000 00");
+    await tab("preview");
+    expect(names()).toEqual([]);
+    await tab("edit");
+    await wait(60_000);
+    await outOfSight();
+    expect(names()).toEqual([]);
+    isHeld();
+    expect(statusOf(1)).toBe(NOT_SAVED);
+  });
+
+  it("tabChange_afterTheFieldWasLeft_sendsTheCodeAtOnce", async () => {
+    const { tab } = await open();
+    await typeCode("101 202 303");
+    await act(async () => place().focus());
+    await tab("preview");
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it("routeLeft_fromTheField_sendsNothing_alsoNotAfterTheReturn_untilTheFieldIsLeft", async () => {
+    const { leave, back } = await open();
+    await typeCode("101 202 303");
+    const focus = focusOnNothing();
+    await leave();
+    expect(names()).toEqual([]);
+    await back();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    isHeld();
+    focus.mockRestore();
+    await act(async () => code().focus());
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it("routeHidden_theBrowserTakesTheFocus_isNotLeavingTheField", async () => {
+    const { leave, back } = await open();
+    await typeCode("0900 000 00");
+    const field = code();
+    const focus = focusOnNothing();
+    probe.hides = () => void fireEvent.focusOut(field);
+    await leave();
+    probe.hides = () => undefined;
+    await back();
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  it("pageMountedAnew_whileACodeWaits_goesOnWaiting", async () => {
+    const { mountAnew } = await open();
+    await typeCode("0900 000 00");
+    await mountAnew();
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    expect(statusOf(1)).toBe(NOT_SAVED);
+  });
+
+  it("commandForbidden_theFieldsComeBack_theCodeStaysOut", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    server.replies = [{ status: 403 }];
+    await typeNote("Two rooms");
+    await wait(10_000);
+    await typeGeneral("Gate is red");
+    await wait(30_000);
+    expect(server.sent.filter((each) => each.name === "identification").map((each) => (each.body.content.spaces as Json[])[1].code)).toEqual(["P2"]);
+    isHeld();
+  });
+
+  it.each(["gone", "disabled"])("fieldTakenAwayByThePage_isNotLeavingIt: %s", async (how) => {
+    await open();
+    await typeCode("0900 000 00");
+    const field = code();
+    const box = field.closest("[data-code-of]") as HTMLElement;
+    const [parent, next] = [box.parentNode as Node, box.nextSibling];
+    const focus = focusOnNothing();
+    await act(async () => {
+      fireEvent.focusOut(field);
+      if (how === "gone") box.remove();
+      else field.disabled = true;
+    });
+    if (how === "gone") parent.insertBefore(box, next);
+    field.disabled = false;
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  it("windowLosesTheFocus_isNotLeavingTheField", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await act(async () => void fireEvent.focusOut(code()));
+    await wait(60_000);
+    await outOfSight();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  it("focusTakenWhileThePageIsOutOfSight_isNotLeavingTheField", async () => {
+    await open();
+    await typeCode("0900 000 00");
+    await outOfSight();
+    const focus = focusOnNothing();
+    await act(async () => void fireEvent.focusOut(code()));
+    await inSight();
+    await wait(60_000);
+    focus.mockRestore();
+    expect(names()).toEqual([]);
+    isHeld();
+  });
+
+  describe("submitPressed_thenTypingInTheField", () => {
+    const typesAfterSubmit = async (reply: Reply) => {
+      server.view = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: true } } as ChecklistView;
+      HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        this.open = true;
+        this.querySelector<HTMLElement>("button")?.focus();
+      };
+      HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+        this.open = false;
+      };
+      await open();
+      server.replies = ["hold"];
+      await typeNote("Two rooms");
+      await acted(() => void fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.submit.button })));
+      await typeCode("0900 000 00");
+      await server.sent[0].end(reply);
+    };
+    const codeSent = () => names().includes("identification");
+
+    it("theDialogOpens_isNotLeavingIt", async () => {
+      await typesAfterSubmit("ok");
+      expect(document.activeElement?.closest("dialog")).not.toBeNull();
+      await wait(60_000);
+      expect(codeSent()).toBe(false);
+      isHeld();
+    });
+
+    it("noAnswer_theFocusStaysInTheField", async () => {
+      await typesAfterSubmit("lost");
+      expect(screen.getAllByText("Not saved yet. We keep trying while this page is on screen.").length).toBeGreaterThan(0);
+      expect(document.activeElement).toBe(code());
+      await wait(60_000);
+      expect(codeSent()).toBe(false);
+      isHeld();
+    });
+  });
+
+  it("backInTheField_beforeThePauseEnds_theCodeWaitsAgain", async () => {
+    await open();
+    await typeCode("101 202 303");
+    await act(async () => place().focus());
+    await wait(3_000);
+    await act(async () => code().focus());
+    await wait(60_000);
+    expect(names()).toEqual([]);
+    await act(async () => place().focus());
+    await wait(5_000);
+    expect(codesSent()).toEqual(["101 202 303"]);
+  });
+
+  it.each([
+    ["a note", () => typeGeneral("Gate is red")],
+    ["a short code", () => typeCode("0801-0805")],
+  ])("goingOnInTheGroup_isNoNewChange: %s", async (_what, type) => {
+    await open();
+    await type();
+    await wait(3_000);
+    await act(async () => place().focus());
+    await wait(2_000);
+    expect(times()).toEqual([5_000]);
+  });
+
+  it("pressedSave_sendsAValidCodeFromTheField", async () => {
+    await open();
+    await typeCode("101 202 303");
+    await press(1);
+    expect(codesSent()).toEqual(["101 202 303"]);
   });
 });
 
@@ -1139,6 +1439,246 @@ describe("useAutosave: an answer that was lost (survey-checklist AS-14)", { time
     expect(storedNote()).toBeNull();
   });
 
+  /** "A" is stored, but its answer was lost; it is put back, and someone else changes the other space of the group. */
+  async function putBackAfterALostAnswer() {
+    server.view = storedWith((content) => void Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Old" }));
+    await open();
+    server.replies = ["storedButLost"];
+    await typeNote("A");
+    await wait(6_000);
+    await typeNote("Old");
+    const content = structuredClone(server.view.groups?.dimensions?.content) as { spaces: Json[] };
+    content.spaces[1].layoutNote = "Theirs";
+    server.view = changed(server.view, "dimensions", content, "Binh Leader");
+  }
+
+  it("answerLost_valuePutBack_thenRefusedAsStale_isComparedWithWhatIsStored", async () => {
+    await putBackAfterALostAnswer();
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: A")).toBeTruthy();
+    expect(region(3).getByText("Yours: Old")).toBeTruthy();
+  });
+
+  it("answerLost_valuePutBack_thenRefusedAsStale_andTheReadFails_nothingIsDropped", async () => {
+    await putBackAfterALostAnswer();
+    server.readReply = "lost";
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    // Nobody knows yet what is stored: the save is still one without an answer.
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(autosave("dimensions")).toMatchObject({ state: "network" });
+    server.readReply = "ok";
+    await wait(20_000);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it.each(["CHECKLIST_TAKEOVER_REQUIRED", "CHECKLIST_READ_ONLY"])("answerLost_valuePutBack_thenRefused_%s_isComparedWithWhatIsStored", async (code) => {
+    await putBackAfterALostAnswer();
+    server.replies = [{ status: 409, body: { code } }];
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("answerLost_valuePutBack_thenRefused_andTheReadFails_nothingIsDropped", async () => {
+    await putBackAfterALostAnswer();
+    server.replies = [{ status: 409, body: { code: "CHECKLIST_TAKEOVER_REQUIRED" } }];
+    server.readReply = "lost";
+    await wait(4_000);
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    server.readReply = "ok";
+    await wait(20_000);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("answerLost_valuePutBack_thenForbidden_nothingIsSentBeforeAReadSucceeds", async () => {
+    await putBackAfterALostAnswer();
+    server.replies = [{ status: 403, body: { code: "ACCESS_DENIED" } }];
+    server.readReply = "lost";
+    await wait(600_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    server.readReply = "ok";
+    await readNow();
+    await wait(10_000);
+    expect(names()).toHaveLength(3);
+    expect(server.sent[2].body).toEqual(server.sent[0].body);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+  });
+
+  /** From now on each repeat is refused, and the read after it answers 503. */
+  async function refusedRepeats() {
+    await putBackAfterALostAnswer();
+    server.always = { status: 409, body: { code: "CHECKLIST_TAKEOVER_REQUIRED" } };
+    server.readReply = { status: 503 };
+  }
+
+  it("refusedRepeat_outOfSight_oneTryThenNone", async () => {
+    await refusedRepeats();
+    await wait(24_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    await outOfSight();
+    expect(names()).toHaveLength(4);
+    await wait(300_000);
+    expect(names()).toHaveLength(4);
+    expect(kept()).not.toBeNull();
+  });
+
+  it("refusedRepeat_readsAnswer5xx_oneReadPerTry", async () => {
+    await refusedRepeats();
+    const reads = server.reads;
+    await wait(594_000);
+    const everyMinute = Array.from({ length: 9 }, (_, index) => 70_000 + index * 60_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000, ...everyMinute]);
+    expect(server.reads - reads).toBe(names().length - 1);
+    expect(kept()).not.toBeNull();
+  });
+
+  it.each(NOT_ACCEPTED)("answerLost_thenNotAccepted_%s_nothingStored_groupIsHeld", async (_status, reply, state) => {
+    await open();
+    server.replies = ["lost", reply];
+    await typeNote("Two rooms");
+    await wait(120_000);
+    expect(times()).toEqual([5_000, 10_000]);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+    expect(autosave("dimensions")?.state).toBe(state);
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it.each(NOT_ACCEPTED)("answerLost_valuePutBack_thenNotAccepted_%s_isComparedWithWhatIsStored", async (_status, reply) => {
+    await putBackAfterALostAnswer();
+    server.replies = [reply];
+    await wait(4_000);
+    expect(names()).toHaveLength(2);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: A")).toBeTruthy();
+  });
+
+  it("answerLost_valuePutBack_thenNotAccepted_andTheReadFails_nothingIsDropped", async () => {
+    await putBackAfterALostAnswer();
+    const [, , [, ineligible]] = NOT_ACCEPTED;
+    server.replies = [ineligible, ineligible];
+    server.readReply = "lost";
+    await wait(4_000);
+    expect(kept()).not.toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(autosave("dimensions")).toMatchObject({ state: "network" });
+    server.readReply = "ok";
+    await wait(20_000);
+    expect(times()).toEqual([5_000, 10_000, 25_000]);
+    expect(kept()).toBeNull();
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("answerLost_thenNotAccepted_otherContentStored_saveMineOnTopGoesByItself", async () => {
+    await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await wait(24_000);
+    expect(names()).toHaveLength(2);
+    expect(conflictOf(3)).toBe(true);
+    await press(3, "Save mine on top");
+    await wait(5_000);
+    expect(names()).toHaveLength(3);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("answerLost_pageLeft_thenNotAccepted_otherContentStored_saveMineOnTopGoesByItself", async () => {
+    const { leave, back } = await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await leave();
+    await wait(24_000);
+    expect(names()).toHaveLength(2);
+    await back();
+    expect(conflictOf(3)).toBe(true);
+    await press(3, "Save mine on top");
+    await wait(5_000);
+    expect(names()).toHaveLength(3);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pressedSave_behindANotAcceptedRepeat_ofANewerGroup_isGivenUp", async () => {
+    server.view = measuredByB();
+    await open();
+    server.replies = ["lost", NOT_ACCEPTED[2][1]];
+    await typeNote("Two rooms");
+    await wait(6_000);
+    otherSaves("Three rooms");
+    await edit("dimensions", { [AREA_1]: sourced("VALUE", 42, "MEASURED") });
+    await press(3);
+    expect(names()).toHaveLength(2);
+    expect(correctionBox()).toBeNull();
+    expect(conflictOf(3)).toBe(true);
+    expect(Object.keys(draftOf("dimensions")?.edits ?? {}).sort()).toEqual([AREA_1, NOTE_1].sort());
+  });
+
+  it.each(NOT_ACCEPTED)("firstSend_notAccepted_%s_isNotReadFirst", async (_status, reply, state) => {
+    await open();
+    const reads = server.reads;
+    server.readReply = "hold";
+    server.replies = [reply];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    expect(server.reads).toBe(reads);
+    expect(kept()).toBeNull();
+    expect(autosave("dimensions")?.state).toBe(state);
+  });
+
+  it("saveOut_valueSetBackOnANewerScreen_compareViewShowsIt", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Attic");
+    await wait(5_000);
+    // The save is stored, and someone else saves after it: a read shows theirs before the answer.
+    const content = structuredClone(server.view.groups?.dimensions?.content) as { spaces: Json[] };
+    content.spaces[0].layoutNote = "Attic";
+    const stored = changed(server.view, "dimensions", content);
+    server.view = stored;
+    otherSaves("Cellar");
+    await readNow();
+    await typeNote("Attic room");
+    await typeNote("Attic");
+    await server.sent[0].end({ status: 200, body: stored });
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Attic" });
+    expect(conflictOf(3)).toBe(true);
+    expect(region(3).getByText("Saved now: Cellar")).toBeTruthy();
+    expect(region(3).getByText("Yours: Attic")).toBeTruthy();
+  });
+
+  it("refusedAsStale_theReadNamesATime_nothingIsSentBefore", async () => {
+    await open();
+    server.replies = [STALE];
+    server.readReply = { status: 429, retryAfter: 30 };
+    await typeNote("Two rooms");
+    await wait(25_000);
+    expect(names()).toHaveLength(1);
+    server.readReply = "ok";
+    await wait(15_000);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("answerLost_valuePutBack_pageLeftAndOpenedAgain_isSent", async () => {
     const { leave, back } = await open();
     server.replies = ["storedButLost", "lost"];
@@ -1464,6 +2004,163 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(conflictOf(3)).toBe(false);
   });
 
+  it("pageMountedAnew_showsTheStored_takesTheAnswerOfTheOldRun_beforeItReadsAgain", async () => {
+    const { mountAnew } = await open();
+    // The page that is open now sends the save once more; that one has no answer either.
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    await mountAnew();
+    server.readReply = "hold";
+    await server.sent[0].end();
+    // The read that follows has no answer yet: draft and screen are of one version all the same.
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(draftOf("dimensions")).toBeNull();
+    expect(note().value).toBe("A");
+    await typeNote("AB");
+    expect(draftOf("dimensions")?.version).toBe(2);
+    server.readReply = "ok";
+    await releaseReads();
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  /** Edits in G3 and G4, and a save out that removes P2; `answer` ends it as the server does. */
+  async function withP2Removed() {
+    const heard = { confirmedOn: "2026-10-20", receivedByUserId: B, relayBasis: "Told in the office" };
+    const rules = sourced("VALUE", "No smoking", "OWNER_STATED", heard);
+    server.view = storedWith((content) => void Object.assign(content.terms.common ?? {}, { houseRules: { ...rules, meta: ownerMeta(B, "2026-10-20", B) } }));
+    const opened = await open();
+    await typeNote("Two rooms");
+    await typeNote("Bath", 1);
+    await edit("terms", { [unitKey.commonTerm("houseRules")]: { ...rules, relayBasis: "Her message" } });
+    await edit("identification", { [unitKey.space(P2)]: null });
+    server.replies = ["hold", "hold"];
+    await press(1);
+    // A G1 save that removes a space makes a new version of the groups that knew it, all with its own time.
+    const moved = { version: 2, updatedAt: "2026-10-23T05:00:01Z" };
+    const groups = Object.fromEntries(Object.entries(server.view.groups ?? {}).map(([name, entry]) => [name, { ...entry, ...moved }]));
+    const content = structuredClone(server.view.groups?.identification?.content) as { spaces: Json[] };
+    content.spaces = content.spaces.filter(({ spaceId }) => spaceId === P1);
+    const removed = { ...server.view, version: 2, groups: { ...groups, identification: { ...groups.identification, content } } };
+    const answer = () => {
+      server.view = removed as ChecklistView;
+      return server.sent[0].end({ status: 200, body: removed });
+    };
+    return { ...opened, answer };
+  }
+
+  it("pageMountedAnew_takesAnAnswerThatMovedTheDraftsOfOtherGroups", async () => {
+    const { mountAnew, answer } = await withP2Removed();
+    await mountAnew();
+    server.readReply = "hold";
+    await answer();
+    expect(draftOf("dimensions")).toEqual({ version: 2, edits: { [NOTE_1]: "Two rooms" }, created: [] });
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(conflictOf(3)).toBe(false);
+    // What went with the space is named here; a text about the owner does not outlive the page it was typed on (W16-45).
+    expect(draftOf("terms")).toBeNull();
+    expect(page().notKept).toEqual({ dimensions: [{ key: NOTE_2, spaceId: P2 }] });
+  });
+
+  it("answerWhileThePageIsHidden_namesWhatWentWithTheSpace_notTheTextAboutTheOwner", async () => {
+    const { leave, back, answer } = await withP2Removed();
+    await leave();
+    await answer();
+    await back();
+    expect(page().notKept.dimensions).toEqual([{ key: NOTE_2, spaceId: P2 }]);
+    expect(page().notKept.terms).toBeUndefined();
+  });
+
+  describe("the answer to the save of a page that was left, on one that may not show the checklist (SV-158)", () => {
+    const panel = () => screen.queryByRole("region", { name: /^G3 / });
+    async function leftWithASave() {
+      const opened = await open();
+      server.replies = ["hold", "hold"];
+      await typeNote("Two rooms");
+      await wait(5_000);
+      return opened;
+    }
+
+    it("readRefused_showsNothing_andSendsNothing", async () => {
+      const { mountAnew } = await leftWithASave();
+      server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+      await mountAnew();
+      server.readReply = "hold";
+      await server.sent[0].end();
+      expect(screen.getByText(en.Session.forbiddenNotice)).toBeTruthy();
+      expect(panel()).toBeNull();
+      await outOfSight();
+      expect(names()).toHaveLength(1);
+    });
+
+    it("commandRefused_staysReadOnly", async () => {
+      const { mountAnew } = await leftWithASave();
+      await mountAnew();
+      server.readReply = "hold";
+      await act(async () => void page().fail({ kind: "forbidden" }, "lead"));
+      await server.sent[0].end();
+      expect(page().view.groups?.dimensions?.version).toBe(2);
+      expect(page().view.editable).toBe(false);
+    });
+
+    it("hidden_showsNothingUntilTheReadOnReturn", async () => {
+      const { mountAnew, leave, back } = await leftWithASave();
+      await mountAnew();
+      await leave();
+      await server.sent[0].end();
+      server.readReply = "hold";
+      await back();
+      expect(panel()).toBeNull();
+      server.readReply = "ok";
+      await releaseReads();
+      expect(panel()).not.toBeNull();
+    });
+  });
+
+  it.each(["theOpenPage", "aPageMountedAnew"])("lateRead_sentBeforeTheSave_neverShowsTheOlderText: %s", async (which) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    if (which === "aPageMountedAnew") await mountAnew();
+    server.readReply = "hold";
+    await readNow();
+    await server.sent[0].end();
+    server.readReply = "ok";
+    await releaseReads();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    expect(note().value).toBe("A");
+    expect(conflictOf(3)).toBe(false);
+  });
+
+  it("pageMountedAnew_theOldRunIsRefused_anEditLikeTheOldPagesText_stays", async () => {
+    server.view = storedWith((content) => void Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Old" }));
+    const { mountAnew } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("A");
+    await wait(5_000);
+    otherSaves("Theirs");
+    await mountAnew();
+    expect(page().view.groups?.dimensions?.version).toBe(2);
+    await typeNote("Old");
+    await server.sent[0].end(refusal("content.spaces.0.layoutNote"));
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Old" });
+    expect(conflictOf(3)).toBe(true);
+  });
+
+  it("readOnlyPage_otherEditsWait_nothingLeavesWhenTheKeptSaveIsForgotten", async () => {
+    await open();
+    server.replies = ["lost"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    await typeGeneral("Gate is red");
+    server.view = { ...server.view, version: 2, editable: false, readOnlyReason: "NOT_ASSIGNEE" } as ChecklistView;
+    await readNow();
+    await wait(30_000);
+    expect(kept()).toBeNull();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
   it("pageMountedAnew_beforeItsFirstRead_theOldPageStillSendsTheRest", async () => {
     const { mountAnew } = await open();
     server.replies = ["hold"];
@@ -1502,6 +2199,31 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await server.sent[0].end({ status: 404 });
     expect([draftOf("dimensions"), kept()]).toEqual([null, null]);
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("pageLeft_itsSaveRefusedAsStale_theRead404_dropsTheEdits_andMovesNobody", async () => {
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    server.readReply = { status: 404 };
+    await server.sent[0].end(STALE);
+    expect([draftOf("dimensions"), kept()]).toEqual([null, null]);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("pageLeft_itsSaveRefusedAsStale_theRead403_nothingIsSentBeforeAReadSucceeds", async () => {
+    const { leave, back } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await server.sent[0].end(STALE);
+    server.readReply = "hold";
+    await back();
+    await outOfSight();
+    expect(names()).toHaveLength(1);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
   });
 
   it("submitFailed_theChecklistGoesOnSaving", async () => {
@@ -1549,6 +2271,61 @@ describe("useAutosave: the session and another device (survey-checklist AS-17, A
     await flush();
     await wait(5_000);
     expect(server.reads).toBe(reads + 1);
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it.each(["tokenRefused", "forbidden", "unreadable"] as const)("sessionRefused_%s_doesNotSayThatThePageTries_andSavesAfterThePress", async (refresh) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    Object.assign(server, { refresh, tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(autosave("dimensions")?.state).toBe("session");
+    const said = "Not saved. We couldn't restore your session. Choose “Try again” above.";
+    expect(statusOf(3)).toBe(said);
+    await wait(120_000);
+    expect(names()).toEqual([]);
+
+    // While the press is answered the sentence stays the same.
+    server.refresh = "hold";
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(statusOf(3)).toBe(said);
+    server.refresh = "ok";
+    await act(async () => server.releaseRefresh());
+    await flush();
+    await wait(5_000);
+    // No press on Save: what was typed goes by itself.
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("sendReady_beforeTheReadThatFollowsTheSession_doesNotBlameTheSession", async () => {
+    await open();
+    Object.assign(server, { refresh: "down", tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    Object.assign(server, { refresh: "ok", readReply: "hold" });
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    await flush();
+    let ended: Awaited<ReturnType<ChecklistController["autosave"]["sendReady"]>> | null = null;
+    await act(async () => void page().autosave.sendReady().then((result) => (ended = result)));
+    // The session is back and its button is gone: only the read is still out.
+    expect(ended).toEqual({ kind: "no-answer", reason: "network" });
+    server.readReply = "ok";
+    await releaseReads();
+    await wait(5_000);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("sessionUnreachable_saysThatThePageTries_andItDoes", async () => {
+    await open();
+    Object.assign(server, { refresh: "down", tokenValid: false });
+    await typeNote("Two rooms");
+    await wait(10_000);
+    expect(statusOf(3)).toBe("Not saved. We couldn't reach the server to restore your session. We keep trying; you can also choose “Try again” above.");
+    server.refresh = "ok";
+    await wait(70_000);
     expect(names()).toEqual(["dimensions"]);
     expect(storedNote()).toBe("Two rooms");
   });
