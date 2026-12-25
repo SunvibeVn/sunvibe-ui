@@ -178,6 +178,47 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
     expect(button().getAttribute("aria-busy")).not.toBe("true");
   });
 
+  it("submitPressed_noNetwork_theTextGoes_onceNothingWaitsForAnAnswer (SV-479)", async () => {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = () => new Promise<Ready>((resolve) => (end = resolve));
+    const shows = (state?: "network" | "sending" | "waiting") =>
+      page({ autosave: { ...NO_AUTOSAVE, sendReady, groups: state === undefined ? {} : { dimensions: { state, held: null } } } });
+    const { rerender } = render(inPage(shows("network")));
+    const text = () => screen.queryByText(/Not saved yet/);
+    await pressSubmit();
+    await act(async () => end({ kind: "no-answer", reason: "network" }));
+    expect(text()).not.toBeNull();
+    // Trying again is not an answer yet.
+    rerender(inPage(shows("sending")));
+    expect(text()).not.toBeNull();
+    rerender(inPage(shows("network")));
+    expect(text()).not.toBeNull();
+    rerender(inPage(shows()));
+    expect(text()).toBeNull();
+    expect(document.activeElement).toBe(button());
+    // The next outage is not about that press.
+    rerender(inPage(shows("network")));
+    expect(text()).toBeNull();
+  });
+
+  it("submitPressed_noNetwork_theTextGoes_andLeavesTheFieldInUseAlone (SV-479)", async () => {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = () => new Promise<Ready>((resolve) => (end = resolve));
+    const shows = (groups: Autosave["groups"]) => (
+      <>
+        <input aria-label="Field" />
+        {inPage(page({ autosave: { ...NO_AUTOSAVE, sendReady, groups } }))}
+      </>
+    );
+    const { rerender } = render(shows({ dimensions: { state: "network", held: null } }));
+    await pressSubmit();
+    await act(async () => end({ kind: "no-answer", reason: "network" }));
+    screen.getByLabelText("Field").focus();
+    rerender(shows({}));
+    expect(screen.queryByText(/Not saved yet/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Field"));
+  });
+
   it("submitPressed_answerClosedTheGate_noDialog", async () => {
     const { end } = openWith();
     await pressSubmit();

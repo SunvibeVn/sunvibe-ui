@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,19 @@ export function SubmitPanel() {
   const outageCause = useOutageCause();
   useSessionReturn(() => setFailure((prev) => (prev?.texts.includes("checklist.panel.notSavedSession") ? null : prev)));
   const failureRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // "Not saved yet" is true until every save has its answer; the page asks for them by itself (SV-479).
+  const unanswered = Object.values(autosave.groups).some(({ state }) => state === "network" || state === "sending" || state === "session");
+  const forgetNetwork = useEffectEvent(() => {
+    if (failure?.texts.includes("checklist.panel.notSavedNetwork") !== true) return;
+    if (failureRef.current?.contains(document.activeElement)) buttonRef.current?.focus();
+    setFailure(null);
+  });
+  const waited = useRef(unanswered);
+  useEffect(() => {
+    if (waited.current && !unanswered) forgetNetwork();
+    waited.current = unanswered;
+  }, [unanswered]);
   // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body. Who went on
   // typing in another field stays there; the reason is read out (aria-live).
   useEffect(() => {
@@ -91,7 +104,7 @@ export function SubmitPanel() {
         </div>
       )}
       {state.kind === "available" ? (
-        <Button pending={preparing} disabled={locks.all || pending} onClick={prepare}>
+        <Button ref={buttonRef} pending={preparing} disabled={locks.all || pending} onClick={prepare}>
           {t("checklist.submit.button")}
         </Button>
       ) : (

@@ -2,7 +2,7 @@ import { act, configure, fireEvent, render, screen } from "@testing-library/reac
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { englishSessionTexts, RequireSession } from "@/features/auth/client";
+import { englishSessionTexts, RequireSession, useSession } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
 // Only the network and the router are fakes: the session, the API client and the list are the real ones.
@@ -44,6 +44,7 @@ async function answer(request: Request): Promise<Response> {
   return json(200, { items, page: 0, size: 20, totalElements: items.length });
 }
 
+const SessionStatus = () => <output data-testid="session">{useSession().status}</output>;
 const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
 const outage = "We couldn't reach the server to restore your session. You're still signed in.";
 
@@ -61,6 +62,7 @@ describe("The lead list when its tab is shown again after the token ran out (SV-
     render(
       <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
         <RequireSession texts={englishSessionTexts}>
+          <SessionStatus />
           <OwnerLeadsPage />
         </RequireSession>
       </NextIntlClientProvider>,
@@ -80,6 +82,8 @@ describe("The lead list when its tab is shown again after the token ran out (SV-
     const before = refreshes();
     await comeBack();
     await vi.waitFor(() => expect(refreshes()).toBe(before + 1));
+    // That try ends before the next step: a press during it would join it, and get its answer (SV-479).
+    await vi.waitFor(() => expect(screen.getByTestId("session").textContent).toBe("unavailable"));
     await comeBack();
     expect(refreshes()).toBe(before + 1);
 

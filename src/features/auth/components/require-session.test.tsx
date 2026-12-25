@@ -602,6 +602,36 @@ describe("a page that stays tries the session again by itself (survey-checklist 
     expect(button.disabled).toBe(false);
   });
 
+  it("outageNotice_named429_theWaitStaysDuringAnAutomaticTry (SV-479)", async () => {
+    await outage(refused(429, { retryAfterSeconds: 60 }));
+    const wait = () => screen.queryByText(/Please wait 60 seconds and try again\./);
+    const said = wait();
+    expect(said).not.toBeNull();
+    let answer: (value: unknown) => void = () => undefined;
+    api.refreshUnlocked.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await passes(60_000);
+    expect(status()).toBe("restoring");
+    expect(wait()).toBe(said);
+    await act(async () => answer(refused(429, { retryAfterSeconds: 60 })));
+    expect(status()).toBe("unavailable");
+    // The same line: a screen reader has nothing new to read.
+    expect(wait()).toBe(said);
+
+    // A try that fails without a named time takes it away.
+    await refreshAnswers(refused(503));
+    await passes(60_000);
+    expect(status()).toBe("unavailable");
+    expect(wait()).toBeNull();
+  });
+
+  it("outageNotice_named429_aPressTakesTheWaitAway (SV-479)", async () => {
+    await outage(refused(429, { retryAfterSeconds: 60 }));
+    api.refreshUnlocked.mockReturnValueOnce(new Promise(() => undefined));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(status()).toBe("restoring");
+    expect(screen.queryByText(/Please wait/)).toBeNull();
+  });
+
   it("outageNotice_button_stillWorks", async () => {
     await outage();
     api.refreshUnlocked.mockResolvedValue(signedInAs("u1"));
