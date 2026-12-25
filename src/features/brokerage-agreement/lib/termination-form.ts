@@ -1,7 +1,7 @@
 import type { BrokerageAgreementTerminationRequest, IntroducedBySunvibe, TerminationType, WithdrawalChannel } from "../types";
 
 import type { EligibilityKey } from "./reason-text";
-import { serverFieldErrors, withinStopTextBound } from "./suspension-form";
+import { noteAsSent, serverFieldErrors, withinStopTextBound } from "./suspension-form";
 
 /**
  * The termination form without JSX (brokerage-agreement S8-D5): the type, then that type's fields. Every value is
@@ -67,12 +67,13 @@ export function terminationErrors(values: TerminationValues, today: string): Par
   return errors;
 }
 
-/** An optional note as sent: null when blank, else as typed (the server trims it, S8-D5). */
-const optionalNote = (note: string): string | null => (note.trim() === "" ? null : note);
+/** An optional note as sent: null when blank, else as `noteAsSent` gives it (the server trims it, S8-D5). */
+const optionalNote = (note: string): string | null => (note.trim() === "" ? null : noteAsSent(note));
 
 /**
  * The one request of a termination (S8-D5): the type and exactly that type's fields, so no field of another type is
- * sent (the server refuses one); a blank optional note as null; every text as typed. Built after the checks pass.
+ * sent (the server refuses one); a blank optional note as null; the note as `noteAsSent` gives it. Built after the checks
+ * pass.
  */
 export function terminationBody(values: TerminationValues & { type: TerminationType }): BrokerageAgreementTerminationRequest {
   switch (values.type) {
@@ -91,7 +92,7 @@ export function terminationBody(values: TerminationValues & { type: TerminationT
         note: optionalNote(values.note),
       };
     case "SUNVIBE_TERMINATED":
-      return { type: values.type, note: values.note };
+      return { type: values.type, note: noteAsSent(values.note) };
   }
 }
 

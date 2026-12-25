@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { type BookingForm, bookingDefaults, toBookBody, validateBooking } from "./booking-form";
+import { type BookingForm, bookingDefaults, standingBooking, toBookBody, validateBooking } from "./booking-form";
 
 const LEAD_PLACE = { addressText: "25 Trần Phú", wardCode: "20242", latitude: 16.0715, longitude: 108.2239 };
 /** 2026-10-23 09:00 in Vietnam. */
@@ -32,6 +32,14 @@ describe("bookingDefaults (spec 6.2)", () => {
       confirmationNote: "",
       resurveyReason: "",
     });
+  });
+});
+
+describe("standingBooking (US-1 AC-5)", () => {
+  it("standingBooking_ownerConfirmed_standsForTheSurveyorItWasTickedForOnly", () => {
+    const ticked = { ...form({ ownerConfirmed: true }), confirmedSurveyor: "u-2" };
+    expect(["u-2", "u-3", ""].map((surveyor) => standingBooking(ticked, surveyor).ownerConfirmed)).toEqual([true, false, false]);
+    expect(standingBooking({ ...ticked, ownerConfirmed: false }, "u-2").ownerConfirmed).toBe(false);
   });
 });
 

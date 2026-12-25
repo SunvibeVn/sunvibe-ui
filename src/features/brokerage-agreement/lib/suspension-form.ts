@@ -3,14 +3,27 @@ import type { SuspensionReasonType } from "../types";
 import type { EligibilityKey } from "./reason-text";
 
 /**
- * The bound of every free text of the stops (brokerage-agreement S8-D5, S8-D6, E05S8-P5): the server bounds the text
- * as sent, before it trims it, so the page counts the value as its body sends it, in UTF-16 units as `String.length`
- * and the server's `@Size` count them. A text the page lets through is never refused for its length.
+ * The bound of every private note of an agreement (brokerage-agreement S6-D4, S8-D5, S8-D6, S11-D5, E05S8-P5): the
+ * server bounds the text as sent, before it trims it, so the page counts the value as its body sends it, in UTF-16 units
+ * as `String.length` and the server's `@Size` count them. A text the page lets through is never refused for its length.
+ * The box has no `maxLength`: that counts the text as typed, and cuts a pasted text without a word.
  */
-export const STOP_TEXT_MAX = 500;
+const STOP_TEXT_MAX = 500;
 
-/** A text as the body sends it is within the bound: the value as typed, untrimmed. */
-export const withinStopTextBound = (text: string): boolean => text.length <= STOP_TEXT_MAX;
+/**
+ * A private note as its body sends it (SV-326): the server refuses a line break, which the box takes, so each run of
+ * line breaks with the spaces around it goes as one space, and at either end as nothing. Everything else goes as typed:
+ * another character the server refuses is still refused. The box keeps what was typed.
+ */
+export function noteAsSent(text: string): string {
+  return text.replace(/[ \r\n]+/g, (run: string, at: number) => {
+    if (!/[\r\n]/.test(run)) return run;
+    return at === 0 || at + run.length === text.length ? "" : " ";
+  });
+}
+
+/** A note is within the bound as its body sends it. */
+export const withinStopTextBound = (text: string): boolean => noteAsSent(text).length <= STOP_TEXT_MAX;
 
 /** The suspension form without JSX (S8-D6): one of four reasons and an optional note, private values (BR-17). */
 export type SuspensionValues = { reasonType: SuspensionReasonType | ""; note: string };

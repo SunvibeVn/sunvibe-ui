@@ -9,7 +9,7 @@ import { useFocusHandover, useFormDraft, useSessionReturn } from "@/features/lea
 import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import { type PressedPlan, pressedPlan } from "../../lib/checklist/autosave-flow";
-import { autosaveText } from "../../lib/checklist/autosave-text";
+import { autosaveText, sessionText } from "../../lib/checklist/autosave-text";
 import {
   checklistCorrectionKey,
   correctedEdits,
@@ -20,14 +20,16 @@ import {
 } from "../../lib/checklist/checklist-draft";
 import { compareRows, notKeptText } from "../../lib/checklist/compare-view";
 import type { CorrectionReason } from "../../lib/checklist/correction-rule";
+import { receiverNames } from "../../lib/checklist/receiver-options";
 import { idle, type NotSavedReason, panelEvent, type PanelState, saveFailureEvent, startSave } from "../../lib/checklist/panel-state";
 import { movedProblems } from "../../lib/checklist/unit-path";
 import type { ChecklistProblems } from "../../schemas/checklist";
-import { CHECKLIST_GROUP_NAME, type ChecklistCorrectionInput, type ChecklistGroupPath } from "../../types";
+import { CHECKLIST_GROUP_NAME, type ChecklistContent, type ChecklistCorrectionInput, type ChecklistGroupPath } from "../../types";
 
 import { type CommandOutcome, useChecklistPage } from "./checklist-context";
 import { CorrectionBox } from "./correction-box";
 import { useAboveSaveBar } from "./use-above-save-bar";
+import { useOutageCause } from "./use-outage-cause";
 import type { Panel } from "./use-panel";
 import { useProblemFocus } from "./use-problem-focus";
 
@@ -100,6 +102,8 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
   useSessionReturn(() => setState((prev) => (prev.reason === "session" ? idle() : prev)));
   const name = CHECKLIST_GROUP_NAME[panel.group];
   const codes = page.spaceCodes;
+  const risks = (panel.content as ChecklistContent["safety"] | undefined)?.hazards?.value ?? [];
+  const nameOf = receiverNames(page.view.leadStaff ?? [], panel.metas.values(), risks);
   const groupView = view.groups?.[panel.group];
   const dirty = Object.keys(panel.edits).length > 0;
   const correcting = state.status === "correction";
@@ -183,15 +187,16 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
     setState((prev) => panelEvent({ ...prev, status: "idle" }, event));
   };
 
+  const outageCause = useOutageCause();
   const autoText = auto === undefined ? null : autosaveText(auto);
   // What stops every save comes before the end of a pressed Save; what an edit waits for comes after it.
   const autoSpeaks = state.status !== "saving" && autoText !== null && (auto?.state !== "waiting" || handedOver || state.status === "idle");
   const said = handedOver && !dirty ? idle() : state;
   let status: string;
   if (state.status === "saving") status = t("checklist.panel.saving");
-  else if (autoSpeaks) status = t(autoText.key, { count: autoText.count ?? 0 });
+  else if (autoSpeaks) status = auto?.state === "session" ? t(sessionText(outageCause)) : t(autoText.key, { count: autoText.count ?? 0 });
   else if (said.status === "failed" && said.reason === "network") status = t("checklist.panel.notSavedNetwork");
-  else if (said.status === "failed" && said.reason === "session") status = t("checklist.panel.notSavedSession");
+  else if (said.status === "failed" && said.reason === "session") status = t(sessionText(outageCause));
   else if (said.status === "failed" && said.reason === "refused") status = t("checklist.panel.notSavedRefused");
   else if (said.status === "failed" && said.reason === "stale")
     status = t("checklist.panel.notSaved", {
@@ -260,7 +265,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
             {t("checklist.panel.conflict")}
           </p>
           <ul className="space-y-2 text-sm">
-            {compareRows(panel.edits, panel.storedUnits, codes, t).map((row) => (
+            {compareRows(panel.edits, panel.storedUnits, codes, t, nameOf, panel.created).map((row) => (
               <li key={row.key} className="rounded-lg bg-white px-3 py-2">
                 <p className="font-medium text-slate-900">{row.label}</p>
                 <p className="break-words text-slate-700">

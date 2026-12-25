@@ -100,6 +100,28 @@ describe("ActivationRefusalDialog (brokerage-agreement E05-S6, S6-D4, UF-2)", ()
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
+  it("activationRefusalDialog_noteTooLongAsSent_onItsField: a note over 500 characters as sent shows the length on its field, posts nothing and stays as typed; one that fits goes with one space for its line breaks (SV-326)", async () => {
+    vi.mocked(refuseActivation).mockResolvedValueOnce(NO_CONTENT);
+    const props = renderDialog();
+    const long = `${"a".repeat(250)}\n${"a".repeat(250)}`;
+    fireEvent.click(choice(r.DOCUMENT_DIFFERS));
+    fireEvent.change(noteField(), { target: { value: long } });
+    fireEvent.click(refuseButton());
+    expect(await within(dialog()).findByText("Enter at most 500 characters.")).toBeTruthy();
+    expect(noteField().getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(noteField()));
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(noteField().value).toBe(long);
+    // What the next press sends is what the dialog shows: React resets a form after its action.
+    expect(choice(r.DOCUMENT_DIFFERS).checked).toBe(true);
+    expect(refuseActivation).not.toHaveBeenCalled();
+
+    fireEvent.change(noteField(), { target: { value: `${"a".repeat(250)}\n\n\n${"a".repeat(249)}` } });
+    fireEvent.click(refuseButton());
+    await waitFor(() => expect(props.onRefused).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(refuseActivation).mock.calls[0]?.[1].note).toBe(`${"a".repeat(250)} ${"a".repeat(249)}`);
+  });
+
   it("activationRefusalDialog_blankNote_sentAsNull: with no note the request carries null", async () => {
     vi.mocked(refuseActivation).mockResolvedValueOnce(NO_CONTENT);
     const props = renderDialog();
@@ -121,7 +143,7 @@ describe("ActivationRefusalDialog (brokerage-agreement E05-S6, S6-D4, UF-2)", ()
     expect(choice(r.DOCUMENT_DIFFERS).checked).toBe(false);
     expect(choice(r.SIGNER_NOT_OWNER).checked).toBe(false);
     expect(refuseButton().disabled).toBe(true);
-    expect(noteField().maxLength).toBe(500);
+    expect(noteField().hasAttribute("maxlength")).toBe(false);
     expect(within(dialog()).getByText("(optional)")).toBeTruthy();
 
     fireEvent.change(noteField(), { target: { value: "Not now." } });

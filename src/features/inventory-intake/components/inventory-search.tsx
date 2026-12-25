@@ -53,10 +53,12 @@ export function InventorySearch({ startCode, pickedId, onPick }: SearchProps) {
   }, INITIAL);
   useIntakeLock("search", pending);
 
-  const problem = state.problem === null ? undefined : t(`text.${state.problem}`);
   // The code wins over the text, so a problem belongs to the field that would have been sent.
-  const codeError = propertyCode.trim() === "" ? undefined : problem;
-  const textError = propertyCode.trim() === "" ? problem : undefined;
+  const byCode = propertyCode.trim() !== "";
+  const phone = byCode ? "search.codePhone" : "search.textPhone";
+  const problem = state.problem === null ? undefined : t(state.problem === "phone" ? phone : `text.${state.problem}`);
+  const codeError = byCode ? problem : undefined;
+  const textError = byCode ? undefined : problem;
   const page = state.result?.page ?? 0;
   const size = state.result?.size ?? 0;
   const total = state.result?.totalElements ?? 0;

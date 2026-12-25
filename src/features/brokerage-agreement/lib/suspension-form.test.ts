@@ -5,6 +5,7 @@ import en from "@/i18n/messages/en.json";
 
 import {
   EMPTY_SUSPENSION_VALUES,
+  noteAsSent,
   releaseErrors,
   releaseServerErrors,
   suspensionErrors,
@@ -31,6 +32,33 @@ describe("suspension and release forms (brokerage-agreement E05-S8, S8-D6, E05S8
       reasonType: "stop.fieldErrors.reasonType",
       note: "stop.fieldErrors.note",
     });
+  });
+
+  it("noteAsSent_lineBreaks_oneSpaceEach: a run of line breaks with the spaces around it is sent as one space, at either end as nothing; everything else as typed", () => {
+    for (const [typed, sent] of [
+      ["First line.\nSecond line.", "First line. Second line."],
+      ["First line. \n\n \n  Second line.", "First line. Second line."],
+      ["Pasted\r\nfrom\ranywhere", "Pasted from anywhere"],
+      [" \n Once. \n\n", "Once."],
+      ["\n \n", ""],
+      ["  Two  spaces  stay.  ", "  Two  spaces  stay.  "],
+      // The other characters the server refuses go as typed: it names the field.
+      ["Tab\tstays\u202Eand\u200Ethis", "Tab\tstays\u202Eand\u200Ethis"],
+    ] as const) {
+      expect(noteAsSent(typed)).toBe(sent);
+    }
+  });
+
+  it("suspensionForms_lengthOfTheTextAsSent: the bound counts the text with its line breaks as sent, not as typed", () => {
+    const fits = `${"a".repeat(250)}\n\n\n${"a".repeat(249)}\n`;
+    const over = `${"a".repeat(250)}\n${"a".repeat(250)}`;
+    expect([fits.length, noteAsSent(fits).length, noteAsSent(over).length]).toEqual([503, 500, 501]);
+
+    expect(suspensionErrors({ reasonType: "COMPLAINT", note: fits })).toEqual({});
+    expect(suspensionErrors({ reasonType: "COMPLAINT", note: over })).toEqual({ note: "stop.fieldErrors.note" });
+    expect(releaseErrors(fits)).toEqual({});
+    expect(releaseErrors(over)).toEqual({ reason: "stop.fieldErrors.releaseReason" });
+    expect(releaseErrors("\n\n")).toEqual({ reason: "stop.fieldErrors.releaseReason" });
   });
 
   it("suspensionReleaseForm_checks_reasonRequiredNotBlankLength: the release reason is required, not blank, and at most 500 characters as sent", () => {

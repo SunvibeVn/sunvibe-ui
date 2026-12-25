@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea";
 import type { EligibilityKey } from "../lib/reason-text";
 import { channelChoiceText, introducedChoiceText, INTRODUCED_VALUES, terminationTypeText, WITHDRAWAL_CHANNELS } from "../lib/stop-text";
 import type { StopOutcome } from "../lib/suspension-flow";
-import { STOP_TEXT_MAX } from "../lib/suspension-form";
 import { terminate } from "../lib/termination-flow";
 import {
   EARLIEST_REPORTED_ON,
@@ -124,7 +123,14 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
 
   return (
     <Dialog open onClose={close} title={t("stop.terminateDialog.title")}>
-      <form ref={formRef} action={submit} noValidate className="space-y-4">
+      <form
+        ref={formRef}
+        action={submit}
+        // The type is controlled: the reset React makes after a form action would clear it on screen only.
+        onReset={(event) => event.preventDefault()}
+        noValidate
+        className="space-y-4"
+      >
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
         <fieldset aria-labelledby={legendId} className="space-y-2">
           <legend id={legendId} className="text-sm font-medium text-slate-700">
@@ -219,7 +225,6 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
               id={idOf("note")}
               name="note"
               rows={3}
-              maxLength={STOP_TEXT_MAX}
               value={values.note}
               disabled={busy}
               invalid={noteError !== undefined}

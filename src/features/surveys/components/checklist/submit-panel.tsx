@@ -6,7 +6,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { OwnerLeadsKey } from "@/features/lead-shared";
+import { useSessionReturn } from "@/features/lead-shared/client";
 
+import { sessionText } from "../../lib/checklist/autosave-text";
 import { previewModel } from "../../lib/checklist/preview-model";
 import { createInFlightGuard, submitFailureStep, submitPanelState } from "../../lib/checklist/submission-model";
 
@@ -14,6 +16,7 @@ import { useChecklistPage } from "./checklist-context";
 import { ReadinessList } from "./readiness-list";
 import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import { useUnsavedChanges } from "./use-leave-guard";
+import { useOutageCause } from "./use-outage-cause";
 
 type Failure = { texts: OwnerLeadsKey[]; correlationId?: string };
 
@@ -35,10 +38,13 @@ export function SubmitPanel() {
   const unsaved = useUnsavedChanges({ userId, leadId, checklistId });
   const model = useMemo(() => previewModel(view, t), [view, t]);
   const state = submitPanelState(view);
+  const outageCause = useOutageCause();
+  useSessionReturn(() => setFailure((prev) => (prev?.texts.includes("checklist.panel.notSavedSession") ? null : prev)));
   const failureRef = useRef<HTMLDivElement>(null);
-  // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body.
+  // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body. Who went on
+  // typing in another field stays there; the reason is read out (aria-live).
   useEffect(() => {
-    if (failure !== null) failureRef.current?.focus();
+    if (failure !== null && !document.activeElement?.matches("input, textarea, select")) failureRef.current?.focus();
   }, [failure]);
   if (state.kind === "hidden") return null;
 
@@ -76,7 +82,7 @@ export function SubmitPanel() {
         <div ref={failureRef} tabIndex={-1} aria-live="polite" className="focus:outline-none">
           <Alert tone="error">
             {failure.texts.map((text) => (
-              <p key={text}>{t(text)}</p>
+              <p key={text}>{t(text === "checklist.panel.notSavedSession" ? sessionText(outageCause) : text)}</p>
             ))}
             {failure.correlationId !== undefined && (
               <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: failure.correlationId })}</p>

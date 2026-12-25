@@ -3,6 +3,8 @@ import type { ApiResult } from "@/features/auth/client";
 import { suspendAgreement } from "../services/agreement-api";
 import type { BrokerageAgreementSuspensionRequest, SuspensionReasonType } from "../types";
 
+import { noteAsSent } from "./suspension-form";
+
 /**
  * What one stop command ended with, for its dialog (brokerage-agreement E05-S8, spec section 6, E05S8-P13, E05S8-P15):
  * `done` (204: the dialog closes and the page reads the agreement again); `fields` (400 naming fields: their errors);
@@ -42,14 +44,14 @@ const DEFAULT_DEPS: SuspensionFlowDeps = { suspendAgreement: (agreementId, body)
 
 /**
  * Suspends an agreement in effect once (brokerage-agreement US-5 AC-2, BR-15, S8-D6) with the reason chosen and the
- * note as typed, the server trimming and checking it; a blank note is sent as null. No data version: a suspension is
- * refused only by its state (S8-D8's named narrowing).
+ * note as `noteAsSent` gives it, the server trimming and checking it; a blank note is sent as null. No data version: a
+ * suspension is refused only by its state (S8-D8's named narrowing).
  */
 export async function suspend(
   agreementId: string,
   input: { reasonType: SuspensionReasonType; noteText: string },
   deps: SuspensionFlowDeps = DEFAULT_DEPS,
 ): Promise<StopOutcome> {
-  const note = input.noteText.trim() === "" ? null : input.noteText;
+  const note = input.noteText.trim() === "" ? null : noteAsSent(input.noteText);
   return stopOutcomeOf(await deps.suspendAgreement(agreementId, { reasonType: input.reasonType, note }));
 }

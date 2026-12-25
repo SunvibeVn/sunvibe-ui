@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { containsPhoneNumber, containsPhoneNumberStart } from "./phone-in-text";
+import { containsPhoneNumber, containsPhoneNumberStart, containsSeparatedPhoneNumber } from "./phone-in-text";
 
 // The vectors of the server's PhoneNumberDetectorTest (spec A-14, W15-7): the UI refuses what the server refuses.
 describe("containsPhoneNumber (survey BR-4, spec A-14)", () => {
@@ -181,5 +181,15 @@ describe("containsPhoneNumberStart (survey-checklist AS-D2)", () => {
     ["0900 0", false],
   ])("known limit %j: %s", (text, found) => {
     expect(containsPhoneNumberStart(text)).toBe(found);
+  });
+});
+
+describe("containsSeparatedPhoneNumber", () => {
+  it.each(["0905123456", "0905/123/456", "0905_123_456", "1.0905123456", "+84/905/123/456", "0905\uFF0F123\uFF0F456", "(+84) 905 123 456", "1-0901234567", "101\u20130901234567", "0901234567\u2212101", "0901,234,567", "0901:234:567", "0901\\234\\567"])("finds %s", (text) => {
+    expect(containsSeparatedPhoneNumber(text)).toBe(true);
+  });
+
+  it.each(["", "SV-HOU-000123", "120/84 Lê Lợi", "Lô 12-14, đường 3/2", "0905/123", "01/01/2026"])("leaves %j alone", (text) => {
+    expect(containsSeparatedPhoneNumber(text)).toBe(false);
   });
 });

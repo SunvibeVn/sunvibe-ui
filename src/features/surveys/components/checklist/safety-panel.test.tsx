@@ -102,3 +102,29 @@ describe("SafetyPanel, the last risk removed (survey-checklist AS-D2)", () => {
     expect(draft()?.edits).toEqual({ [unitKey.hazard("H1")]: null, [unitKey.hazardList]: { state: "VALUE", naReason: null } });
   });
 });
+
+describe("SafetyPanel, a choice that a risk took back (survey-checklist AS-7e)", () => {
+  function withRisk(): ChecklistView {
+    const content = emptyContent("PARTS");
+    const risk = { hazardId: "H1", spaceId: null, previous: null, description: "Loose rail", severity: "MINOR", status: "OPEN", statusNote: null, ownerReportedOn: null, receivedByUserId: null, relayBasis: null };
+    content.safety.hazards = { state: "VALUE", value: [{ ...risk, meta: siteMeta() }], naReason: null, meta: siteMeta() } as never;
+    return viewOf(content);
+  }
+  const REMOVED = { [unitKey.hazard("H1")]: null };
+
+  it.each<[string, () => ChecklistView, string, string[], object | undefined]>([
+    ["noneSeenOverARisk", withRisk, fields.hazardsNone, [], REMOVED],
+    ["notCheckedOverARisk", withRisk, NOT_CHECKED, [], REMOVED],
+    ["noneSeenOverNotChecked", () => stored("UNKNOWN"), fields.hazardsNone, [NOT_CHECKED], undefined],
+    ["notCheckedOverNoneSeen", () => stored("NONE"), NOT_CHECKED, [fields.hazardsNone], undefined],
+  ])("takenBackChoice_riskRemoved_%s_showsWhatIsStored", (_name, view, chosen, shown, edits) => {
+    const draft = openPanel(view());
+    fireEvent.click(choice(chosen));
+    fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.safety.addHazard }));
+    expect(choice(fields.hazardsList).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: en.OwnerLeads.checklist.safety.removeHazard }));
+    const names = [fields.hazardsList, fields.hazardsNone, NOT_CHECKED].filter((name) => choice(name).checked);
+    expect(names).toEqual(shown);
+    expect(draft()?.edits).toEqual(edits);
+  });
+});

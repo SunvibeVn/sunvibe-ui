@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { A, B, C, ownerMeta, sourced } from "./fixtures.test-support";
-import { enteredBy, needsRelayBasis, settleRelay, statedAsStored, type TypedRelay } from "./receiver-options";
+import { enteredBy, needsRelayBasis, receiverNames, settleRelay, statedAsStored, type TypedRelay } from "./receiver-options";
 
 // "How it reached you" (survey-checklist W16-45, amendment of 2026-12-24): when the box is open, and what stands in it.
 // A is the person at the page; B heard the owner, unless the test says otherwise.
@@ -235,5 +235,23 @@ describe("what stands in the box (W16-45)", () => {
     // The box of the unchanged report is closed: nothing unseen stays in the edit.
     expect(edit({ ownerReportedOn: "2026-10-20" })).toBe(bare);
     expect(edit({ ownerReportedOn: "2026-10-22" }).relayBasis).toBe("Her message");
+  });
+});
+
+describe("the names of receivers in the compare view (SV-465)", () => {
+  const staff = [{ userId: A, name: "Anh Sale" }];
+  const statement = (observedByName: string | null) => ({ ...ownerMeta(B, "2026-10-20"), observedByName });
+  const report = (receivedByName: string | null) => ({ receivedByUserId: B, receivedByName });
+
+  it.each([
+    ["staff", A, [], [], "Anh Sale"],
+    ["leftTheStaff_ofAStatement", B, [statement("Binh Leader")], [], "Binh Leader"],
+    ["leftTheStaff_ofAReport", B, [], [report("Binh Leader")], "Binh Leader"],
+    ["aStatementWithoutTheName", B, [statement(null)], [report("Binh Leader")], "Binh Leader"],
+    ["aReportWithoutTheName", B, [], [report("Binh Leader"), report(null)], "Binh Leader"],
+    ["unknown", C, [statement("Binh Leader")], [], null],
+    ["noReceiver", null, [], [{ receivedByUserId: null, receivedByName: "Nobody" }], null],
+  ])("receiverNames_%s", (_name, userId, metas, risks, name) => {
+    expect(receiverNames(staff, metas, risks)(userId)).toBe(name);
   });
 });

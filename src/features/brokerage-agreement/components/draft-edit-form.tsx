@@ -9,6 +9,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { EARLIEST_DATE, LATEST_DATE } from "../lib/agreement-draft-form";
 import { type DraftEditOutcome, saveDraft } from "../lib/draft-edit-flow";
@@ -322,7 +323,7 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
     <div className="space-y-4">
       <h4 className="text-sm font-semibold text-slate-900">{t("edit.title")}</h4>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form ref={formRef} action={submit} noValidate className="min-w-0 space-y-4">
+        <form ref={formRef} action={submit} onReset={keepFormValues} noValidate className="min-w-0 space-y-4">
           {message !== null && (
             <div ref={messageRef} tabIndex={-1} className="outline-none">
               {message}

@@ -93,7 +93,9 @@ export function AgreementDetailView({
   }, [agreementId, attempt]);
 
   // The first read of the page moves no focus, and a person who went on elsewhere meanwhile keeps their place.
-  useEffect(() => {
+  // In the commit that shows the answer: run later, it could meet a "Try again" pressed by then and use up the landing
+  // of the read that this press starts.
+  useLayoutEffect(() => {
     if (model.kind === "loading" || landing.current === null) return;
     const answer = noticeRef.current ?? titleRef.current ?? failureRef.current;
     const target = landing.current === "edit" ? editRef.current : answer;

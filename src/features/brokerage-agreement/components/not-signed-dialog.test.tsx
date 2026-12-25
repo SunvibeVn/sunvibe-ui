@@ -74,7 +74,7 @@ describe("NotSignedDialog (brokerage-agreement E05-S11, US-2 AC-3, S11-D5, UF-3,
     vi.mocked(recordNotSigned).mockResolvedValue(recorded);
     const first = renderDialog();
     expect(within(dialog()).getByText("Version 2 ends without taking effect. You can then open a new draft.")).toBeTruthy();
-    expect(reasonField().maxLength).toBe(500);
+    expect(reasonField().hasAttribute("maxlength")).toBe(false);
     fireEvent.change(reasonField(), { target: { value: "  The rent is too low. " } });
     fireEvent.click(recordButton());
     await waitFor(() => expect(first.props.onRecorded).toHaveBeenCalledTimes(1));
@@ -89,6 +89,25 @@ describe("NotSignedDialog (brokerage-agreement E05-S11, US-2 AC-3, S11-D5, UF-3,
     fireEvent.click(recordButton());
     await waitFor(() => expect(second.props.onRecorded).toHaveBeenCalledTimes(1));
     expect(vi.mocked(recordNotSigned).mock.calls[1]?.[1]).toStrictEqual({ expectedDataVersion: 7, versionNo: 2 });
+  });
+
+  it("notSignedDialog_reasonTooLongAsSent_onItsField: a reason over 500 characters as sent shows the length on its field, posts nothing and stays as typed; one that fits goes with one space for its line breaks (SV-326)", async () => {
+    vi.mocked(recordNotSigned).mockResolvedValue(recorded);
+    const { props } = renderDialog();
+    const long = `${"a".repeat(250)}\n${"a".repeat(250)}`;
+    fireEvent.change(reasonField(), { target: { value: long } });
+    fireEvent.click(recordButton());
+    expect(await within(dialog()).findByText("Enter at most 500 characters.")).toBeTruthy();
+    expect(reasonField().getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(reasonField()));
+    expect(within(dialog()).queryByRole("alert")).toBeNull();
+    expect(reasonField().value).toBe(long);
+    expect(recordNotSigned).not.toHaveBeenCalled();
+
+    fireEvent.change(reasonField(), { target: { value: `${"a".repeat(250)}\n\n\n${"a".repeat(249)}` } });
+    fireEvent.click(recordButton());
+    await waitFor(() => expect(props.onRecorded).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(recordNotSigned).mock.calls[0]?.[1].reason).toBe(`${"a".repeat(250)} ${"a".repeat(249)}`);
   });
 
   it("notSignedDialog_doubleClick_oneRequest: submits and clicks before the dialog renders again send one request; Keep it is disabled meanwhile", async () => {

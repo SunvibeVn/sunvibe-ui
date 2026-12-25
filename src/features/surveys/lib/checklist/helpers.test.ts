@@ -53,6 +53,16 @@ describe("unitText (read-only values, compare view, preview)", () => {
     expect(unitText("generalNote", "Blue gate", t)).toBe("Blue gate");
     expect(unitText("generalNote", null, t)).toBe("Not checked");
   });
+
+  it.each([
+    ["electricity", { basis: null, amount: null, chargeUnit: null, note: null }, "Not confirmed"],
+    ["water", { basis: null, amount: null, chargeUnit: null, note: "Asks the agent" }, "Not confirmed: Asks the agent"],
+    ["pets", { policy: null, note: "One cat" }, "Not confirmed: One cat"],
+    ["fit", { assessment: null, reason: "Six rooms" }, "Not checked: Six rooms"],
+    ["actualAccess", { extent: null, note: "Locked" }, "Not checked: Locked"],
+  ])("choiceSetBackToBlank_ofAStartedValue_%s_readsAsNotSaid", (field, value, text) => {
+    expect(unitText(field, sourced("VALUE", value), t)).toBe(text);
+  });
 });
 
 describe("unitPath (server JSON paths of a unit, spec 7.3)", () => {
