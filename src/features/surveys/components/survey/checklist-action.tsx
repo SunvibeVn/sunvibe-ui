@@ -63,9 +63,9 @@ export function ChecklistAction({ block }: { block: NonNullable<SurveyBlock> }) 
       const error = toChecklistUiError(result);
       if (error === null && result.ok) {
         done?.();
-        applyChecklistStarted(result.data);
+        const shown = applyChecklistStarted(result.data);
         const checklistId = result.data.checklist?.id;
-        if (checklistId) router.push(checklistHref(leadId, checklistId));
+        if (shown && checklistId) router.push(checklistHref(leadId, checklistId));
         return;
       }
       if (error === null) return;

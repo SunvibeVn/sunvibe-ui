@@ -31,7 +31,7 @@ const PANEL: SurveyPanelController = {
   survey: { state: "ready", block: {} as never },
   reloadSurvey: async () => undefined,
   applySurveyResult: () => undefined,
-  applyChecklistStarted: () => undefined,
+  applyChecklistStarted: () => true,
   reload: async () => true,
   busy: false,
   setBusy: () => undefined,
