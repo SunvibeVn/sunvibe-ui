@@ -14,13 +14,15 @@ export type CheckEntries = { acceptance: AcceptanceValues; refusal: RefusalValue
 export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal: EMPTY_REFUSAL, about: null };
 
 /**
- * The entries beside a new read. A note always stays. Beside other evidence the rest goes, because the call was about the
+ * The entries beside a new read. A note stays while a form can still send it. Beside other evidence the rest goes, because the call was about the
  * old one; beside a changed record the ticks go. When the acceptance is no longer possible its note is offered for the
  * refusal the page then asks for, and that copy goes again with the obstacle if nobody changed it.
  */
 export function entriesAfterRead(entries: CheckEntries, context: PaperCheckContext): CheckEntries {
   const { proofId, landlordVersion } = context;
   const about: About = { proofId, landlordVersion, acceptable: canAccept(context) };
+  // Accepted meanwhile: neither form is on screen, so nothing is kept in them.
+  if (context.accepted === true) return { ...NO_ENTRIES, about };
   const before = entries.about;
   if (before === null) return { ...entries, about };
   let { acceptance, refusal } = entries;

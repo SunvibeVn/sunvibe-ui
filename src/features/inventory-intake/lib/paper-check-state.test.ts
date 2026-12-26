@@ -49,6 +49,14 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     expect(next.refusal).toEqual({ ...NO_ENTRIES.refusal, basis: "Found" });
   });
 
+  it("entriesAfterRead_acceptedByAColleague_keepsNothing", () => {
+    // Neither form is left, so nobody would see what stands in them until the evidence of the next landlord.
+    const accepted = { ...CONTEXT, accepted: true };
+    const next = entriesAfterRead(typed(), accepted);
+    expect(next).toEqual({ ...NO_ENTRIES, about: { proofId: "PR1", landlordVersion: 2, acceptable: false } });
+    expect(entriesAfterRead(next, { ...CONTEXT, proofId: "PR2" }).acceptance.basis).toBe("");
+  });
+
   it("entriesAfterRead_obstacle_offersTheNoteForTheRefusal", () => {
     const empty = { ...refusal, basis: "" };
     expect(entriesAfterRead(typed({ refusal: empty }), OBSTACLE).refusal.basis).toBe("Heard");
