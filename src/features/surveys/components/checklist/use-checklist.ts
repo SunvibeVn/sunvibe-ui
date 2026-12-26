@@ -883,22 +883,28 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const submit = useCallback(
     (): Promise<CommandOutcome> =>
       withAll<CommandOutcome>(
-        () => runSubmit({
-          // Out of sight nothing is on screen: the newest view for sends has the version then, as for a save.
-          send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
-          apply: (answer) => {
-            setMessage(null);
-            setNotKept({});
-            sendsRef.current = null;
-            if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: answer.leadId ?? urlLeadId, checklistId });
-            merge(answer);
-          },
-          read,
-          pageFailure: handlePageFailure,
-        }),
+        async () => {
+          // Another page shows the checklist by now and goes on with what is typed (AS-D13): it is submitted there.
+          if (!live.current && pagesOf(checklistId, userId).some((page) => page.view() !== null)) return notStarted({ kind: "forbidden" });
+          return runSubmit({
+            // Out of sight nothing is on screen: the newest view for sends has the version then, as for a save.
+            send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
+            apply: (answer) => {
+              setMessage(null);
+              setNotKept({});
+              sendsRef.current = null;
+              if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: answer.leadId ?? urlLeadId, checklistId });
+              merge(answer);
+              // A page opened meanwhile may still show the draft: it reads what is stored now.
+              for (const page of pagesOf(checklistId, userId)) if (page.page !== thisPage) page.readAgain(false);
+            },
+            read,
+            pageFailure: handlePageFailure,
+          });
+        },
         notStarted,
       ),
-    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView],
+    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView, thisPage],
   );
 
   /** Sends a decision (survey-checklist submission 6.1); the sequence after a refusal is `runDecision`'s. */

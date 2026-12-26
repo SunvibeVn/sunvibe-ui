@@ -2359,10 +2359,38 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     // The new page sends the save once more, as it has no answer yet.
     server.replies = ["hold", "hold"];
     await wait(5_000);
-    void page().submit();
+    void page().takeOver(TAKEOVER);
     await mountAnew();
     await server.sent[0].end();
-    expect(names()).toEqual(["dimensions", "dimensions", "submission"]);
+    expect(names()).toEqual(["dimensions", "dimensions", "takeovers"]);
+  });
+
+  it("pageOpenedAnew_showsTheChecklist_aSubmitThatWaitsOnTheOldPage_isLeftToTheNewOne", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold", "hold"];
+    await wait(5_000);
+    void page().submit();
+    await mountAnew();
+    await typeNote("Three rooms");
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "dimensions"]);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+  });
+
+  it("pageOpenedAnew_beforeItsFirstRead_aSubmitOfTheOldPage_isShownThere", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await wait(5_000);
+    void page().submit();
+    server.readReply = "hold";
+    await mountAnew();
+    server.readReply = "ok";
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "submission"]);
+    await releaseReads();
+    expect(page().view.status).toBe("SUBMITTED");
   });
 
   it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_theTextGoes_andTheOldPageSendsNothingMore", async () => {
