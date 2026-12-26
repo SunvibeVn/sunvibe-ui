@@ -776,6 +776,8 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await answerRead(0, 404);
       // Whoever went on to another page stays there, and the list has nothing to say when it is opened later.
       expect([page().left, listFlash.take(USER)]).toEqual([0, null]);
+      // Also out of sight, nothing of the lead is left on the page.
+      expect(page().lead).toBe(false);
       expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, undefined]);
     });
 
