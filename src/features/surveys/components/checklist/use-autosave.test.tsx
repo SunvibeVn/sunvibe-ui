@@ -195,6 +195,8 @@ const calls = { getLeadSurvey: () => new Promise<never>(() => undefined), listWa
 
 /** Opens the page as the staff workspace shows it. The clock of the test starts when it is on screen. */
 async function open() {
+  /** The lead in the address of a page, where it is not the one of the checklist. */
+  const addresses = new Map<number, string>();
   const at = (mode: "visible" | "hidden", id: number) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <SessionProvider>
@@ -204,7 +206,7 @@ async function open() {
             <SurveyCallsProvider value={calls}>
               {[...below, id].map((each) => (
                 <Activity key={each} mode={each === id ? mode : "hidden"}>
-                  <ChecklistPage leadId={KEY.leadId} checklistId={KEY.checklistId} />
+                  <ChecklistPage leadId={addresses.get(each) ?? KEY.leadId} checklistId={KEY.checklistId} />
                 </Activity>
               ))}
             </SurveyCallsProvider>
@@ -224,7 +226,7 @@ async function open() {
   return {
     leave: () => ((mode = "hidden"), draw()),
     back: () => ((mode = "visible"), draw()),
-    mountAnew: () => ((id += 1), draw()),
+    mountAnew: (leadId: string = KEY.leadId) => ((id += 1), addresses.set(id, leadId), draw()),
     mountAbove: () => ((below = [id]), (id += 1), draw()),
     backBelow: () => ((id = below[0]), (below = []), draw()),
     tab: (tab: string) => ((url.tab = tab), draw()),
@@ -288,6 +290,7 @@ function otherSaves(text: string) {
   content.spaces[0].layoutNote = text;
   server.view = changed(server.view, "dimensions", content, "Binh Leader");
 }
+const TAKEOVER = { expectedVersion: 1, reason: "Handover", basis: { confirmedOn: "2026-10-23", text: "Told by phone" } };
 const STALE: Reply = { status: 409, body: { code: "CHECKLIST_CONCURRENT_MODIFICATION", errors: [{ field: "expectedVersion", message: "x" }] } };
 const refusal = (...fields: string[]): Reply => ({ status: 400, body: { code: "VALIDATION_FAILED", errors: fields.map((field) => ({ field, message: "x" })) } });
 /** A save the server does not take, and what the status of its group is then. */
@@ -2276,6 +2279,79 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await wait(5_000);
     expect(names()).toEqual(["identification"]);
     expect(draftOf("dimensions")?.edits).toEqual(left);
+  });
+
+  it.each([
+    ["submit", 403],
+    ["submit", 404],
+    ["takeOver", 403],
+    ["takeOver", 404],
+  ] as const)("pageOpenedAnew_aCommandWaitsOnTheOldPage_%s_isNotSentAfterARead%s", async (command, status) => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await wait(5_000);
+    const old = page();
+    const ended = vi.fn();
+    void (command === "submit" ? old.submit() : old.takeOver(TAKEOVER)).then(ended);
+    server.readReply = { status, body: { code: "X" } };
+    await mountAnew();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions"]);
+    expect(ended).toHaveBeenCalledWith({ kind: "failed", error: { kind: "forbidden" } });
+  });
+
+  it("pageOpenedAnew_readable_aCommandThatWaitsOnTheOldPage_isStillSent", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    // The new page sends the save once more, as it has no answer yet.
+    server.replies = ["hold", "hold"];
+    await wait(5_000);
+    void page().submit();
+    await mountAnew();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "dimensions", "submission"]);
+  });
+
+  it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_theTextGoes_andTheOldPageSendsNothingMore", async () => {
+    const { mountAnew } = await open();
+    const [noteOfTheLead, noteOfAnother] = [KEY.leadId, "ANOTHER"].map((leadId) => ({ userId: A, leadId, form: "activity" }) as const);
+    for (const key of [noteOfTheLead, noteOfAnother]) tabDrafts.set(key, "typed");
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 404, body: { code: "X" } };
+    await mountAnew("ADDRESS");
+    expect(names()).toEqual(["identification"]);
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    expect([draftOf("identification"), draftOf("dimensions"), kept()]).toEqual([null, null, null]);
+    expect([noteOfTheLead, noteOfAnother].map((key) => tabDrafts.get(key))).toEqual([undefined, "typed"]);
+  });
+
+  it.each([
+    ["409", STALE],
+    ["403", { status: 403, body: { code: "ACCESS_DENIED" } }],
+  ] as const)("pageLeft_itsSaveRefusedWith%s_afterAnotherSignIn_asksNothing", async (_name, reply) => {
+    // The page is loaded again after another sign-in; jsdom only says that it cannot.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    const reads = server.reads;
+    await otherUserSignsIn();
+    await server.sent[0].end(reply);
+    server.releaseRefresh();
+    await flush();
+    const after = server.reads;
+    // The next test starts with the first sign-in again.
+    Object.assign(server, { refresh: "ok", user: A });
+    document.cookie = "sv_signed_in=gen-1; path=/";
+    await acted(() => void window.dispatchEvent(new Event("focus")));
+    expect(after).toBe(reads);
   });
 
   it("pageOpenedAnew_leftBeforeItsReadIsRefused_theOldPageSendsNothingMore", async () => {

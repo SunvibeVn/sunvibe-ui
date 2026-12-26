@@ -38,6 +38,7 @@ import {
   forgetLeadDrafts,
   forgetRequalifications,
   type GoneScope,
+  leadsOfChecklist,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -413,7 +414,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // a requalification (survey-schedule spec 6.2, SV-158).
     const ownLeadId = pageKey()?.leadId ?? urlLeadId;
     sendsRef.current = null;
-    for (const leadId of new Set([urlLeadId, ownLeadId])) {
+    // The address may name another lead than the checklist's: an earlier page of it typed under its own.
+    const leadIds = gone === "lead" ? leadsOfChecklist(tabDrafts, { userId, checklistId }) : [];
+    if (gone === "lead" && live.current) refuseLeftPages();
+    for (const leadId of new Set([urlLeadId, ownLeadId, ...leadIds])) {
       if (gone === "lead") {
         forgetLeadDrafts(tabDrafts, { userId, leadId });
         continue;
@@ -429,7 +433,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     if (!live.current) return;
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, urlLeadId, checklistId, router, pageKey]);
+  }, [userId, urlLeadId, checklistId, router, pageKey, refuseLeftPages]);
 
   /**
    * A read of a page that was left was refused: nothing of it reaches the screen, and nothing more is sent before a read
@@ -460,7 +464,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * the checklist, after a 404 the page has left and no read on its way counts.
    */
   const readResult = useCallback((): Promise<ReadResult> => {
-    if (userId === null) return Promise.resolve({ view: null, result: null });
+    // A page that was left asks only for the person it was opened for (AS-16).
+    if (userId === null || (!live.current && signedInUserId() !== userId)) return Promise.resolve({ view: null, result: null });
     const mine = ++newest.current;
     const sent = ++readsSent;
     return getChecklist(checklistId).then((result) => {
@@ -830,6 +835,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         return await flow.run<T>({
           group: null,
           run: async () => {
+            // As a save in `turn`: a page that was left goes on only while the checklist may still be written.
+            if (!live.current && sendView() === null) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
             const value = await send();
             return { value, end: endOf("error" in value ? value.error : null) };
           },
@@ -839,7 +846,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         releaseAll();
       }
     },
-    [flow, holdAll, releaseAll],
+    [flow, holdAll, releaseAll, sendView],
   );
 
   const takeOver = useCallback(

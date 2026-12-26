@@ -47,6 +47,16 @@ export function forgetLeadDrafts(store: Pick<DraftStore, "clearMatching">, key: 
   store.clearMatching((draft) => draft.userId === key.userId && draft.leadId === key.leadId);
 }
 
+/** The leads under which `userId` has something typed for a checklist: its own, once a page of it was read. */
+export function leadsOfChecklist(store: Pick<DraftStore, "clearMatching">, key: { userId: string; checklistId: string }): string[] {
+  const leadIds = new Set<string>();
+  store.clearMatching((draft) => {
+    if (draft.userId === key.userId && draft.form.startsWith(`checklist:${key.checklistId}:`)) leadIds.add(draft.leadId);
+    return false;
+  });
+  return [...leadIds];
+}
+
 /**
  * Drops the reasons `userId` typed for a requalification, of every lead: a 403 of a read says that the account opens no
  * lead at all, so none of them can be sent any more (SV-158). A lead the user may not see is a 404, and drops its own.
