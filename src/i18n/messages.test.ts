@@ -570,7 +570,7 @@ describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)
   it("listingDetailTexts_br6Verbatim", () => {
     expect(m.notFound).toEqual({
       title: "Không tìm thấy tin đăng",
-      message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+      message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên 43space.",
       home: "Về trang chủ",
     });
     expect(m.error).toEqual({
@@ -690,8 +690,7 @@ describe("vi.json ListingDetail, the public listing page (listing-detail E07-S1)
   });
 
   it("listingDetailTexts_sliceTexts_43SpaceNeverSunvibe", () => {
-    // S3-AC-24: every text the slice adds names 43Space and never "Sunvibe". Scoped to these keys:
-    // ListingDetail.notFound.message keeps "Sunvibe" until SV-369.
+    // S3-AC-24: every text the slice adds names 43Space and never "Sunvibe". Scoped to these keys.
     const search = tree(tree(vi).ListingSearch);
     const texts = [
       ...leaves(tree(m).checks, "checks"),
