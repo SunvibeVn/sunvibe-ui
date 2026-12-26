@@ -49,7 +49,7 @@ function PaperCheckBody() {
   const [reading, setReading] = useState(false);
   /** How often a press has brought evidence: the evidence takes the focus then, and not after a conflict. */
   const [looks, setLooks] = useState(0);
-  /** Evidence whose cancellation the server refused for its state: a result was completed with it, so it is not offered again. */
+  /** Evidence whose cancellation the server refused for its state: a completed intake holds it, so it is not offered again. */
   const [keptProofId, setKeptProofId] = useState<string | null>(null);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);

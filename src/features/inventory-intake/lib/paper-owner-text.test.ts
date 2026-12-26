@@ -59,11 +59,12 @@ describe("paperStateText (US-11 AC-4, spec 5.3)", () => {
     // The steps offer neither a form nor a restoration behind a closed gate.
     const closed = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}) =>
       words(paper(state, { status: "COMPLETED", gate: { ready: false }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] }, ...change }))[2];
-    for (const state of ["NONE", "CHECK_REQUIRED", "CHECKED", "REFUSED", "WITHDRAWN", "STOPPED", "PROPERTY_PAUSED", "CASE_ANSWERED"] as const) {
+    for (const state of ["NONE", "CHECK_REQUIRED", "CHECKED", "REFUSED", "WITHDRAWN", "STOPPED", "PROPERTY_PAUSED"] as const) {
       expect([state, closed(state)]).toEqual([state, "Nothing can be done here now, because the lead is not ready for inventory."]);
     }
     // What promises nothing stays as it is.
     expect(closed("RECHECK_REQUIRED")).toBe("A manager has to finish that. There is nothing to record now.");
+    expect(closed("CASE_ANSWERED")).toBe("The managers have to answer the case first. Evidence recorded before that wins nothing.");
     expect(closed("CHECKED", { readiness: { state: "USABLE", reasons: [] } })).toBe("There is nothing to record now.");
     expect(closed("CHECKED", { readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_ELIGIBLE"] } })).toBe("A manager has to look at the landlord's record. Nothing you record here changes that.");
     expect(words(paper("REFUSED", { gate: { ready: false }, paperOwner: { state: "REFUSED", refusalReason: "OTHER_PERSON" } }))[1]).toBe("This is not the right person.");

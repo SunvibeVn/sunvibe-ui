@@ -71,6 +71,15 @@ describe("LandlordRecordSection (paper owner 7.2, P7-D5)", () => {
     });
   });
 
+  it("landlordRecordSection_managedBesideNothingRecorded_saysThatItNoLongerCounts", async () => {
+    // A new intake of the lead has no evidence yet, so there is no "other evidence" that the state could be about.
+    vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "NONE", managed: { recordState: "ACTIVE" } }));
+    renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state: "NONE" } }, viewer: MANAGER });
+    await press(SHOW);
+    expect(await screen.findByText("It doesn't count for the present intake.")).toBeTruthy();
+    expect(screen.queryByText("The state above is about other evidence.")).toBeNull();
+  });
+
   it("landlordRecordSection_managedOfTheStateOnScreen_namesNoOther", async () => {
     vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "CHECKED", managed: { recordState: "ACTIVE" } }));
     renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state: "CHECKED" } }, viewer: MANAGER });

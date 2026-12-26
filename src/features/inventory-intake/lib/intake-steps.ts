@@ -58,7 +58,8 @@ export function restorationView(block: IntakeBlock): RestorationView {
   if (!(block.readiness?.reasons ?? []).includes("OWNER_NOT_CONFIRMED")) return "none";
   if (onPaper(block)) {
     const state = paperState(block);
-    if (state === "CHECKED") return "ready";
+    // The server restores nothing while a manager has to look at the landlord's record.
+    if (state === "CHECKED") return block.readiness?.reasons?.includes("OWNER_NOT_ELIGIBLE") ? "none" : "ready";
     return state === "CHECK_REQUIRED" ? "needs-check" : "needs-confirmation";
   }
   if (block.ownerState !== "CONFIRMED") return "needs-confirmation";

@@ -64,6 +64,7 @@ function nextAfterCheck(block: IntakeBlock): IntakeKey {
 /** Next steps that offer the Sale nothing, so they hold behind a closed gate too. */
 const OFFERS_NOTHING: ReadonlySet<IntakeKey> = new Set([
   "landlord.next.RECHECK_REQUIRED",
+  "landlord.next.caseAnsweredCompleted",
   "landlord.checkedNext.nothing",
   "landlord.checkedNext.managerLooks",
 ]);

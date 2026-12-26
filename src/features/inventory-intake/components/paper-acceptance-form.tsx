@@ -22,6 +22,7 @@ import {
   leadPhoneServes,
   missingParts,
 } from "../lib/paper-check-form";
+import { wrongNameHint } from "../lib/paper-check-model";
 import { acceptPaper } from "../services/landlord-api";
 import type { CheckMethod, CheckNumber, LeadSender, PaperCheckContext } from "../types";
 
@@ -218,7 +219,7 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
             </p>
           )}
           <p id={id("name-hint")} className="pl-6 text-xs text-slate-500">
-            {t("paperCheck.accept.nameHint")}
+            {t(`paperCheck.accept.nameHint.${wrongNameHint(context)}`)}
           </p>
         </div>
         <FormField id={id("basis")} label={t("paperCheck.accept.basis")} required error={basisError} hint={t("paperCheck.accept.basisHint")}>

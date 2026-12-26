@@ -47,6 +47,9 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     const next = entriesAfterRead(typed(), { ...CONTEXT, proofId: "PR2" });
     expect(next.acceptance).toEqual({ ...NO_ENTRIES.acceptance, basis: "Heard" });
     expect(next.refusal).toEqual({ ...NO_ENTRIES.refusal, basis: "Found" });
+    // What was heard about the old evidence is no reason to refuse the new one.
+    const noNote = typed({ refusal: { ...refusal, basis: "" } });
+    expect(entriesAfterRead(noNote, { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
   });
 
   it("entriesAfterRead_acceptedByAColleague_keepsNothing", () => {

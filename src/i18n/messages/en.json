@@ -2054,7 +2054,8 @@
         "pendingName": "Name waiting for a check",
         "pendingPhone": "Phone waiting for a check",
         "managed": "From the accepted evidence of this lead.",
-        "otherEvidence": "The state above is about other evidence."
+        "otherEvidence": "The state above is about other evidence.",
+        "doesNotCount": "It doesn't count for the present intake."
       }
     },
     "caseGate": {
@@ -2198,7 +2199,7 @@
       "cancelled": "The acceptance is cancelled.",
       "hints": {
         "accepted": "This evidence is accepted. It can only be cancelled.",
-        "acceptedForGood": "This evidence is accepted, and a result was completed with it, so it can't be cancelled.",
+        "acceptedForGood": "This evidence is accepted on a completed intake, so it can't be cancelled.",
         "earlierIntake": "This evidence belongs to an earlier intake of the lead, so it can't be accepted.",
         "stopped": "A withdrawal stands in the way, so nobody can accept this evidence. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records it again.",
         "storedPhone": "The number in the landlord's record can't be used now, so this can't be accepted. Don't call. Refuse it with \"Out of scope\"; the landlord's present number has to be recorded next.",
@@ -2305,7 +2306,11 @@
           "name": "The name has to be the one on the paper.",
           "basis": "This can't be saved. Leave out phone and identity numbers."
         },
-        "nameHint": "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it."
+        "nameHint": {
+          "known": "Right person, but this name is wrong? Record nothing: the evidence waits until a manager has corrected the name in the landlord's record.",
+          "new": "Right person, but this name is wrong? Refuse the evidence with \"The paper does not match\".",
+          "unclear": "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it."
+        }
       },
       "refuse": {
         "title": "Refuse",

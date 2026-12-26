@@ -96,12 +96,13 @@ export function LandlordRecordSection() {
 
   const { fullName, phone, documentType, documentDate, fileReference, managed } = landlord;
   const empty = !fullName && !phone && !managed;
+  const state = landlord.state ?? "NONE";
   return (
     <div ref={detailsRef} tabIndex={-1} className="space-y-2 focus:outline-none">
       {managed && (
         <div className="text-sm text-slate-700">
           <p className="font-medium">{t("landlord.record.managed")}</p>
-          {NOT_ACCEPTED.has(landlord.state ?? "NONE") && <p>{t("landlord.record.otherEvidence")}</p>}
+          {NOT_ACCEPTED.has(state) && <p>{t(state === "NONE" ? "landlord.record.doesNotCount" : "landlord.record.otherEvidence")}</p>}
         </div>
       )}
       {empty ? (

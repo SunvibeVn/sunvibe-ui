@@ -321,11 +321,25 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
   });
 
   it("paperCheckPanel_nameTick_saysWhatAWrongStoredNameMeans", async () => {
-    await open();
-    const hint = document.getElementById(box(TICKS.name).getAttribute("aria-describedby") ?? "")?.textContent;
-    expect(hint).toBe(
-      "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it.",
-    );
+    const names: [Partial<PaperCheckContext>, string][] = [
+      [
+        { typedName: "Bình", storedName: "Trần T. Bình", nameDiffers: true, nameAfterCheck: "Trần T. Bình" },
+        "Right person, but this name is wrong? Record nothing: the evidence waits until a manager has corrected the name in the landlord's record.",
+      ],
+      [
+        { typedName: "Trần T. Bình", storedName: "Bình", nameDiffers: true, nameAfterCheck: "Trần T. Bình" },
+        'Right person, but this name is wrong? Refuse the evidence with "The paper does not match".',
+      ],
+      [
+        { typedName: "Trần T. Bình", storedName: "Trần T. Bình", nameDiffers: false, nameAfterCheck: "Trần T. Bình" },
+        "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it.",
+      ],
+    ];
+    for (const [change, words] of names) {
+      const { unmount } = await open({ ...CONTEXT, ...change });
+      expect(document.getElementById(box(TICKS.name).getAttribute("aria-describedby") ?? "")?.textContent).toBe(words);
+      unmount();
+    }
   });
 
   it("paperCheckPanel_timeInTheFuture_isRefusedAtItsField", async () => {
@@ -529,14 +543,14 @@ describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
     const { calls } = await open({ ...CONTEXT, accepted: true, onCurrentIntake: false }, { block: { ...block, status: "DRAFT", paperOwner: { state: "NONE" } } });
     type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
     await press("Cancel the acceptance");
-    expect(await screen.findByText("This evidence is accepted, and a result was completed with it, so it can't be cancelled.")).toBeTruthy();
+    expect(await screen.findByText("This evidence is accepted on a completed intake, so it can't be cancelled.")).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
     expect(calls.reload).toHaveBeenCalledTimes(1);
   });
 
   it("paperCheckPanel_acceptedEvidenceOfACompletedIntake_hasNoCancel", async () => {
     await open({ ...CONTEXT, accepted: true }, { block: { ...block, status: "COMPLETED", paperOwner: { state: "CHECKED" } } });
-    expect(screen.getByText("This evidence is accepted, and a result was completed with it, so it can't be cancelled.")).toBeTruthy();
+    expect(screen.getByText("This evidence is accepted on a completed intake, so it can't be cancelled.")).toBeTruthy();
     expect(screen.queryByRole("form")).toBeNull();
   });
 

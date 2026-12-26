@@ -25,14 +25,15 @@ export function entriesAfterRead(entries: CheckEntries, context: PaperCheckConte
   if (context.accepted === true) return { ...NO_ENTRIES, about };
   const before = entries.about;
   if (before === null) return { ...entries, about };
+  const sameEvidence = before.proofId === proofId;
   let { acceptance, refusal } = entries;
-  if (before.proofId !== proofId) {
+  if (!sameEvidence) {
     acceptance = { ...EMPTY_ACCEPTANCE, basis: acceptance.basis };
     refusal = { ...EMPTY_REFUSAL, basis: refusal.basis };
   } else if (before.landlordVersion !== landlordVersion) {
     acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
   }
-  if (before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
+  if (sameEvidence && before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
   else if (!before.acceptable && about.acceptable && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
   return { acceptance, refusal, about };
 }

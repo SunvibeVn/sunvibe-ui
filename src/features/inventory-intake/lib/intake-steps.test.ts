@@ -256,6 +256,8 @@ describe("the paper path (property-create paper owner 4.8, 5.3)", () => {
     expect(names(lost("CHECKED"), OTHER)).toEqual(["result", "landlord"]);
     expect(names(lost("CHECKED", { gate: closed }))).toEqual(["result", "landlord"]);
     expect(names(lost("CHECKED", { readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_ELIGIBLE"] } }))).toEqual(["result", "landlord"]);
+    // The server refuses every restoration while a manager has to look at the landlord's record.
+    expect(names(lost("CHECKED", { readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED", "OWNER_NOT_ELIGIBLE"] } }))).toEqual(["result", "landlord"]);
   });
 
   it("steps_paperEarlierResult_staysOnTop", () => {

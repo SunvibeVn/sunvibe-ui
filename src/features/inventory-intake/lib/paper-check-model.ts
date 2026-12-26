@@ -69,6 +69,16 @@ export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptP
   return context.countingRefusalUsed === true ? [...obstacles(context), "refusalUsed"] : obstacles(context);
 }
 
+/**
+ * What to do when the person is right and the name is not: the record of a landlord with accepted evidence keeps its name, so
+ * a manager corrects it; a new one takes the name that was typed, so the Sale records it again (BR-23). Where both names are
+ * the same the context does not tell which record it is.
+ */
+export function wrongNameHint(context: PaperCheckContext): "known" | "new" | "unclear" {
+  if (context.nameDiffers !== true) return "unclear";
+  return context.nameAfterCheck === context.storedName ? "known" : "new";
+}
+
 const SIGNALS: readonly (keyof PaperCheckSignals)[] = [
   "recordProofs",
   "recordRefusals",

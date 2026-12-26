@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { IntakeBlock, PaperCheckContext } from "../types";
 
 import { SCRIPT_VERSION } from "./paper-check-form";
-import { canAccept, canCancel, checkHints, readsPaperCheck, signalRows } from "./paper-check-model";
+import { canAccept, canCancel, checkHints, readsPaperCheck, signalRows, wrongNameHint } from "./paper-check-model";
 
 const OPEN: PaperCheckContext = {
   proofId: "PR1",
@@ -90,6 +90,14 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     const earlier = { ...accepted, onCurrentIntake: false };
     expect([canCancel(earlier, row(), "PR1"), checkHints(earlier, row(), "PR1")]).toEqual([false, ["acceptedForGood"]]);
     expect([canCancel(earlier, row(), "PR0"), checkHints(earlier, row(), "PR0")]).toEqual([true, ["accepted"]]);
+  });
+
+  it("wrongNameHint_nameOfTheRecord_saysWhoCorrectsIt", () => {
+    const names = (typedName: string, storedName: string, nameAfterCheck: string) =>
+      wrongNameHint({ ...OPEN, typedName, storedName, nameAfterCheck, nameDiffers: typedName !== storedName });
+    // An accepted record keeps its name, a new one takes the typed name; where they are equal the context does not tell.
+    expect([names("Bình", "T. Bình", "T. Bình"), names("Bình", "T. Bình", "Bình"), names("Bình", "Bình", "Bình")]).toEqual(["known", "new", "unclear"]);
+    expect(wrongNameHint(OPEN)).toBe("unclear");
   });
 
   it("signalRows_elevenInOrder_absentIsZero", () => {
