@@ -3863,6 +3863,7 @@
       "find": "Find",
       "running": "Looking up the code…",
       "failed": "The lookup failed. Press Find to try again.",
+      "phoneNumber": "This looks like a phone number. Type the listing code, or paste the listing's public link.",
       "noMatch": "No listing matches this code.",
       "ownerRequest": "This is an owner request code. Look it up in the owner lead queue.",
       "internal": "The state, the reasons and the assigned Sale are for staff only. Never tell them to a caller.",
