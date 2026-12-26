@@ -313,6 +313,33 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     }
   });
 
+  it("listingStopSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the resume is refused, and its answer leaves the refusal's sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops).mockResolvedValueOnce(ok(PAUSED)).mockReturnValueOnce(running.promise).mockResolvedValueOnce(ok(PAUSED));
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(resumeListing).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    const resumeButton = () => within(region()).getByRole("button", { name: s.actions.resume }) as HTMLButtonElement;
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(resumeButton());
+    rerenderWith(1);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(403, "FORBIDDEN"));
+    const sentence = await within(region()).findByText(s.answers.forbidden);
+    expect(resumeButton().disabled).toBe(true);
+    running.resolve(ok(PAUSED));
+    // The button is back once the older re-read has answered.
+    await waitFor(() => expect(resumeButton().disabled).toBe(false));
+    expect(within(region()).queryByText(s.answers.forbidden)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+    expect(onListingChanged).not.toHaveBeenCalled();
+
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(s.answers.forbidden)).toBeNull());
+  });
+
   it("listingStopSection_resumeRefused_sentenceAndReread: a resume refused 409 LISTING_STATE_CONFLICT says so and the page reads again", async () => {
     vi.mocked(getListingStops).mockResolvedValueOnce(ok(PAUSED));
     vi.mocked(resumeListing).mockResolvedValueOnce(http(409, "LISTING_STATE_CONFLICT"));

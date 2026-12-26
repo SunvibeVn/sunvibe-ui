@@ -107,6 +107,8 @@ export function PublicationSection({
   const sending = useRef(false);
   /** Set when this section asked for the next read, whose answer then keeps the command's answer on screen. */
   const asked = useRef(false);
+  /** Whether the read on its way leaves the answer on screen: this section asked for it, or a command answered after it began. */
+  const keepAnswer = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
 
@@ -114,7 +116,7 @@ export function PublicationSection({
   // take `asked` for this re-read, and the section's own re-read would then drop that answer.
   useLayoutEffect(() => {
     let dropped = false;
-    const own = asked.current;
+    keepAnswer.current = asked.current;
     asked.current = false;
     const read = `${refresh}:${attempt}`;
     void getListingPublication(listingId).then((result) => {
@@ -126,7 +128,7 @@ export function PublicationSection({
           ? { model: current.model, read }
           : { model: next, read },
       );
-      if (!own) setAnswer(null);
+      if (!keepAnswer.current) setAnswer(null);
     });
     return () => {
       dropped = true;
@@ -148,6 +150,11 @@ export function PublicationSection({
     asked.current = true;
     onListingChanged();
   };
+  /** Says a command's answer: a re-read drawn before it does not take it away. */
+  const say = (next: Answer) => {
+    keepAnswer.current = true;
+    setAnswer(next);
+  };
   const retry = () => {
     setShown(null);
     setAttempt((count) => count + 1);
@@ -165,16 +172,16 @@ export function PublicationSection({
       setBusy({ kind: "idle" });
       switch (outcome.kind) {
         case "live":
-          setAnswer({ kind: "live", revisionNo });
+          say({ kind: "live", revisionNo });
           askListing();
           break;
         case "refused":
-          setAnswer({ kind: "refused", revisionNo, reasonKeys: outcome.reasonKeys, groupKeys: outcome.groupKeys });
+          say({ kind: "refused", revisionNo, reasonKeys: outcome.reasonKeys, groupKeys: outcome.groupKeys });
           asked.current = true;
           setAttempt((count) => count + 1);
           break;
         case "sentence":
-          setAnswer({ kind: "sentence", sentence: outcome.sentence });
+          say({ kind: "sentence", sentence: outcome.sentence });
           if (outcome.reread) askListing();
           break;
         case "silent":
@@ -193,7 +200,7 @@ export function PublicationSection({
     ).then((outcome) => {
       sending.current = false;
       setBusy({ kind: "idle" });
-      if (outcome.kind === "refused") setAnswer({ kind: "sentence", sentence: outcome.sentence });
+      if (outcome.kind === "refused") say({ kind: "sentence", sentence: outcome.sentence });
     });
   };
   const copying = (revisionNo: number) => busy.kind === "copying" && busy.revisionNo === revisionNo;

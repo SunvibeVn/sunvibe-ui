@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingPublication, ListingRevisionChange } from "../types";
 
@@ -268,6 +269,31 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("publicationSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the put live is refused, and its answer leaves the refusal's sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication).mockResolvedValueOnce(ok(WAITING)).mockReturnValueOnce(running.promise).mockResolvedValueOnce(ok(WAITING));
+    const answer = deferred<ApiResult<ListingRevisionChange>>();
+    vi.mocked(putListingRevisionLive).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+    rerenderWith(1);
+    await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(403, "FORBIDDEN"));
+    const sentence = await within(region()).findByText(p.answers.forbidden);
+    expect(putLiveButton()?.disabled).toBe(true);
+    running.resolve(ok(WAITING));
+    // The button is back once the older re-read has answered.
+    await waitFor(() => expect(putLiveButton()?.disabled).toBe(false));
+    expect(within(region()).queryByText(p.answers.forbidden)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+    expect(onListingChanged).not.toHaveBeenCalled();
+
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(p.answers.forbidden)).toBeNull());
   });
 
   it("publicationSection_archived_sentenceOnlyNoButton: a read that answers ARCHIVED shows its one sentence and no other line or button", async () => {

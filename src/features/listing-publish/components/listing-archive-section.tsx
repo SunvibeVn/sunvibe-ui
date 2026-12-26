@@ -56,6 +56,8 @@ export function ListingArchiveSection({
   const [dialogOpen, setDialogOpen] = useState(false);
   /** Set when this section asked for the next read, whose answer then keeps the refusal's sentence on screen. */
   const asked = useRef(false);
+  /** Whether the read on its way leaves the answer on screen: this section asked for it, or a command answered after it began. */
+  const keepAnswer = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
 
@@ -63,7 +65,7 @@ export function ListingArchiveSection({
   // take `asked` for this re-read, and the section's own re-read would then drop that sentence.
   useLayoutEffect(() => {
     let dropped = false;
-    const own = asked.current;
+    keepAnswer.current = asked.current;
     asked.current = false;
     const read = `${refresh}:${attempt}`;
     void getListingArchive(listingId).then((result) => {
@@ -75,7 +77,7 @@ export function ListingArchiveSection({
           ? { model: current.model, read }
           : { model: next, read },
       );
-      if (!own) setAnswerKey(null);
+      if (!keepAnswer.current) setAnswerKey(null);
       if (next.kind === "none" || next.kind === "archived" || (next.kind === "unarchived" && !next.mayArchive)) setDialogOpen(false);
     });
     return () => {
@@ -98,6 +100,11 @@ export function ListingArchiveSection({
     asked.current = true;
     onListingChanged();
   };
+  /** Says a command's answer: a re-read drawn before it does not take it away. */
+  const say = (next: ListingKey) => {
+    keepAnswer.current = true;
+    setAnswerKey(next);
+  };
   const retry = () => {
     setShown(null);
     setAttempt((count) => count + 1);
@@ -112,7 +119,7 @@ export function ListingArchiveSection({
         break;
       case "sentence":
         setDialogOpen(false);
-        setAnswerKey(outcome.sentenceKey);
+        say(outcome.sentenceKey);
         askListing();
         break;
       case "reread":

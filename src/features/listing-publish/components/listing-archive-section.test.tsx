@@ -319,6 +319,40 @@ describe("ListingArchiveSection (listing-publish US-9 AC-2, AC-3, spec section 6
     }
   });
 
+  it("listingArchiveSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the archive is refused, and its answer, before the page draws the section's own re-read, leaves the sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(running.promise)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED));
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(archiveListing).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    await waitFor(() => expect(archiveListing).toHaveBeenCalledTimes(1));
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(409, "LISTING_ARCHIVED"));
+    const sentence = await within(region()).findByText(a.answers.archived);
+    expect(onListingChanged).toHaveBeenCalledTimes(1);
+    running.resolve(ok(UNARCHIVED));
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+
+    // The section's own re-read keeps it too; the next one, which it did not ask for, does not.
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+    rerenderWith({ refresh: 3 });
+    await waitFor(() => expect(within(region()).queryByText(a.answers.archived)).toBeNull());
+  });
+
   it("listingArchiveSection_concurrent_dialogStaysAndRereads: a 409 CONCURRENT_MODIFICATION keeps the dialog open with its values and the page reads again", async () => {
     vi.mocked(getListingArchive).mockResolvedValueOnce(ok(UNARCHIVED)).mockReturnValue(new Promise(() => undefined));
     vi.mocked(archiveListing).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
