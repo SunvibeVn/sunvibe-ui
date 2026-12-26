@@ -1,5 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
-import { localInputToInstant } from "@/features/lead-shared";
+import { type BusyWait, localInputToInstant } from "@/features/lead-shared";
 
 import { addNote, type AddNoteInput } from "../services/owner-leads-api";
 import type { LeadNoteResult } from "../types";
@@ -38,7 +38,7 @@ export type NoteOutcome =
   /** 400: the server rejected these fields (none named: a general message). */
   | { kind: "rejected"; note?: true; nextAction?: true; correlationId?: string }
   /** Network, 5xx, 429, unavailable or signed-out session, anything else: message with retry, draft kept. */
-  | { kind: "failed"; correlationId?: string };
+  | { kind: "failed"; busy?: BusyWait; correlationId?: string };
 
 type NewNote = {
   leadId: string;
@@ -143,6 +143,6 @@ export async function submitNote(input: NewNote | KeptNote, deps: NoteFlowDeps):
       );
     }
     default:
-      return withCorrelation({ kind: "failed" }, correlationId);
+      return withCorrelation({ kind: "failed", ...(error?.busy && { busy: error.busy }) }, correlationId);
   }
 }

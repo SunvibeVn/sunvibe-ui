@@ -68,11 +68,10 @@ export function RevisionAction({ block }: { block: NonNullable<SurveyBlock> }) {
           setFieldProblems(step.problems);
           return;
         case "message":
-          setFailure(
-            step.correlationId === undefined
-              ? { message: t(`checklist.startErrors.${step.message}`) }
-              : { message: t(`checklist.startErrors.${step.message}`), correlationId: step.correlationId },
-          );
+          setFailure({
+            message: step.busy === undefined ? t(`checklist.startErrors.${step.message}`) : t("errors.busy", step.busy),
+            ...(step.correlationId !== undefined && { correlationId: step.correlationId }),
+          });
           if (step.reload) {
             setIntakeOpen(false);
             await reloadSurvey();

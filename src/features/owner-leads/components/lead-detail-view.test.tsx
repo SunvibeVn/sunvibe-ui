@@ -465,6 +465,10 @@ describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { t
   };
   const refuse = (status: number) =>
     Promise.resolve(new Response(JSON.stringify({ code: "X" }), { status, headers: { "Content-Type": "application/json" } }));
+  const busyAnswer = () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ code: "CHANGE_IN_PROGRESS" }), { status: 503, headers: { "Content-Type": "application/json", "Retry-After": "2" } }),
+    );
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
   beforeEach(() => {
@@ -544,6 +548,25 @@ describe("LeadDetailView, what an answer leaves of the typed text (SV-158)", { t
     await settle();
     expect(sent).toBe(1);
     expect(router.replace).not.toHaveBeenCalled();
+    expect(kept()).toEqual(all);
+  });
+
+  // Per command: the server is busy, took nothing and names the time to wait (SV-485).
+  it.each([
+    ["aNote", "/activities", null, en.OwnerLeads.history.save],
+    [
+      "aRevisionStart",
+      "/survey-checklists/C1/revisions",
+      { ...visit, revisionStart: { allowed: true, checklistId: "C1", intakeRequired: false, blockedBy: null } },
+      "Start revision #2",
+    ],
+  ] as const)("typedText_busyServer_%s_saysHowLongToWait_andDropsNothing", async (_name, path, block, button) => {
+    if (block !== null) server.block = block;
+    server.override = (method, asked) => (method === "POST" && asked.endsWith(path) ? busyAnswer() : null);
+    await openLead();
+    await press(document.body, button);
+    await settle();
+    expect(screen.getAllByRole("alert").some((alert) => alert.textContent?.includes("Wait 2 seconds, then try again."))).toBe(true);
     expect(kept()).toEqual(all);
   });
 

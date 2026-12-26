@@ -64,6 +64,21 @@ describe("ReviewTab, a review that ended and opens again (SV-089 c)", () => {
     return inChecklist(<Held />, null, pageController({ view, locks: NO_LOCKS, decide }));
   };
 
+  it("decision_theServerIsBusy_saysHowLongToWait", async () => {
+    const error = { kind: "retry", busy: { unit: "seconds", count: 2 } } as const;
+    const view = viewOf(emptyContent(), 1, {
+      status: "SUBMITTED",
+      editable: false,
+      review: { canReview: true, reason: null, decisionBlockedBy: [] },
+      submission: { submittedAt: "2026-11-04T03:00:00Z", mediaPolicy: "MEDIA_V1_NO_PERMISSION", evidence: [] },
+    });
+    render(inChecklist(<Held />, null, pageController({ view, locks: NO_LOCKS, decide: () => Promise.resolve({ kind: "failed", error }) })));
+    fireEvent.click(screen.getByRole("radio", { name: "Passed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send decision" }));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Confirm decision" })));
+    expect(screen.getByText(/Wait 2 seconds, then try again\./)).toBeTruthy();
+  });
+
   it("reopened_theOldErrorIsGone_whatWasTypedStays_andTheFocusIsNotTaken", async () => {
     const { rerender } = render(at({}));
     fireEvent.click(screen.getByRole("radio", { name: "Passed" }));
