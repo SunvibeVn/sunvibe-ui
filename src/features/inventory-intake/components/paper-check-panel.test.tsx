@@ -591,6 +591,34 @@ describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () =
     }
   });
 
+  it("paperCheckPanel_everyWayOut_leavesNothingTyped", async () => {
+    // What was written about one landlord must not stand beside the evidence of the next.
+    const ways: [string, ApiResult<IntakeBlock>, ApiResult<PaperCheckContext>][] = [
+      ["accepted", answered(block), answered(CONTEXT)],
+      ["nothing to check", refused(409, "INTAKE_STATE"), refused(409, "INTAKE_STATE")],
+      ["not allowed", refused(403, "OWNER_CHECK_NOT_ALLOWED"), refused(403, "OWNER_CHECK_NOT_ALLOWED")],
+      ["role lost", refused(403, "FORBIDDEN"), refused(403, "FORBIDDEN")],
+      ["not allowed, and no answer to the read", refused(403, "OWNER_CHECK_NOT_ALLOWED"), { ok: false, kind: "network" }],
+    ];
+    for (const [way, answer, reread] of ways) {
+      const { calls, unmount } = await open();
+      fillCall();
+      type(field("Refuse", "What you found"), "Another woman answered");
+      vi.mocked(acceptPaper).mockResolvedValue(answer);
+      vi.mocked(getPaperCheckContext).mockResolvedValue(reread);
+      await press(ACCEPT);
+      await waitFor(() => expect([way, calls.notify.mock.lastCall?.[0] !== null]).toEqual([way, true]));
+      expect([way, screen.queryByRole("form"), document.body.textContent?.includes("Bình")]).toEqual([way, null, false]);
+
+      vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, proofId: "PR2" }));
+      await press(READ);
+      await screen.findByRole("form", { name: "Accept" });
+      fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+      expect([way, ...kept(), field("Refuse", "What you found").value]).toEqual([way, "", "", "", ""]);
+      unmount();
+    }
+  });
+
   it("paperCheckPanel_leftDuringTheReload_readsNothing", async () => {
     vi.mocked(acceptPaper).mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
     const { calls } = await open();

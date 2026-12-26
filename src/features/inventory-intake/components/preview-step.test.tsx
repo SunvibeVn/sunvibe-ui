@@ -11,7 +11,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 import { IntakePage } from "./intake-page";
-import { answered, type FakeApi, fakeApi, hidePage, json, press, renderSignedIn, renderStep, serve, showPage, signOut, titles } from "./intake-page.test-support";
+import { answered, type FakeApi, fakeApi, hidePage, json, press, refused, renderSignedIn, renderStep, serve, showPage, signOut, titles } from "./intake-page.test-support";
 import { PreviewStep } from "./preview-step";
 
 // The whole page takes seconds to draw on a busy machine.
@@ -81,6 +81,22 @@ describe("The preview of a page that was left (plan Global Constraints)", () => 
     hidePage();
     await act(async () => answer(paperPreview));
     expect(screen.queryByText(NAME)).toBeNull();
+  });
+
+  it("previewStep_leftWhileCompleting_sendsOnceAndReadsAgain", async () => {
+    const getPreview = vi.spyOn(intakeApi, "getIntakePreview").mockResolvedValue(paperPreview);
+    let answer: (result: ReturnType<typeof refused>) => void = () => undefined;
+    const complete = vi.spyOn(intakeApi, "completeIntake").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    renderStep(<PreviewStep />, { block: READY });
+    await screen.findByRole("button", { name: COMPLETE });
+    await press(COMPLETE);
+    hidePage();
+    showPage();
+    await act(async () => answer(refused(409, "CONCURRENT_MODIFICATION")));
+    const button = await screen.findByRole<HTMLButtonElement>("button", { name: COMPLETE });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(screen.getByText(NAME)).toBeTruthy();
+    expect([complete.mock.calls.length, getPreview.mock.calls.length]).toEqual([1, 3]);
   });
 
   it("previewStep_accountPageLeft_staysAsToday", async () => {

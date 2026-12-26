@@ -1974,7 +1974,7 @@
         "RECHECK_REQUIRED": "A manager has to finish that. There is nothing to record now.",
         "PROPERTY_PAUSED": "Record the evidence again. A finished result may also wait for a later check on another lead.",
         "CASE_ANSWERED": "Record the evidence again.",
-        "gateClosed": "Nothing can be done here now, because the lead is not ready for inventory. The page shows why.",
+        "gateClosed": "Nothing can be done here now, because the lead is not ready for inventory.",
         "caseAnsweredCompleted": "The managers have to answer the case first. Evidence recorded before that wins nothing.",
         "checkRequiredCompleted": "A manager reads the paper and calls the landlord. The result can be restored after that.",
         "authorization": "An authorization can't be accepted yet. The evidence waits until that is possible, or a manager refuses it."

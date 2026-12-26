@@ -80,6 +80,8 @@ function PaperCheckBody() {
         setEntries((prev) => entriesAfterRead(prev, answer.context));
         return true;
       case "nothing":
+        // What was typed goes with the evidence it was about: the next one may be another landlord's.
+        forget();
         setRead({ ...NOTHING_READ, nothing: true });
         return false;
       case "leave":
@@ -112,11 +114,12 @@ function PaperCheckBody() {
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
     const visit = left.current;
+    let readAgain = false;
     const step = await runPaperCheck({
       send: command,
       reload,
       reread: async () => {
-        if (visit === left.current) await look();
+        if (visit === left.current) readAgain = await look();
       },
     });
     if (step.kind === "done") {
@@ -129,6 +132,8 @@ function PaperCheckBody() {
     if (step.kind === "message") {
       const { key } = step.message;
       if (done === "paperCheck.cancelled" && key === "errors.state") setKeptProofId(context?.proofId ?? null);
+      // Refused, and no read has shown that this person may still see the evidence.
+      if (NO_RIGHT.has(key) && !readAgain) forget();
       // The page says it above the steps; the read after the command was refused for the same reason.
       setRead((prev) => (prev.problem?.key === key ? { ...prev, problem: null } : prev));
     }

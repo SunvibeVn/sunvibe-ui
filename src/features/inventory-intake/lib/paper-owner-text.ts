@@ -61,11 +61,17 @@ function nextAfterCheck(block: IntakeBlock): IntakeKey {
   return reasons.includes("OWNER_NOT_CONFIRMED") ? "landlord.checkedNext.restore" : "landlord.checkedNext.nothing";
 }
 
-/** Where the landlord's paper stands, and what brings the intake on from there. */
+/** Next steps that offer the Sale nothing, so they hold behind a closed gate too. */
+const OFFERS_NOTHING: ReadonlySet<IntakeKey> = new Set([
+  "landlord.next.RECHECK_REQUIRED",
+  "landlord.checkedNext.nothing",
+  "landlord.checkedNext.managerLooks",
+]);
+
+/** Where the landlord's paper stands, and what brings the intake on from there; behind a closed gate no form and no restoration does. */
 export function paperStateText(block: IntakeBlock): PaperStateText {
   const text = textOfState(block);
-  // Behind a closed gate the page offers no form and no restoration; a manager can still finish a recheck.
-  return block.gate?.ready === true || paperState(block) === "RECHECK_REQUIRED" ? text : { ...text, next: "landlord.next.gateClosed" };
+  return block.gate?.ready === true || OFFERS_NOTHING.has(text.next) ? text : { ...text, next: "landlord.next.gateClosed" };
 }
 
 function textOfState(block: IntakeBlock): PaperStateText {

@@ -57,4 +57,12 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     const cleared = { ...entriesAfterRead(typed(), OBSTACLE), refusal: empty };
     expect(entriesAfterRead(cleared, { ...OBSTACLE, version: 9 }).refusal.basis).toBe("");
   });
+
+  it("entriesAfterRead_obstacleGone_takesTheUntouchedCopyBack", () => {
+    // Else a later obstacle would offer old words, after the note of the acceptance was corrected.
+    const offered = entriesAfterRead(typed({ refusal: { ...refusal, basis: "" } }), OBSTACLE);
+    expect(entriesAfterRead(offered, CONTEXT).refusal.basis).toBe("");
+    const edited = { ...offered, refusal: { ...offered.refusal, basis: "Heard, and more" } };
+    expect(entriesAfterRead(edited, CONTEXT).refusal.basis).toBe("Heard, and more");
+  });
 });
