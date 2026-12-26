@@ -63,6 +63,35 @@ describe("toIntakeUiError", () => {
     }
   });
 
+  it("api_paperCodes_haveTheirOwnKinds", () => {
+    const table: [number, string, string][] = [
+      [409, "OWNER_PATH_CLOSED", "path-closed"],
+      [409, "LANDLORD_ALREADY_CHECKED", "already-checked"],
+      [409, "LANDLORD_NOT_OF_RESULT", "not-of-result"],
+      [409, "LANDLORD_PHONE_DIFFERS", "phone-differs"],
+      [409, "LANDLORD_RECHECK_PENDING", "recheck-pending"],
+      [429, "LANDLORD_EVIDENCE_LIMIT", "evidence-limit"],
+      [400, "PAPER_CHECK_INCOMPLETE", "check-unanswered"],
+    ];
+    for (const [status, code, kind] of table) {
+      expect(toIntakeUiError(http(status, code))).toEqual({ kind, correlationId: "c-1" });
+    }
+  });
+
+  it("api_paperCodesOfFields_keepTheirFields", () => {
+    const at = (...fields: string[]) => fields.map((field) => ({ field, message: "secret text" }));
+    expect(toIntakeUiError(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", at("phone")))).toEqual({
+      kind: "contact-not-accepted",
+      fields: ["phone"],
+      correlationId: "c-1",
+    });
+    expect(toIntakeUiError(http(400, "PAPER_CHECK_INCOMPLETE", at("numbersUsed", "contactedAt", "numbersUsed")))).toEqual({
+      kind: "check-incomplete",
+      fields: ["numbersUsed", "contactedAt"],
+      correlationId: "c-1",
+    });
+  });
+
   it("api_mapsErrorCodes: reads each gate reason from its error entry", () => {
     const failed = http(409, "INTAKE_GATE_FAILED", [
       { field: "gate.NOT_QUALIFIED", message: "x" },

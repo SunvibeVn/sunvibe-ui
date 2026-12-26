@@ -52,13 +52,22 @@ export type IntakeUiErrorKind =
   | "already-completed"
   | "request-limit"
   | "rate-limited"
+  | "path-closed"
+  | "already-checked"
+  | "not-of-result"
+  | "phone-differs"
+  | "recheck-pending"
+  | "contact-not-accepted"
+  | "check-incomplete"
+  | "check-unanswered"
+  | "evidence-limit"
   | "retry";
 
 export type IntakeUiError = {
   kind: IntakeUiErrorKind;
   /** `gate` only: the reasons the answer named, those this UI knows. */
   gateReasons?: GateReason[];
-  /** `validation` only: the refused fields; their messages are never shown. */
+  /** `validation`, `contact-not-accepted` and `check-incomplete`: the refused fields; their messages are never shown. */
   fields?: string[];
   /** Shown in small text under every message when present (ADR-010). */
   correlationId?: string;
@@ -83,6 +92,18 @@ const BY_CODE: Readonly<Record<string, IntakeUiErrorKind>> = {
   INTAKE_ALREADY_COMPLETED: "already-completed",
   OWNER_REQUEST_LIMIT: "request-limit",
   RATE_LIMITED: "rate-limited",
+  OWNER_PATH_CLOSED: "path-closed",
+  LANDLORD_ALREADY_CHECKED: "already-checked",
+  LANDLORD_NOT_OF_RESULT: "not-of-result",
+  LANDLORD_PHONE_DIFFERS: "phone-differs",
+  LANDLORD_RECHECK_PENDING: "recheck-pending",
+  LANDLORD_EVIDENCE_LIMIT: "evidence-limit",
+};
+
+/** Codes whose refusal belongs to the fields the answer names; without one, the second kind says what stands in the way. */
+const BY_CODE_WITH_FIELDS: Readonly<Record<string, { named: IntakeUiErrorKind; unnamed: IntakeUiErrorKind }>> = {
+  LANDLORD_CONTACT_NOT_ACCEPTED: { named: "contact-not-accepted", unnamed: "contact-not-accepted" },
+  PAPER_CHECK_INCOMPLETE: { named: "check-incomplete", unnamed: "check-unanswered" },
 };
 
 const GATE_REASONS: ReadonlySet<string> = new Set<GateReason>([
@@ -126,9 +147,14 @@ export function toIntakeUiError(result: ApiResult<unknown>): IntakeUiError | nul
     return withCorrelation({ kind: "gate", gateReasons }, correlationId);
   }
   if (code !== undefined && Object.hasOwn(BY_CODE, code)) return withCorrelation({ kind: BY_CODE[code] }, correlationId);
+  const fields = [...new Set(fieldErrors.map(({ field }) => field))];
+  if (code !== undefined && Object.hasOwn(BY_CODE_WITH_FIELDS, code)) {
+    const { named, unnamed } = BY_CODE_WITH_FIELDS[code];
+    return withCorrelation(fields.length > 0 ? { kind: named, fields } : { kind: unnamed }, correlationId);
+  }
   switch (status) {
     case 400:
-      return withCorrelation({ kind: "validation", fields: [...new Set(fieldErrors.map(({ field }) => field))] }, correlationId);
+      return withCorrelation({ kind: "validation", fields }, correlationId);
     case 403:
       return withCorrelation({ kind: "forbidden" }, correlationId);
     case 404:

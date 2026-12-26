@@ -1838,6 +1838,7 @@
       "not-found": "This is not available.",
       "not-assignee": "Only the lead's assignee can do this.",
       "check-not-allowed": "You can't act on this owner check.",
+      "check-not-allowed-paper": "You can't check this evidence: you had a part in this lead or its landlord, or you have used your refusal here.",
       "case-not-allowed": "You can't act on this case.",
       "validation": "Some values were not accepted. Check the form and try again.",
       "selection-invalid": "This selection does not fit the survey. The page has been reloaded.",
@@ -1846,6 +1847,8 @@
       "state": "The intake has moved on, so this can't be done now. The page has been reloaded.",
       "gate": "The intake gate is closed. The page shows why.",
       "proof-required": "This needs a checked owner confirmation first.",
+      "proof-required-paper": "The landlord's evidence no longer carries this intake. The page has been reloaded.",
+      "proof-required-manager": "A manager has to look at the landlord's record. Nothing you record here changes that.",
       "canonical": "This property's main unit can't take parts yet.",
       "create-not-allowed": "This intake can only link to its property.",
       "disputed": "This intake needs a manager check.",
@@ -1856,6 +1859,15 @@
       "already-completed": "This intake is already completed.",
       "request-limit": "Too many owner requests for this intake today.",
       "rate-limited": "Too many attempts. Please wait a while and try again.",
+      "path-closed": "The owner can't be recorded this way on this intake now. Ask a manager. The page has been reloaded.",
+      "already-checked": "The evidence on this intake is already accepted. The page has been reloaded.",
+      "not-of-result": "This is not the landlord of this lead's result. If the landlord has a new number, a manager has to change the contact first.",
+      "phone-differs": "The number recorded here is no longer the one in the landlord's record. Refuse the evidence with \"The number changed since\".",
+      "recheck-pending": "The landlord's contact has to be checked again first. The evidence waits.",
+      "contact-not-accepted": "The landlord's number can't be used now, so nothing was written. A manager has to look at the landlord's record.",
+      "check-incomplete": "This is not enough for an acceptance yet. Check the marked parts.",
+      "check-unanswered": "Nothing is known about the lead's phone right now, so no check can be saved. Try again later.",
+      "evidence-limit": "Too much evidence was recorded in a short time. Please wait and try again.",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
     },
@@ -1897,6 +1909,7 @@
       "save": "Save the selection",
       "saving": "Saving…",
       "changeWarning": "Saving a new selection ends the owner's request or confirmation, and clears the target and availability.",
+      "changeWarningPaper": "Saving a new selection ends the landlord's evidence, and clears the target and availability.",
       "unchanged": "These parts are already saved.",
       "separate": "Several separate assets, a co-owner or a representative stay on this lead: add a lead note.",
       "problems": {
@@ -1930,6 +1943,120 @@
       "NONE": "No owner check yet.",
       "REQUIRED": "A manager has to call the owner before this goes on.",
       "DONE": "The manager's owner check is done."
+    },
+    "landlord": {
+      "title": "Landlord's paper",
+      "status": {
+        "waiting": "Waiting for the paper check",
+        "checked": "Paper checked",
+        "held": "Paper check on hold"
+      },
+      "reasons": {
+        "notConfirmed": "The landlord's evidence no longer stands.",
+        "notEligible": "The landlord can't be used as the owner now."
+      },
+      "state": {
+        "NONE": "Nothing recorded yet",
+        "CHECK_REQUIRED": "Waiting for the check",
+        "CHECKED": "Paper checked",
+        "REFUSED": "Evidence refused",
+        "WITHDRAWN": "The landlord withdrew this property",
+        "STOPPED": "The landlord stopped everything",
+        "RECHECK_REQUIRED": "The landlord's contact is being checked again",
+        "PROPERTY_PAUSED": "This property is paused",
+        "CASE_ANSWERED": "A manager's answer in a duplicate case ended this evidence"
+      },
+      "next": {
+        "NONE": "Record what the landlord's paper says. Another person then checks it.",
+        "CHECK_REQUIRED": "A manager reads the paper and calls the landlord. Search, target and completion open after that.",
+        "WITHDRAWN": "If the landlord wants to go on, record the evidence again.",
+        "STOPPED": "If the landlord comes back, record the evidence again. It is checked anew.",
+        "RECHECK_REQUIRED": "A manager has to finish that. There is nothing to record now.",
+        "PROPERTY_PAUSED": "Record the evidence again. A finished result may also wait for a later check on another lead.",
+        "CASE_ANSWERED": "Record the evidence again.",
+        "gateClosed": "Nothing can be done here now, because the lead is not ready for inventory.",
+        "caseAnsweredCompleted": "The managers have to answer the case first. Evidence recorded before that wins nothing.",
+        "checkRequiredCompleted": "A manager reads the paper and calls the landlord. The result can be restored after that.",
+        "authorization": "An authorization can't be accepted yet. The evidence waits until that is possible, or a manager refuses it."
+      },
+      "checkedMeans": "The papers were seen, they match the record, and the landlord was asked. This is no legal proof of ownership and no right to advertise.",
+      "checkedNext": {
+        "open": "Search, target and completion are open now.",
+        "case": "A manager has to answer the duplicate check first.",
+        "held": "A decided case holds this intake. Recording evidence again changes nothing. It goes on when the managers have worked the case, or this lead is closed.",
+        "restore": "The result can be restored now.",
+        "nothing": "There is nothing to record now.",
+        "managerLooks": "A manager has to look at the landlord's record. Nothing you record here changes that."
+      },
+      "refused": {
+        "DOCUMENT_MISMATCH": "The paper does not match what was recorded.",
+        "LANDLORD_DENIED": "The landlord said that something is not right.",
+        "OTHER_PERSON": "This is not the right person.",
+        "OTHER": "For another reason.",
+        "DOCUMENT_MISSING": "The paper was not in the company file.",
+        "OUT_OF_SCOPE": "This evidence can't be used here.",
+        "PHONE_OUTDATED": "Record the phone again."
+      },
+      "refusedNext": {
+        "again": "Correct it with the paper in hand, then record the evidence again.",
+        "missing": "Put the paper into the company file, then record the evidence again.",
+        "phone": "Ask the landlord for their present number, then record the evidence again.",
+        "askManager": "Ask a manager what to do next."
+      },
+      "documentType": {
+        "TITLE_CERTIFICATE": "Ownership certificate",
+        "SALE_CONTRACT": "Sale contract",
+        "AUTHORIZATION": "Authorization"
+      },
+      "form": {
+        "again": "Record it again",
+        "never": "Don't write an identity number. Don't upload a photo of the paper. The paper itself goes into the company file.",
+        "fullName": "Landlord's name",
+        "fullNameHint": "As it stands on the paper.",
+        "phone": "Landlord's phone",
+        "phoneHint": "The number the landlord uses now.",
+        "documentType": "Kind of paper",
+        "documentTypePlaceholder": "Choose a kind",
+        "documentTypeHint": "An authorization can be recorded, but not accepted yet.",
+        "documentDate": "Date on the paper",
+        "fileReference": "File reference",
+        "fileReferenceHint": "The code of the paper file: HS, the year, five digits. For example HS-2026-00012.",
+        "submit": "Record the evidence",
+        "saving": "Recording…",
+        "recorded": "The evidence is recorded. It waits for a manager's check.",
+        "problems": {
+          "required": "This is required.",
+          "nameLength": "Enter 2 to 100 characters.",
+          "nameDigits": "A name has no digits.",
+          "invalid": "This can't be saved.",
+          "phone": "Enter a Vietnamese phone number of 10 digits.",
+          "phoneNotAccepted": "This number can't be recorded as a landlord's.",
+          "tooLate": "The date can't be after today.",
+          "tooEarly": "Check the year.",
+          "reference": "Use the form HS-2026-00012."
+        },
+        "closed": "Evidence on paper can't be recorded here now. Ask a manager."
+      },
+      "record": {
+        "show": "Show the landlord's details",
+        "logged": "Each look is logged.",
+        "loading": "Reading the details",
+        "empty": "Nothing is kept for this evidence.",
+        "name": "Name",
+        "phone": "Phone",
+        "document": "Paper",
+        "documentDate": "Date on the paper",
+        "fileReference": "File reference",
+        "recordState": "Landlord's record",
+        "ACTIVE": "Active",
+        "STOPPED": "Stopped",
+        "recheckSince": "To be checked again since",
+        "pendingName": "Name waiting for a check",
+        "pendingPhone": "Phone waiting for a check",
+        "managed": "From the accepted evidence of this lead.",
+        "otherEvidence": "The state above is about other evidence.",
+        "doesNotCount": "It doesn't count for the present intake."
+      }
     },
     "caseGate": {
       "title": "Manager check",
@@ -2001,6 +2128,10 @@
       "ownerConfirmed": "Confirmed and checked",
       "ownerUnconfirmed": "Not confirmed",
       "account": "Account",
+      "landlord": "Landlord",
+      "paper": "Paper",
+      "document": "Document",
+      "documentDate": "Date on the document",
       "property": "Property",
       "code": "Code",
       "codeAtCompletion": "Set at completion",
@@ -2044,6 +2175,7 @@
     "restoration": {
       "title": "Restore the result",
       "intro": "The owner has confirmed again and the owner check is done.",
+      "introPaper": "The landlord's new evidence has been checked.",
       "submit": "Restore",
       "saving": "Restoring…"
     },
@@ -2052,6 +2184,161 @@
       "tooLong": "This is too long.",
       "phone": "Remove the phone number.",
       "invalid": "This text can't be saved."
+    },
+    "paperCheck": {
+      "title": "Paper check by a manager",
+      "intro": "For a manager who had no part in this lead or its landlord. Each look is logged.",
+      "read": "Read the evidence",
+      "readAgain": "Read the evidence again",
+      "reading": "Reading the evidence",
+      "nothing": "There is no evidence to check on this lead.",
+      "contactNotAccepted": "The number in the landlord's record can't be used now, so this evidence can't be accepted. Refuse it with \"Out of scope\".",
+      "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to cancel.",
+      "accepted": "The evidence is accepted.",
+      "refused": "The evidence is refused.",
+      "cancelled": "The acceptance is cancelled.",
+      "hints": {
+        "accepted": "This evidence is accepted. It can only be cancelled.",
+        "acceptedForGood": "This evidence is accepted on a completed intake, so it can't be cancelled.",
+        "earlierIntake": "This evidence belongs to an earlier intake of the lead, so it can't be accepted.",
+        "stopped": "A withdrawal stands in the way, so nobody can accept this evidence. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records it again.",
+        "storedPhone": "The number in the landlord's record can't be used now, so this can't be accepted. Don't call. Refuse it with \"Out of scope\"; the landlord's present number has to be recorded next.",
+        "recheck": "The landlord's contact has to be checked again first. The evidence waits.",
+        "gate": "The lead is not ready for inventory now. The evidence waits, or is refused.",
+        "authorization": "An authorization can't be accepted yet. The evidence waits, or is refused with \"Out of scope\".",
+        "phoneChanged": "The number recorded here is no longer the one in the landlord's record. Refuse it with \"The number changed since\".",
+        "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
+        "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.",
+        "refusalUsed": "You have used your refusal on this lead. Leave a refusal to another checker, unless one of the reasons still offered here is true."
+      },
+      "evidence": {
+        "title": "The evidence",
+        "document": "Paper",
+        "documentDate": "Date on the paper",
+        "fileReference": "File reference",
+        "recordedAt": "Recorded",
+        "typed": "Typed by the Sale",
+        "stored": "In the landlord's record",
+        "name": "Name",
+        "phone": "Phone",
+        "differs": "Differs",
+        "pending": "Waiting for a check",
+        "none": "Not kept"
+      },
+      "signalsTitle": "Signals",
+      "signals": {
+        "recordProofs": "Live evidence of this landlord, on any lead",
+        "recordRefusals": "Refused evidence of this landlord",
+        "recorderProofs": "Evidence of this landlord recorded by this Sale",
+        "recorderRefusals": "Refusals of what this Sale recorded",
+        "evidencesOnLead": "Times evidence was recorded on this lead",
+        "numbersOnLead": "Different numbers recorded on this lead",
+        "staffPhonesRefusedOnLead": "Times a staff number was given on this lead and refused",
+        "otherIntakesWithFileReference": "Other intakes with this file reference",
+        "otherOpenLeadsOfPhone": "Other open leads on the lead's phone",
+        "otherOwnersOnPhone": "Of those, leads that name another owner",
+        "discardedRecordsWithPhone": "Dropped landlord records that had this number"
+      },
+      "refusalsTitle": "Earlier refusals on this lead",
+      "accountRefusal": "Refusal of an account's confirmation",
+      "script": {
+        "title": "Before you accept",
+        "paper": "Open the paper in the company file. Compare the name, the property, the kind of paper, the date and the file reference.",
+        "call": "Call a number that no staff member filled in: the lead's phone when the landlord sent the lead, or a number you read yourself on the original paper. Then call the number in the landlord's record, if it is another one.",
+        "leadLink": "Open the lead for its phone (new tab)",
+        "meeting": "Or meet the landlord yourself, see the original paper and look at their identity paper. Write down no number of it.",
+        "ask": "Ask the landlord:",
+        "questions": {
+          "name": "What is your full name?",
+          "phone": "Is the number in our record yours?",
+          "holder": "Are you the only person named on the paper now?",
+          "property": "Is it this property, and are these the parts we take?",
+          "consent": "Do you agree that 43space keeps this record?",
+          "sender": "Who sent us this property?"
+        },
+        "withdrawal": "Tell the landlord how to withdraw.",
+        "note": "Say this in Vietnamese, from the call script that managers hold. Version {version}."
+      },
+      "accept": {
+        "title": "Accept",
+        "method": "How you spoke",
+        "CALL": "By phone",
+        "IN_PERSON": "In person, with the original paper",
+        "calledAt": "Time of the call",
+        "metAt": "Time of the meeting",
+        "leadSentBy": "Who sent the lead",
+        "senderPlaceholder": "Choose who",
+        "LANDLORD": "The landlord",
+        "OTHER_NOT_STAFF": "Somebody else, not staff",
+        "STAFF": "A staff member",
+        "NOT_ASKED": "I did not ask",
+        "numbers": "Numbers you reached the landlord on",
+        "LEAD_PHONE": "The lead's phone",
+        "LANDLORD_PHONE": "The number in the landlord's record: {phone}",
+        "ORIGINAL_DOCUMENT_PHONE": "A number I read on the original paper",
+        "sameNumber": "The lead's phone is the number in the landlord's record, so one call serves both.",
+        "leadPhone": {
+          "sender": "The lead's phone counts only when the landlord sent the lead.",
+          "STAFF_PHONE": "The lead's phone belongs to staff, so it does not count.",
+          "STAFF_SENT_LEAD": "An earlier check heard that staff sent this lead, so its phone does not count.",
+          "DROPPED": "The lead's phone no longer belongs to this landlord, so it does not count."
+        },
+        "name": "The name on the paper is {name}",
+        "basis": "What you heard",
+        "basisHint": "Short, for the next checker. No phone, no identity number, nothing private.",
+        "missing": "Still needed: {parts}.",
+        "parts": {
+          "method": "how you spoke",
+          "contactedAt": "the time",
+          "leadSentBy": "who sent the lead",
+          "independentNumber": "a number that no staff member filled in",
+          "landlordNumber": "the number in the landlord's record",
+          "nameMatchesPaper": "the name on the paper",
+          "basis": "what you heard"
+        },
+        "submit": "Accept the evidence",
+        "saving": "Saving…",
+        "problems": {
+          "required": "This is required.",
+          "invalid": "Enter a date and a time.",
+          "future": "The time can't be in the future.",
+          "numbers": "These numbers are not enough.",
+          "name": "The name has to be the one on the paper.",
+          "basis": "This can't be saved. Leave out phone and identity numbers."
+        },
+        "nameHint": {
+          "known": "Right person, but this name is wrong? Record nothing: the evidence waits until a manager has corrected the name in the landlord's record.",
+          "new": "Right person, but this name is wrong? Refuse the evidence with \"The paper does not match\".",
+          "newForAnother": "Right person, but this name is wrong? Record nothing, and leave the refusal to another checker.",
+          "unclear": "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it."
+        }
+      },
+      "refuse": {
+        "title": "Refuse",
+        "notReached": "If you did not reach the landlord, record nothing: the evidence keeps waiting.",
+        "reason": "Reason",
+        "reasonPlaceholder": "Choose a reason",
+        "reasonHint": "The Sale sees the reason, not your note.",
+        "reasonChanged": "This reason no longer fits. Read the evidence again.",
+        "reasons": {
+          "DOCUMENT_MISMATCH": "The paper does not match",
+          "LANDLORD_DENIED": "The landlord says it is not right",
+          "OTHER_PERSON": "This is another person",
+          "OTHER": "Another reason",
+          "DOCUMENT_MISSING": "The paper is not in the file",
+          "OUT_OF_SCOPE": "Out of scope",
+          "PHONE_OUTDATED": "The number changed since"
+        },
+        "once": "Each checker can refuse once on a lead. \"The paper is not in the file\", \"Out of scope\" and \"The number changed since\" don't count.",
+        "basis": "What you found",
+        "submit": "Refuse the evidence"
+      },
+      "cancel": {
+        "title": "Cancel the acceptance",
+        "intro": "Only when the evidence was tied to the wrong person. The Sale then records it again, and it is checked anew.",
+        "basis": "Why it was wrong",
+        "submit": "Cancel the acceptance"
+      }
     },
     "ownerCheckPanel": {
       "title": "Owner check by a manager",

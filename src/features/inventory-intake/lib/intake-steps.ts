@@ -1,4 +1,4 @@
-import type { IntakeBlock } from "../types";
+import type { IntakeBlock, PaperOwnerState } from "../types";
 
 // Which steps of the intake page show for a block (property-create intake spec 6.1, D5-9): gate, selection, owner, owner
 // check, target, availability, preview, result. The server decides every command again; this only keeps a screen from
@@ -8,6 +8,8 @@ export type StepName =
   | "selection"
   | "owner"
   | "ownerCheck"
+  /** The landlord's paper and its check, in place of the two owner steps (paper-owner spec 4.8). */
+  | "landlord"
   | "target"
   | "availability"
   | "preview"
@@ -27,16 +29,39 @@ function availabilityComplete(block: IntakeBlock): boolean {
   return selected.length > 0 && selected.every((spaceId) => rows.has(spaceId));
 }
 
+const onPaper = (block: IntakeBlock): boolean => block.ownerPath === "PAPER";
+
+/** Where the landlord's paper stands (paper-owner spec 5.3); the server leaves `ownerState` and `ownerCheck` alone there. */
+export function paperState(block: Pick<IntakeBlock, "paperOwner">): PaperOwnerState {
+  return block.paperOwner?.state ?? "NONE";
+}
+
+/** States with an acceptance that stands: the server refuses new evidence beside it. */
+const HOLDS_EVIDENCE: ReadonlySet<PaperOwnerState> = new Set(["CHECKED", "RECHECK_REQUIRED"]);
+
+/** Whether the assignee may record what the paper says now; a usable result needs nothing new. */
+export function takesEvidence(block: IntakeBlock): boolean {
+  if (!onPaper(block) || block.gate?.ready !== true || HOLDS_EVIDENCE.has(paperState(block))) return false;
+  return block.status !== "COMPLETED" || block.readiness?.state !== "USABLE";
+}
+
 /** How far a result that lost its owner's confirmation is from coming back (spec 4.11). */
 export type RestorationView = "none" | "needs-confirmation" | "needs-check" | "ready";
 
 /**
  * A completed intake reading `OWNER_NOT_CONFIRMED` comes back by a new confirmation, its owner check and a restoration.
- * Restoration checks the gate too, so a held lead resumes first and nothing is offered before that.
+ * Restoration checks the gate too, so a held lead resumes first and nothing is offered before that. On paper the evidence
+ * takes the place of the confirmation (paper-owner spec 4.9).
  */
 export function restorationView(block: IntakeBlock): RestorationView {
   if (block.status !== "COMPLETED" || block.gate?.ready !== true) return "none";
   if (!(block.readiness?.reasons ?? []).includes("OWNER_NOT_CONFIRMED")) return "none";
+  if (onPaper(block)) {
+    const state = paperState(block);
+    // The server restores nothing while a manager has to look at the landlord's record.
+    if (state === "CHECKED") return block.readiness?.reasons?.includes("OWNER_NOT_ELIGIBLE") ? "none" : "ready";
+    return state === "CHECK_REQUIRED" ? "needs-check" : "needs-confirmation";
+  }
   if (block.ownerState !== "CONFIRMED") return "needs-confirmation";
   return block.ownerCheck === "DONE" ? "ready" : "needs-check";
 }
@@ -49,6 +74,41 @@ function hasEarlierReadiness(block: IntakeBlock): boolean {
 
 /** The steps of the block for a viewer, in order. Only the lead's assignee acts (spec 4.3). */
 export function intakeSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeStep[] {
+  // Null is no paper path either: the result of an account whose home is gone keeps the account's steps (BR-31, spec PL-33).
+  return onPaper(block) ? paperSteps(block, viewer) : accountSteps(block, viewer);
+}
+
+/** From the target on both paths are the same. */
+function laterSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeStep[] {
+  const act = (name: StepName): IntakeStep => ({ name, mode: viewer.assignee ? "act" : "read" });
+  const steps = [act("target")];
+  if (block.target) {
+    steps.push(act("availability"));
+    if (viewer.assignee && availabilityComplete(block)) steps.push(act("preview"));
+  }
+  return steps;
+}
+
+function paperSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeStep[] {
+  const act = (name: StepName): IntakeStep => ({ name, mode: viewer.assignee ? "act" : "read" });
+  const read = (name: StepName): IntakeStep => ({ name, mode: "read" });
+  const gateReady = block.gate?.ready === true;
+
+  if (block.status === "COMPLETED") {
+    const steps = [read("result"), gateReady ? act("landlord") : read("landlord")];
+    return viewer.assignee && restorationView(block) === "ready" ? [...steps, act("restoration")] : steps;
+  }
+  const earlier = hasEarlierReadiness(block) ? [read("result")] : [];
+  if (!gateReady) return earlier;
+  if (!block.status) return [...earlier, act("selection")];
+
+  const steps = [...earlier, act("selection"), act("landlord")];
+  if (block.status === "CASE_OPEN") return [...steps, read("case")];
+  if (block.status !== "OWNER_CONFIRMED" || paperState(block) !== "CHECKED") return steps;
+  return [...steps, ...laterSteps(block, viewer)];
+}
+
+function accountSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeStep[] {
   const act = (name: StepName): IntakeStep => ({ name, mode: viewer.assignee ? "act" : "read" });
   const read = (name: StepName): IntakeStep => ({ name, mode: "read" });
 
@@ -72,13 +132,7 @@ export function intakeSteps(block: IntakeBlock, viewer: { assignee: boolean }): 
   const steps = [...earlier, act("selection"), read("owner"), read("ownerCheck")];
   if (block.status === "CASE_OPEN") return [...steps, read("case")];
   if (block.ownerState !== "CONFIRMED" || block.ownerCheck !== "DONE") return steps;
-
-  steps.push(act("target"));
-  if (block.target) {
-    steps.push(act("availability"));
-    if (viewer.assignee && availabilityComplete(block)) steps.push(act("preview"));
-  }
-  return steps;
+  return [...steps, ...laterSteps(block, viewer)];
 }
 
 /**
