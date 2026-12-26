@@ -109,9 +109,14 @@ export function SessionOutageNotice() {
       .finally(() => setChosen(false));
   };
 
+  // During an automatic try the wait stays: a line that goes and comes back is read out again (SV-479).
+  const [lastWait, setLastWait] = useState<number | null>(null);
+  const named = rateLimitSeconds(snapshot);
+  if (snapshot.status !== "restoring" && named !== lastWait) setLastWait(named);
+
   if (snapshot.status !== "unavailable" && snapshot.status !== "restoring") return null;
   const retrying = chosen && snapshot.status === "restoring";
-  const waitSeconds = rateLimitSeconds(snapshot);
+  const waitSeconds = snapshot.status === "unavailable" ? named : retrying ? null : lastWait;
   return (
     <div className="space-y-2 rounded-card border border-line bg-surface p-3 shadow-md">
       <Alert tone="error" title={texts.unavailableTitle}>
