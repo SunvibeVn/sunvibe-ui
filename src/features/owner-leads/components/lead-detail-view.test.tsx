@@ -4,7 +4,7 @@ import { Activity } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
-import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
+import { type DraftKey, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 import { instantToLocalInput } from "@/lib/format/vietnam-time";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
@@ -123,6 +123,7 @@ beforeEach(() => {
   Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null, block: {}, override: null });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
+  listFlash.resetFor(null);
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -748,6 +749,54 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect(page()).toEqual(STAYS);
       await answerRead(0, 200, ENTRIES);
       expect(shown("called twice")).toBe(true);
+    });
+  });
+
+  // A command that was sent before the page was left, and that the server answers with 404 after it (SV-491).
+  describe("ofACommand", () => {
+    const sendNote = () => saveNote();
+    const sendMark = async () => {
+      await fillRequalify();
+      await send();
+    };
+    /** Opens the page and sends the command, whose answer is held. */
+    async function openAndSend(path: string, command: () => Promise<void>) {
+      await open(() => null);
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(path) ? hold() : null);
+      await command();
+      await waitFor(() => expect(held).toHaveLength(1));
+    }
+
+    it.each([
+      ["aNote", HISTORY, sendNote],
+      ["aMark", "/requalification", sendMark],
+    ])("%s_goneWhileThePageIsHidden_onlyDropsTheTypedText", async (_name, path, command) => {
+      await openAndSend(path, command);
+      await show("hidden");
+      await answerRead(0, 404);
+      // Whoever went on to another page stays there, and the list has nothing to say when it is opened later.
+      expect([page().left, listFlash.take(USER)]).toEqual([0, null]);
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, undefined]);
+    });
+
+    it("aNote_goneWhileTheForbiddenNoticeShows_onlyDropsTheTypedText", async () => {
+      await open((asked) => (asked.endsWith(HISTORY) ? hold() : null));
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(HISTORY) ? hold() : null);
+      await sendNote();
+      await waitFor(() => expect(held).toHaveLength(2));
+      await answerRead(0, 403);
+      expect(page()).toEqual(NOTICE);
+      await answerRead(1, 404);
+      expect([page(), listFlash.take(USER), tabDrafts.get(ACTIVITY)]).toEqual([NOTICE, null, undefined]);
+    });
+
+    it("aNote_goneOnceThePageIsShownAgain_leavesForTheList", async () => {
+      await openAndSend(HISTORY, sendNote);
+      await show("hidden");
+      await show("visible");
+      await waitFor(() => expect(page().lead).toBe(true));
+      await answerRead(0, 404);
+      expect([page().left, listFlash.take(USER), tabDrafts.get(ACTIVITY)]).toEqual([1, "leadNotFound", undefined]);
     });
   });
 });
