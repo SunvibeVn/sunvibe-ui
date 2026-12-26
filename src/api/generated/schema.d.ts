@@ -12140,6 +12140,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many requests from this client; see Retry-After */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
