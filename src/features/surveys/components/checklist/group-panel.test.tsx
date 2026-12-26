@@ -258,6 +258,14 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(bar.className.split(" ")).toEqual(expect.arrayContaining(["sticky", "bottom-0", "md:static"]));
   });
 
+  it("with large text the status goes under the button, not into a narrow column beside it (SV-422)", () => {
+    openPanel();
+    const status = screen.getAllByRole("status").find((node) => node.closest("[data-save-bar]") === saveButton().closest("[data-save-bar]")) as HTMLElement;
+    // The least width is in rem, so it grows with the text and no longer fits beside the button.
+    expect(status.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1", "basis-32"]));
+    expect(status.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
+  });
+
   /** The bar as a browser lays it out: `position` from the width of the screen, the height from its status text. */
   function layBar(position: "sticky" | "static", height: number) {
     const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
@@ -278,6 +286,109 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     // scroll padding of the page holds every stop below the workspace bar and the group navigation (SV-422).
     const rule = panel().className.split(" ").find((name) => name.startsWith("max-md:") && name.endsWith(":scroll-mb-[var(--save-bar,8rem)]")) ?? "";
     expect(rule).toContain(":is(a,button,input,select,textarea,[tabindex])");
+  });
+
+  it("a bar that leaves no room for the field in focus scrolls with the page, until one has room again (SV-422)", () => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    expect(bar.className.split(" ")).toContain("data-in-flow:static");
+    // Nothing lies over the field, so it needs no room for the bar.
+    expect(panel().style.getPropertyValue("--save-bar")).toBe("8px");
+    expect(scrolled.mock.contexts).toEqual([note(0)]);
+    // The next control is small.
+    act(() => note(1).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe(`${window.innerHeight - 146 + 8}px`);
+  });
+
+  it.each([
+    ["the last pixel fits", 0, false],
+    ["one pixel short", 1, true],
+  ])("the room is what the bars of the page leave, above and below: %s (SV-422)", (_, short, inFlow) => {
+    openPanel();
+    const real = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) =>
+      element === document.documentElement ? ({ scrollPaddingTop: "288px", scrollPaddingBottom: "96px" } as CSSStyleDeclaration) : real(element, pseudo),
+    );
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(100);
+    layBar("sticky", window.innerHeight - 288 - 96 - 8 - 100 + short);
+    act(() => note(0).focus());
+    styles.mockRestore();
+    expect(saveButton().closest("[data-save-bar]")?.hasAttribute("data-in-flow")).toBe(inFlow);
+  });
+
+  it("a tap decides about the bar once it is over, and scrolls nothing (SV-422)", async () => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    const tap = async (field: HTMLElement) => {
+      const before = bar.hasAttribute("data-in-flow");
+      fireEvent.mouseDown(field);
+      act(() => field.focus());
+      // The bar must not come under the finger, or go from under it, before the click.
+      expect(bar.hasAttribute("data-in-flow")).toBe(before);
+      fireEvent.mouseUp(field);
+      fireEvent.click(field);
+      await act(async () => new Promise((done) => setTimeout(done)));
+    };
+    await tap(note(0));
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    await tap(note(1));
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["where the bar would be", 700, true],
+    ["above it", 100, false],
+  ])("a tap on a field %s: the bar comes back only beside it (SV-422)", async (_, top, inFlow) => {
+    openPanel();
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600, 300, 168));
+    vi.spyOn(note(1), "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 300, 40));
+    fireEvent.mouseDown(note(1));
+    act(() => note(1).focus());
+    fireEvent.click(note(1));
+    expect(bar.hasAttribute("data-in-flow")).toBe(inFlow);
+    expect(panel().style.getPropertyValue("--save-bar")).toBe(inFlow ? "8px" : `${window.innerHeight - 146 + 8}px`);
+    await act(async () => new Promise((done) => setTimeout(done)));
+  });
+
+  it("a tap on Save that leaves the focus in the field keeps the bar where it was tapped (SV-193, SV-422)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", 89);
+    act(() => note(0).focus());
+    layBar("sticky", window.innerHeight - 146);
+    fireEvent.click(saveButton());
+    expect(document.activeElement).toBe(note(0));
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
+  });
+
+  it("the bar sticks again when the focus goes to another part of the page, not when it goes to its own button (SV-422)", () => {
+    openPanel();
+    type(0, "Two rooms in a row");
+    const bar = saveButton().closest("[data-save-bar]") as HTMLElement;
+    vi.spyOn(note(0), "offsetHeight", "get").mockReturnValue(146);
+    layBar("sticky", window.innerHeight - 146);
+    act(() => note(0).focus());
+    act(() => saveButton().focus());
+    expect(bar.hasAttribute("data-in-flow")).toBe(true);
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    act(() => elsewhere.focus());
+    elsewhere.remove();
+    expect(bar.hasAttribute("data-in-flow")).toBe(false);
   });
 
   it("the page stays where it is on a wide screen and for the bar's own button (SV-089)", () => {
