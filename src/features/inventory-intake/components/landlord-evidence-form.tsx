@@ -24,6 +24,7 @@ import type { PaperDocumentType } from "../types";
 
 import { COMMAND_IDLE, type CommandState, useIntake, useIntakeCommand, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { useErrorFocus } from "./use-error-focus";
 
 const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABEL) as PaperDocumentType[];
 const FIELDS = Object.keys(EMPTY_EVIDENCE) as EvidenceField[];
@@ -50,7 +51,6 @@ export function LandlordEvidenceForm({ values, onChange, onRecorded, focusOnOpen
   const { leadId, block, apply, notify, busy } = useIntake();
   const run = useIntakeCommand();
   const prefix = useId();
-  const formRef = useRef<HTMLFormElement>(null);
   const neverId = `${prefix}-never`;
 
   const [state, dispatch, pending] = useActionState(async (): Promise<FormState> => {
@@ -67,15 +67,12 @@ export function LandlordEvidenceForm({ values, onChange, onRecorded, focusOnOpen
     return { ...outcome, problems: {} };
   }, INITIAL);
   useIntakeLock("landlord", pending);
+  const formRef = useErrorFocus(state);
 
   const openedByPress = useRef(focusOnOpen);
   useEffect(() => {
     if (openedByPress.current) formRef.current?.querySelector<HTMLElement>("input")?.focus();
-  }, []);
-  // After each refusal, also the same one again: the first field in error.
-  useEffect(() => {
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-  }, [state]);
+  }, [formRef]);
 
   const errorOf = (field: EvidenceField): string | undefined => {
     const problem = state.problems[field];

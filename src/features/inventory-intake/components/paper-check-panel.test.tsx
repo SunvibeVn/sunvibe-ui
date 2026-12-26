@@ -1,0 +1,468 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ApiResult } from "@/features/auth/client";
+
+import type { IntakeViewer } from "../lib/intake-viewer";
+import { SCRIPT_VERSION } from "../lib/paper-check-form";
+import type { IntakeBlock, PaperCheckContext } from "../types";
+
+vi.mock("../services/landlord-api", () => ({
+  getPaperCheckContext: vi.fn(),
+  acceptPaper: vi.fn(),
+  refusePaper: vi.fn(),
+  cancelPaperAcceptance: vi.fn(),
+}));
+
+import { acceptPaper, cancelPaperAcceptance, getPaperCheckContext, refusePaper } from "../services/landlord-api";
+
+import { answered, hidePage, press, refused, renderStep, type } from "./intake-page.test-support";
+import { PaperCheckPanel } from "./paper-check-panel";
+
+const CHECKER: IntakeViewer = { assignee: false, manager: true, checker: true };
+const block: IntakeBlock = { status: "AWAITING_OWNER", version: 4, gate: { ready: true }, ownerPath: "PAPER", paperOwner: { state: "CHECK_REQUIRED" } };
+const CONTEXT: PaperCheckContext = {
+  proofId: "PR1",
+  version: 4,
+  landlordVersion: 2,
+  questionVersion: SCRIPT_VERSION,
+  accepted: false,
+  onCurrentIntake: true,
+  gateReady: true,
+  recheckDue: false,
+  stopped: false,
+  countingRefusalUsed: false,
+  storedPhoneNotAccepted: false,
+  documentType: "SALE_CONTRACT",
+  documentDate: "2019-05-20",
+  fileReference: "HS-2026-00012",
+  recordedAt: "2026-12-25T02:00:00Z",
+  typedName: "Trần Thị Bình",
+  typedPhone: "+84905123456",
+  storedName: "Trần T. Bình",
+  storedPhone: "+84905123456",
+  nameDiffers: true,
+  phoneDiffers: false,
+  pendingName: null,
+  pendingPhone: null,
+  nameAfterCheck: "Trần T. Bình",
+  sameAsLeadPhone: false,
+  leadPhoneUsable: true,
+  leadPhoneReason: null,
+  signals: { recorderRefusals: 2 },
+  refusals: [],
+};
+const READ = "Read the evidence";
+const ACCEPT = "Accept the evidence";
+const REFUSE = "Refuse the evidence";
+const TICKS = {
+  lead: "The lead's phone",
+  record: "The number in the landlord's record: +84905123456",
+  original: "A number I read on the original paper",
+  name: "The name on the paper is Trần T. Bình",
+};
+
+const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+const button = (name: string) => screen.queryByRole<HTMLButtonElement>("button", { name });
+const form = (name: string) => within(screen.getByRole("form", { name }));
+const field = (formName: string, label: string) => form(formName).getByLabelText<HTMLInputElement>(new RegExp(`^${label}`));
+const missing = () => screen.queryByText(/^Still needed/)?.textContent;
+
+async function open(context: PaperCheckContext = CONTEXT, change: { block?: IntakeBlock; viewer?: IntakeViewer } = {}) {
+  vi.mocked(getPaperCheckContext).mockResolvedValue(answered(context));
+  const view = renderStep(<PaperCheckPanel />, { block, viewer: CHECKER, ...change });
+  await press(READ);
+  await screen.findByRole("heading", { name: "The evidence" });
+  return view;
+}
+/** A whole call to a landlord who sent the lead. */
+function fillCall(): void {
+  fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+  type(field("Accept", "Time of the call"), "2026-12-26T09:05");
+  type(field("Accept", "Who sent the lead"), "LANDLORD");
+  for (const name of [TICKS.lead, TICKS.record, TICKS.name]) fireEvent.click(box(name));
+  type(field("Accept", "What you heard"), "Said the flat is hers");
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-26T03:00:00Z") });
+  for (const call of [getPaperCheckContext, acceptPaper, refusePaper, cancelPaperAcceptance]) vi.mocked(call).mockReset();
+  return () => vi.useRealTimers();
+});
+
+describe("PaperCheckPanel: who and when (paper owner 5.2, P7-D5, P7-D6)", () => {
+  it("paperCheckPanel_saleLeaderAssigneeOrAccountRow_isNotThere", () => {
+    const cases: [IntakeBlock, IntakeViewer][] = [
+      [block, { assignee: false, manager: true, checker: false }],
+      [block, { assignee: true, manager: true, checker: true }],
+      [{ ...block, ownerPath: "ACCOUNT" }, CHECKER],
+      [{ ...block, ownerPath: null }, CHECKER],
+      [{ ...block, ownerPath: undefined }, CHECKER],
+    ];
+    for (const [row, viewer] of cases) {
+      const { container, unmount } = renderStep(<PaperCheckPanel />, { block: row, viewer });
+      expect(container.textContent).toBe("");
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_opened_readsNothingByItself", async () => {
+    const { read } = renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    read({ block: { ...block, version: 5 }, viewer: CHECKER });
+    await act(async () => undefined);
+    expect(getPaperCheckContext).not.toHaveBeenCalled();
+    expect(screen.getByText("For a manager who had no part in this lead or its landlord. Each look is logged.")).toBeTruthy();
+  });
+
+  it("paperCheckPanel_notAllowed_saysWhyAndShowsNothing", async () => {
+    vi.mocked(getPaperCheckContext).mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    await press(READ);
+    expect((await screen.findByRole("alert")).textContent).toContain("You can't check this evidence");
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("paperCheckPanel_nothingToCheck_saysSo", async () => {
+    vi.mocked(getPaperCheckContext).mockResolvedValue(refused(409, "INTAKE_STATE"));
+    renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    await press(READ);
+    expect(await screen.findByText("There is no evidence to check on this lead.")).toBeTruthy();
+    expect([screen.queryByRole("alert"), screen.queryByRole("form")]).toEqual([null, null]);
+  });
+});
+
+describe("PaperCheckPanel: what the checker reads (paper owner 7.2)", () => {
+  it("paperCheckPanel_read_showsTypedBesideStoredSignalsAndRefusals", async () => {
+    await open({
+      ...CONTEXT,
+      pendingPhone: "+84905000111",
+      refusals: [
+        { checkedAt: "2026-12-20T02:00:00Z", reason: "DOCUMENT_MISSING", leadSentBy: "STAFF", basis: "Folder was empty" },
+        { checkedAt: "2026-11-02T02:00:00Z", reason: null, leadSentBy: null, basis: "Wrong account" },
+      ],
+    });
+    const cells = screen.getAllByRole("row").map((row) => [...row.children].map((cell) => cell.textContent));
+    expect(cells).toEqual([
+      ["", "Typed by the Sale", "In the landlord's record"],
+      ["NameDiffers", "Trần Thị Bình", "Trần T. Bình"],
+      ["Phone", "+84905123456", "+84905123456"],
+    ]);
+    const text = document.body.textContent ?? "";
+    for (const part of ["Sale contract", "20/05/2019", "HS-2026-00012", "25/12/2026 09:00", "+84905000111"]) expect(text).toContain(part);
+    expect(screen.getByText("Refusals of what this Sale recorded").nextElementSibling?.textContent).toBe("2");
+    const refusals = within(screen.getByRole("list", { name: "Earlier refusals on this lead" })).getAllByRole("listitem").map((item) => item.textContent);
+    expect(refusals[0]).toContain("The paper is not in the file");
+    expect(refusals[0]).toContain("A staff member");
+    expect(refusals[0]).toContain("Folder was empty");
+    expect(refusals[1]).toContain("Refusal of an account's confirmation");
+    expect(vi.mocked(getPaperCheckContext).mock.calls).toEqual([["L1"]]);
+  });
+
+  it("paperCheckPanel_script_sixQuestionsAndItsVersion", async () => {
+    await open();
+    expect(within(screen.getByRole("list", { name: "Ask the landlord:" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "What is your full name?",
+      "Is the number in our record yours?",
+      "Are you the only person named on the paper now?",
+      "Is it this property, and are these the parts we take?",
+      "Do you agree that 43space keeps this record?",
+      "Who sent us this property?",
+    ]);
+    expect(screen.getByText(`Say this in Vietnamese, from the call script that managers hold. Version ${SCRIPT_VERSION}.`)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open the lead for its phone" }).getAttribute("href")).toBe("/workspace/owner-leads/L1");
+    expect(screen.getByText("Tell the landlord how to withdraw.")).toBeTruthy();
+  });
+
+  it("paperCheckPanel_obstacle_saysWhyAndHidesTheQuestions", async () => {
+    for (const change of [{ stopped: true }, { storedPhoneNotAccepted: true }] as const) {
+      const { unmount } = await open({ ...CONTEXT, ...change });
+      expect(screen.getByText(/Don't call\. Refuse it with "Out of scope"\./)).toBeTruthy();
+      expect([screen.queryByRole("list", { name: "Ask the landlord:" }), button(ACCEPT)]).toEqual([null, null]);
+      expect(button(REFUSE)).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_otherScriptVersion_asksToReloadThePage", async () => {
+    await open({ ...CONTEXT, questionVersion: "landlord-check-2027-03" });
+    expect(screen.getByText("The questions have changed. Load this page again before you call.")).toBeTruthy();
+    expect(button(ACCEPT)).toBeNull();
+  });
+});
+
+describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
+  it("paperCheckPanel_accept_staysOffUntilEveryPartIsGiven", async () => {
+    await open();
+    const seen: (string | undefined)[] = [missing()];
+    const step = (change: () => void) => {
+      change();
+      seen.push(missing());
+      expect(button(ACCEPT)?.disabled).toBe(missing() !== undefined);
+    };
+    expect(button(ACCEPT)?.disabled).toBe(true);
+    expect(document.getElementById(button(ACCEPT)?.getAttribute("aria-describedby") ?? "")?.textContent).toBe(missing());
+    step(() => fireEvent.click(screen.getByRole("radio", { name: "By phone" })));
+    step(() => type(field("Accept", "Time of the call"), "2026-12-26T09:05"));
+    step(() => type(field("Accept", "Who sent the lead"), "LANDLORD"));
+    step(() => fireEvent.click(box(TICKS.lead)));
+    step(() => fireEvent.click(box(TICKS.record)));
+    step(() => fireEvent.click(box(TICKS.name)));
+    step(() => type(field("Accept", "What you heard"), "Said the flat is hers"));
+    expect(seen).toEqual([
+      "Still needed: how you spoke, the time, who sent the lead, the name on the paper, what you heard.",
+      "Still needed: the time, who sent the lead, a number that no staff member filled in, the number in the landlord's record, the name on the paper, what you heard.",
+      "Still needed: who sent the lead, a number that no staff member filled in, the number in the landlord's record, the name on the paper, what you heard.",
+      "Still needed: a number that no staff member filled in, the number in the landlord's record, the name on the paper, what you heard.",
+      "Still needed: the number in the landlord's record, the name on the paper, what you heard.",
+      "Still needed: the name on the paper, what you heard.",
+      "Still needed: what you heard.",
+      undefined,
+    ]);
+    // A meeting asks for no number, and names its own time.
+    fireEvent.click(box(TICKS.record));
+    expect(missing()).toBe("Still needed: the number in the landlord's record.");
+    fireEvent.click(screen.getByRole("radio", { name: "In person, with the original paper" }));
+    expect([missing(), screen.queryByRole("checkbox", { name: TICKS.record }), field("Accept", "Time of the meeting").value]).toEqual([undefined, null, "2026-12-26T09:05"]);
+  });
+
+  it("paperCheckPanel_accept_sendsWhatWasStated", async () => {
+    const after: IntakeBlock = { ...block, status: "OWNER_CONFIRMED", version: 5, paperOwner: { state: "CHECKED" } };
+    vi.mocked(acceptPaper).mockResolvedValue(answered(after));
+    const { calls } = await open();
+    fillCall();
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.apply).toHaveBeenCalledWith(after));
+    expect(vi.mocked(acceptPaper).mock.calls).toEqual([
+      [
+        "L1",
+        {
+          proofId: "PR1",
+          expectedVersion: 4,
+          landlordVersion: 2,
+          questionVersion: SCRIPT_VERSION,
+          method: "CALL",
+          contactedAt: "2026-12-26T02:05:00.000Z",
+          leadSentBy: "LANDLORD",
+          numbersUsed: ["LEAD_PHONE", "LANDLORD_PHONE"],
+          nameMatchesPaper: true,
+          basis: "Said the flat is hers",
+        },
+      ],
+    ]);
+    expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.accepted" }, "success");
+    // Nothing of the landlord stays behind a decision.
+    expect(document.body.textContent).not.toContain("Bình");
+    expect(button(READ)).toBeTruthy();
+  });
+
+  it("paperCheckPanel_staffSentTheLead_leadPhoneCannotBeTicked", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+    expect([box(TICKS.lead).disabled, screen.queryByText("The lead's phone counts only when the landlord sent the lead.") !== null]).toEqual([true, true]);
+    type(field("Accept", "Who sent the lead"), "LANDLORD");
+    fireEvent.click(box(TICKS.lead));
+    expect([box(TICKS.lead).disabled, box(TICKS.lead).checked]).toEqual([false, true]);
+    type(field("Accept", "Who sent the lead"), "STAFF");
+    expect([box(TICKS.lead).disabled, box(TICKS.lead).checked]).toEqual([true, false]);
+  });
+
+  it("paperCheckPanel_leadPhoneNeverCounts_saysWhy", async () => {
+    const reasons = {
+      STAFF_PHONE: "The lead's phone belongs to staff, so it does not count.",
+      STAFF_SENT_LEAD: "An earlier check heard that staff sent this lead, so its phone does not count.",
+      DROPPED: "The lead's phone no longer belongs to this landlord, so it does not count.",
+    } as const;
+    for (const [leadPhoneReason, words] of Object.entries(reasons) as [keyof typeof reasons, string][]) {
+      const { unmount } = await open({ ...CONTEXT, leadPhoneUsable: false, leadPhoneReason });
+      fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+      type(field("Accept", "Who sent the lead"), "LANDLORD");
+      expect([box(TICKS.lead).disabled, screen.queryByText(words) !== null]).toEqual([true, true]);
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_oneNumberForBoth_oneCallIsEnough", async () => {
+    await open({ ...CONTEXT, sameAsLeadPhone: true });
+    fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+    expect(screen.getByText("The lead's phone is the number in the landlord's record, so one call serves both.")).toBeTruthy();
+    type(field("Accept", "Who sent the lead"), "LANDLORD");
+    fireEvent.click(box(TICKS.lead));
+    expect(missing()).toBe("Still needed: the time, the name on the paper, what you heard.");
+  });
+
+  it("paperCheckPanel_timeInTheFuture_isRefusedAtItsField", async () => {
+    await open();
+    fillCall();
+    type(field("Accept", "Time of the call"), "2026-12-26T10:30");
+    await press(ACCEPT);
+    expect(await screen.findByText("The time can't be in the future.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(field("Accept", "Time of the call")));
+    expect(acceptPaper).not.toHaveBeenCalled();
+    // The form action must not reset what stands on screen.
+    expect([box(TICKS.lead).checked, box(TICKS.record).checked, box(TICKS.name).checked, field("Accept", "Who sent the lead").value]).toEqual([true, true, true, "LANDLORD"]);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "By phone" }).checked).toBe(true);
+  });
+
+  it("paperCheckPanel_basisRefusedByTheServer_standsAtItsField", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "VALIDATION_ERROR", "basis"));
+    const { calls } = await open();
+    fillCall();
+    await press(ACCEPT);
+    expect(await screen.findByText("This can't be saved. Leave out phone and identity numbers.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(field("Accept", "What you heard")));
+    expect(field("Accept", "What you heard").value).toBe("Said the flat is hers");
+    expect(calls.reload).not.toHaveBeenCalled();
+  });
+
+  it("paperCheckPanel_numbersRefusedByTheServer_standAtTheirGroup", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "numbersUsed"));
+    await open();
+    fillCall();
+    await press(ACCEPT);
+    expect(await screen.findByText("These numbers are not enough.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(box(TICKS.lead)));
+  });
+
+  it("paperCheckPanel_nothingKnownOfTheLeadPhone_saysToTryLater", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE"));
+    await open();
+    fillCall();
+    await press(ACCEPT);
+    expect((await screen.findByRole("alert")).textContent).toContain("Nothing is known about the lead's phone right now");
+    expect(field("Accept", "What you heard").value).toBe("Said the flat is hers");
+  });
+});
+
+describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
+  async function conflict(next: PaperCheckContext) {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    const view = await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered(next));
+    await press(ACCEPT);
+    await waitFor(() => expect(getPaperCheckContext).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(view.calls.notify).toHaveBeenLastCalledWith({ key: "errors.stale", correlationId: "c-1" }));
+    expect(view.calls.reload).toHaveBeenCalledTimes(1);
+    return view;
+  }
+  const kept = () => [field("Accept", "What you heard").value, field("Accept", "Time of the call").value, field("Accept", "Who sent the lead").value];
+
+  it("paperCheckPanel_conflict_keepsTheTextAndTheTicksOfTheSameEvidence", async () => {
+    await conflict({ ...CONTEXT, version: 5 });
+    expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+    expect([TICKS.lead, TICKS.record, TICKS.name].map((name) => box(name).checked)).toEqual([true, true, true]);
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(acceptPaper).mock.calls[1][1].expectedVersion).toBe(5);
+  });
+
+  it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
+    for (const change of [{ proofId: "PR2" }, { landlordVersion: 3 }]) {
+      vi.mocked(getPaperCheckContext).mockReset();
+      const { unmount } = await conflict({ ...CONTEXT, version: 5, ...change });
+      expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+      expect([TICKS.lead, TICKS.record, TICKS.name].map((name) => box(name).checked)).toEqual([false, false, false]);
+      expect(button(ACCEPT)?.disabled).toBe(true);
+      unmount();
+    }
+  });
+});
+
+describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
+  const options = () => [...(field("Refuse", "Reason") as unknown as HTMLSelectElement).options].map((option) => option.textContent);
+
+  it("paperCheckPanel_refuse_sendsReasonSenderAndBasis", async () => {
+    const after: IntakeBlock = { ...block, status: "DRAFT", version: 5, paperOwner: { state: "REFUSED", refusalReason: "OTHER_PERSON" } };
+    vi.mocked(refusePaper).mockResolvedValue(answered(after));
+    const { calls } = await open();
+    expect(screen.getByText("If you did not reach the landlord, record nothing: the evidence keeps waiting.")).toBeTruthy();
+    expect(options()).toEqual(["Choose a reason", "The paper does not match", "The landlord says it is not right", "This is another person", "Another reason", "The paper is not in the file", "Out of scope"]);
+    type(field("Refuse", "Reason"), "OTHER_PERSON");
+    type(field("Refuse", "Who sent the lead"), "NOT_ASKED");
+    type(field("Refuse", "What you found"), "Another woman answered");
+    await press(REFUSE);
+    await waitFor(() => expect(calls.apply).toHaveBeenCalledWith(after));
+    expect(vi.mocked(refusePaper).mock.calls).toEqual([
+      ["L1", { proofId: "PR1", expectedVersion: 4, reason: "OTHER_PERSON", leadSentBy: "NOT_ASKED", basis: "Another woman answered" }],
+    ]);
+    expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.refused" }, "success");
+  });
+
+  it("paperCheckPanel_refuseWithoutParts_namesEachAndSendsNothing", async () => {
+    await open();
+    await press(REFUSE);
+    await waitFor(() => expect(document.activeElement).toBe(field("Refuse", "Reason")));
+    expect(["Reason", "Who sent the lead", "What you found"].map((label) => field("Refuse", label).getAttribute("aria-invalid"))).toEqual(["true", "true", "true"]);
+    expect(refusePaper).not.toHaveBeenCalled();
+  });
+
+  it("paperCheckPanel_refusalUsed_saysSoAndLeavesThreeReasons", async () => {
+    await open({ ...CONTEXT, countingRefusalUsed: true, phoneDiffers: true });
+    expect(screen.getByText(/^You have used your refusal on this lead\./)).toBeTruthy();
+    expect(options()).toEqual(["Choose a reason", "The paper is not in the file", "Out of scope", "The number changed since"]);
+  });
+
+  it("paperCheckPanel_reasonNoLongerFits_saysSoAtItsField", async () => {
+    vi.mocked(refusePaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "reason"));
+    await open({ ...CONTEXT, phoneDiffers: true });
+    type(field("Refuse", "Reason"), "PHONE_OUTDATED");
+    type(field("Refuse", "Who sent the lead"), "NOT_ASKED");
+    type(field("Refuse", "What you found"), "New number");
+    await press(REFUSE);
+    expect(await screen.findByText("This reason no longer fits. Read the evidence again.")).toBeTruthy();
+  });
+
+  it("paperCheckPanel_accepted_canOnlyBeCancelled", async () => {
+    const after: IntakeBlock = { ...block, status: "DRAFT", version: 6, paperOwner: { state: "NONE" } };
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(answered(after));
+    const { calls } = await open({ ...CONTEXT, accepted: true }, { block: { ...block, status: "OWNER_CONFIRMED", paperOwner: { state: "CHECKED" } } });
+    expect(screen.getByText("This evidence is accepted. It can only be cancelled.")).toBeTruthy();
+    expect([button(ACCEPT), button(REFUSE), screen.queryByRole("list", { name: "Ask the landlord:" })]).toEqual([null, null, null]);
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(calls.apply).toHaveBeenCalledWith(after));
+    expect(vi.mocked(cancelPaperAcceptance).mock.calls).toEqual([["L1", { proofId: "PR1", expectedVersion: 4, landlordVersion: 2, basis: "Tied to the brother" }]]);
+    expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.cancelled" }, "success");
+  });
+
+  it("paperCheckPanel_acceptedEvidenceOfACompletedIntake_hasNoCancel", async () => {
+    await open({ ...CONTEXT, accepted: true }, { block: { ...block, status: "COMPLETED", paperOwner: { state: "CHECKED" } } });
+    expect(screen.getByText("This evidence is accepted, and a result was completed with it, so it can't be cancelled.")).toBeTruthy();
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("paperCheckPanel_earlierIntake_canBeRefusedBehindAClosedGate", async () => {
+    await open({ ...CONTEXT, onCurrentIntake: false, gateReady: false }, { block: { ...block, gate: { ready: false }, status: null, paperOwner: { state: "NONE" } } });
+    expect(screen.getByText("This evidence belongs to an earlier intake of the lead, so it can't be accepted.")).toBeTruthy();
+    expect([button(ACCEPT), button(REFUSE)?.disabled]).toEqual([null, false]);
+  });
+});
+
+describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () => {
+  it("paperCheckPanel_leftOrHidden_forgetsEverything", async () => {
+    await open();
+    fillCall();
+    hidePage();
+    expect(document.body.textContent).not.toContain("Bình");
+    expect([screen.queryByRole("form"), button(READ)?.disabled]).toEqual([null, false]);
+    await press(READ);
+    await screen.findByRole("heading", { name: "The evidence" });
+    expect(field("Accept", "What you heard").value).toBe("");
+  });
+
+  it("paperCheckPanel_answerAfterHiding_isDropped", async () => {
+    let answer: (result: ApiResult<PaperCheckContext>) => void = () => undefined;
+    vi.mocked(getPaperCheckContext).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    await press(READ);
+    hidePage();
+    await act(async () => answer(answered(CONTEXT)));
+    expect(document.body.textContent).not.toContain("Bình");
+    expect(button(READ)?.disabled).toBe(false);
+  });
+
+  it("paperCheckPanel_read_takesTheFocusToTheEvidence", async () => {
+    await open();
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("The evidence"));
+  });
+});

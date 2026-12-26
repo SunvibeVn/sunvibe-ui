@@ -3,7 +3,7 @@ import type { ApiResult } from "@/features/auth/client";
 import { toIntakeUiError } from "../services/intake-api";
 import type { IntakeBlock, PaperCheckContext } from "../types";
 
-import { commandFailure, type CommandStep, type IntakeMessage } from "./intake-command";
+import { commandFailure, type CommandState, type CommandStep, type IntakeMessage } from "./intake-command";
 import type { IntakeKey } from "./labels";
 
 // The steps of a checker's read and commands (property-create paper owner PU-8), with their calls injected.
@@ -28,6 +28,9 @@ export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnsw
   const message = failure.message ?? { key: "errors.retry" };
   return { kind: "failed", message: kind === "check-not-allowed" ? withKey(message, "errors.check-not-allowed-paper") : message };
 }
+
+/** Sends one command of the panel's forms, and says `done` above the steps when it went through. */
+export type SendPaperCheck = (command: () => Promise<ApiResult<IntakeBlock>>, done: IntakeKey) => Promise<CommandState>;
 
 type PaperCheckDeps = {
   send(): Promise<ApiResult<IntakeBlock>>;

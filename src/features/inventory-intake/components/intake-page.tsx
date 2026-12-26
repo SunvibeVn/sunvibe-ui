@@ -30,6 +30,7 @@ import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
 import { OwnerUnknownNotice } from "./owner-unknown-notice";
+import { PaperCheckPanel } from "./paper-check-panel";
 import { PreviewStep } from "./preview-step";
 import { RestorationStep } from "./restoration-step";
 import { ResultPanel } from "./result-panel";
@@ -263,6 +264,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
           <Step key={step.name} step={step} />
         ))}
         <OwnerCheckPanel />
+        <PaperCheckPanel />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>

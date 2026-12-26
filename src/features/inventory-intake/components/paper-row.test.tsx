@@ -1,4 +1,4 @@
-import { configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { IntakeBlock } from "../types";
@@ -103,6 +103,38 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
     expect(await screen.findByText("The landlord's evidence no longer carries this intake. The page has been reloaded.")).toBeTruthy();
     expect([badge(), titles()]).toEqual(["Paper check on hold", ["Parts", "Landlord's paper"]]);
     expect(screen.queryByText("This needs a checked owner confirmation first.")).toBeNull();
+  });
+
+  it("paperRow_checkByAManager_theWholePage", async () => {
+    const api = await open(WAITING, { roles: ["SALES_MANAGER"], userId: "U-manager" });
+    const context = {
+      proofId: "PR1", version: 4, landlordVersion: 2, questionVersion: "landlord-check-2026-12", accepted: false, onCurrentIntake: true, gateReady: true,
+      recheckDue: false, stopped: false, countingRefusalUsed: false, storedPhoneNotAccepted: false, documentType: "SALE_CONTRACT", documentDate: "2019-05-20",
+      fileReference: REFERENCE, typedName: NAME, typedPhone: "+84905123456", storedName: NAME, storedPhone: "+84905123456", nameDiffers: false, phoneDiffers: false,
+      nameAfterCheck: NAME, sameAsLeadPhone: false, leadPhoneUsable: true, signals: {}, refusals: [],
+    };
+    api.answers["GET /paper-check-context"] = () => json(200, context);
+    api.answers["POST /paper-check"] = () => {
+      api.block = CHECKED;
+      return json(200, CHECKED);
+    };
+    expect(titles()).toEqual(["Parts", "Landlord's paper", "Paper check by a manager", "Suspensions"]);
+    expect(api.sent.some(({ path }) => path.endsWith("/paper-check-context") || path.endsWith("/landlord"))).toBe(false);
+    await press("Read the evidence");
+    fireEvent.click(await screen.findByRole("radio", { name: "In person, with the original paper" }));
+    const form = within(screen.getByRole("form", { name: "Accept" }));
+    type(form.getByLabelText(/^Time of the meeting/), "2026-12-20T09:05");
+    type(form.getByLabelText(/^Who sent the lead/), "OTHER_NOT_STAFF");
+    fireEvent.click(form.getByRole("checkbox", { name: `The name on the paper is ${NAME}` }));
+    type(form.getByLabelText(/^What you heard/), "Showed the original");
+    await press("Accept the evidence");
+
+    expect(await screen.findByText("The evidence is accepted.")).toBeTruthy();
+    expect([badge(), titles()]).toEqual(["Paper checked", ["Parts", "Landlord's paper", "Target", "Paper check by a manager", "Suspensions"]]);
+    expect(api.sent.filter(({ method }) => method === "POST")).toHaveLength(1);
+    for (const secret of [NAME, encodeURIComponent(NAME), "905123456", REFERENCE, "Showed the original"]) {
+      expect([secret, traces(api).includes(secret), document.body.innerHTML.includes(secret)]).toEqual([secret, false, false]);
+    }
   });
 
   it("paperRow_ownerPathUnknown_saysToCallAManager", async () => {

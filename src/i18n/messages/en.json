@@ -2296,6 +2296,7 @@
         "reason": "Reason",
         "reasonPlaceholder": "Choose a reason",
         "reasonHint": "The Sale sees the reason, not your note.",
+        "reasonChanged": "This reason no longer fits. Read the evidence again.",
         "reasons": {
           "DOCUMENT_MISMATCH": "The paper does not match",
           "LANDLORD_DENIED": "The landlord says it is not right",
