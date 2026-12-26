@@ -214,6 +214,38 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
     expect(getListingPublication).toHaveBeenCalledTimes(3);
   });
 
+  it("publicationSection_rereadFailsOrFindsNothing_shownKeptThenGone: a failed re-read keeps the revisions on screen and gives 'Put live' back; the one 404 takes the section away", async () => {
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(http(404, "NOT_FOUND"));
+    const { rerenderWith } = renderSection();
+    await within(region()).findByRole("button", { name: p.putLive });
+
+    rerenderWith(1);
+    await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(putLiveButton()?.disabled).toBe(false));
+    expect(within(region()).getByText("Revision 3 is approved and waits to go live.")).toBeTruthy();
+    expect(within(region()).queryByText(p.loadError)).toBeNull();
+
+    rerenderWith(2);
+    await waitFor(() => expect(screen.queryByRole("region", { name: p.title })).toBeNull());
+  });
+
+  it("publicationSection_refusal_archivedReadReplacesIt: when the section's own re-read after a refusal says archived, only the archived sentence shows", async () => {
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockResolvedValueOnce(ok({ ...PUBLICATION, state: "ARCHIVED", live: null, approved: null, viewerMayPutLive: false }));
+    vi.mocked(putListingRevisionLive).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+    expect(await within(region()).findByText(d.answers.concurrent)).toBeTruthy();
+
+    rerenderWith(1);
+    expect(await within(region()).findByText(p.archived)).toBeTruthy();
+    expect(within(region()).queryByText(d.answers.concurrent)).toBeNull();
+  });
+
   it("publicationSection_answerAsAReloadIsDrawn_sentenceStays: the put live answers right after a re-read of the page is drawn, and its sentence is still there when the section's own re-read has answered (SV-471)", async () => {
     const own = deferred<ApiResult<ListingPublication>>();
     vi.mocked(getListingPublication)

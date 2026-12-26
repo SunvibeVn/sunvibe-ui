@@ -252,6 +252,46 @@ describe("ListingArchiveSection (listing-publish US-9 AC-2, AC-3, spec section 6
     expect(getListingArchive).toHaveBeenCalledTimes(5);
   });
 
+  it("listingArchiveSection_rereadFailsOrFindsNothing_shownKeptDialogGoes: a failed re-read keeps the button and the open dialog; the one 404 takes both away, and the dialog does not come back with a later read", async () => {
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(http(404, "NOT_FOUND"))
+      .mockResolvedValueOnce(ok(UNARCHIVED));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.loadError)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(screen.queryByRole("region", { name: a.title })).toBeNull());
+    rerenderWith({ refresh: 3 });
+    expect(await screen.findByRole("button", { name: a.open })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("listingArchiveSection_refusal_focusedAndAloneWithoutTheHint: a refusal's sentence takes the focus and stays alone in the section when its own re-read no longer offers the archive; the next re-read, which it did not ask for, leaves nothing", async () => {
+    vi.mocked(getListingArchive).mockResolvedValueOnce(ok(UNARCHIVED)).mockResolvedValue(ok({ ...UNARCHIVED, viewerMayArchive: false }));
+    vi.mocked(archiveListing).mockResolvedValueOnce(http(403, "FORBIDDEN"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+
+    const sentence = await within(region()).findByText(a.answers.forbidden);
+    await waitFor(() => expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true));
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(within(region()).queryByRole("button")).toBeNull());
+    expect(within(region()).getByText(a.answers.forbidden)).toBeTruthy();
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(screen.queryByRole("region", { name: a.title })).toBeNull());
+  });
+
   it("listingArchiveSection_answerAsAReloadIsDrawn_sentenceStays: the archive is refused right after a re-read of the page is drawn, and the sentence is still there when the section's own re-read has answered (SV-471)", async () => {
     const own = deferred<ApiResult<ListingArchive>>();
     vi.mocked(getListingArchive)
