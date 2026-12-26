@@ -157,6 +157,7 @@ async function answer(request: Request): Promise<Response> {
   if (last === "media") return json(200, LIST);
   if (request.method === "PUT") return command(request, last, (body) => store(last as ChecklistGroupPath, body));
   if (last === "takeovers") return command(request, last, () => json(201, { checklist: server.view }));
+  if (last === "decision") return command(request, last, () => json(200, { checklist: server.view }));
   if (last === "submission") {
     return command(request, last, () => {
       server.view = { ...server.view, version: (server.view.version ?? 0) + 1, status: "SUBMITTED", editable: false, readOnlyReason: "SUBMITTED" } as ChecklistView;
@@ -2286,6 +2287,7 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     ["submit", 404],
     ["takeOver", 403],
     ["takeOver", 404],
+    ["decide", 403],
   ] as const)("pageOpenedAnew_aCommandWaitsOnTheOldPage_%s_isNotSentAfterARead%s", async (command, status) => {
     const { mountAnew } = await open();
     await typeNote("Two rooms");
@@ -2293,12 +2295,36 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await wait(5_000);
     const old = page();
     const ended = vi.fn();
-    void (command === "submit" ? old.submit() : old.takeOver(TAKEOVER)).then(ended);
+    const give = { submit: () => old.submit(), takeOver: () => old.takeOver(TAKEOVER), decide: () => old.decide({ expectedVersion: 1, decision: "PASSED" } as Parameters<typeof old.decide>[0]) };
+    void give[command]().then(ended);
     server.readReply = { status, body: { code: "X" } };
     await mountAnew();
     await server.sent[0].end();
     expect(names()).toEqual(["dimensions"]);
     expect(ended).toHaveBeenCalledWith({ kind: "failed", error: { kind: "forbidden" } });
+  });
+
+  it("pageStoppedByAnotherOne_shownAgain_aCommandThatWaits_isNotSentEither", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await wait(5_000);
+    void page().takeOver(TAKEOVER);
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    server.readReply = "hold";
+    await backBelow();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
+  it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_aNoteAloneGoesToo", async () => {
+    const { mountAnew } = await open();
+    const key = { userId: A, leadId: KEY.leadId, form: "activity" } as const;
+    tabDrafts.set(key, "typed");
+    server.readReply = { status: 404, body: { code: "X" } };
+    await mountAnew("ADDRESS");
+    expect(tabDrafts.get(key)).toBeUndefined();
   });
 
   it("pageOpenedAnew_readable_aCommandThatWaitsOnTheOldPage_isStillSent", async () => {

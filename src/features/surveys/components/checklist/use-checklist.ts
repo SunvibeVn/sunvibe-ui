@@ -38,7 +38,6 @@ import {
   forgetLeadDrafts,
   forgetRequalifications,
   type GoneScope,
-  leadsOfChecklist,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -106,6 +105,8 @@ type Access = {
   refusals: number;
   /** The newest read that succeeded: a refusal of an older one drops nothing. */
   answered: number;
+  /** The checklist's own lead, once a read brought it; the address of a page may name another one. */
+  leadId?: string;
 };
 const accesses = new Map<string, Access>();
 const accessOf = (userId: string | null, checklistId: string): Access => accesses.get(`${userId}:${checklistId}`) ?? { refusals: 0, answered: 0 };
@@ -414,10 +415,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // a requalification (survey-schedule spec 6.2, SV-158).
     const ownLeadId = pageKey()?.leadId ?? urlLeadId;
     sendsRef.current = null;
-    // The address may name another lead than the checklist's: an earlier page of it typed under its own.
-    const leadIds = gone === "lead" ? leadsOfChecklist(tabDrafts, { userId, checklistId }) : [];
+    // Only from a page on screen: raised by one that was left, the count would also stop a page on screen, unasked.
     if (gone === "lead" && live.current) refuseLeftPages();
-    for (const leadId of new Set([urlLeadId, ownLeadId, ...leadIds])) {
+    for (const leadId of new Set([urlLeadId, ownLeadId, accessOf(userId, checklistId).leadId ?? ownLeadId])) {
       if (gone === "lead") {
         forgetLeadDrafts(tabDrafts, { userId, leadId });
         continue;
@@ -473,7 +473,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       setReadEnds((count) => count + 1);
       const error = toChecklistUiError(result);
       const { answered } = accessOf(userId, checklistId);
-      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent) });
+      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent), ...(answer.view?.leadId && { leadId: answer.view.leadId }) });
       else if (!live.current) refusedOutOfSight(error, sent < answered);
       if (mine <= settled.current || !live.current) return answer;
       if (error === null) settled.current = mine;
@@ -831,12 +831,15 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const withAll = useCallback(
     async <T extends CommandOutcome | DecisionResult>(send: () => Promise<T>, giveUp: (error: ChecklistUiError) => T): Promise<T> => {
       holdAll();
+      const { refusals } = accessOf(userId, checklistId);
       try {
         return await flow.run<T>({
           group: null,
           run: async () => {
-            // As a save in `turn`: a page that was left goes on only while the checklist may still be written.
-            if (!live.current && sendView() === null) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
+            // As a save in `turn`: not after a refusal since the press, nor from a page that was left with nothing to send.
+            // On screen an empty `sendView` alone is no refusal: a submit empties it too, and a decision may follow.
+            const refused = accessOf(userId, checklistId).refusals !== refusals;
+            if (refused || (!live.current && sendView() === null)) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
             const value = await send();
             return { value, end: endOf("error" in value ? value.error : null) };
           },
@@ -846,7 +849,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         releaseAll();
       }
     },
-    [flow, holdAll, releaseAll, sendView],
+    [flow, holdAll, releaseAll, sendView, userId, checklistId],
   );
 
   const takeOver = useCallback(

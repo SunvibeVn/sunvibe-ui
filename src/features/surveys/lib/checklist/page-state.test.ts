@@ -9,7 +9,6 @@ import {
   forgetChecklist,
   forgetLeadDrafts,
   isPanelLocked,
-  leadsOfChecklist,
   lockAll,
   lockGroup,
   NO_LOCKS,
@@ -138,18 +137,6 @@ describe("forgetLeadDrafts (survey-schedule spec 6.2: a lead that is gone takes 
     forgetLeadDrafts(drafts, { userId: "u1", leadId: "L1" });
     expect(gone.filter((key) => drafts.get(key) !== undefined)).toEqual([]);
     expect(stays.filter((key) => drafts.get(key) !== "x")).toEqual([]);
-  });
-});
-
-describe("leadsOfChecklist (survey-schedule spec 6.2: the leads whose text goes with a checklist)", () => {
-  it("names each lead of the user's own drafts of this checklist, and drops nothing", () => {
-    const { drafts } = createTabMemory();
-    const draft = (userId: string, leadId: string, checklistId: string) => checklistDraftKey({ userId, leadId, checklistId, group: "terms" });
-    const keys: DraftKey[] = [draft("u1", "L1", "C1"), checklistCorrectionKey({ userId: "u1", leadId: "L1", checklistId: "C1", group: "parts" })];
-    keys.push(draft("u1", "L2", "C10"), draft("u2", "L3", "C1"), { userId: "u1", leadId: "L4", form: "activity" });
-    for (const key of keys) drafts.set(key, "x");
-    expect(leadsOfChecklist(drafts, { userId: "u1", checklistId: "C1" })).toEqual(["L1"]);
-    expect(keys.map((key) => drafts.get(key))).toEqual(keys.map(() => "x"));
   });
 });
 
