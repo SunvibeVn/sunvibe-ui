@@ -1705,7 +1705,7 @@ export interface paths {
         };
         /**
          * Open an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description Contact data, consent, possible duplicates and history. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         * @description Contact data, consent and possible duplicates; the history is read in pages with getOwnerLeadHistory. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
          */
         get: operations["get"];
         put?: never;
@@ -1784,7 +1784,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the older requirement changes of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
+         * @description 20 changes a page, newest first; the 20 newest of all are in the detail of the lead. Changes recorded while the caller pages on do not move these. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         */
+        get: operations["getOwnerLeadIntentChanges"];
         put?: never;
         /**
          * Change the requirement (rental intent and price) of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
@@ -6804,7 +6808,7 @@ export interface components {
         LeadActivityPageResponse: {
             /** @description Whether older entries exist */
             hasMore: boolean;
-            /** @description At most 50 entries, newest first; the detail lists the same entries oldest first */
+            /** @description At most 50 entries, newest first */
             items: components["schemas"]["LeadActivityResponse"][];
             /** @description Send it as cursor to get the next, older page; null on the last page. Its content has no meaning for a client */
             nextCursor: string | null;
@@ -6909,6 +6913,13 @@ export interface components {
             confirmedOn: string;
             /** @description No phone number */
             text: string;
+        };
+        /** @description One page of the older requirement changes of an owner lead, newest first */
+        LeadIntentChangePageResponse: {
+            /** @description Whether changes older than the last item exist; send its newIntentCycle as beforeCycle to get them */
+            hasMore: boolean;
+            /** @description At most 20 changes, newest first */
+            items: components["schemas"]["LeadIntentChange"][];
         };
         /** @description The new history entry and the lead after the note */
         LeadNoteResponse: {
@@ -8438,10 +8449,8 @@ export interface components {
              */
             requestCode?: string;
         };
-        /** @description Owner lead with contact data, consent, possible duplicates and history */
+        /** @description Owner lead with contact data, consent and possible duplicates; the history has a read of its own */
         OwnerLeadDetailResponse: {
-            /** @description History, oldest first */
-            activities?: components["schemas"]["LeadActivityResponse"][];
             addressDetail?: string;
             /** @description Null when the owner gave no price */
             askingPrice?: components["schemas"]["AskingPriceResponse"] | null;
@@ -8464,8 +8473,13 @@ export interface components {
             id?: string;
             /** @enum {string} */
             intent?: "SHORT_TERM_RENT" | "LONG_TERM_RENT" | "SALE";
-            /** @description Requirement changes recorded by staff, oldest first (survey-schedule US-5) */
+            /** @description Requirement changes recorded by staff (survey-schedule US-5): at most the 20 newest, oldest first */
             intentChanges?: components["schemas"]["LeadIntentChange"][];
+            /**
+             * Format: int64
+             * @description Requirement changes of the lead in all, those not in intentChanges included
+             */
+            intentChangesTotal?: number;
             /** @description Null when the owner gave no position */
             latitude?: number | null;
             /** @description Null when the owner gave no position */
@@ -8774,6 +8788,7 @@ export interface components {
             /** Format: int32 */
             bedrooms: number;
             city?: string;
+            /** Format: int64 */
             depositPrice: number;
             description?: string;
             district: string;
@@ -8784,6 +8799,7 @@ export interface components {
             longitude?: number;
             /** Format: int32 */
             minRentMonths: number;
+            /** Format: int64 */
             monthlyPrice: number;
             /** @description The owner's user id (required). The owner must be able to sign in and must not hold a staff or admin role; the owner gets the OWNER role if missing. The caller is never the owner by default. */
             ownerId: string;
@@ -10598,6 +10614,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     rejectMyBrokerageAgreementVersion: {
@@ -10688,6 +10715,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11078,7 +11116,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description CONFIRMATION_INVALID or VALIDATION_FAILED */
+            /** @description CONFIRMATION_INVALID, VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11141,6 +11179,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     confirm: {
@@ -11165,7 +11214,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description CONFIRMATION_INVALID, or VALIDATION_FAILED on currentPassword */
+            /** @description CONFIRMATION_INVALID, VALIDATION_FAILED on currentPassword, or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11237,6 +11286,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     decline: {
@@ -11261,7 +11321,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description CONFIRMATION_INVALID or VALIDATION_FAILED */
+            /** @description CONFIRMATION_INVALID, VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11324,6 +11384,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     details: {
@@ -11350,7 +11421,7 @@ export interface operations {
                     "*/*": components["schemas"]["OwnerConfirmationDetails"];
                 };
             };
-            /** @description CONFIRMATION_INVALID or VALIDATION_FAILED */
+            /** @description CONFIRMATION_INVALID, VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11404,6 +11475,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     withdraw: {
@@ -11428,7 +11510,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description VALIDATION_FAILED on currentPassword */
+            /** @description VALIDATION_FAILED on currentPassword, or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11494,6 +11576,17 @@ export interface operations {
             /** @description Too many requests */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11806,6 +11899,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     submitListingReport: {
@@ -12052,6 +12156,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many requests from this client; see Retry-After */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12272,6 +12378,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     recordBrokerageAgreementPaper: {
@@ -12351,6 +12468,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12493,6 +12621,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     refuseBrokerageAgreementActivation: {
@@ -12574,6 +12713,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12667,6 +12817,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     updateBrokerageAgreementDraft: {
@@ -12748,6 +12909,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12841,6 +13013,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     submitBrokerageAgreementDraft: {
@@ -12922,6 +13105,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13087,6 +13281,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getBrokerageAgreementSurveyTerms: {
@@ -13241,6 +13446,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     releaseBrokerageAgreementSuspension: {
@@ -13328,6 +13544,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     terminateBrokerageAgreement: {
@@ -13409,6 +13636,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13550,7 +13788,7 @@ export interface operations {
                     "*/*": components["schemas"]["InventoryCaseView"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13598,6 +13836,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -13750,6 +13999,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14162,6 +14422,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getListingEarlierListings: {
@@ -14367,6 +14638,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getListingHistory: {
@@ -14519,6 +14801,17 @@ export interface operations {
             /** @description INTERNAL_ERROR; nothing is written */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14689,7 +14982,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_SERVER_BUSY, MEDIA_INTAKE_PAUSED (listing takes no photo for the moment) or MEDIA_STORE_UNAVAILABLE: send the same request again later */
+            /** @description MEDIA_SERVER_BUSY, MEDIA_INTAKE_PAUSED (listing takes no photo for the moment), MEDIA_STORE_UNAVAILABLE or CHANGE_IN_PROGRESS (another change holds the listing): the photo still waits for its bytes, send the same request again later */
             503: {
                 headers: {
                     /** @description Seconds to wait */
@@ -14938,6 +15231,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     resumeListing: {
@@ -15027,6 +15331,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     startListingRevision: {
@@ -15101,6 +15416,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15238,6 +15564,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     copyListingRevision: {
@@ -15322,6 +15659,17 @@ export interface operations {
             /** @description INTERNAL_ERROR */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15471,6 +15819,17 @@ export interface operations {
             /** @description INTERNAL_ERROR: the agreement's terms break the contract, or the put live meets an E05 group or availability code listing does not know; nothing is written */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -15705,7 +16064,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_INTAKE_PAUSED: listing takes no new photo for the moment; send the same request again later */
+            /** @description MEDIA_INTAKE_PAUSED: listing takes no new photo for the moment; or CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
             503: {
                 headers: {
                     /** @description Seconds to wait */
@@ -15795,6 +16154,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     removeListingPhoto: {
@@ -15859,6 +16229,17 @@ export interface operations {
             /** @description LISTING_ARCHIVED, CONCURRENT_MODIFICATION, REVISION_NOT_DRAFT or MEDIA_UPLOAD_IN_PROGRESS (the photo's bytes are arriving) */
             409: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16008,6 +16389,17 @@ export interface operations {
             /** @description INTERNAL_ERROR (also for an E05 group, an availability code or terms this server does not know or that break the contract; nothing is written) */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16172,6 +16564,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     captureListingRevisionTerms: {
@@ -16262,6 +16665,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     openListingUnitLocation: {
@@ -16333,6 +16747,17 @@ export interface operations {
             /** @description INTERNAL_ERROR: the unit's location cannot be read; nothing is logged */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16414,6 +16839,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16561,6 +16997,17 @@ export interface operations {
             /** @description INTERNAL_ERROR; nothing is written */
             500: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17243,6 +17690,67 @@ export interface operations {
             };
         };
     };
+    getOwnerLeadIntentChanges: {
+        parameters: {
+            query: {
+                /** @description Only changes whose newIntentCycle is smaller: the newIntentCycle of the oldest change the caller has */
+                beforeCycle: number;
+            };
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of older changes; empty when there is none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LeadIntentChangePageResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED on beforeCycle; MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is not sale staff or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: no such lead, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changeIntent: {
         parameters: {
             query?: never;
@@ -17407,7 +17915,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17461,6 +17969,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     complete: {
@@ -17487,7 +18006,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeCompletionResult"];
                 };
             };
-            /** @description VALIDATION_FAILED or LINK_MAPPING_INVALID; on paper also LANDLORD_CONTACT_NOT_ACCEPTED: the landlord's phone is not accepted, and nothing of the result is written */
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST or LINK_MAPPING_INVALID; on paper also LANDLORD_CONTACT_NOT_ACCEPTED: the landlord's phone is not accepted, and nothing of the result is written */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17535,6 +18054,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17763,6 +18293,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; no evidence was stored, but the attempt may count for the limit; send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     ownerCheckContext: {
@@ -17847,7 +18388,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17895,6 +18436,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -17927,7 +18479,7 @@ export interface operations {
                     "*/*": components["schemas"]["OwnerCheckStarted"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17981,6 +18533,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     requestOwner: {
@@ -18007,7 +18570,7 @@ export interface operations {
                     "*/*": components["schemas"]["OwnerRequestIssued"];
                 };
             };
-            /** @description VALIDATION_FAILED on ownerEmail */
+            /** @description VALIDATION_FAILED on ownerEmail, or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18064,6 +18627,17 @@ export interface operations {
             /** @description OWNER_REQUEST_LIMIT, or too many requests from this address */
             429: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18144,6 +18718,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18288,6 +18873,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     refusePaper: {
@@ -18362,6 +18958,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18452,6 +19059,15 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
+            /** @description MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description Authentication required */
             401: {
                 headers: {
@@ -18497,6 +19113,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     select: {
@@ -18523,7 +19150,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED or INTAKE_SELECTION_INVALID */
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST or INTAKE_SELECTION_INVALID */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18577,6 +19204,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     suspend: {
@@ -18603,7 +19241,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18657,6 +19295,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     release: {
@@ -18684,7 +19333,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED */
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18738,6 +19387,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     target: {
@@ -18764,7 +19424,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeBlockView"];
                 };
             };
-            /** @description VALIDATION_FAILED or LINK_MAPPING_INVALID */
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST or LINK_MAPPING_INVALID */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18812,6 +19472,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
