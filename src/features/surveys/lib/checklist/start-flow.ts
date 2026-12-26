@@ -1,3 +1,5 @@
+import type { BusyWait } from "@/features/lead-shared";
+
 import type { ChecklistStartBlock, SurveyBlock } from "../../types";
 import type { ChecklistUiError } from "../checklist-ui-error";
 
@@ -89,7 +91,7 @@ export type ChecklistStartStep =
   | { kind: "leave" }
   | { kind: "session" }
   | { kind: "fields"; problems: Partial<Record<IntakeField, "invalid">> }
-  | { kind: "message"; message: ChecklistStartMessage; reload: boolean; correlationId?: string };
+  | { kind: "message"; message: ChecklistStartMessage; reload: boolean; busy?: BusyWait; correlationId?: string };
 
 const INTAKE_FIELDS: readonly IntakeField[] = ["reason", "basis.confirmedOn", "basis.text"];
 
@@ -124,6 +126,6 @@ export function checklistStartFailure(error: ChecklistUiError): ChecklistStartSt
     case "form":
       return message("badRequest", true);
     default:
-      return message("failed", false);
+      return { ...message("failed", false), ...(error.busy && { busy: error.busy }) };
   }
 }

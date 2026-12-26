@@ -4,12 +4,13 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import type { BusyWait } from "@/features/lead-shared";
 
 import type { SurveyErrorMessage } from "../../lib/survey/survey-failure";
 
 import { errorKey } from "./survey-copy";
 
-export type SurveyDialogMessage = { message: SurveyErrorMessage; correlationId?: string };
+export type SurveyDialogMessage = { message: SurveyErrorMessage; busy?: BusyWait; correlationId?: string };
 
 /**
  * The message of a failed survey command, with its support code (ADR-010). Drawn at the top of a dialog body that may
@@ -26,7 +27,7 @@ export function SurveyMessage({ value, more }: { value: SurveyDialogMessage; mor
   return (
     <div ref={ref} tabIndex={-1} className="focus:outline-none">
       <Alert tone="error">
-        <p>{t(errorKey(value.message))}</p>
+        <p>{value.busy === undefined ? t(errorKey(value.message)) : t("errors.busy", value.busy)}</p>
         {more !== undefined && <p className="mt-1">{more}</p>}
         {value.correlationId !== undefined && (
           <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: value.correlationId })}</p>

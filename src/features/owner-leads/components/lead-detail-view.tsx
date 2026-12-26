@@ -246,13 +246,13 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   );
 
   /**
-   * The detail, the survey block and the newest History page again, in parallel (C-36, A-23). It ends when the detail and
-   * the History did, so a command shows its row before it says that it is saved; true when the detail answer was applied.
+   * The detail, the survey block and the newest History page again, in parallel (C-36, A-23). It ends when all three did:
+   * a command shows its row before it says that it is saved, and a refused one takes no press while its dialog still
+   * stands on the old survey (SV-485); true when the detail answer was applied.
    */
   const reload = useCallback(async (): Promise<boolean> => {
     const detail = load();
-    void loadSurvey();
-    await endHistoryRead(refreshHistory());
+    await Promise.all([loadSurvey(), endHistoryRead(refreshHistory())]);
     return detail;
   }, [load, loadSurvey, endHistoryRead, refreshHistory]);
 

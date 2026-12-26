@@ -67,7 +67,7 @@ export function ChangeDialog({ appointment, onClose, onSaved }: ChangeDialogProp
   const defaults = changeDefaults(appointment);
   const [form, setForm, clearForm] = useFormDraft({ userId, leadId, form: "surveyChange" }, defaults, tag);
 
-  const { state, dispatch, pending } = useSurveyCommand<ChangeField>({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<ChangeField>({
     fields: FIELDS,
     check: () => validateChange(form, appointment, { now: Date.now() }),
     refuse: () => (changeIsEmpty(form, appointment) ? "nothingChanged" : null),
@@ -104,7 +104,7 @@ export function ChangeDialog({ appointment, onClose, onSaved }: ChangeDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-[1fr_auto]">

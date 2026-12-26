@@ -1,11 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { OwnerLeadsKey } from "@/features/lead-shared";
+import type { BusyWait, OwnerLeadsKey } from "@/features/lead-shared";
 import { useSessionReturn } from "@/features/lead-shared/client";
 
 import { sessionText } from "../../lib/checklist/autosave-text";
@@ -18,7 +18,7 @@ import { SubmitConfirmDialog } from "./submit-confirm-dialog";
 import { useUnsavedChanges } from "./use-leave-guard";
 import { useOutageCause } from "./use-outage-cause";
 
-type Failure = { texts: OwnerLeadsKey[]; correlationId?: string };
+type Failure = { texts: OwnerLeadsKey[]; busy?: BusyWait; correlationId?: string };
 
 /**
  * "Submit for review" under the known gaps of an editable draft (survey-checklist submission spec 6.1, U-1): the button
@@ -41,6 +41,21 @@ export function SubmitPanel() {
   const outageCause = useOutageCause();
   useSessionReturn(() => setFailure((prev) => (prev?.texts.includes("checklist.panel.notSavedSession") ? null : prev)));
   const failureRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // "Not saved yet" is true until every save has its answer; the page asks for them by itself (SV-479).
+  const unanswered = Object.values(autosave.groups).some(({ state }) => state === "network" || state === "sending" || state === "session");
+  const forgetNetwork = useEffectEvent(() => {
+    if (failure?.texts.includes("checklist.panel.notSavedNetwork") !== true) return;
+    // Without a scroll: nobody pressed anything (AS-4). The answer may have taken the button away.
+    if (failureRef.current?.contains(document.activeElement)) (buttonRef.current ?? titleRef.current)?.focus({ preventScroll: true });
+    setFailure(null);
+  });
+  const waited = useRef(unanswered);
+  useEffect(() => {
+    if (waited.current && !unanswered) forgetNetwork();
+    waited.current = unanswered;
+  }, [unanswered]);
   // The button may be gone after the read of a refusal: focus lands on the reason, not on the page body. Who went on
   // typing in another field stays there; the reason is read out (aria-live).
   useEffect(() => {
@@ -68,20 +83,22 @@ export function SubmitPanel() {
       if (outcome.kind === "saved") return;
       const step = submitFailureStep(outcome.error);
       if (step.kind === "message") {
-        setFailure(step.correlationId === undefined ? { texts: step.texts } : { texts: step.texts, correlationId: step.correlationId });
+        const { texts, busy, correlationId } = step;
+        setFailure({ texts, ...(busy && { busy }), ...(correlationId !== undefined && { correlationId }) });
       }
     });
 
   return (
     <section aria-labelledby="cl-submit-title" className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
-      <h2 id="cl-submit-title" className="text-base font-semibold text-slate-900">
+      <h2 id="cl-submit-title" ref={titleRef} tabIndex={-1} className="text-base font-semibold text-slate-900 focus:outline-none">
         {t("checklist.submit.title")}
       </h2>
       <ReadinessList title={t("checklist.preview.gaps")} lines={model.gaps} empty={t("checklist.preview.noGaps")} />
       {failure !== null && (
         <div ref={failureRef} tabIndex={-1} aria-live="polite" className="focus:outline-none">
           <Alert tone="error">
-            {failure.texts.map((text) => (
+            {failure.busy !== undefined && <p>{t("errors.busy", failure.busy)}</p>}
+            {(failure.busy === undefined ? failure.texts : []).map((text) => (
               <p key={text}>{t(text === "checklist.panel.notSavedSession" ? sessionText(outageCause) : text)}</p>
             ))}
             {failure.correlationId !== undefined && (
@@ -91,7 +108,7 @@ export function SubmitPanel() {
         </div>
       )}
       {state.kind === "available" ? (
-        <Button pending={preparing} disabled={locks.all || pending} onClick={prepare}>
+        <Button ref={buttonRef} pending={preparing} disabled={locks.all || pending} onClick={prepare}>
           {t("checklist.submit.button")}
         </Button>
       ) : (

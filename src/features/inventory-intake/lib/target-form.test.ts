@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IntakeBlock, InventorySearchItem } from "../types";
 
-import { initialTarget, pickProperty, searchProblem, searchQuery, targetBody, targetProblems } from "./target-form";
+import { boundCode, initialTarget, pickProperty, searchProblem, searchQuery, standingTarget, targetBody, targetProblems } from "./target-form";
 
 const parts: IntakeBlock = {
   version: 7,
@@ -43,6 +43,13 @@ describe("the target form", () => {
     expect(picked).toMatchObject({ propertyId: "P1", propertyCode: "SV-1", units: found.units, mappings: {} });
     expect(targetProblems(picked, parts)).toEqual({ mappings: "required" });
     expect(targetProblems({ ...picked, mappings: { S1: "U1" } }, parts)).toEqual({ mappings: "required" });
+  });
+
+  it("standingTarget_boundToAnotherCode_dropsThePick_butNotThePropertyItIsBoundTo", () => {
+    const picked = { ...pickProperty({ ...initialTarget(parts), mode: "LINK" as const }, found), pickedFor: boundCode(parts), mappings: { S1: "U1" } };
+    expect(standingTarget(picked, parts)).toEqual(picked);
+    expect(standingTarget(picked, { ...parts, forcedPropertyCode: "SV-1" })).toEqual(picked);
+    expect(standingTarget(picked, { ...parts, forcedPropertyCode: "SV-2" })).toMatchObject({ propertyId: "", propertyCode: "", units: [], mappings: {} });
   });
 
   it("maps one to one", () => {

@@ -74,6 +74,15 @@ describe("SubmitPanel, the warning and the send (survey-checklist submission 6.1
     expect(within(await screen.findByRole("dialog")).queryByText(texts.dialog.unsaved)).toBeNull();
   });
 
+  it("submit_theServerIsBusy_saysHowLongToWait", async () => {
+    const error = { kind: "retry", busy: { unit: "seconds", count: 2 } } as const;
+    render(inPage(page({ submit: () => Promise.resolve({ kind: "failed", error }) })));
+    await pressSubmit();
+    await act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: texts.dialog.confirm })));
+    expect(screen.getByRole("alert").textContent).toContain("Wait 2 seconds, then try again.");
+    expect(screen.queryByText(texts.errors.failed)).toBeNull();
+  });
+
   it("submitConfirm_pressedTwice_sendsOnce", async () => {
     const submit = vi.fn(() => new Promise<CommandOutcome>(() => undefined));
     render(inPage(page({ submit })));
@@ -176,6 +185,68 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
     expect(dialog()).toBeNull();
     expect(document.activeElement?.textContent).toBe(text);
     expect(button().getAttribute("aria-busy")).not.toBe("true");
+  });
+
+  it("submitPressed_noNetwork_theTextGoes_onceNothingWaitsForAnAnswer (SV-479)", async () => {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = () => new Promise<Ready>((resolve) => (end = resolve));
+    const shows = (state?: "network" | "sending" | "session") =>
+      page({ autosave: { ...NO_AUTOSAVE, sendReady, groups: state === undefined ? {} : { dimensions: { state, held: null } } } });
+    const { rerender } = render(inPage(shows("network")));
+    const text = () => screen.queryByText(/Not saved yet/);
+    await pressSubmit();
+    await act(async () => end({ kind: "no-answer", reason: "network" }));
+    expect(text()).not.toBeNull();
+    // Trying again is not an answer yet.
+    rerender(inPage(shows("sending")));
+    expect(text()).not.toBeNull();
+    rerender(inPage(shows("session")));
+    expect(text()).not.toBeNull();
+    rerender(inPage(shows("network")));
+    expect(text()).not.toBeNull();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    rerender(inPage(shows()));
+    expect(text()).toBeNull();
+    expect(document.activeElement).toBe(button());
+    // Nobody pressed anything: the page stays where it was scrolled to (survey-checklist AS-4).
+    expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+    focus.mockRestore();
+    // The next outage is not about that press.
+    rerender(inPage(shows("network")));
+    expect(text()).toBeNull();
+  });
+
+  it("submitPressed_noNetwork_theLateAnswerClosesTheGate_theFocusStaysInThePanel (SV-479)", async () => {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = () => new Promise<Ready>((resolve) => (end = resolve));
+    const closed = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: false, submissionUnavailableReason: "MISSING_ITEMS" } } as typeof VIEW;
+    const shows = (view: typeof VIEW, groups: Autosave["groups"]) => inPage(page({ view, autosave: { ...NO_AUTOSAVE, sendReady, groups } }));
+    const { rerender } = render(shows(VIEW, { dimensions: { state: "network", held: null } }));
+    await pressSubmit();
+    await act(async () => end({ kind: "no-answer", reason: "network" }));
+    rerender(shows(closed, { dimensions: { state: "sending", held: null } }));
+    rerender(shows(closed, {}));
+    expect(screen.queryByText(/Not saved yet/)).toBeNull();
+    expect(screen.queryByRole("button", { name: texts.button })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: texts.title }));
+  });
+
+  it("submitPressed_noNetwork_theTextGoes_andLeavesTheFieldInUseAlone (SV-479)", async () => {
+    let end: (ready: Ready) => void = () => undefined;
+    const sendReady = () => new Promise<Ready>((resolve) => (end = resolve));
+    const shows = (groups: Autosave["groups"]) => (
+      <>
+        <input aria-label="Field" />
+        {inPage(page({ autosave: { ...NO_AUTOSAVE, sendReady, groups } }))}
+      </>
+    );
+    const { rerender } = render(shows({ dimensions: { state: "network", held: null } }));
+    await pressSubmit();
+    await act(async () => end({ kind: "no-answer", reason: "network" }));
+    screen.getByLabelText("Field").focus();
+    rerender(shows({}));
+    expect(screen.queryByText(/Not saved yet/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Field"));
   });
 
   it("submitPressed_answerClosedTheGate_noDialog", async () => {

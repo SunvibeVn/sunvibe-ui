@@ -10,7 +10,7 @@ import { Select } from "@/components/ui/select";
 
 import { type StepMode, targetModes } from "../lib/intake-steps";
 import { selectedSpaces, spaceLabel } from "../lib/selection-form";
-import { initialTarget, pickProperty, type TargetForm, type TargetProblems, targetBody, targetProblems } from "../lib/target-form";
+import { boundCode, initialTarget, pickProperty, standingTarget, type TargetForm, type TargetProblems, targetBody, targetProblems } from "../lib/target-form";
 import { putTarget } from "../services/intake-api";
 
 import { FieldProblem } from "./field-problem";
@@ -35,8 +35,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
   const run = useIntakeCommand();
   const [typed, setForm] = useState<TargetForm>(() => initialTarget(block));
   const modes = targetModes(block);
-  // A newer read may offer the link only: the form then shows and sends that, not the choice that is gone.
-  const form: TargetForm = modes.length > 1 ? typed : { ...typed, mode: modes[0] };
+  const form = standingTarget(typed, block);
   const canonicalId = useId();
   const unitId = useId();
 
@@ -49,7 +48,7 @@ function TargetPanel({ mode }: { mode: StepMode }) {
   useIntakeLock("target", pending);
 
   const spaces = selectedSpaces(block);
-  const bound = block.forcedPropertyCode ?? block.earlierResult?.propertyCode ?? "";
+  const bound = boundCode(block);
   const stored = block.target;
   const canonicalError = state.problems.canonical === undefined ? undefined : t("target.problems.canonical");
   const mappingError =
@@ -82,7 +81,12 @@ function TargetPanel({ mode }: { mode: StepMode }) {
             {state.problems.mode !== undefined && <FieldProblem refusal={state}>{t("target.problems.mode")}</FieldProblem>}
           </fieldset>
           {form.mode === "LINK" && (
-            <InventorySearch startCode={bound} pickedId={form.propertyId} onPick={(item) => setForm((prev) => pickProperty(prev, item))} />
+            <InventorySearch
+              key={bound}
+              startCode={bound}
+              pickedId={form.propertyId}
+              onPick={(item) => setForm((prev) => ({ ...pickProperty(prev, item), pickedFor: bound }))}
+            />
           )}
           <form action={dispatch} noValidate className="space-y-3">
             <fieldset disabled={pending} className="max-w-md space-y-3">
