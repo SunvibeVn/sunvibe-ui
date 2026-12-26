@@ -11,7 +11,7 @@ import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
 // lead page, its survey section and the dialog are the real ones.
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => router,
@@ -122,6 +122,7 @@ beforeAll(() => {
 beforeEach(() => {
   Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null, block: {}, override: null });
   router.replace.mockClear();
+  router.push.mockClear();
   tabDrafts.resetFor(null);
   localStorage.clear();
   sessionStorage.clear();
@@ -678,6 +679,61 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
 
     await answerRead(0, status);
     expect(page()).toEqual(after);
+  });
+
+  // A start that the server answers with success after the person went on to another page (SV-491).
+  describe("ofAStart", () => {
+    const visited = { currentVisitId: "V1", appointments: [{ id: "V1", appointmentNo: 1, status: "VISITED", checklists: [{ id: "C1", checklistNo: 1 }] }] };
+    const STARTS = [
+      [
+        "aChecklist",
+        "/survey-appointments/V1/checklists",
+        { ...visited, checklistStart: { allowed: true, visitAppointmentId: "V1", intakeDeclarationRequired: false, blockedBy: null } },
+        "Start checklist (survey #1)",
+      ],
+      [
+        "aRevision",
+        "/survey-checklists/C1/revisions",
+        { ...visited, revisionStart: { allowed: true, checklistId: "C1", intakeRequired: false, blockedBy: null } },
+        "Start revision #2",
+      ],
+    ] as const;
+
+    async function openAndStart(path: string, block: Record<string, unknown>, button: string) {
+      server.block = block;
+      await open(() => null);
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(path) ? hold() : null);
+      await press(document.body, button);
+      await waitFor(() => expect(held).toHaveLength(1));
+    }
+
+    it.each(STARTS)("%s_answeredWhileThePageIsHidden_movesNobody_andThePageShowsItLater", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await show("hidden");
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      server.block = {
+        currentVisitId: "V1",
+        appointments: [{ ...visited.appointments[0], checklists: [{ id: "C2", checklistNo: 2 }] }],
+        checklistStart: { allowed: false, intakeDeclarationRequired: false, blockedBy: null },
+      };
+      await show("visible");
+      expect(await screen.findAllByRole("link", { name: "Open checklist #2" })).not.toHaveLength(0);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each(STARTS)("%s_answeredOnThePageShownAgain_opensIt", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await show("hidden");
+      await show("visible");
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      expect(router.push).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(STARTS)("%s_startedOnScreen_opensIt", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      expect(router.push.mock.calls).toEqual([[`/workspace/owner-leads/${LEAD}/survey-checklists/C2`]]);
+    });
   });
 
   describe("ofTheHistory", () => {

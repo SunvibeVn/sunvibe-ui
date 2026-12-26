@@ -301,13 +301,14 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   );
 
   const applyChecklistStarted = useCallback(
-    (result: ChecklistStarted) => {
+    (result: ChecklistStarted): boolean => {
       setLoaded((prev) =>
         prev !== null && prev.userId === userId && prev.leadId === leadId
           ? { ...prev, lead: applyChecklistStart(prev.lead, result) }
           : prev,
       );
       if (result.historyEntry) void endHistoryRead(addToHistory(surveyActivity(result.historyEntry)));
+      return live.current?.userId === userId && live.current.leadId === leadId;
     },
     [userId, leadId, addToHistory, endHistoryRead],
   );
