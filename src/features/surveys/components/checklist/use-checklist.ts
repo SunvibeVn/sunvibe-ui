@@ -107,6 +107,9 @@ type Access = {
   answered: number;
   /** The checklist's own lead, once a read brought it; the address of a page may name another one. */
   leadId?: string;
+  /** The page of the checklist that came on screen last, and how often that was another one than before. */
+  onScreen?: object;
+  changes?: number;
 };
 const accesses = new Map<string, Access>();
 const accessOf = (userId: string | null, checklistId: string): Access => accesses.get(`${userId}:${checklistId}`) ?? { refusals: 0, answered: 0 };
@@ -605,6 +608,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     };
     const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take, readAgain };
     openPages.add(page);
+    const { onScreen, changes = 0 } = accessOf(userId, checklistId);
+    if (onScreen !== thisPage) noteAccess(userId, checklistId, { onScreen: thisPage, changes: changes + 1 });
     return () => void openPages.delete(page);
   }, [thisPage, checklistId, userId, sendView, dispatchView, addNotKept]);
 
@@ -881,11 +886,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * they go with the submit.
    */
   const submit = useCallback(
-    (): Promise<CommandOutcome> =>
-      withAll<CommandOutcome>(
+    (): Promise<CommandOutcome> => {
+      const { changes } = accessOf(userId, checklistId);
+      return withAll<CommandOutcome>(
         async () => {
-          // Another page shows the checklist by now and goes on with what is typed (AS-D13): it is submitted there.
-          if (!live.current && pagesOf(checklistId, userId).some((page) => page.view() !== null)) return notStarted({ kind: "forbidden" });
+          // Another page of the checklist came on screen since the press, and more may be typed there (AS-D13): the
+          // person submits again, with what they see by then.
+          if (accessOf(userId, checklistId).changes !== changes) return notStarted({ kind: "stale" });
           return runSubmit({
             // Out of sight nothing is on screen: the newest view for sends has the version then, as for a save.
             send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
@@ -903,7 +910,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
           });
         },
         notStarted,
-      ),
+      );
+    },
     [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView, thisPage],
   );
 

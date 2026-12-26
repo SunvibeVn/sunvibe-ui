@@ -2365,20 +2365,24 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["dimensions", "dimensions", "takeovers"]);
   });
 
-  it("pageOpenedAnew_showsTheChecklist_aSubmitThatWaitsOnTheOldPage_isLeftToTheNewOne", async () => {
-    const { mountAnew } = await open();
+  it.each(["staysOpen", "isLeftToo", "isLeftForTheOldOne"])("pageOpenedAnew_aSubmitThatWaitsOnTheOldPage_isNotSent_theNewPage_%s", async (then) => {
+    const { mountAbove, backBelow, leave } = await open();
     await typeNote("Two rooms");
-    server.replies = ["hold", "hold"];
+    server.replies = ["hold", "hold", "hold"];
     await wait(5_000);
-    void page().submit();
-    await mountAnew();
+    const submitted = page().submit();
+    await mountAbove();
     await typeNote("Three rooms");
+    if (then === "isLeftToo") await leave();
+    if (then === "isLeftForTheOldOne") await backBelow();
     await server.sent[0].end();
-    expect(names()).toEqual(["dimensions", "dimensions"]);
+    expect(names()).not.toContain("submission");
     expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+    // What the panel says to someone who came back to it: it changed meanwhile, check it and submit again.
+    expect(await submitted).toEqual({ kind: "failed", error: { kind: "stale" } });
   });
 
-  it("pageOpenedAnew_beforeItsFirstRead_aSubmitOfTheOldPage_isShownThere", async () => {
+  it("pageOpenedAnew_beforeItsFirstRead_aSubmitThatWaitsOnTheOldPage_isNotSentEither", async () => {
     const { mountAnew } = await open();
     await typeNote("Two rooms");
     server.replies = ["hold"];
@@ -2386,10 +2390,18 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     void page().submit();
     server.readReply = "hold";
     await mountAnew();
-    server.readReply = "ok";
     await server.sent[0].end();
-    expect(names()).toEqual(["dimensions", "submission"]);
-    await releaseReads();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
+  it("pageOpenedAnew_whileASubmitIsOnItsWay_showsWhatWasSubmitted", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    expect(page().view.status).toBe("DRAFT");
+    await server.sent[0].end();
+    expect(names()).toEqual(["submission"]);
     expect(page().view.status).toBe("SUBMITTED");
   });
 
