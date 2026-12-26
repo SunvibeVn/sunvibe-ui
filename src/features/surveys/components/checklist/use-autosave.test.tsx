@@ -2183,10 +2183,30 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
       await sentTwice();
       await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
       expect([kept(), page().view.groups?.dimensions?.version]).toEqual([null, 1]);
+      const reads = server.reads;
       await server.sent[0].end();
-      expect(storedNote()).toBe("Two rooms");
+      expect([storedNote(), server.reads]).toEqual(["Two rooms", reads + 1]);
       expect(page().view.groups?.dimensions?.version).toBe(2);
       expect(conflictOf(3)).toBe(false);
+    });
+
+    it("theRepeatWasRefused_whatWasTypedSince_staysForThePersonToCompare", async () => {
+      await sentTwice();
+      await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
+      await typeNote("Three rooms");
+      await server.sent[0].end();
+      expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+      expect(conflictOf(3)).toBe(true);
+    });
+
+    it("theChecklistIsRefusedMeanwhile_nothingIsRead", async () => {
+      await sentTwice();
+      await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
+      server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+      await readNow();
+      const reads = server.reads;
+      await server.sent[0].end();
+      expect(server.reads).toBe(reads);
     });
 
     it("theRepeatWasAnswered_nothingIsReadOnceMore", async () => {
