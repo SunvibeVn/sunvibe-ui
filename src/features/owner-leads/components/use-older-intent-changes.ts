@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import type { ApiResult } from "@/features/auth/client";
 
 import { isRefusal, isSession } from "../lib/detail-failure";
 import type { NewestIntentChanges } from "../lib/intent-changes-model";
@@ -33,11 +34,13 @@ export function useOlderIntentChanges(userId: string | null, leadId: string, det
   const newest = useRef(detail);
   /** How often the page was opened; an answer to an earlier opening says nothing. */
   const visits = useRef(0);
-  /** Number of the newest read; an older one belongs to another total. */
-  const reads = useRef(0);
 
   useLayoutEffect(() => {
     newest.current = detail;
+    // Next hides the route: nothing of the lead stays behind in it.
+    return () => {
+      newest.current = null;
+    };
   }, [detail]);
 
   const put = useCallback((next: Pages | null) => {
@@ -52,33 +55,43 @@ export function useOlderIntentChanges(userId: string | null, leadId: string, det
 
   const forget = useCallback(() => put(null), [put]);
 
+  /** Applies the answer of a read sent in `visit` for a lead with `total` changes; gives back why it failed, if that counts. */
+  const end = useCallback(
+    (result: ApiResult<LeadIntentChangePage>, visit: number, total: number): LeadUiError | null => {
+      if (visit !== visits.current) return null;
+      const now = current.current;
+      const error = result.ok ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
+      const wanted = now !== null && now.total === total;
+      if (!wanted || newest.current?.total !== total) {
+        // The lead may show this total again: then the page can be asked for again.
+        if (wanted) put({ ...now, older: "idle" });
+        return error !== null && isRefusal(error) ? error : null;
+      }
+      if (result.ok) {
+        const { items, hasMore } = result.data;
+        const beforeCycle = hasMore ? (items.at(-1)?.newIntentCycle ?? null) : null;
+        put({ ...now, changes: [...now.changes, ...items], beforeCycle, older: "idle" });
+        return null;
+      }
+      put({ ...now, older: error === null || isSession(error) ? "idle" : error });
+      return error;
+    },
+    [put],
+  );
+
   /** Why the read failed, or null when it was applied, is no longer wanted, or nothing was to be read. */
-  const loadOlder = useCallback(async (): Promise<LeadUiError | null> => {
+  const loadOlder = useCallback((): Promise<LeadUiError | null> => {
     const now = current.current;
     const lead = newest.current;
-    if (now === null || now.userId !== userId || now.leadId !== leadId || lead === null) return null;
-    const before: Pages =
+    if (now === null || now.userId !== userId || now.leadId !== leadId || lead === null) return Promise.resolve(null);
+    const pages: Pages =
       now.total === lead.total ? now : { userId, leadId, total: lead.total, changes: [], beforeCycle: lead.lowestCycle, older: "idle" };
-    if (before.beforeCycle === null || before.older === "loading") return null;
+    if (pages.beforeCycle === null || pages.older === "loading") return Promise.resolve(null);
     const visit = visits.current;
-    const mine = ++reads.current;
-    put({ ...before, older: "loading" });
-
-    const result = await readIntentChangePage(leadId, before.beforeCycle);
-    if (visit !== visits.current) return null;
-    const error = result.ok ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
-    if (current.current === null || mine !== reads.current || newest.current?.total !== before.total) {
-      return error !== null && isRefusal(error) ? error : null;
-    }
-    if (result.ok) {
-      const { items, hasMore } = result.data;
-      const beforeCycle = hasMore ? (items.at(-1)?.newIntentCycle ?? null) : null;
-      put({ ...before, changes: [...before.changes, ...items], beforeCycle, older: "idle" });
-      return null;
-    }
-    put({ ...before, older: error === null || isSession(error) ? "idle" : error });
-    return error;
-  }, [userId, leadId, put]);
+    const { total } = lead;
+    put({ ...pages, older: "loading" });
+    return readIntentChangePage(leadId, pages.beforeCycle).then((result) => end(result, visit, total));
+  }, [userId, leadId, put, end]);
 
   const mine = shown !== null && shown.userId === userId && shown.leadId === leadId && shown.total !== null && shown.total === detail?.total;
   /** The older pages; null until the first is asked for. */

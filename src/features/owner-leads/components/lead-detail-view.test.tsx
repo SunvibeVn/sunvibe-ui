@@ -1002,6 +1002,7 @@ describe("LeadDetailView, the older requirement changes (acquisition-owner-lead-
       expect([shown(), count()?.textContent, asked]).toEqual([span(46, 27), "Showing the newest 20 of 45 changes.", []]);
       expect(count()?.getAttribute("role")).toBe("status");
 
+      const focused = vi.spyOn(HTMLElement.prototype, "focus");
       button()!.focus();
       await showOlder();
       expect([shown(), count()?.textContent]).toEqual([span(46, 7), "Showing the newest 40 of 45 changes."]);
@@ -1010,6 +1011,8 @@ describe("LeadDetailView, the older requirement changes (acquisition-owner-lead-
       await showOlder();
       expect([shown(), count()?.textContent, button()]).toEqual([span(46, 2), "All 45 changes are shown.", null]);
       expect(document.activeElement).toBe(count());
+      // The rows asked for stand above the line: the page does not scroll past them.
+      expect(focused.mock.lastCall).toEqual([{ preventScroll: true }]);
       expect(asked).toEqual([27, 7]);
     });
 
@@ -1062,6 +1065,18 @@ describe("LeadDetailView, the older requirement changes (acquisition-owner-lead-
       expect([shown().length, count(), button(), asked]).toEqual([rows, null, null, []]);
       expect(screen.queryByRole("heading", { name: labels.title }) === null).toBe(rows === 0);
     });
+  });
+
+  it("olderChanges_noCycleToAskFrom_saysHowManyAreShown_withoutAButton", async () => {
+    const answers = server.override;
+    server.override = (method, path, query) => {
+      if (!path.endsWith(`/owner-leads/${LEAD}`)) return answers?.(method, path, query) ?? null;
+      const lead = leadNow();
+      return Promise.resolve(json(200, { ...lead, intentChanges: lead.intentChanges.map((change) => ({ ...change, newIntentCycle: undefined })) }));
+    };
+    await open();
+    await settle();
+    expect([count()?.textContent, button()]).toEqual(["Showing the newest 20 of 45 changes.", null]);
   });
 
   describe("a new change (IC-12)", () => {
@@ -1188,6 +1203,8 @@ describe("LeadDetailView, the older requirement changes (acquisition-owner-lead-
       older = 401;
       await open();
       await showOlder();
+      expect(asked).toContain(27);
+      expect(await screen.findByText(en.Session.unavailable.body)).toBeTruthy();
       expect(screen.queryByText(labels.olderFailed)).toBeNull();
       expect([router.replace.mock.calls.length, screen.queryByText(en.Session.forbiddenNotice)]).toEqual([0, null]);
     });

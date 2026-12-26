@@ -19,11 +19,11 @@ const refused = (status: number): Answer => ({ ok: false, kind: "http", status, 
 
 /** 45 changes, to the cycles 2 to 46; the lead shows those from cycle 27 on. */
 const DETAIL = { total: 45, lowestCycle: 27 };
-type Props = { leadId: string; detail: typeof DETAIL | null };
+type Props = { userId: string; leadId: string; detail: typeof DETAIL | null };
 
 async function openHook(props: Partial<Props> = {}) {
-  const drawn = renderHook(({ leadId, detail }: Props) => useOlderIntentChanges("U1", leadId, detail), {
-    initialProps: { leadId: "L1", detail: DETAIL, ...props },
+  const drawn = renderHook(({ userId, leadId, detail }: Props) => useOlderIntentChanges(userId, leadId, detail), {
+    initialProps: { userId: "U1", leadId: "L1", detail: DETAIL, ...props },
   });
   act(() => drawn.result.current.open());
   return drawn;
@@ -85,7 +85,7 @@ describe("useOlderIntentChanges", () => {
   it.each([null, { total: 46, lowestCycle: 28 }])("olderChanges_anotherTotal_closesThePagesReadBefore (%o)", async (detail) => {
     const { result, rerender } = await openHook();
     await ask(result)(page(26, 7, true));
-    rerender({ leadId: "L1", detail });
+    rerender({ userId: "U1", leadId: "L1", detail });
     expect(result.current.held).toBeNull();
     if (detail === null) return;
     await ask(result)(page(27, 8, true));
@@ -96,7 +96,7 @@ describe("useOlderIntentChanges", () => {
   it("olderChanges_rowsAfterTheTotalChanged_areDropped_alsoWhenTheNewListWasAskedFor", async () => {
     const { result, rerender } = await openHook();
     const endOld = ask(result);
-    rerender({ leadId: "L1", detail: { total: 46, lowestCycle: 28 } });
+    rerender({ userId: "U1", leadId: "L1", detail: { total: 46, lowestCycle: 28 } });
     expect(result.current.held).toBeNull();
     const endNew = ask(result);
     expect(await endOld(page(26, 7, true))).toBeNull();
@@ -112,7 +112,7 @@ describe("useOlderIntentChanges", () => {
   ])("olderChanges_a%sAfterTheTotalChanged_countsOnlyAsARefusal", async (status, kind) => {
     const { result, rerender } = await openHook();
     const end = ask(result);
-    rerender({ leadId: "L1", detail: { total: 46, lowestCycle: 28 } });
+    rerender({ userId: "U1", leadId: "L1", detail: { total: 46, lowestCycle: 28 } });
     expect((await end(refused(status)))?.kind).toBe(kind);
     expect(result.current.held).toBeNull();
   });
@@ -143,17 +143,35 @@ describe("useOlderIntentChanges", () => {
     expect(result.current.held).toBeNull();
   });
 
-  it("olderChanges_ofTheLeadBefore_changeNothingForTheOneOpenedSince", async () => {
+  it.each([
+    ["anotherLead_rows", { leadId: "L2" }, page(6, 2, false)],
+    ["anotherLead_a404", { leadId: "L2" }, refused(404)],
+    ["anotherUser_rows", { userId: "U2" }, page(6, 2, false)],
+    ["anotherUser_a403", { userId: "U2" }, refused(403)],
+    ["anotherUser_a404", { userId: "U2" }, refused(404)],
+  ])("olderChanges_%s_ofTheOneBefore_changeNothing", async (_name, next, answer) => {
     const { result, rerender } = await openHook();
+    await ask(result)(page(26, 7, true));
     const first = result.current;
     const end = ask(result);
-    rerender({ leadId: "L2", detail: DETAIL });
+    rerender({ userId: "U1", leadId: "L1", detail: DETAIL, ...next });
     expect(result.current.held).toBeNull();
     act(() => result.current.open());
-    expect(await end(refused(404))).toBeNull();
+    expect(await end(answer)).toBeNull();
     await act(async () => expect(await first.loadOlder()).toBeNull());
-    expect(asked()).toEqual([["L1", 27]]);
+    expect(asked()).toEqual([["L1", 27], ["L1", 7]]);
     expect(result.current.held).toBeNull();
+  });
+
+  it("olderChanges_droppedWhileTheTotalWasMissing_canBeAskedForAgain", async () => {
+    const { result, rerender } = await openHook();
+    const end = ask(result);
+    rerender({ userId: "U1", leadId: "L1", detail: null });
+    await end(page(26, 7, true));
+    rerender({ userId: "U1", leadId: "L1", detail: DETAIL });
+    expect(result.current.held?.older).not.toBe("loading");
+    await ask(result)(page(26, 7, true));
+    expect([cycles(result), asked()]).toEqual([span(26, 7), [["L1", 27], ["L1", 27]]]);
   });
 
   it("olderChanges_aFailure_keepsThePages_andTheNextCallAsksForTheSamePage", async () => {
@@ -175,9 +193,9 @@ describe("useOlderIntentChanges", () => {
 
   it("olderChanges_forgottenOrWithoutADetail_asksForNothing", async () => {
     const { result, rerender } = await openHook();
-    rerender({ leadId: "L1", detail: null });
+    rerender({ userId: "U1", leadId: "L1", detail: null });
     ask(result);
-    rerender({ leadId: "L1", detail: DETAIL });
+    rerender({ userId: "U1", leadId: "L1", detail: DETAIL });
     act(() => result.current.forget());
     ask(result);
     expect(asked()).toEqual([]);

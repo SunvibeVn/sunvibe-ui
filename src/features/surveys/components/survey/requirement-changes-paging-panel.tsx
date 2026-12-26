@@ -9,6 +9,9 @@ import { useFocusHandover } from "@/features/lead-shared/client";
 
 import type { OlderRequirementChanges } from "./survey-panel-context";
 
+/** The rows asked for stand above the panel: moving the focus must not scroll past them. */
+const IN_PLACE: FocusOptions = { preventScroll: true };
+
 type RequirementChangesPagingPanelProps = Pick<OlderRequirementChanges, "hasOlder" | "older"> & {
   /** The changes on the page and those of the lead. */
   shown: number;
@@ -23,7 +26,7 @@ type RequirementChangesPagingPanelProps = Pick<OlderRequirementChanges, "hasOlde
 export function RequirementChangesPagingPanel({ shown, total, hasOlder, older, onOlder }: RequirementChangesPagingPanelProps) {
   const t = useTranslations("OwnerLeads");
   const count = useRef<HTMLParagraphElement>(null);
-  const focus = useFocusHandover(hasOlder, count);
+  const focus = useFocusHandover(hasOlder, count, IN_PLACE);
   const loading = older === "loading";
   const failed = typeof older === "object" ? older : null;
 
@@ -36,7 +39,7 @@ export function RequirementChangesPagingPanel({ shown, total, hasOlder, older, o
           tabIndex={-1}
           className="rounded-sm text-sm text-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
         >
-          {hasOlder
+          {shown < total
             ? t("survey.requirementChanges.newestShown", { shown, total })
             : t("survey.requirementChanges.allShown", { total })}
         </p>
