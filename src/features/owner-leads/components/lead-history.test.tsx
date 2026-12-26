@@ -530,6 +530,7 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     server.history = [];
     await openLead();
     expect(await screen.findByText(H.empty)).toBeTruthy();
+    expect(rows()).toEqual([]);
   });
 
   it("offers a retry when the first page fails; the lead stays on the page", async () => {

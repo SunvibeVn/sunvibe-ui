@@ -62,8 +62,9 @@ export function applySurveyCommandResult(
 }
 
 /**
- * The lead after a checklist start (survey-checklist spec 6.1, 4.9): its status and version as the answer gives them,
- * which a start does not change (I-5). No reload; the caller gives the row to the History.
+ * The lead after a started checklist or revision (survey-checklist spec 6.1, 4.9): status and version of the answer's
+ * `lead`, which a start does not change (I-5); a revision answers without one, and the lead stays as it is. No reload;
+ * the caller gives the row to the History.
  */
 export function applyChecklistStart(detail: LeadDetail, result: Pick<ChecklistStarted, "lead" | "historyEntry">): LeadDetail {
   return applySurveyCommandResult(detail, { lead: result.lead, historyEntry: result.historyEntry ?? null });
