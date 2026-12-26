@@ -56,7 +56,7 @@ function draftHasTarget(draft: string, target: RequalifyTarget | null): boolean 
  */
 export function SurveySection() {
   const t = useTranslations("OwnerLeads");
-  const { userId, leadId, lead, survey, reloadSurvey, busy } = useSurveyPanel();
+  const { userId, leadId, lead, survey, reloadSurvey, olderChanges, loadOlderChanges, busy } = useSurveyPanel();
   const [open, setOpen] = useState<OpenDialog>(null);
   /** The last save: "Saved." and the overlaps of its answer (A-10), until the next action. */
   const [saved, setSaved] = useState<{ overlaps: NonNullable<SurveyOverlap>[] } | null>(null);
@@ -193,7 +193,7 @@ export function SurveySection() {
           <p className="text-sm text-slate-600">{t("survey.empty")}</p>
         )}
         <AppointmentHistory appointments={earlier} resumptions={block.resumptions ?? NO_ITEMS} />
-        <RequirementChanges changes={changes} />
+        <RequirementChanges changes={changes} total={lead.intentChangesTotal} older={olderChanges} onOlder={loadOlderChanges} />
 
         {open?.dialog === "book" && <BookDialog kind={kind} leadPlace={leadPlace} tick={tick} onClose={close} onSaved={done} />}
         {open?.dialog === "resume" && <ResumeDialog toQualified={toQualified} onClose={close} onSaved={() => done()} />}

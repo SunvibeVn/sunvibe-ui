@@ -13,6 +13,16 @@ export type SurveyState =
   | { state: "ready"; block: NonNullable<SurveyBlock> }
   | { state: "error"; error: SurveyUiError };
 
+/** The requirement changes older than those in the lead, as far as the page has read them. */
+export type OlderRequirementChanges = {
+  /** Newest first. */
+  changes: NonNullable<LeadDetail["intentChanges"]>;
+  /** There are changes older than all of these and those in the lead. */
+  hasOlder: boolean;
+  /** The read of more; an object when the last one failed. */
+  older: "idle" | "loading" | { correlationId?: string };
+};
+
 /** The parts of the Survey section that send a command; they take the one lock of the lead page (CR-2). */
 export type SurveyCommandSource = "survey" | "checklist" | "revision";
 
@@ -33,6 +43,9 @@ export type SurveyPanelController = {
   survey: SurveyState;
   /** Reads the survey block again (its retry). */
   reloadSurvey(): Promise<void>;
+  olderChanges: OlderRequirementChanges;
+  /** Reads the next page of older requirement changes; nothing while one is being read. */
+  loadOlderChanges(): void;
   /**
    * Applies a survey command answer (A-23): the survey block is replaced, the lead takes its status and version, the
    * History row is appended. No reload.

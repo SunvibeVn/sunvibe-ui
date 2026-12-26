@@ -532,7 +532,12 @@
         "reason": "Reason",
         "basis": "Owner agreement",
         "by": "By",
-        "cycle": "Requirement cycle {cycle}"
+        "cycle": "Requirement cycle {cycle}",
+        "newestShown": "Showing the newest {shown} of {total} changes.",
+        "allShown": "All {total} changes are shown.",
+        "older": "Show older changes",
+        "olderLoading": "Loading older changes…",
+        "olderFailed": "The older changes could not be loaded."
       },
       "form": {
         "start": "Start (Vietnam time)",
