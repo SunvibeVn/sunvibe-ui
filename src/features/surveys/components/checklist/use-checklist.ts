@@ -884,7 +884,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     (): Promise<CommandOutcome> =>
       withAll<CommandOutcome>(
         () => runSubmit({
-          send: () => submitChecklist(checklistId, { expectedVersion: viewRef.current?.version ?? 0 }),
+          // Out of sight nothing is on screen: the newest view for sends has the version then, as for a save.
+          send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
           apply: (answer) => {
             setMessage(null);
             setNotKept({});
@@ -897,7 +898,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         }),
         notStarted,
       ),
-    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure],
+    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView],
   );
 
   /** Sends a decision (survey-checklist submission 6.1); the sequence after a refusal is `runDecision`'s. */

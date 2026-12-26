@@ -2318,6 +2318,21 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["dimensions"]);
   });
 
+  it.each(["hidden", "shownAgain"])("pageLeft_aSubmitThatWaits_carriesTheVersionAfterTheSave: %s", async (then) => {
+    const { leave, back } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    void page().submit();
+    await leave();
+    server.readReply = "hold";
+    if (then === "shownAgain") await back();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "submission"]);
+    expect(server.view.version).toBe((VIEW.version ?? 0) + 1);
+    expect(server.sent[1].body.expectedVersion).toBe(server.view.version);
+  });
+
   it("pageOnScreen_aCallRefusedAndThenReadable_aCommandThatWaits_isStillSent", async () => {
     await open();
     await typeNote("Two rooms");
