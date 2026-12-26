@@ -43,7 +43,7 @@ export function ResumeDialog({ toQualified, onClose, onSaved }: ResumeDialogProp
   const { userId, leadId, version } = useSurveyPanel();
   const [form, setForm, clearForm] = useFormDraft({ userId, leadId, form: "surveyResume" }, DEFAULTS);
 
-  const { state, dispatch, pending } = useSurveyCommand<ResumeField>({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<ResumeField>({
     fields: FIELDS,
     check: () => validateResume(form, { now: Date.now() }),
     send: () => resumeSurvey(leadId, toResumeBody(form, { leadVersion: version ?? 0 })),
@@ -75,7 +75,7 @@ export function ResumeDialog({ toQualified, onClose, onSaved }: ResumeDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <SurveyTextField

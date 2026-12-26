@@ -1865,6 +1865,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The landlord of a lead's evidence on paper, as recorded on this lead; writes an access log row */
+        get: operations["readLandlord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Record what the paper of a landlord without an account says; it waits for a check and ends what stood on the row before */
+        put: operations["recordLandlordEvidence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/owner-leads/{leadId}/inventory-intake/owner-check-context": {
         parameters: {
             query?: never;
@@ -1927,6 +1961,74 @@ export interface paths {
         put?: never;
         /** Ask an account to confirm; the answer is the same whether the address matched or not */
         post: operations["requestOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept the evidence after a call to the landlord or a meeting with them */
+        post: operations["acceptPaper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a checker reads before calling or meeting the landlord: the evidence that waits, else the latest acceptance; writes an access log row */
+        get: operations["readPaperCheckContext"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/cancellation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an acceptance that named the wrong person, before the intake is completed */
+        post: operations["cancelPaperCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/refusal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse the evidence, with the reason the Sale is told; an open row goes back to DRAFT */
+        post: operations["refusePaper"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6365,8 +6467,15 @@ export interface components {
             gate?: components["schemas"]["IntakeGate"];
             /** @enum {string} */
             ownerCheck?: "NONE" | "REQUIRED" | "DONE";
+            /**
+             * @description How this intake learns who owns the home; null when that is not known
+             * @enum {string|null}
+             */
+            ownerPath?: "ACCOUNT" | "PAPER" | null;
             /** @enum {string} */
             ownerState?: "NONE" | "WAITING" | "CONFIRMED";
+            /** @description The evidence on paper; null unless ownerPath is PAPER */
+            paperOwner?: components["schemas"]["IntakePaperOwner"] | null;
             readiness?: components["schemas"]["IntakeReadiness"];
             result?: components["schemas"]["IntakeBlockResult"] | null;
             selection?: components["schemas"]["IntakeBlockSelection"] | null;
@@ -6411,15 +6520,63 @@ export interface components {
             ready?: boolean;
             reasons?: ("NOT_LONG_TERM" | "NOT_QUALIFIED" | "NO_PASSED" | "PASSED_NOT_USABLE" | "TYPE_SCOPE_MISMATCH" | "RECONCILIATION_REQUIRED" | "RESTRICTED")[];
         };
+        IntakeLandlord: {
+            /** Format: date */
+            documentDate?: string | null;
+            /** @enum {string|null} */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION" | null;
+            fileReference?: string | null;
+            /** @description Null before the first evidence, and when it is no longer kept */
+            fullName?: string | null;
+            /** @description The record of accepted evidence of this lead, for managers who do not work the lead; null for its assignee, for whoever recorded its latest evidence, and without an acceptance that counts */
+            managed?: components["schemas"]["LandlordManaged"] | null;
+            /** @description Null before the first evidence, and when it is no longer kept */
+            phone?: string | null;
+            /**
+             * @description Only when refused; of the same evidence as the state, also when managed names another one
+             * @enum {string|null}
+             */
+            refusalReason?: "DOCUMENT_MISMATCH" | "LANDLORD_DENIED" | "OTHER_PERSON" | "OTHER" | "DOCUMENT_MISSING" | "OUT_OF_SCOPE" | "PHONE_OUTDATED" | null;
+            /**
+             * @description As in the lead's block: where the latest evidence of the current intake stands, also when managed names another one
+             * @enum {string}
+             */
+            state?: "NONE" | "REFUSED" | "CHECK_REQUIRED" | "WITHDRAWN" | "STOPPED" | "RECHECK_REQUIRED" | "PROPERTY_PAUSED" | "CHECKED" | "CASE_ANSWERED";
+        };
         IntakeMappingRequest: {
             spaceId: string;
             unitId: string;
+        };
+        IntakePaperOwner: {
+            /** Format: date */
+            documentDate?: string | null;
+            /**
+             * @description Null before the first evidence of this intake
+             * @enum {string|null}
+             */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION" | null;
+            /**
+             * @description Only when refused
+             * @enum {string|null}
+             */
+            refusalReason?: "DOCUMENT_MISMATCH" | "LANDLORD_DENIED" | "OTHER_PERSON" | "OTHER" | "DOCUMENT_MISSING" | "OUT_OF_SCOPE" | "PHONE_OUTDATED" | null;
+            /** @enum {string} */
+            state?: "NONE" | "REFUSED" | "CHECK_REQUIRED" | "WITHDRAWN" | "STOPPED" | "RECHECK_REQUIRED" | "PROPERTY_PAUSED" | "CHECKED" | "CASE_ANSWERED";
         };
         IntakePreviewFieldSource: {
             /** Format: date */
             date?: string | null;
             field?: string;
             source?: string | null;
+        };
+        IntakePreviewLandlord: {
+            /** Format: date */
+            documentDate?: string;
+            /** @enum {string} */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT";
+            fullName?: string;
+            /** @enum {string} */
+            state?: "CHECKED";
         };
         IntakePreviewOwner: {
             accountAddressMasked?: string;
@@ -6469,8 +6626,11 @@ export interface components {
             unitCode?: string | null;
         };
         IntakePreviewView: {
+            /** @description The landlord of accepted evidence on paper; null when owner is set */
+            landlord?: components["schemas"]["IntakePreviewLandlord"] | null;
             notCarried?: ("PHOTOS" | "NOTES" | "CONTACT" | "TERMS")[];
-            owner?: components["schemas"]["IntakePreviewOwner"];
+            /** @description The account that confirmed; null when landlord is set */
+            owner?: components["schemas"]["IntakePreviewOwner"] | null;
             previewHash?: string;
             property?: components["schemas"]["IntakePreviewProperty"];
             source?: components["schemas"]["IntakePreviewSource"];
@@ -6599,6 +6759,46 @@ export interface components {
             location?: string | null;
             unitCode?: string;
             unitId?: string;
+        };
+        LandlordEvidenceRequest: {
+            /**
+             * Format: date
+             * @description The date on the document, today at the latest
+             */
+            documentDate: string;
+            /** @enum {string} */
+            documentType: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
+            /**
+             * Format: int64
+             * @description The version of the block; null while it has none
+             */
+            expectedVersion?: number | null;
+            /**
+             * @description The code of the paper file: HS, the year and five digits
+             * @example HS-2026-00012
+             */
+            fileReference: string;
+            /** @description The landlord's name as on the paper, 2 to 100 characters without a digit */
+            fullName: string;
+            /**
+             * @description A Vietnamese phone number of 10 digits
+             * @example +84900000000
+             */
+            phone: string;
+        };
+        LandlordManaged: {
+            /** Format: int64 */
+            landlordVersion?: number;
+            pendingName?: string | null;
+            pendingPhone?: string | null;
+            proofId?: string;
+            /**
+             * Format: date-time
+             * @description The contact has to be checked again since then
+             */
+            recheckSince?: string | null;
+            /** @enum {string} */
+            recordState?: "ACTIVE" | "STOPPED";
         };
         /** @description One page of the history of an owner lead, newest first */
         LeadActivityPageResponse: {
@@ -8370,6 +8570,169 @@ export interface components {
         OwnerStatement: {
             text?: string;
             version?: string;
+        };
+        PaperCheckCancellationRequest: {
+            /** @description Why it was wrong, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: int64
+             * @description The version of the intake in that answer
+             */
+            expectedVersion: number;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record in that answer
+             */
+            landlordVersion: number;
+            /** @description The accepted evidence the checker read */
+            proofId: string;
+        };
+        PaperCheckContext: {
+            /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
+            accepted?: boolean;
+            /** @description A hint: this caller has used their one counting refusal on this lead */
+            countingRefusalUsed?: boolean;
+            /** Format: date */
+            documentDate?: string;
+            /** @enum {string} */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
+            fileReference?: string;
+            gateReady?: boolean;
+            /** Format: int64 */
+            landlordVersion?: number;
+            /**
+             * @description Only when the lead's phone never counts
+             * @enum {string|null}
+             */
+            leadPhoneReason?: "NO_ANSWER" | "STAFF_PHONE" | "STAFF_SENT_LEAD" | "DROPPED" | null;
+            /** @description The lead's phone may serve as the independent number when the landlord sent the lead */
+            leadPhoneUsable?: boolean;
+            /** @description The name to compare with the paper: the stored one of a record in use, else the typed one */
+            nameAfterCheck?: string | null;
+            nameDiffers?: boolean;
+            /** @description False: the evidence stands on an earlier intake of the lead and can only be refused or cancelled */
+            onCurrentIntake?: boolean;
+            pendingName?: string | null;
+            pendingPhone?: string | null;
+            phoneDiffers?: boolean;
+            proofId?: string;
+            /** @description The version of the questions to ask; an acceptance sends it back */
+            questionVersion?: string;
+            /** @description True: the landlord's contact waits for a check of its own, which comes first */
+            recheckDue?: boolean;
+            /** Format: date-time */
+            recordedAt?: string;
+            refusals?: components["schemas"]["PaperCheckRefusal"][];
+            /** @description The landlord's stored phone is the lead's phone */
+            sameAsLeadPhone?: boolean;
+            signals?: components["schemas"]["PaperCheckSignals"];
+            /** @description True: a withdrawal stands in the way, and an acceptance answers INTAKE_STATE */
+            stopped?: boolean;
+            storedName?: string | null;
+            /** @description Null after the landlord's record gave up its phone */
+            storedPhone?: string | null;
+            /** @description A hint: an acceptance would refuse the landlord's stored phone */
+            storedPhoneNotAccepted?: boolean;
+            /** @description Null once it is no longer kept */
+            typedName?: string | null;
+            /** @description Null once it is no longer kept */
+            typedPhone?: string | null;
+            /** Format: int64 */
+            version?: number;
+        };
+        PaperCheckRefusal: {
+            basis?: string;
+            /** Format: date-time */
+            checkedAt?: string;
+            /**
+             * @description Who sent the lead by the landlord's word; null for an account's confirmation
+             * @enum {string|null}
+             */
+            leadSentBy?: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF" | "NOT_ASKED" | null;
+            /**
+             * @description Null for the refusal of an account's confirmation
+             * @enum {string|null}
+             */
+            reason?: "DOCUMENT_MISMATCH" | "LANDLORD_DENIED" | "OTHER_PERSON" | "OTHER" | "DOCUMENT_MISSING" | "OUT_OF_SCOPE" | "PHONE_OUTDATED" | null;
+        };
+        PaperCheckRefusalRequest: {
+            /** @description What was found, for the next checker, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: int64
+             * @description The version of the intake in that answer
+             */
+            expectedVersion: number;
+            /**
+             * @description Who sent the lead, when the landlord was asked
+             * @enum {string}
+             */
+            leadSentBy: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF" | "NOT_ASKED";
+            /** @description The evidence the checker read */
+            proofId: string;
+            /** @enum {string} */
+            reason: "DOCUMENT_MISMATCH" | "LANDLORD_DENIED" | "OTHER_PERSON" | "OTHER" | "DOCUMENT_MISSING" | "OUT_OF_SCOPE" | "PHONE_OUTDATED";
+        };
+        PaperCheckRequest: {
+            /** @description What was heard, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: date-time
+             * @description When they spoke, now at the latest
+             */
+            contactedAt: string;
+            /**
+             * Format: int64
+             * @description The version of the intake in that answer
+             */
+            expectedVersion: number;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record in that answer
+             */
+            landlordVersion: number;
+            /**
+             * @description Who sent the lead, as the landlord said
+             * @enum {string}
+             */
+            leadSentBy: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF";
+            /** @enum {string} */
+            method: "CALL" | "IN_PERSON";
+            /** @description The name is the one on the paper; must be true */
+            nameMatchesPaper: boolean;
+            /** @description The numbers called; absent for a check in person */
+            numbersUsed?: ("LEAD_PHONE" | "LANDLORD_PHONE" | "ORIGINAL_DOCUMENT_PHONE")[] | null;
+            /** @description The evidence the checker read */
+            proofId: string;
+            /**
+             * @description The version of the questions that were asked, as the context gives it
+             * @example landlord-check-2026-12
+             */
+            questionVersion: string;
+        };
+        PaperCheckSignals: {
+            /** Format: int64 */
+            discardedRecordsWithPhone?: number;
+            /** Format: int64 */
+            evidencesOnLead?: number;
+            /** Format: int64 */
+            numbersOnLead?: number;
+            /** Format: int64 */
+            otherIntakesWithFileReference?: number;
+            /** Format: int64 */
+            otherOpenLeadsOfPhone?: number;
+            /** Format: int64 */
+            otherOwnersOnPhone?: number;
+            /** Format: int64 */
+            recordProofs?: number;
+            /** Format: int64 */
+            recordRefusals?: number;
+            /** Format: int64 */
+            recorderProofs?: number;
+            /** Format: int64 */
+            recorderRefusals?: number;
+            /** Format: int64 */
+            staffPhonesRefusedOnLead?: number;
         };
         PasswordChangeRequest: {
             confirmPassword: string;
@@ -11524,7 +11887,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingPublicList"];
                 };
             };
-            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, rentFrom or rentTo is not an integer from 0 to 999999999999999, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward, rentFrom, rentTo or sort), never the value */
+            /** @description VALIDATION_FAILED: the page is not an integer from 1 to 50, a province or ward is not 1 to 10 letters or digits (an empty one included), the province is repeated, more than 10 wards are given, rentFrom or rentTo is not an integer from 0 to 999999999999999, or the sort is not LATEST_CONFIRMED, RENT_ASC or RENT_DESC; one entry names the parameter (page, province, ward, rentFrom, rentTo or sort), never the value; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     /** @description no-store on every answer of the path */
@@ -11704,6 +12067,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again with the same key */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     listProvinces: {
@@ -11784,7 +12158,7 @@ export interface operations {
                     "*/*": components["schemas"]["BrokerageAgreementPage"];
                 };
             };
-            /** @description VALIDATION_FAILED: one entry naming the parameter, never its value: status (with its allowedValues), page, size or endsWithin30Days */
+            /** @description VALIDATION_FAILED: one entry naming the parameter, never its value: status (with its allowedValues), page, size or endsWithin30Days; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12581,7 +12955,7 @@ export interface operations {
                     "*/*": components["schemas"]["BrokerageAgreementHistory"];
                 };
             };
-            /** @description VALIDATION_FAILED: one entry naming the parameter, never its value: page or size */
+            /** @description VALIDATION_FAILED: one entry naming the parameter, never its value: page or size; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13259,7 +13633,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingList"];
                 };
             };
-            /** @description VALIDATION_FAILED: one entry naming the parameter whose value is unreadable, never the value; also for a cursor that names no listing of a SALE's own (read the first answer again) */
+            /** @description VALIDATION_FAILED: one entry naming the parameter whose value is unreadable, never the value; also for a cursor that names no listing of a SALE's own (read the first answer again); MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13462,7 +13836,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingCodeLookup"];
                 };
             };
-            /** @description VALIDATION_FAILED: code is missing, blank or longer than 300 characters; one entry naming code, never the value */
+            /** @description VALIDATION_FAILED: code is missing, blank or longer than 300 characters; one entry naming code, never the value; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14017,7 +14391,7 @@ export interface operations {
                     "*/*": components["schemas"]["ListingHistory"];
                 };
             };
-            /** @description VALIDATION_FAILED: one entry, cursor, when it is not 26 characters of 0-9 and A-Z; never the value */
+            /** @description VALIDATION_FAILED: one entry, cursor, when it is not 26 characters of 0-9 and A-Z; never the value; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15446,7 +15820,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description VALIDATION_FAILED: field breaksRules (neither true nor false); answered before the role */
+            /** @description VALIDATION_FAILED: field breaksRules (neither true nor false); answered before the role; MALFORMED_REQUEST: the query cannot be read */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16501,6 +16875,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     get: {
@@ -16696,6 +17081,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again with the same key */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     assign_1: {
@@ -16779,6 +17175,17 @@ export interface operations {
             /** @description INELIGIBLE_ASSIGNEE (field assigneeUserId): unknown user, cannot sign in, or neither SALE nor SALE_LEADER */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -16914,6 +17321,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     block_1: {
@@ -17025,7 +17443,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17069,7 +17487,7 @@ export interface operations {
                     "*/*": components["schemas"]["IntakeCompletionResult"];
                 };
             };
-            /** @description VALIDATION_FAILED or LINK_MAPPING_INVALID */
+            /** @description VALIDATION_FAILED or LINK_MAPPING_INVALID; on paper also LANDLORD_CONTACT_NOT_ACCEPTED: the landlord's phone is not accepted, and nothing of the result is written */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17105,7 +17523,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE, INTAKE_GATE_FAILED, OWNER_PROOF_REQUIRED, AVAILABILITY_NOT_CONFIRMED, INTAKE_PREVIEW_STALE, INTAKE_DUPLICATE_CHECK, INTAKE_ALREADY_COMPLETED, INTAKE_CREATE_NOT_ALLOWED, INTAKE_DISPUTED, CANONICAL_UNRECONCILED, INTAKE_SOURCE_INVALID or CONCURRENT_MODIFICATION */
+            /** @description INTAKE_STATE, INTAKE_GATE_FAILED, OWNER_PROOF_REQUIRED, AVAILABILITY_NOT_CONFIRMED, INTAKE_PREVIEW_STALE, INTAKE_DUPLICATE_CHECK, INTAKE_ALREADY_COMPLETED, INTAKE_CREATE_NOT_ALLOWED, INTAKE_DISPUTED, CANONICAL_UNRECONCILED, INTAKE_SOURCE_INVALID or CONCURRENT_MODIFICATION; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17186,8 +17604,158 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE or INTAKE_GATE_FAILED */
+            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE or INTAKE_GATE_FAILED; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readLandlord: {
+        parameters: {
+            query?: {
+                /** @description Managers only: another accepted evidence of this lead than the latest; ignored for the lead's assignee and its latest recorder */
+                proofId?: string;
+            };
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description NONE with no values on a lead without evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeLandlord"];
+                };
+            };
+            /** @description MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is not staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recordLandlordEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description The block, the same for a known phone and a new one */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, MALFORMED_REQUEST, or LANDLORD_CONTACT_NOT_ACCEPTED on phone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTAKE_NOT_ASSIGNEE, or the caller is not staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE, LANDLORD_ALREADY_CHECKED, INTAKE_GATE_FAILED, LANDLORD_NOT_OF_RESULT or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LANDLORD_EVIDENCE_LIMIT: too many attempts on this lead or by this caller */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17244,7 +17812,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE */
+            /** @description OWNER_PATH_CLOSED or INTAKE_STATE */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17315,7 +17883,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE or CONCURRENT_MODIFICATION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17395,7 +17963,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE or CONCURRENT_MODIFICATION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17475,7 +18043,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17495,6 +18063,304 @@ export interface operations {
             };
             /** @description OWNER_REQUEST_LIMIT, or too many requests from this address */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    acceptPaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description The block */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST, PAPER_CHECK_INCOMPLETE with the fields that are missing for an acceptance, or LANDLORD_CONTACT_NOT_ACCEPTED */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or its evidence does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE, INTAKE_GATE_FAILED, LANDLORD_PHONE_DIFFERS, LANDLORD_RECHECK_PENDING or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    readPaperCheckContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence beside the landlord's record, with signals and earlier refusals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PaperCheckContext"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED, or INTAKE_STATE when nothing waits and nothing was accepted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancelPaperCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperCheckCancellationRequest"];
+            };
+        };
+        responses: {
+            /** @description The block */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence; CASE_NOT_ALLOWED: the caller worked on the other side of a decided case; or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or its evidence does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    refusePaper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaperCheckRefusalRequest"];
+            };
+        };
+        responses: {
+            /** @description The block */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST, or PAPER_CHECK_INCOMPLETE on reason: the phone is not outdated */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or has refused here before with a reason that counts; or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or its evidence does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17551,7 +18417,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE, INTAKE_GATE_FAILED or INTAKE_SOURCE_INVALID */
+            /** @description OWNER_PROOF_REQUIRED, INTAKE_STATE, INTAKE_GATE_FAILED or INTAKE_SOURCE_INVALID; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17613,7 +18479,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE, INTAKE_GATE_FAILED, OWNER_PROOF_REQUIRED, INTAKE_DISPUTED or CONCURRENT_MODIFICATION */
+            /** @description INTAKE_STATE, INTAKE_GATE_FAILED, OWNER_PROOF_REQUIRED, INTAKE_DISPUTED or CONCURRENT_MODIFICATION; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17934,7 +18800,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_PROOF_REQUIRED, CANONICAL_UNRECONCILED, INTAKE_CREATE_NOT_ALLOWED, INTAKE_DISPUTED, INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PROOF_REQUIRED, CANONICAL_UNRECONCILED, INTAKE_CREATE_NOT_ALLOWED, INTAKE_DISPUTED, INTAKE_STATE, INTAKE_GATE_FAILED or CONCURRENT_MODIFICATION; OWNER_PROOF_REQUIRED also when the evidence on paper is not accepted or no longer stands, or when its landlord cannot be worked with now */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18026,6 +18892,17 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18164,6 +19041,28 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18315,6 +19214,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     list: {
@@ -18457,6 +19378,17 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     unassign: {
@@ -18507,6 +19439,17 @@ export interface operations {
             /** @description NOT_FOUND: the ward is not in the catalog */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18648,6 +19591,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     change: {
@@ -18731,6 +19696,28 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the surveyor can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18826,6 +19813,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     confirmation: {
@@ -18915,6 +19924,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     visit: {
@@ -18998,6 +20029,28 @@ export interface operations {
             /** @description PERFORMER_MISMATCH (field performedByUserId): that person did not hold the appointment then; SURVEYOR_INELIGIBLE (field performedByUserId): an own record by someone who can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19379,6 +20432,28 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19773,9 +20848,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_INTAKE_PAUSED: uploads are paused for a moment; send the same request again later */
+            /** @description MEDIA_SERVER_BUSY (with Retry-After): another change holds what this one needs, or the caller has too many in progress; MEDIA_INTAKE_PAUSED: uploads are paused for a moment. Send the same request again later */
             503: {
                 headers: {
+                    /** @description Seconds to wait, on MEDIA_SERVER_BUSY */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19872,8 +20949,19 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description RATE_LIMITED (field budget): only a repeat, which changes nothing and counts in the hourly list budget */
+            /** @description RATE_LIMITED: without an entry, too many commands of this caller at the same time (nothing was stored, send the same request again); field budget, only a repeat, which changes nothing and counts in the hourly list budget */
             429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
                 headers: {
                     /** @description Seconds to wait */
                     "Retry-After"?: number;
@@ -20063,6 +21151,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     startSurveyChecklistRevision: {
@@ -20146,6 +21256,28 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20341,6 +21473,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     takeOverSurveyChecklist: {
@@ -20424,6 +21578,28 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take leads */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -20703,7 +21879,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description MEDIA_SERVER_BUSY (at once, with Retry-After); MEDIA_INTAKE_PAUSED or MEDIA_STORE_UNAVAILABLE: send the same request again later */
+            /** @description MEDIA_SERVER_BUSY (with Retry-After): at once, or another change holds what this one needs; MEDIA_INTAKE_PAUSED or MEDIA_STORE_UNAVAILABLE: send the same request again later */
             503: {
                 headers: {
                     /** @description Seconds to wait, on MEDIA_SERVER_BUSY */
@@ -20896,6 +22072,28 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     releaseSurveyMediaHold: {
@@ -20961,6 +22159,28 @@ export interface operations {
             /** @description PAYLOAD_TOO_LARGE: the body is above 16 KiB */
             413: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -21050,6 +22270,28 @@ export interface operations {
             /** @description SURVEYOR_INELIGIBLE: the assignee can no longer take the lead */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many commands of this caller at the same time; nothing was stored, send the same request again */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

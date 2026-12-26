@@ -39,7 +39,7 @@ export function CancelDialog({ appointment, onClose, onSaved }: CancelDialogProp
   // Tied to this appointment: a draft of another one never prefills this cancellation.
   const [form, setForm, clearForm] = useFormDraft({ userId, leadId, form: "surveyCancel" }, DEFAULTS, appointment.id ?? "");
 
-  const { state, dispatch, pending } = useSurveyCommand<CancelField>({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<CancelField>({
     fields: FIELDS,
     check: () => validateCancel(form),
     send: () =>
@@ -76,7 +76,7 @@ export function CancelDialog({ appointment, onClose, onSaved }: CancelDialogProp
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <FormField id={reasonId} label={t("survey.cancelDialog.reason")} required error={reasonError}>

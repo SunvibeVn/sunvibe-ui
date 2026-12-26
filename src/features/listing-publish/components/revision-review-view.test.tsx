@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -480,7 +480,7 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     }
   });
 
-  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, the form keeps its seven ticks and Approve waits on the terms", async () => {
+  it("revisionReviewView_termsMismatch_keepsFormApproveDisabled: after 409 REVISION_TERMS_MISMATCH the re-read's terms check shows, and Approve waits on the terms, also with every check confirmed again", async () => {
     vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10, termsMatch: "NONE" }));
     vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
     vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "REVISION_TERMS_MISMATCH"));
@@ -494,14 +494,17 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.termsMismatch));
     expect(formShown()).toBe(true);
     for (const code of REVIEW.checklist) {
-      expect((screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement).checked).toBe(true);
+      const box = screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+      expect(box.checked).toBe(true);
     }
     expect(submit().disabled).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: v.outcomes.NEEDS_CHANGES }));
     expect(submit().disabled).toBe(false);
   });
 
-  it("revisionReviewView_rereadOtherChecklist_ticksKeptNewBoxesWait: when the re-read lists more checks, the form shows them, keeps the ticks and waits for the new ones (SV-413)", async () => {
+  it("revisionReviewView_rereadOtherChecklist_everyBoxOfItWaits: when the re-read lists more checks, the form shows them and waits for each of them, those ticked before included (SV-413, SV-485)", async () => {
     const five: ListingRevisionReview["checklist"] = [
       "CONTENT_MATCHES_UNIT",
       "TEXT_FOLLOWS_RULES",
@@ -522,11 +525,72 @@ describe("RevisionReviewView (listing-publish US-4 AC-2, spec section 6, E06S4-D
     await waitFor(() => expect(boxes().length).toBe(7));
     // The form's answer commits when its action ends, which may be just after the re-read's answer.
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.concurrent));
-    expect(boxes().map((box) => box.checked)).toEqual([true, true, true, true, true, false, false]);
+    expect(boxes().map((box) => box.checked)).toEqual(seven.map(() => false));
+    for (const box of boxes().slice(0, 5)) fireEvent.click(box);
     expect(submit().disabled).toBe(true);
 
     for (const box of boxes().slice(5)) fireEvent.click(box);
     expect(submit().disabled).toBe(false);
+  });
+
+  it("revisionReviewView_rereadAfterARefusal_ticksAreConfirmedAgain: a check is confirmed for the review that was read: once it was read again the boxes are off, the form says so, and the approval waits; the outcome stays (SV-485)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10 }));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION)).mockResolvedValueOnce(ok({ ...REVISION, dataVersion: 10 }));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    const boxes = () => within(screen.getByRole("group", { name: d.checks })).getAllByRole("checkbox") as HTMLInputElement[];
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
+    for (const box of boxes()) fireEvent.click(box);
+    expect(submit().disabled).toBe(false);
+    fireEvent.click(submit());
+
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(d.answers.concurrent));
+    await waitFor(() => expect(boxes().map((box) => box.checked)).toEqual(REVIEW.checklist.map(() => false)));
+    expect((screen.getByRole("radio", { name: v.outcomes.APPROVED }) as HTMLInputElement).checked).toBe(true);
+    expect(submit().disabled).toBe(true);
+    const why = screen.getByText(d.checksAgain);
+    expect(why.getAttribute("role")).toBe("status");
+    expect(screen.getByRole("group", { name: d.checks }).getAttribute("aria-describedby")).toBe(why.id);
+
+    for (const box of boxes()) fireEvent.click(box);
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
+    expect(submit().disabled).toBe(false);
+  });
+
+  // What the checks are about: the data version (above), the terms match and the agreement here; the marks and the photos below.
+  it.each([
+    ["theSame", {}, true],
+    ["anotherUnitState", { unit: { ...REVIEW.unit, availabilityDiffers: false } }, true],
+    ["anotherTermsMatch", { termsMatch: "PENDING_START" as const }, false],
+    ["anotherAgreement", { advertising: { ...REVIEW.advertising!, endDate: "2027-01-31" } }, false],
+  ])("revisionReviewView_rereadBrings_%s_ticksStayOnlyWhenNothingTheyAreAboutChanged (SV-485)", async (_name, change, stay) => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, code: "TD-REREAD", ...change }));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(submit());
+    expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
+    expect(screen.getAllByRole("checkbox", { checked: stay })).toHaveLength(REVIEW.checklist.length);
+    expect(screen.queryByText(d.checksAgain) === null).toBe(stay);
+    await waitFor(() => expect(submit().disabled).toBe(!stay));
+    expect((screen.getByRole("radio", { name: v.outcomes.APPROVED }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("revisionReviewView_rereadFailsThenAnswers_ticksAreConfirmedAgain: the ticks go also when only 'Try again' brought the review (SV-485)", async () => {
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(http(500, "INTERNAL_ERROR")).mockResolvedValueOnce(ok({ ...REVIEW, dataVersion: 10 }));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce(refusal(409, "CONCURRENT_MODIFICATION"));
+    renderView();
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(submit());
+    expect(await screen.findByText(v.rereadFailed)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: v.retry }));
+    expect(await screen.findByText(d.checksAgain)).toBeTruthy();
+    expect(screen.getAllByRole("checkbox", { checked: false })).toHaveLength(REVIEW.checklist.length);
   });
 
   it("revisionReviewView_decided_rereadShowsRecorded: after a 200 both reads run again in place; 'Decision recorded.', the new status and no form", async () => {
@@ -650,10 +714,16 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
       // Both reads of the page answered and are on screen; the marks have not.
       expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
       await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
+      // One of the checks is about the marks: none is confirmed again before those are on the page (SV-485).
+      const boxes = () => REVIEW.checklist.map((code) => screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement);
+      expect(boxes().every((box) => box.disabled)).toBe(true);
       expect(submit().disabled).toBe(true);
       expect(handlingBox()).toBeNull();
 
       marks.resolve(answer);
+      // A read that failed says nothing of the marks: the ticks stay.
+      await waitFor(() => expect(boxes().map((box) => [box.checked, box.disabled])).toEqual(boxes().map(() => [enabled, false])));
+      if (!enabled) for (const box of boxes()) fireEvent.click(box);
       // With a mark the form now waits for its reason; with no answer it sends as before, and the server decides.
       if (enabled) await waitFor(() => expect(submit().disabled).toBe(false));
       else await waitFor(() => expect(handlingBox()).not.toBeNull());
@@ -661,7 +731,25 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
     }
   });
 
-  it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, the ticks stay, and the approval sends the typed reason", async () => {
+  it("revisionReviewView_marksUnreadableThenTheSame_ticksStay (SV-485)", async () => {
+    const [failed, again] = [deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>(), deferred<Awaited<ReturnType<typeof getListingTakedownMarks>>>()];
+    vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockReturnValueOnce(failed.promise).mockReturnValueOnce(again.promise);
+    await readyWithApproval();
+    vi.mocked(decideListingRevision).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] } as never);
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW));
+    vi.mocked(getListingRevision).mockResolvedValueOnce(ok(REVISION));
+    fireEvent.click(submit());
+    const ticked = () => screen.queryAllByRole("checkbox", { checked: true }).length;
+    await act(async () => failed.resolve(http(500, "INTERNAL_ERROR")));
+    const marks = () => within(region(en.ListingPublish.takedownMarks.title));
+    fireEvent.click(await marks().findByRole("button"));
+    expect(ticked()).toBe(REVIEW.checklist.length);
+    await act(async () => again.resolve(NO_MARK));
+    expect(ticked()).toBe(REVIEW.checklist.length);
+    expect(screen.queryByText(d.checksAgain)).toBeNull();
+  });
+
+  it("decisionForm_handlingMismatch_marksReadAgainValuesKept: a 409 TAKEDOWN_HANDLING_MISMATCH reads the marks again; the field then shows with the mark above it, each check is confirmed again, and the approval sends the typed reason", async () => {
     vi.mocked(getListingTakedownMarks).mockReset().mockResolvedValueOnce(NO_MARK).mockResolvedValueOnce(MARKS);
     await readyWithApproval();
     await waitFor(() => expect(getListingTakedownMarks).toHaveBeenCalledTimes(1));
@@ -676,7 +764,12 @@ describe("RevisionReviewView and the takedown mark (listing-publish E06-S9, US-4
     await waitFor(() => expect(handlingBox()).not.toBeNull());
     expect(getListingTakedownMarks).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe(v.handlingMismatch));
-    for (const code of REVIEW.checklist) expect((screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement).checked).toBe(true);
+    // One of the checks is about the takedowns, and the mark was not on the page when it was ticked.
+    for (const code of REVIEW.checklist) {
+      const box = screen.getByRole("checkbox", { name: v.checks[code] }) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+    }
     const form = submit().form as HTMLFormElement;
     expect(within(form).getByText(/^TD-7K2M-9QXP · Complaint · Nov 29, 2026, 4:00\sPM · by a staff member$/)).toBeTruthy();
     expect(submit().disabled).toBe(true);
@@ -744,6 +837,28 @@ describe("RevisionReviewView and the photos (listing-publish E06-S13, US-4 AC-2,
     vi.mocked(getListingRevisionPhotos).mockReset();
     vi.mocked(getListingTakedownMarks).mockReset().mockReturnValue(new Promise(() => undefined));
     vi.mocked(getListingEarlierListings).mockReset().mockReturnValue(new Promise(() => undefined));
+  });
+
+  it.each([
+    ["theSameList", ["P1", "P2"], true],
+    ["anotherPhoto", ["P1", "P3"], false],
+  ])("revisionReviewView_rereadBringsPhotos_%s_ticksStayOnlyWhenTheyAreTheSame (SV-485)", async (_name, photoIds, stay) => {
+    const again = deferred<Awaited<ReturnType<typeof getListingRevisionPhotos>>>();
+    vi.mocked(getListingRevisionPhotos).mockResolvedValueOnce(listOf("P1", "P2")).mockReturnValueOnce(again.promise);
+    vi.mocked(getListingRevisionReview).mockResolvedValueOnce(ok(REVIEW)).mockResolvedValueOnce(ok({ ...REVIEW, code: "TD-REREAD" }));
+    vi.mocked(getListingRevision).mockResolvedValue(ok(REVISION));
+    vi.mocked(decideListingRevision).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] } as never);
+    renderView();
+    await waitFor(() => expect(openNames("Photos")).toHaveLength(2));
+    fireEvent.click(await screen.findByRole("radio", { name: v.outcomes.APPROVED }));
+    for (const code of REVIEW.checklist) fireEvent.click(screen.getByRole("checkbox", { name: v.checks[code] }));
+    fireEvent.click(screen.getByRole("button", { name: v.decision.submit }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Review of listing TD-REREAD" })).toBeTruthy();
+    // The list answers after the review: until then nothing of it changed.
+    expect(screen.getAllByRole("checkbox", { checked: true })).toHaveLength(REVIEW.checklist.length);
+    await act(async () => again.resolve(listOf(...photoIds)));
+    expect(screen.getAllByRole("checkbox", { checked: stay })).toHaveLength(REVIEW.checklist.length);
+    expect(screen.queryByText(v.decision.checksAgain) === null).toBe(stay);
   });
 
   it("revisionReviewView_photos_oneListReadForThePage: the photos section and the added photos of the difference show the one list the page reads with its first reads; a read again in place reads it once more and keeps it on screen until then", async () => {

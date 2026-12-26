@@ -16,6 +16,7 @@ import { type DecisionFormValues, EMPTY_DECISION_FORM } from "../lib/review-deci
 import { type DecisionFormState, decisionFormStateOf, type ReviewDecisionOutcome } from "../lib/review-decision-flow";
 import { rereadOutcome, type ReviewReady, reviewPageModel, revisionNoOf } from "../lib/revision-review-model";
 import { type Phrase, phraseText } from "../lib/revision-text";
+import { type CheckedState, checkedStateChanged, checkedStateOf, lastSeen } from "../lib/review-checks-state";
 import { takedownMarkModel } from "../lib/takedown-mark-model";
 import { getListingRevisionReview } from "../services/review-api";
 import { getListingRevision } from "../services/revision-api";
@@ -224,9 +225,11 @@ type Shown = { model: ReviewReady; rereadFailed: boolean };
  *
  * Where the reader may decide, the decision form follows. After a 200, a 403 `REVIEWER_NOT_INDEPENDENT` or a 409 both
  * reads run again in place: what is shown stays (no loading state) and the form waits until they answer; then the
- * form keeps every value exactly when the re-read says the reader may still decide, and sends the re-read's data
- * version. An answer that removes the form keeps its sentence on the page; a failed re-read keeps what is shown,
- * without the form, with "Try again".
+ * form keeps what was chosen and typed exactly when the re-read says the reader may still decide, and sends the
+ * re-read's data version. The ticks of the checks go when the re-read brings anything they are about in another state
+ * than before (`checkedStateOf`): a tick says that the reviewer checked what is on screen (SV-485). An answer that
+ * removes the form keeps its sentence on the page; a failed re-read keeps what is shown, without the form, with
+ * "Try again".
  *
  * The open takedown marks (listing-publish E06-S9, US-4 AC-2, AC-7, spec section 6, E06S9-D11, D14) are read once with
  * the review and again on each re-read in place, keeping the last answer until the next; "Takedown mark" shows that read
@@ -258,6 +261,10 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
   const [rereadAttempt, setRereadAttempt] = useState(0);
   const [rereading, setRereading] = useState(false);
   const [values, setValues] = useState<DecisionFormValues>(EMPTY_DECISION_FORM);
+  /** What the checks were about before the re-read in place; null until there is one. */
+  const [checkedBefore, setCheckedBefore] = useState<CheckedState | null>(null);
+  /** A re-read took ticks off, and none was set since: the form says why. */
+  const [checksAgain, setChecksAgain] = useState(false);
   /** The sentence of the last answer that asked for a re-read, shown by the page when the form is gone. */
   const [answer, setAnswer] = useState<DecisionFormState | null>(null);
   const [recorded, setRecorded] = useState(false);
@@ -304,7 +311,8 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       const outcome = rereadOutcome(current, review, revision);
       setShown({ model: outcome.model, rereadFailed: outcome.rereadFailed });
       // The form's values go only when the re-read says the reader may no longer decide; a failed re-read keeps them.
-      if (!outcome.keepForm && !outcome.rereadFailed) setValues(EMPTY_DECISION_FORM);
+      if (outcome.rereadFailed) return;
+      if (!outcome.keepForm) setValues(EMPTY_DECISION_FORM);
     },
   );
 
@@ -335,6 +343,8 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
       setReads(NO_READS);
       setShown(null);
       setValues(EMPTY_DECISION_FORM);
+      setCheckedBefore(null);
+      setChecksAgain(false);
       setAnswer(null);
       setRecorded(false);
       setMarksRead(null);
@@ -352,11 +362,21 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
     setMarksAttempt((count) => count + 1);
   };
   const marksModel = takedownMarkModel(marksRead);
+  const checkedNow = current === null ? null : checkedStateOf(current, marksModel, photos.model);
+  // The reads of a re-read answer one after the other, and each may bring a change; one that failed brings none.
+  if (checkedBefore !== null && checkedNow !== null && checkedStateChanged(checkedBefore, checkedNow)) {
+    setCheckedBefore(lastSeen(checkedBefore, checkedNow));
+    if (values.checks.length > 0) {
+      setValues({ ...values, checks: [] });
+      setChecksAgain(true);
+    }
+  }
   /** The marks the form answers: none while the read is pending or failed (E06S9-D14). */
   let marks: TakedownMarks = { count: 0, lines: [] };
   if (marksModel.kind === "details") marks = { count: marksModel.count, lines: marksModel.lines };
   else if (marksModel.kind === "sale") marks = { count: marksModel.count, lines: [] };
   const reread = () => {
+    setCheckedBefore(checkedNow === null ? null : lastSeen(checkedBefore, checkedNow));
     setRereading(true);
     setRereadAttempt((count) => count + 1);
   };
@@ -407,7 +427,11 @@ export function RevisionReviewView({ listingId, revisionNo }: { listingId: strin
           checklist={current.checklist.map((item) => item.code)}
           termsMatch={current.termsMatch}
           values={values}
-          onValues={setValues}
+          checksAgain={checksAgain && values.checks.length === 0}
+          onValues={(next) => {
+            if (next.checks.length > 0) setChecksAgain(false);
+            setValues(next);
+          }}
           held={rereading || (waitsForMarks && marksAnsweredFor !== rereadAttempt)}
           onOutcome={decisionAnswered}
           marks={marks}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import type { ApiResult } from "@/features/auth/client";
 
 import { type SurveyErrorMessage, surveyFailure } from "../../lib/survey/survey-failure";
@@ -34,12 +34,15 @@ type SurveyCommandOptions<F extends string> = {
  * The action of a survey dialog (native form action): checks, sends, applies the answer to the page without a reload
  * (A-23) or maps the failure by its code (spec 6.7): fields, a message (with a reload of the lead and the survey block
  * for a conflict; the draft stays), back to the list for a 404. Holds the page's command lock while it runs.
+ * `formRef` goes on the form: after a refusal at fields the focus is on the first of them, as Save sits in the footer and
+ * the field may be out of view (SV-485).
  */
 export function useSurveyCommand<F extends string>(options: SurveyCommandOptions<F>) {
   const controller = useSurveyPanel();
   const initial: SurveyCommandState<F> = { problems: {}, message: null };
   /** Set once the command saved: a submit queued behind it (double click) sends nothing (Review Focus 5). */
   const saved = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [state, dispatch, pending] = useActionState(
     async (prev: SurveyCommandState<F>): Promise<SurveyCommandState<F>> => {
@@ -78,5 +81,8 @@ export function useSurveyCommand<F extends string>(options: SurveyCommandOptions
     initial,
   );
   useSurveyLock(pending);
-  return { state, dispatch, pending };
+  useEffect(() => {
+    if (Object.keys(state.problems).length > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled)')?.focus();
+  }, [state]);
+  return { state, dispatch, pending, formRef };
 }

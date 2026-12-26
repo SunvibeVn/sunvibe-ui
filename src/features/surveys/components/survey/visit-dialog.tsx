@@ -55,7 +55,7 @@ export function VisitDialog({ appointment, onClose, onSaved }: VisitDialogProps)
   const mode = visitMode(userId, appointment, form.performerId);
   const holders = holderOptions(appointment);
 
-  const { state, dispatch, pending } = useSurveyCommand<VisitField>({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<VisitField>({
     fields: FIELDS,
     check: () => validateVisit(form, { mode, canProxy, now: Date.now() }),
     send: () =>
@@ -90,7 +90,7 @@ export function VisitDialog({ appointment, onClose, onSaved }: VisitDialogProps)
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message !== null && <SurveyMessage value={state.message} />}
         <fieldset disabled={pending} className="space-y-4">
           <SurveyTextField

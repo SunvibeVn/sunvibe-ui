@@ -76,7 +76,7 @@ export function BookDialog({ kind, leadPlace, tick, onClose, onSaved }: BookDial
   const { form, set, confirm, clear } = booking;
   const confirmAgain = booking.confirmAgain === null ? undefined : t(booking.confirmAgain);
 
-  const { state, dispatch, pending } = useSurveyCommand<BookingField>({
+  const { state, dispatch, pending, formRef } = useSurveyCommand<BookingField>({
     fields: FIELDS,
     check: () => validateBooking(form, { kind, leadPlace, now: Date.now() }),
     send: () => bookSurvey(leadId, toBookBody(form, { kind, leadPlace, leadVersion: version ?? 0 })),
@@ -124,7 +124,7 @@ export function BookDialog({ kind, leadPlace, tick, onClose, onSaved }: BookDial
         </>
       }
     >
-      <form id={formId} action={dispatch} noValidate className="space-y-4">
+      <form ref={formRef} id={formId} action={dispatch} noValidate className="space-y-4">
         {state.message === null && confirmAgain !== undefined && <Alert tone="warning">{confirmAgain}</Alert>}
         {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain} />}
         <fieldset disabled={pending} className="space-y-4">

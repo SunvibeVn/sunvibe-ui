@@ -17,6 +17,7 @@ import { UNTICKED } from "../../lib/survey/booking-form";
 import { bookSurvey } from "../../services/surveys-api";
 
 import { BookDialog as TickedBookDialog } from "./book-dialog";
+import { RequalifyDialog } from "./requalify-dialog";
 import { SurveyCallsProvider } from "./survey-calls-context";
 import { type SurveyPanelController, SurveyPanelProvider } from "./survey-panel-context";
 
@@ -138,5 +139,68 @@ describe("the booking dialog after a newer read", () => {
     expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
     fireEvent.click(box());
     expect(tabDrafts.get({ userId: "u-1", leadId: "L1", form: "surveyBook" })).toBeUndefined();
+  });
+});
+
+describe("the requalify dialog after a newer read (SV-485)", () => {
+  beforeEach(() => tabDrafts.resetFor(null));
+  const dialog = (held: boolean, target: { checklistId: string; expectedVersion: number } | null = { checklistId: "C1", expectedVersion: 4 }) => (
+    <RequalifyDialog target={target} read held={held} onClose={() => undefined} onSaved={() => undefined} />
+  );
+
+  it("requalifyDialog_theLeadIsHeldMeanwhile_theTickIsOff_andTheDialogSaysWhy", async () => {
+    const read = await open(dialog(false));
+    const top = () => document.querySelector("form")?.firstElementChild?.textContent;
+    const again = m.requalifyDialog.confirmAgain;
+    fireEvent.click(box());
+    expect([box().checked, why()]).toEqual([true, ""]);
+
+    await read(dialog(true));
+    expect([box().checked, why()]).toEqual([false, again]);
+    expect(box().getAttribute("aria-describedby")).toBe(note()?.id);
+    // The box may be out of view.
+    expect(top()).toContain(again);
+
+    fireEvent.click(box());
+    expect([box().checked, why()]).toEqual([true, ""]);
+    expect(top()).not.toContain(again);
+  });
+
+  it("requalifyDialog_thePassCanNoLongerBeMarked_nobodyIsAskedToTickAgain", async () => {
+    const read = await open(dialog(false));
+    fireEvent.click(box());
+    await read(dialog(true, null));
+    expect([box().checked, why()]).toEqual([false, ""]);
+    expect(screen.queryByText(m.requalifyDialog.confirmAgain)).toBeNull();
+  });
+
+  it("requalifyDialog_neverTicked_theLeadIsHeldMeanwhile_nothingIsSaid", async () => {
+    const read = await open(dialog(false));
+    await read(dialog(true));
+    expect([box().checked, why()]).toEqual([false, ""]);
+  });
+});
+
+describe("a survey dialog refused at a field (SV-485)", () => {
+  beforeEach(() => tabDrafts.resetFor(null));
+  const place = { addressText: "1 Le Loi", wardCode: "W1", latitude: null, longitude: null };
+  const field = (label: string) => screen.getByLabelText(new RegExp(`^${label.replace(/[()]/g, "\\$&")}`));
+
+  it("bookDialog_refusedHere_theFocusGoesToTheFirstField_alsoTheSecondTime", async () => {
+    await open(<BookDialog kind="RESURVEY" leadPlace={place} onClose={() => undefined} onSaved={() => undefined} />);
+    for (let round = 0; round < 2; round += 1) {
+      screen.getByRole("button", { name: m.form.save }).focus();
+      await press(m.form.save);
+      expect(document.activeElement).toBe(field(m.form.start));
+    }
+  });
+
+  it("bookDialog_refusedByTheServerAtAField_theFocusGoesThere", async () => {
+    vi.mocked(bookSurvey).mockResolvedValue({ ok: false, kind: "http", status: 400, code: "VALIDATION_FAILED", fieldErrors: [{ field: "accessNote", message: "x" }] });
+    await open(<BookDialog kind="FIRST" leadPlace={place} onClose={() => undefined} onSaved={() => undefined} />);
+    const tomorrow = instantToLocalInput(new Date(Date.now() + 86_400_000).toISOString());
+    fireEvent.change(field(m.form.start), { target: { value: tomorrow } });
+    await press(m.form.save);
+    expect(document.activeElement).toBe(field(m.form.accessNote));
   });
 });

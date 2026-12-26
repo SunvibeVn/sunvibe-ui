@@ -68,6 +68,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
   /** Not a draft: every opening is confirmed again, and so is a consequence that changed under it. */
   const [tickedFor, setTickedFor] = useState<boolean | null>(null);
   const confirmed = tickStands(tickedFor, held);
+  const confirmAgain = sendable !== null && tickedFor !== null && !confirmed ? t("survey.requalifyDialog.confirmAgain") : undefined;
   const [gate] = useState(createSubmitGate);
 
   const [state, dispatch, pending] = useActionState(async (prev: RequalifyState): Promise<RequalifyState> => {
@@ -118,6 +119,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
     basisDate: useId(),
     confirmed: useId(),
   };
+  const confirmAgainId = useId();
   const firstField = firstRequalifyField(state.problems);
   const firstId = firstField === null ? null : ids[firstField];
   // After each refusal: the submit sits in the footer, so the field may be scrolled out of view.
@@ -153,7 +155,8 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
       }
     >
       <form id={formId} action={submit} noValidate className="space-y-4">
-        {state.message !== null && <SurveyMessage value={state.message} />}
+        {state.message === null && confirmAgain !== undefined && <Alert tone="warning">{confirmAgain}</Alert>}
+        {state.message !== null && <SurveyMessage value={state.message} more={confirmAgain} />}
         {sendable === null && !pending && (
           <Alert>{t(read ? "survey.requalifyDialog.noLonger" : "survey.requalifyDialog.unknown")}</Alert>
         )}
@@ -220,7 +223,7 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
                 className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
                 checked={confirmed}
                 aria-invalid={confirmedError !== undefined || undefined}
-                aria-describedby={describedBy(ids.confirmed, confirmedError)}
+                aria-describedby={[describedBy(ids.confirmed, confirmedError), confirmAgain && confirmAgainId].filter(Boolean).join(" ") || undefined}
                 onChange={(event) => setTickedFor(event.target.checked ? held : null)}
               />
               {t(held ? "survey.requalifyDialog.confirmHeld" : "survey.requalifyDialog.confirmQualified")}
@@ -230,6 +233,9 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
                 {confirmedError}
               </p>
             )}
+            <p id={confirmAgainId} role="status" className="text-sm font-medium text-warning">
+              {confirmAgain ?? ""}
+            </p>
           </div>
         </fieldset>
       </form>

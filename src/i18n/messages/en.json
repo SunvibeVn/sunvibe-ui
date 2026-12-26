@@ -635,6 +635,7 @@
         "confirmQualified": "I confirm: the lead goes back to Contacted for a new survey.",
         "confirmHeld": "I confirm: the lead stays on hold, and can then go back to Contacted for a new survey.",
         "confirmRequired": "Tick this box to go on.",
+        "confirmAgain": "The lead's status changed, and so does what this does to it. Read the box again and tick it if you still agree.",
         "noLonger": "This pass can no longer be requalified. It may already be done: close this window to see the survey.",
         "unknown": "The survey could not be read, so this may already be done. Close this window and check the survey first.",
         "submit": "Requalify"
@@ -3565,6 +3566,7 @@
         "heading": "Your decision",
         "outcome": "Decision",
         "checks": "Confirm each check",
+        "checksAgain": "Something these checks are about has changed since you ticked them, so the ticks were taken off. Look at the page again, then confirm each check.",
         "changeReasons": "What needs to change",
         "rejectionGroup": "Why it is rejected",
         "note": "Note",

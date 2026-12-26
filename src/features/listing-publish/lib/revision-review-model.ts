@@ -137,7 +137,8 @@ export function reviewPageModel(
 
 /**
  * A re-read in place after a decision's answer (spec section 6): both answered, the new model shows and the form keeps
- * every value exactly when the reader may still decide (it then sends the re-read's data version); anything else keeps
+ * its values exactly when the reader may still decide (it then sends the re-read's data version; the ticks of the checks
+ * are for the page to take off, SV-485); anything else keeps
  * what is shown, without the form, and offers "Try again".
  */
 export function rereadOutcome(
