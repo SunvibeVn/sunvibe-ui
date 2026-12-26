@@ -1,0 +1,121 @@
+import { configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { IntakeBlock } from "../types";
+
+// Only the network and the router are fakes: the whole page as staff see it.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ replace: vi.fn() }),
+}));
+
+import { IntakePage } from "./intake-page";
+import { type FakeApi, fakeApi, json, press, renderSignedIn, serve, signOut, titles, type } from "./intake-page.test-support";
+
+// The whole page takes seconds to draw on a busy machine.
+configure({ asyncUtilTimeout: 10_000 });
+
+const DRAFT: IntakeBlock = {
+  status: "DRAFT",
+  version: 3,
+  gate: { ready: true, reasons: [] },
+  caseState: "NONE",
+  ownerPath: "PAPER",
+  paperOwner: { state: "NONE" },
+  ownerState: "NONE",
+  ownerCheck: "NONE",
+  selection: { spaceIds: ["S1"] },
+  source: { rentalScope: "PARTS", spaces: [{ spaceId: "S1", code: "P101" }, { spaceId: "S2", code: "P102" }] },
+  suspensions: [],
+};
+const WAITING: IntakeBlock = {
+  ...DRAFT,
+  status: "AWAITING_OWNER",
+  version: 4,
+  paperOwner: { state: "CHECK_REQUIRED", documentType: "SALE_CONTRACT", documentDate: "2019-05-20" },
+};
+const CHECKED: IntakeBlock = { ...WAITING, status: "OWNER_CONFIRMED", version: 5, paperOwner: { ...WAITING.paperOwner, state: "CHECKED" } };
+const NAME = "Trần Thị Bình";
+const PHONE = "0905123456";
+const REFERENCE = "HS-2026-00012";
+
+async function open(block: IntakeBlock, change: Partial<FakeApi> = {}): Promise<FakeApi> {
+  const api = fakeApi(block, change);
+  serve(api);
+  renderSignedIn(<IntakePage leadId="L1" />);
+  await screen.findByRole("heading", { level: 1, name: "Inventory intake" });
+  return api;
+}
+const badge = () => screen.getByRole("heading", { level: 1 }).nextElementSibling?.textContent;
+/** Every address asked for and everything the browser stores. */
+const traces = (api: FakeApi) =>
+  JSON.stringify([api.sent.map(({ path, search }) => path + search), { ...localStorage }, { ...sessionStorage }, document.cookie, window.location.href]);
+
+afterEach(signOut);
+
+describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }, () => {
+  it("paperRow_recordThenWait_theWholePage", async () => {
+    const api = await open(DRAFT);
+    api.answers["PUT /landlord-evidence"] = () => {
+      api.block = WAITING;
+      return json(200, WAITING);
+    };
+    expect([badge(), titles()]).toEqual(["Parts selected", ["Parts", "Landlord's paper"]]);
+    type(screen.getByLabelText(/^Landlord's name/), NAME);
+    type(screen.getByLabelText(/^Landlord's phone/), PHONE);
+    type(screen.getByLabelText(/^Kind of paper/), "SALE_CONTRACT");
+    type(screen.getByLabelText(/^Date on the paper/), "2019-05-20");
+    type(screen.getByLabelText(/^File reference/), REFERENCE);
+    await press("Record the evidence");
+
+    const done = await screen.findByText("The evidence is recorded. It waits for a manager's check.");
+    await waitFor(() => expect(document.activeElement?.contains(done)).toBe(true));
+    expect([badge(), titles()]).toEqual(["Waiting for the paper check", ["Parts", "Landlord's paper"]]);
+    expect(screen.queryByRole("button", { name: "Record the evidence" })).toBeNull();
+    expect(api.sent.filter(({ method }) => method !== "GET").map(({ path, body }) => [path.split("/owner-leads/")[1], body])).toEqual([
+      [
+        "L1/inventory-intake/landlord-evidence",
+        { fullName: NAME, phone: PHONE, documentType: "SALE_CONTRACT", documentDate: "2019-05-20", fileReference: REFERENCE, expectedVersion: 3 },
+      ],
+    ]);
+    // Personal data travels in the body alone, and nothing of it stays on screen.
+    for (const secret of [NAME, encodeURIComponent(NAME), PHONE, REFERENCE]) {
+      expect([secret, traces(api).includes(secret), document.body.innerHTML.includes(secret)]).toEqual([secret, false, false]);
+    }
+  });
+
+  it("paperRow_checked_opensTheTargetAndSaysPaperChecked", async () => {
+    await open(CHECKED);
+    expect([badge(), titles()]).toEqual(["Paper checked", ["Parts", "Landlord's paper", "Target"]]);
+    expect(document.body.textContent).not.toMatch(/verified/i);
+  });
+
+  it("paperRow_commandRefusedForItsEvidence_saysWhatThePageNowShows", async () => {
+    const api = await open(CHECKED);
+    const stopped: IntakeBlock = { ...CHECKED, version: 6, paperOwner: { ...WAITING.paperOwner, state: "STOPPED" } };
+    api.answers["PUT /selection"] = () => {
+      api.block = stopped;
+      return json(409, { code: "OWNER_PROOF_REQUIRED" });
+    };
+    fireEvent.click(screen.getByRole("checkbox", { name: "P102" }));
+    expect(screen.getByText("Saving a new selection ends the landlord's evidence, and clears the target and availability.")).toBeTruthy();
+    await press("Save the selection");
+    expect(await screen.findByText("The landlord's evidence no longer carries this intake. The page has been reloaded.")).toBeTruthy();
+    expect([badge(), titles()]).toEqual(["Paper check on hold", ["Parts", "Landlord's paper"]]);
+    expect(screen.queryByText("This needs a checked owner confirmation first.")).toBeNull();
+  });
+
+  it("paperRow_ownerPathUnknown_saysToCallAManager", async () => {
+    const lost: IntakeBlock = {
+      ...DRAFT,
+      status: "COMPLETED",
+      ownerPath: null,
+      paperOwner: null,
+      result: { propertyCode: "SV-HOU-001" },
+      readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"], units: [] },
+    };
+    await open(lost);
+    expect(titles()).toEqual(["Result"]);
+    expect(screen.getByText("Nobody can tell who owns the home of this lead's result. Call a manager before you go on.")).toBeTruthy();
+  });
+});

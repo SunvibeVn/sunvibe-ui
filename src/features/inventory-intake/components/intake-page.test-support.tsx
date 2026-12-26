@@ -40,6 +40,11 @@ export type PageCalls = {
   notify: Mock<IntakeController["notify"]>;
 };
 
+/** jsdom has no layout, so it has no scrolling either. */
+const withoutLayout = (): void => {
+  Element.prototype.scrollIntoView = () => undefined;
+};
+
 type PageState = { block: IntakeBlock; viewer?: IntakeViewer; epoch?: number };
 
 /** The page around one step or panel, with the command lock of the real page. */
@@ -63,6 +68,7 @@ function PageAround({ state, calls, children }: { state: PageState; calls: PageC
 
 /** Draws `step` for a block; `read` draws it again as after a newer read, `calls` are what it asked of the page. */
 export function renderStep(step: ReactNode, first: PageState) {
+  withoutLayout();
   const calls: PageCalls = { reload: vi.fn(async () => undefined), apply: vi.fn(), leave: vi.fn(), notify: vi.fn() };
   const at = (state: PageState) =>
     inWorkspace(
@@ -103,8 +109,7 @@ let signIns = 0;
 export function serve(api: FakeApi): void {
   signIns += 1;
   document.cookie = `sv_signed_in=gen-${signIns}; path=/`;
-  // jsdom has no layout, so it has no scrolling either.
-  Element.prototype.scrollIntoView = () => undefined;
+  withoutLayout();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (request: Request) => {

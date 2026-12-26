@@ -60,6 +60,23 @@ describe.each<[string, Partial<IntakeBlock>]>([
   });
 });
 
+describe("IntakeSection of a landlord who signs on paper", () => {
+  it("intakeSection_paperStatuses_wordsOfPaper", async () => {
+    const words: [IntakeBlock, string][] = [
+      [{ status: "DRAFT", paperOwner: { state: "NONE" } }, "Parts selected"],
+      [{ status: "AWAITING_OWNER", paperOwner: { state: "CHECK_REQUIRED" } }, "Waiting for the paper check"],
+      [{ status: "OWNER_CONFIRMED", paperOwner: { state: "CHECKED" } }, "Paper checked"],
+      [{ status: "OWNER_CONFIRMED", paperOwner: { state: "STOPPED" } }, "Paper check on hold"],
+    ];
+    for (const [block, word] of words) {
+      const { unmount } = show({ gate: { ready: true, reasons: [] }, ownerPath: "PAPER", ...block });
+      await section();
+      expect(screen.getByText("Status").nextElementSibling?.textContent).toBe(word);
+      unmount();
+    }
+  });
+});
+
 describe("IntakeSection without a block", () => {
   it("intakeSection_notFound_showsNothing", async () => {
     vi.mocked(getIntakeBlock).mockResolvedValue(refused(404, "NOT_FOUND"));

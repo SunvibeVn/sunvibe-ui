@@ -111,6 +111,13 @@ describe("SelectionStep (property-create intake spec 4.5)", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
+  it("selectionStep_paperRow_warnsAboutTheEvidence", () => {
+    render(view(controllerFor({ ...partsConfirmed, ownerPath: "PAPER", paperOwner: { state: "CHECKED" } })));
+    fireEvent.click(box("P103"));
+    expect(screen.getByText(en.InventoryIntake.selection.changeWarningPaper)).toBeTruthy();
+    expect(screen.queryByText(WARNING)).toBeNull();
+  });
+
   it("an empty choice says what is missing and sends nothing", async () => {
     render(view(controllerFor(partsNew)));
 
