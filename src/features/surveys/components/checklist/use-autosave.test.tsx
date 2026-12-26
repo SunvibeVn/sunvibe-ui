@@ -2378,7 +2378,7 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await server.sent[0].end();
     expect(names()).not.toContain("submission");
     expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
-    // What the panel says to someone who came back to it: it changed meanwhile, check it and submit again.
+    // Nothing is said on screen: the panel that asked is gone, and the page shows a draft that can be submitted.
     expect(await submitted).toEqual({ kind: "failed", error: { kind: "stale" } });
   });
 
