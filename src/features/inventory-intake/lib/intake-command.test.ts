@@ -59,6 +59,34 @@ describe("commandFailure", () => {
     expect(commandFailure(http(400, "LINK_MAPPING_INVALID"))).toMatchObject({ message: { key: "errors.link-invalid" }, reload: false });
   });
 
+  it("commandFailure_paperCodes_stayOrReadAgain", () => {
+    const table: [number, string, string, boolean][] = [
+      [409, "OWNER_PATH_CLOSED", "errors.path-closed", true],
+      [409, "LANDLORD_ALREADY_CHECKED", "errors.already-checked", true],
+      [409, "LANDLORD_NOT_OF_RESULT", "errors.not-of-result", true],
+      [409, "LANDLORD_PHONE_DIFFERS", "errors.phone-differs", true],
+      [409, "LANDLORD_RECHECK_PENDING", "errors.recheck-pending", true],
+      [400, "PAPER_CHECK_INCOMPLETE", "errors.check-unanswered", false],
+      [429, "LANDLORD_EVIDENCE_LIMIT", "errors.evidence-limit", false],
+    ];
+    for (const [status, code, key, reload] of table) {
+      expect(commandFailure(http(status, code))).toEqual({ kind: "message", message: { key, correlationId: "c-1" }, reload });
+    }
+  });
+
+  it("commandFailure_contactNotAccepted_namesItsFieldAndItsMessage", () => {
+    expect(commandFailure(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", ["phone"]))).toEqual({
+      kind: "fields",
+      fields: ["phone"],
+      message: { key: "errors.contact-not-accepted", correlationId: "c-1" },
+    });
+    expect(commandFailure(http(400, "PAPER_CHECK_INCOMPLETE", ["numbersUsed"]))).toEqual({
+      kind: "fields",
+      fields: ["numbersUsed"],
+      message: { key: "errors.check-incomplete", correlationId: "c-1" },
+    });
+  });
+
   it("a 5xx or a lost answer reads the block again: the command may have committed", () => {
     expect(commandFailure(http(500, "INTERNAL_ERROR"))).toMatchObject({ message: { key: "errors.retry" }, reload: true });
     expect(commandFailure({ ok: false, kind: "network" })).toMatchObject({ message: { key: "errors.retry" }, reload: true });
@@ -110,6 +138,11 @@ describe("commandOutcome", () => {
       state: { message: { key: "errors.validation" }, fields: ["note"] },
       notice: null,
     });
+  });
+
+  it("commandOutcome_fieldsWithTheirOwnMessage_showIt", () => {
+    const own = { key: "errors.contact-not-accepted" as const, correlationId: "c-1" };
+    expect(commandOutcome({ kind: "fields", fields: ["phone"], message: own })).toEqual({ state: { message: own, fields: ["phone"] }, notice: null });
   });
 
   it("nothing shows after a success, a session state or a leave", () => {
