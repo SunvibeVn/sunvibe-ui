@@ -703,6 +703,19 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [kept, forgetKept, keepWaiting],
   );
 
+  /** A save was stored after another page of the checklist had ended it: the page on screen reads what is stored now. */
+  const readWhereOlder = useCallback(
+    (group: ChecklistGroupPath, stored: ChecklistView) => {
+      if (signedInUserId() !== userId) return;
+      const versionIn = (view: ChecklistView) => view.groups?.[group]?.version ?? 0;
+      for (const page of pagesOf(checklistId, userId)) {
+        const shown = page.view();
+        if (shown !== null && versionIn(shown) < versionIn(stored)) page.readAgain(false);
+      }
+    },
+    [checklistId, userId],
+  );
+
   /**
    * The only sender of a group save. The save is kept from before it leaves until its answer (AS-D7b). An answer to a
    * save that is no longer kept writes nothing: the person signed out, the lead is gone, or another page ended it.
@@ -722,6 +735,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const stillKept = kept()?.id === save.id;
       if (result.ok) {
         if (stillKept) applySaved(save, result.data);
+        else readWhereOlder(save.group, result.data);
         return { outcome: { kind: "saved" }, end: ANSWERED };
       }
       const failure = toChecklistUiError(result) ?? { kind: "retry" as const };
@@ -750,7 +764,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf, sendView],
+    [checklistId, kept, setKept, applySaved, readWhereOlder, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf, sendView],
   );
 
   const sendSave = useCallback(

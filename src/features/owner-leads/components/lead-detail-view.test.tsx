@@ -703,6 +703,13 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect([page(), shown("called twice")]).toEqual([NOTICE, false]);
     });
 
+    it("theOlderForbidden_theNewerGone_whatWasTypedGoes_andTheNoticeStays", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 403);
+      await answerRead(1, 404);
+      expect([page(), tabDrafts.get(ACTIVITY)]).toEqual([NOTICE, undefined]);
+    });
+
     it("theOlderGone_leavesOnce_andWhatWasTypedGoes", async () => {
       await openWithTwoReads();
       await answerRead(0, 404);
