@@ -22,3 +22,9 @@ export function detailFailureAction(error: LeadUiError): DetailFailureAction {
       return "problem";
   }
 }
+
+/** The session screens answer it, not the page. */
+export const isSession = (error: LeadUiError): boolean => detailFailureAction(error) === "session";
+
+/** A 403 or a 404: the page no longer shows the lead. */
+export const isRefusal = (error: LeadUiError): boolean => ["forbidden", "leave-to-list"].includes(detailFailureAction(error));
