@@ -97,10 +97,11 @@ export function RequalifyDialog({ target, read, held, onClose, onSaved }: Requal
       case "message":
         return {
           problems: {},
-          message:
-            step.correlationId === undefined
-              ? { message: step.message }
-              : { message: step.message, correlationId: step.correlationId },
+          message: {
+            message: step.message,
+            ...(step.busy && { busy: step.busy }),
+            ...(step.correlationId !== undefined && { correlationId: step.correlationId }),
+          },
         };
     }
   }, INITIAL);

@@ -9,6 +9,8 @@ import { useMedia as useMediaAndRows } from "./use-media";
 
 const api = vi.hoisted(() => ({ listMedia: vi.fn(), createMedia: vi.fn(), uploadMediaContent: vi.fn(), removeMedia: vi.fn() }));
 vi.mock("../../services/media-api", async (importOriginal) => ({ ...(await importOriginal<object>()), ...api }));
+const session = vi.hoisted((): { userId: string | null } => ({ userId: "" }));
+vi.mock("@/features/auth/client", async (importOriginal) => ({ ...(await importOriginal<object>()), signedInUserId: () => session.userId }));
 const images = vi.hoisted(() => ({ getMediaImage: vi.fn() }));
 vi.mock("../../services/media-image-client", async (importOriginal) => ({ ...(await importOriginal<object>()), ...images }));
 vi.mock("../../services/media-upload-transport", () => ({ uploadMediaContent: api.uploadMediaContent }));
@@ -33,6 +35,7 @@ function useMedia(page: Parameters<typeof useMediaAndRows>[0]) {
 
 async function mounted() {
   const page = pageController();
+  session.userId = page.userId;
   const hook = renderHook(() => useMedia(page));
   await advance(0);
   return hook;
@@ -304,6 +307,97 @@ describe("useMedia: the connection goes and returns (SV-195)", () => {
     act(() => result.current.cancelRow(result.current.rows[0].id));
     await advance(1_200_000);
     expect(api.removeMedia).toHaveBeenCalledTimes(times);
+  });
+
+  /** Photos whose bytes wait on the network, then cancelled in one go. */
+  async function cancelMany(count: number) {
+    let next = 0;
+    api.createMedia.mockImplementation(() => Promise.resolve(created(`M${++next}`)));
+    api.uploadMediaContent.mockResolvedValue(NETWORK);
+    const hook = await mounted();
+    act(() => hook.result.current.addFiles(Array.from({ length: count }, photo), placement));
+    await advance(0);
+    await advance(0);
+    const rows = hook.result.current.rows;
+    expect(rows.every((row) => row.mediaId !== null)).toBe(true);
+    return { ...hook, cancelAll: () => act(() => rows.forEach((row) => hook.result.current.cancelRow(row.id))) };
+  }
+  const TAKEN = { ok: true, status: 200, replayed: false, data: {} };
+
+  it("cancelledPhotos_goBackOneAfterTheOther_alsoWhenThePageIsLeftMeanwhile", async () => {
+    const { cancelAll, unmount } = await cancelMany(12);
+    let [running, most] = [0, 0];
+    api.removeMedia.mockImplementation(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      running -= 1;
+      return TAKEN;
+    });
+    cancelAll();
+    await advance(450);
+    unmount();
+    await advance(3_000);
+    expect(most).toBe(1);
+    expect(api.removeMedia.mock.calls.map(([id]) => id).sort()).toEqual(Array.from({ length: 12 }, (_, i) => `M${i + 1}`).sort());
+  });
+
+  it("cancelledPhotos_anotherSignIn_theRestIsNotSentUnderIt", async () => {
+    const { cancelAll } = await cancelMany(3);
+    let answer: (value: unknown) => void = () => undefined;
+    api.removeMedia.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    cancelAll();
+    session.userId = "someone-else";
+    await act(async () => answer(TAKEN));
+    await advance(3_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancelledPhotos_noSessionForNow_areKept_andGoOnceItIsBack", async () => {
+    const { cancelAll, result } = await cancelMany(3);
+    const user = session.userId;
+    session.userId = null;
+    api.removeMedia.mockResolvedValue(TAKEN);
+    cancelAll();
+    await advance(1_000);
+    expect(api.removeMedia).not.toHaveBeenCalled();
+    session.userId = user;
+    act(() => result.current.reloadList());
+    await advance(100);
+    expect(api.removeMedia.mock.calls.map(([id]) => id).sort()).toEqual(["M1", "M2", "M3"]);
+  });
+
+  it("cancelledPhotos_theServerStaysBusy_noneIsGivenUp", async () => {
+    const { cancelAll } = await cancelMany(2);
+    api.removeMedia.mockResolvedValue({ ok: false, kind: "http", status: 503, code: "CHANGE_IN_PROGRESS", fieldErrors: [], retryAfterSeconds: 2 });
+    cancelAll();
+    await advance(120_000);
+    api.removeMedia.mockClear();
+    api.removeMedia.mockResolvedValue(TAKEN);
+    await advance(120_000);
+    expect(api.removeMedia.mock.calls.map(([id]) => id).sort()).toEqual(["M1", "M2"]);
+  });
+
+  it("cancelledPhotos_aLongRetryAfter_isWaitedFor", async () => {
+    const { cancelAll } = await cancelMany(1);
+    api.removeMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 429, code: "RATE_LIMITED", fieldErrors: [], retryAfterSeconds: 300 }).mockResolvedValue(TAKEN);
+    cancelAll();
+    await advance(295_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(1);
+    await advance(120_000);
+    expect(api.removeMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancelledPhotos_aBusyServer_isAskedAgainAfterItsRetryAfter_andNoPhotoIsLeft", async () => {
+    const { cancelAll } = await cancelMany(3);
+    api.removeMedia.mockResolvedValueOnce({ ok: false, kind: "http", status: 429, code: "RATE_LIMITED", fieldErrors: [], retryAfterSeconds: 2 }).mockResolvedValue(TAKEN);
+    cancelAll();
+    await advance(1_900);
+    expect(api.removeMedia).toHaveBeenCalledTimes(1);
+    await advance(200);
+    const ids = api.removeMedia.mock.calls.map(([id]) => id);
+    expect(ids).toHaveLength(4);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids[1]).toBe(ids[0]);
   });
 
   it("a list older than the screen does not say a photo is missing", async () => {

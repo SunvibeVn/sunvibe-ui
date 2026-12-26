@@ -74,6 +74,15 @@ describe("SubmitPanel, the warning and the send (survey-checklist submission 6.1
     expect(within(await screen.findByRole("dialog")).queryByText(texts.dialog.unsaved)).toBeNull();
   });
 
+  it("submit_theServerIsBusy_saysHowLongToWait", async () => {
+    const error = { kind: "retry", busy: { unit: "seconds", count: 2 } } as const;
+    render(inPage(page({ submit: () => Promise.resolve({ kind: "failed", error }) })));
+    await pressSubmit();
+    await act(async () => void fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: texts.dialog.confirm })));
+    expect(screen.getByRole("alert").textContent).toContain("Wait 2 seconds, then try again.");
+    expect(screen.queryByText(texts.errors.failed)).toBeNull();
+  });
+
   it("submitConfirm_pressedTwice_sendsOnce", async () => {
     const submit = vi.fn(() => new Promise<CommandOutcome>(() => undefined));
     render(inPage(page({ submit })));

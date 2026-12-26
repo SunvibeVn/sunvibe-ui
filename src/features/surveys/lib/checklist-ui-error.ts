@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { busyOf, type BusyWait } from "@/features/lead-shared";
 
 import { CHECKLIST_GROUP_PATHS, type ChecklistGroupPath } from "../types";
 
@@ -62,6 +63,8 @@ export type ChecklistUiError = {
   gates?: ChecklistSubmitGate[];
   /** `decision-not-allowed`: the rules that refused, in the order of the answer. */
   rules?: ChecklistDecisionRule[];
+  /** The server was busy and did not take the call: how long to wait before it goes again. */
+  busy?: BusyWait;
   /** Shown in small text under every message when present (ADR-010). */
   correlationId?: string;
 };
@@ -171,6 +174,6 @@ export function toChecklistUiError(result: ApiResult<unknown>): ChecklistUiError
     case 422:
       return withCorrelation({ kind: code === "SURVEYOR_INELIGIBLE" ? "surveyor-ineligible" : "retry" }, correlationId);
     default:
-      return withCorrelation({ kind: "retry" }, correlationId);
+      return withCorrelation({ kind: "retry", ...busyOf(result) }, correlationId);
   }
 }
