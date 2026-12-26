@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LeadActivity, LeadDetail, LeadSummary } from "@/features/lead-shared";
 
 import type { LeadNoteResult } from "../types";
-import { applyChecklistStart, applySurveyCommandResult, mergeNoteResult, mergeSummary } from "./detail-merge";
+import { applyChecklistStart, applySurveyCommandResult, mergeNoteResult, mergeSummary, surveyActivity } from "./detail-merge";
 
 const submitted: LeadActivity = { type: "SUBMITTED", occurredAt: "2026-10-18T01:00:00Z" };
 
@@ -119,6 +119,54 @@ describe("applySurveyCommandResult (A-23: the answer updates the page, no reload
     const merged = applySurveyCommandResult(detail, { historyEntry: booked });
     expect(merged.status).toBe("ASSIGNED");
     expect(merged.version).toBe(3);
+  });
+});
+
+describe("surveyActivity (the History row a survey or checklist answer brings)", () => {
+  const booked = {
+    type: "SURVEY_BOOKED" as const,
+    actorUserId: "U1",
+    actorName: "Bình",
+    fromStatus: "ASSIGNED",
+    toStatus: "SURVEY_SCHEDULED",
+    note: null,
+    nextActionAt: null,
+    occurredAt: "2026-10-23T03:00:00Z",
+    referenceId: "A1",
+    referenceNo: 1,
+  };
+
+  it("surveyActivity_surveyEntry_keepsActorStatusesAndReference", () => {
+    expect(surveyActivity(booked)).toEqual({
+      type: "SURVEY_BOOKED",
+      actorUserId: "U1",
+      actorName: "Bình",
+      fromStatus: "ASSIGNED",
+      toStatus: "SURVEY_SCHEDULED",
+      occurredAt: "2026-10-23T03:00:00Z",
+      referenceId: "A1",
+      referenceNo: 1,
+    });
+  });
+
+  it("surveyActivity_unknownStatus_isNoStatus", () => {
+    const row = surveyActivity({ ...booked, fromStatus: null, toStatus: "SOMETHING" });
+    expect([row.fromStatus, row.toStatus]).toEqual([undefined, undefined]);
+  });
+
+  it("surveyActivity_checklistEntry_keepsItsReference", () => {
+    const row = surveyActivity({
+      type: "CHECKLIST_STARTED",
+      actorUserId: "U1",
+      actorName: "Bình",
+      occurredAt: "2026-10-24T02:00:00Z",
+      referenceId: "C1",
+      referenceNo: 1,
+      referenceDetail: null,
+      fromStatus: null,
+      toStatus: null,
+    });
+    expect(row).toMatchObject({ type: "CHECKLIST_STARTED", referenceId: "C1", referenceNo: 1, referenceDetail: null, occurredAt: "2026-10-24T02:00:00Z" });
   });
 });
 

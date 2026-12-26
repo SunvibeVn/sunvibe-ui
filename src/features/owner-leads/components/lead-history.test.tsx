@@ -27,6 +27,7 @@ configure({ asyncUtilTimeout: 10_000 });
 const USER = "01JE2EUSERA0000000000000AA";
 const LEAD = "01JE2EHEAD0000000000000004";
 const APPOINTMENT = "01JE2EAPP00000000000000001";
+const CHECKLIST = "01JE2ECHK00000000000000001";
 const H = en.OwnerLeads.history;
 
 /** Entry `no` of the lead: one a minute, the first is the owner's form. */
@@ -155,6 +156,12 @@ async function answer(request: Request): Promise<Response> {
     const historyEntry: LeadActivity = { ...entry(server.history.length + 1), type, note: undefined, referenceId: APPOINTMENT, referenceNo: 1 };
     server.history.push(historyEntry);
     return json(200, { lead: { status: server.status, version: server.version }, survey: null, historyEntry });
+  }
+  if (pathname.endsWith(`/survey-checklists/${CHECKLIST}/revisions`)) {
+    // A revision answers with its History row and no lead.
+    const historyEntry: LeadActivity = { ...entry(server.history.length + 1), type: "CHECKLIST_REVISION_STARTED", note: undefined, referenceId: "01JE2ECHK00000000000000002", referenceNo: 2 };
+    server.history.push(historyEntry);
+    return json(201, { historyEntry });
   }
   if (pathname.endsWith("/activities")) {
     if (request.method === "POST") {
@@ -288,6 +295,17 @@ describe.each([
     await press(button(en.OwnerLeads.survey.form.save));
     await waitFor(() => expect(rows()).toHaveLength(4));
     expect(rows().at(-1)?.[0]).toBe("4");
+    expect(server.reads).toHaveLength(reads);
+  });
+
+  it("shows the row of a started revision at once, without another read", async () => {
+    const returned = { id: APPOINTMENT, appointmentNo: 1, status: "COMPLETED", version: 1, startAt: "2026-12-01T03:00:00Z", endAt: "2026-12-01T04:00:00Z", checklists: [{ id: CHECKLIST, checklistNo: 1 }] };
+    server.survey = { appointments: [returned], revisionStart: { allowed: true, checklistId: CHECKLIST, intakeRequired: false, blockedBy: null } };
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const reads = server.reads.length;
+    await press(await screen.findByText("Start revision #2", { selector: "button" }));
+    await waitFor(() => expect(rows().at(-1)).toEqual(["4", "Revision #2 started"]));
     expect(server.reads).toHaveLength(reads);
   });
 });
@@ -533,6 +551,38 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     await screen.findByText(H.saved);
     expect(numbers()).toEqual(upTo(21, 121));
     expect(rows().at(-1)).toEqual(["121", en.OwnerLeads.activity.STATUS_CHANGED]);
+  });
+
+  it("adds a saved note as the last row, without reading the lead or the History again", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("called the owner");
+    expect(numbers()).toEqual(["1", "2", "3", "4"]);
+    await save();
+    await screen.findByText(H.saved);
+    expect(rows().at(-1)).toEqual(["4", "called the owner"]);
+    expect(server.reads.filter((read) => read === "lead")).toHaveLength(1);
+    expect(historyReads()).toEqual(["newest"]);
+  });
+
+  it("shows the row of a status change after the one reload it makes", async () => {
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    await typeEntry("");
+    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
+    await save();
+    await screen.findByText(H.saved);
+    expect(rows().at(-1)).toEqual(["4", en.OwnerLeads.activity.STATUS_CHANGED]);
+    expect(server.reads.filter((read) => read === "lead")).toHaveLength(2);
+    expect(historyReads()).toEqual(["newest", "newest"]);
+  });
+
+  it("offers no new entry on a closed lead", async () => {
+    server.status = "REJECTED";
+    await openLead();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.queryByLabelText(H.add)).toBeNull();
+    expect(card().querySelectorAll("thead th")).toHaveLength(5);
   });
 
   it("says that it loads, and already takes a new entry, whose number is not known yet", async () => {
