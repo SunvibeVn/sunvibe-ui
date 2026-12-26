@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingArchive, ListingStateChange } from "../types";
 
@@ -17,6 +18,7 @@ vi.mock("../services/archive-api", async (importOriginal) => ({
 import { archiveListing, getListingArchive } from "../services/archive-api";
 
 import { ListingArchiveSection } from "./listing-archive-section";
+import { renderInPage } from "./page-reload.test-support";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -217,6 +219,138 @@ describe("ListingArchiveSection (listing-publish US-9 AC-2, AC-3, spec section 6
     rerenderWith({ refresh: 1 });
     await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
     expect(within(region()).getByText(a.answers.archived)).toBeTruthy();
+  });
+
+  it("listingArchiveSection_rereadNotAskedFor_sentenceGoesAndAnOlderReadIsDropped: a re-read the section did not ask for takes the refusal's sentence away, and the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(ok(BY_PERSON));
+    vi.mocked(archiveListing).mockResolvedValueOnce(http(409, "LISTING_ARCHIVED"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    expect(await within(region()).findByText(a.answers.archived)).toBeTruthy();
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).getByText(a.answers.archived)).toBeTruthy();
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(within(region()).queryByText(a.answers.archived)).toBeNull());
+
+    rerenderWith({ refresh: 3 });
+    rerenderWith({ refresh: 4 });
+    expect(await within(region()).findByText(BY_PERSON.note as string)).toBeTruthy();
+    older.resolve(ok(UNARCHIVED));
+    await older.promise;
+    runPendingEffects();
+    expect(within(region()).getByText(BY_PERSON.note as string)).toBeTruthy();
+    expect(getListingArchive).toHaveBeenCalledTimes(5);
+  });
+
+  it("listingArchiveSection_rereadFailsOrFindsNothing_shownKeptDialogGoes: a failed re-read keeps the button and the open dialog; the one 404 takes both away, and the dialog does not come back with a later read", async () => {
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(http(404, "NOT_FOUND"))
+      .mockResolvedValueOnce(ok(UNARCHIVED));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.loadError)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(screen.queryByRole("region", { name: a.title })).toBeNull());
+    rerenderWith({ refresh: 3 });
+    expect(await screen.findByRole("button", { name: a.open })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("listingArchiveSection_refusal_focusedAndAloneWithoutTheHint: a refusal's sentence takes the focus and stays alone in the section when its own re-read no longer offers the archive; the next re-read, which it did not ask for, leaves nothing", async () => {
+    vi.mocked(getListingArchive).mockResolvedValueOnce(ok(UNARCHIVED)).mockResolvedValue(ok({ ...UNARCHIVED, viewerMayArchive: false }));
+    vi.mocked(archiveListing).mockResolvedValueOnce(http(403, "FORBIDDEN"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+
+    const sentence = await within(region()).findByText(a.answers.forbidden);
+    await waitFor(() => expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true));
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(within(region()).queryByRole("button")).toBeNull());
+    expect(within(region()).getByText(a.answers.forbidden)).toBeTruthy();
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(screen.queryByRole("region", { name: a.title })).toBeNull());
+  });
+
+  it("listingArchiveSection_answerAsAReloadIsDrawn_sentenceStays: the archive is refused right after a re-read of the page is drawn, and the sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(archiveListing).mockReturnValueOnce(answer.promise);
+    const page = renderInPage((refresh, onListingChanged) => element({ refresh, dataVersion: 7, listingRereading: false }, onListingChanged));
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    await waitFor(() => expect(archiveListing).toHaveBeenCalledTimes(1));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(http(409, "LISTING_ARCHIVED")));
+      await vi.waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText(a.answers.archived));
+      own.resolve(ok(BY_PERSON));
+      await vi.waitFor(() => within(region()).getByText(BY_PERSON.note as string));
+      expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("listingArchiveSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the archive is refused, and its answer, before the page draws the section's own re-read, leaves the sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(running.promise)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED));
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(archiveListing).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    await waitFor(() => expect(archiveListing).toHaveBeenCalledTimes(1));
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(409, "LISTING_ARCHIVED"));
+    const sentence = await within(region()).findByText(a.answers.archived);
+    expect(onListingChanged).toHaveBeenCalledTimes(1);
+    running.resolve(ok(UNARCHIVED));
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+
+    // The section's own re-read keeps it too; the next one, which it did not ask for, does not.
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+    rerenderWith({ refresh: 3 });
+    await waitFor(() => expect(within(region()).queryByText(a.answers.archived)).toBeNull());
   });
 
   it("listingArchiveSection_concurrent_dialogStaysAndRereads: a 409 CONCURRENT_MODIFICATION keeps the dialog open with its values and the page reads again", async () => {

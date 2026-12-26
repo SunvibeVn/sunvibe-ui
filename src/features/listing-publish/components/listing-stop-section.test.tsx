@@ -21,6 +21,7 @@ vi.mock("../services/stop-api", async (importOriginal) => ({
 import { getListingStops, pauseListing, reinstateListing, resumeListing, takeDownListing } from "../services/stop-api";
 
 import { ListingStopSection } from "./listing-stop-section";
+import { renderInPage } from "./page-reload.test-support";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -216,6 +217,127 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     rerenderWith(1);
     await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(2));
     expect(within(region()).getByText(s.answers.resumed)).toBeTruthy();
+  });
+
+  it("listingStopSection_rereadNotAskedFor_answerGoesAndAnOlderReadIsDropped: a re-read the section did not ask for takes the command's answer away, and the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops)
+      .mockResolvedValueOnce(ok(PAUSED))
+      .mockResolvedValueOnce(ok(PUBLISHED))
+      .mockResolvedValueOnce(ok(PUBLISHED))
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(ok(PAUSED));
+    vi.mocked(resumeListing).mockResolvedValueOnce(changed("PUBLISHED", 8));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(within(region()).getByRole("button", { name: s.actions.resume }));
+    expect(await within(region()).findByText(s.answers.resumed)).toBeTruthy();
+
+    rerenderWith(1);
+    expect(await within(region()).findByText(s.states.PUBLISHED)).toBeTruthy();
+    expect(within(region()).getByText(s.answers.resumed)).toBeTruthy();
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(s.answers.resumed)).toBeNull());
+
+    rerenderWith(3);
+    rerenderWith(4);
+    expect(await within(region()).findByText(/^Paused since/)).toBeTruthy();
+    older.resolve(ok(PUBLISHED));
+    await older.promise;
+    runPendingEffects();
+    expect(within(region()).getByText(/^Paused since/)).toBeTruthy();
+    expect(getListingStops).toHaveBeenCalledTimes(5);
+  });
+
+  it("listingStopSection_rereadFailsOrFindsNothing_shownKeptDialogGoes: a failed re-read keeps what is shown and the open dialog; the one 404 takes both away, and the dialog does not come back with a later read", async () => {
+    vi.mocked(getListingStops)
+      .mockResolvedValueOnce(ok(PUBLISHED))
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(http(404, "NOT_FOUND"))
+      .mockResolvedValueOnce(ok(PUBLISHED));
+    const { rerenderWith } = renderSection();
+    const takeDown = () => within(region()).getByRole("button", { name: s.actions.takeDown }) as HTMLButtonElement;
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.pause }));
+
+    rerenderWith(1);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(takeDown().disabled).toBe(false));
+    expect(within(region()).getByText(s.states.PUBLISHED)).toBeTruthy();
+    expect(within(region()).queryByText(s.loadError)).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    rerenderWith(2);
+    await waitFor(() => expect(screen.queryByRole("region", { name: s.title })).toBeNull());
+    rerenderWith(3);
+    expect(await screen.findByText(s.states.PUBLISHED)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("listingStopSection_refusal_focusedUntilAnArchivedReadReplacesIt: a refusal's sentence takes the focus; when the section's own re-read says archived, only the archived sentence shows", async () => {
+    vi.mocked(getListingStops).mockResolvedValueOnce(ok(PAUSED)).mockResolvedValueOnce(ok({ ...PUBLISHED, state: "ARCHIVED" }));
+    vi.mocked(resumeListing).mockResolvedValueOnce(http(409, "LISTING_STATE_CONFLICT"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(within(region()).getByRole("button", { name: s.actions.resume }));
+
+    const sentence = await within(region()).findByText(s.answers.stateConflict);
+    await waitFor(() => expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true));
+
+    rerenderWith(1);
+    expect(await within(region()).findByText(s.archived)).toBeTruthy();
+    expect(within(region()).queryByText(s.answers.stateConflict)).toBeNull();
+  });
+
+  it("listingStopSection_answerAsAReloadIsDrawn_sentenceStays: the resume answers right after a re-read of the page is drawn, and its sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops)
+      .mockResolvedValueOnce(ok(PAUSED))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(resumeListing).mockReturnValueOnce(answer.promise);
+    const page = renderInPage(element);
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(within(region()).getByRole("button", { name: s.actions.resume }));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(changed("PUBLISHED", 8)));
+      await vi.waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText(s.answers.resumed));
+      own.resolve(ok(PUBLISHED));
+      await vi.waitFor(() => within(region()).getByText(s.states.PUBLISHED));
+      expect(within(region()).queryByText(s.answers.resumed)).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("listingStopSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the resume is refused, and its answer leaves the refusal's sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops).mockResolvedValueOnce(ok(PAUSED)).mockReturnValueOnce(running.promise).mockResolvedValueOnce(ok(PAUSED));
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(resumeListing).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    const resumeButton = () => within(region()).getByRole("button", { name: s.actions.resume }) as HTMLButtonElement;
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(resumeButton());
+    rerenderWith(1);
+    await waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(403, "FORBIDDEN"));
+    const sentence = await within(region()).findByText(s.answers.forbidden);
+    expect(resumeButton().disabled).toBe(true);
+    running.resolve(ok(PAUSED));
+    // The button is back once the older re-read has answered.
+    await waitFor(() => expect(resumeButton().disabled).toBe(false));
+    expect(within(region()).queryByText(s.answers.forbidden)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+    expect(onListingChanged).not.toHaveBeenCalled();
+
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(s.answers.forbidden)).toBeNull());
   });
 
   it("listingStopSection_resumeRefused_sentenceAndReread: a resume refused 409 LISTING_STATE_CONFLICT says so and the page reads again", async () => {

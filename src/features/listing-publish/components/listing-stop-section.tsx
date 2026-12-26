@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -84,12 +84,16 @@ export function ListingStopSection({
   const sending = useRef(false);
   /** Set when this section asked for the next read, whose answer then keeps the command's answer on screen. */
   const asked = useRef(false);
+  /** Whether the read on its way leaves the answer on screen: this section asked for it, or a command answered after it began. */
+  const keepAnswer = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
 
-  useEffect(() => {
+  // A layout effect, in the commit that draws the re-read: a later one could run after a command's answer arrived and
+  // take `asked` for this re-read, and the section's own re-read would then drop that answer.
+  useLayoutEffect(() => {
     let dropped = false;
-    const own = asked.current;
+    keepAnswer.current = asked.current;
     asked.current = false;
     const read = `${refresh}:${attempt}`;
     void getListingStops(listingId).then((result) => {
@@ -101,7 +105,7 @@ export function ListingStopSection({
           ? { model: current.model, read }
           : { model: next, read },
       );
-      if (!own) setAnswer(null);
+      if (!keepAnswer.current) setAnswer(null);
       if (next.kind === "none" || next.kind === "archived") {
         setDialog(null);
         setConfirming(false);
@@ -127,6 +131,11 @@ export function ListingStopSection({
     asked.current = true;
     onListingChanged();
   };
+  /** Says a command's answer: a re-read drawn before it does not take it away. */
+  const say = (next: Answer) => {
+    keepAnswer.current = true;
+    setAnswer(next);
+  };
   const retry = () => {
     setShown(null);
     setAttempt((count) => count + 1);
@@ -137,7 +146,7 @@ export function ListingStopSection({
       case "done":
         setDialog(null);
         setConfirming(false);
-        setAnswer({ kind: "done", sentenceKey: DONE_KEYS[command], wentLiveRevisionNo: outcome.wentLiveRevisionNo });
+        say({ kind: "done", sentenceKey: DONE_KEYS[command], wentLiveRevisionNo: outcome.wentLiveRevisionNo });
         askListing();
         break;
       case "sentence":
@@ -145,7 +154,7 @@ export function ListingStopSection({
         if (command === "resume" || !outcome.keepValues) {
           setDialog(null);
           setConfirming(false);
-          setAnswer({ kind: "refused", sentenceKey: outcome.sentenceKey });
+          say({ kind: "refused", sentenceKey: outcome.sentenceKey });
         }
         if (outcome.reread) askListing();
         break;
@@ -156,7 +165,7 @@ export function ListingStopSection({
       case "fields":
         // The resume has no field: an entry it cannot show.
         setConfirming(false);
-        setAnswer({ kind: "refused", sentenceKey: "stops.answers.failed" });
+        say({ kind: "refused", sentenceKey: "stops.answers.failed" });
         break;
       case "silent":
         break;
