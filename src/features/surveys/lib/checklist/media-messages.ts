@@ -45,6 +45,7 @@ export function mediaErrorText(
   t: OwnerLeadsTranslate,
   context: { maxFileBytes?: number | null } = {},
 ): string | null {
+  if (error.busy !== undefined) return t("errors.busy", error.busy);
   if (error.kind === "too-large") {
     return t("checklist.media.errors.tooLarge", { size: limitMegabytes(context.maxFileBytes ?? SPEC_SIZE_LIMIT_BYTES) });
   }

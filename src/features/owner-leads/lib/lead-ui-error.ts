@@ -1,5 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
-import { isLeadStatus, type LeadStatus } from "@/features/lead-shared";
+import { busyOf, type BusyWait, isLeadStatus, type LeadStatus } from "@/features/lead-shared";
 
 /** What a failed staff call means for the workspace UI (spec 5.2). */
 export type LeadUiErrorKind =
@@ -22,6 +22,8 @@ export type LeadUiError = {
    * The UI shows its own Vietnamese text per field and a general message when the map is empty.
    */
   fieldErrors?: Record<string, string>;
+  /** The server was busy and did not take the call: how long to wait before it goes again. */
+  busy?: BusyWait;
   /** Shown in small text under every message when present (ADR-010). */
   correlationId?: string;
 };
@@ -39,7 +41,7 @@ export const withCorrelation = <T extends object>(value: T, correlationId: strin
  *   statuses); any other 409 (`CONCURRENT_MODIFICATION` with or without a field, or an unknown code) -> `stale`
  *   (reload, draft kept).
  * - 422 -> `ineligible`; 400 -> `validation`; 403 -> `forbidden`; 404 -> `not-found`.
- * - `network`, 429, 5xx and any other status -> `retry`.
+ * - `network`, 429, 5xx and any other status -> `retry`, with `busy` when the server names it.
  */
 export function toLeadUiError(result: ApiResult<unknown>): LeadUiError | null {
   if (result.ok) return null;
@@ -81,6 +83,6 @@ export function toLeadUiError(result: ApiResult<unknown>): LeadUiError | null {
     case 422:
       return withCorrelation<LeadUiError>({ kind: "ineligible" }, correlationId);
     default:
-      return withCorrelation<LeadUiError>({ kind: "retry" }, correlationId);
+      return withCorrelation<LeadUiError>({ kind: "retry", ...busyOf(result) }, correlationId);
   }
 }

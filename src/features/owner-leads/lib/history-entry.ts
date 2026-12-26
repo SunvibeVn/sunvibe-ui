@@ -59,8 +59,9 @@ export function noteMessage(outcome: NoteOutcome): CommandMessage | null {
     case "stale":
     case "still-saving":
     case "forbidden":
-    case "failed":
       return { kind: outcome.kind, ...support };
+    case "failed":
+      return { kind: "failed", ...(outcome.busy && { busy: outcome.busy }), ...support };
     case "key-refused":
       return { kind: "failed", ...support };
     case "rejected":
