@@ -76,6 +76,11 @@ describe("runPaperCheck (paper owner PU-8)", () => {
     expect(answer).toMatchObject({ kind: "message", message: { key: "paperCheck.cancelNotAllowed", correlationId: "c-1" } });
   });
 
+  it("runPaperCheck_notAllowed_saysItToAChecker", async () => {
+    const { answer } = await run(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    expect(answer).toMatchObject({ kind: "message", message: { key: "errors.check-not-allowed-paper" } });
+  });
+
   it("runPaperCheck_gone_leavesWithoutAnotherRead", async () => {
     expect(await run(refused(404, "OWNER_LEAD_NOT_FOUND"))).toEqual({ answer: { kind: "leave" }, order: ["send"] });
   });

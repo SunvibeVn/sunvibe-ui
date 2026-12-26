@@ -42,6 +42,7 @@ type PaperCheckDeps = {
 
 /** Refusals that say something else to a checker than to the Sale. */
 const CHECKER_WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
+  "errors.check-not-allowed": "errors.check-not-allowed-paper",
   "errors.contact-not-accepted": "paperCheck.contactNotAccepted",
   "errors.case-not-allowed": "paperCheck.cancelNotAllowed",
 };

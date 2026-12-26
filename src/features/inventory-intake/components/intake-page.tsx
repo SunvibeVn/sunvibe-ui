@@ -29,7 +29,6 @@ import { LandlordStep } from "./landlord-step";
 import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
-import { OwnerUnknownNotice } from "./owner-unknown-notice";
 import { PaperCheckPanel } from "./paper-check-panel";
 import { PreviewStep } from "./preview-step";
 import { RestorationStep } from "./restoration-step";
@@ -52,8 +51,6 @@ function Step({ step }: { step: IntakeStep }) {
       return <OwnerCheckStatus />;
     case "landlord":
       return <LandlordStep mode={step.mode} />;
-    case "ownerUnknown":
-      return <OwnerUnknownNotice />;
     case "target":
       return <TargetStep mode={step.mode} />;
     case "availability":

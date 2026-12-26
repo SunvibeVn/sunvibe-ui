@@ -19,6 +19,7 @@ import {
   NAME_MAX,
 } from "../lib/landlord-evidence-form";
 import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
+import { toIntakeUiError } from "../services/intake-api";
 import { putLandlordEvidence } from "../services/landlord-api";
 import type { PaperDocumentType } from "../types";
 
@@ -41,12 +42,14 @@ type LandlordEvidenceFormProps = {
   onChange: Dispatch<SetStateAction<EvidenceValues>>;
   /** The evidence is stored: nothing typed is kept. */
   onRecorded(): void;
+  /** The server takes no evidence on paper here any more. */
+  onClosed(): void;
   /** Opened by a press: the first field takes the focus of the button that is gone. */
   focusOnOpen: boolean;
 };
 
 /** What the paper says (PU-1): five fields, no photo, no identity number. A refusal of the phone never says why (PA-4). */
-export function LandlordEvidenceForm({ values, onChange, onRecorded, focusOnOpen }: LandlordEvidenceFormProps) {
+export function LandlordEvidenceForm({ values, onChange, onRecorded, onClosed, focusOnOpen }: LandlordEvidenceFormProps) {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, notify, busy } = useIntake();
   const run = useIntakeCommand();
@@ -57,7 +60,11 @@ export function LandlordEvidenceForm({ values, onChange, onRecorded, focusOnOpen
     const problems = evidenceProblems(values, todayInVietnam());
     if (Object.keys(problems).length > 0) return { ...COMMAND_IDLE, problems };
     const outcome = await run(
-      () => putLandlordEvidence(leadId, evidenceBody(values, block.version)),
+      async () => {
+        const result = await putLandlordEvidence(leadId, evidenceBody(values, block.version));
+        if (toIntakeUiError(result)?.kind === "path-closed") onClosed();
+        return result;
+      },
       (answer) => {
         onRecorded();
         apply(answer);

@@ -44,18 +44,18 @@ type FormState = CommandState & { problems: AcceptanceProblems };
 const INITIAL: FormState = { ...COMMAND_IDLE, problems: {} };
 
 /**
- * What the checker states before the evidence is accepted (BR-26, 4.4). The button stays off until every part is given. When
- * other evidence or a changed record comes on screen, the ticks go: they were made about the old one (P7-D10).
+ * What the checker states before the evidence is accepted (BR-26, 4.4). The button stays off until every part is given. When a
+ * changed record comes on screen the ticks go, and beside other evidence the whole call: only the note stays (P7-D10).
  */
 export function PaperAcceptanceForm({ context, send }: { context: PaperCheckContext; send: SendPaperCheck }) {
   const t = useTranslations("InventoryIntake");
   const { leadId, busy } = useIntake();
   const [values, setValues] = useState<AcceptanceValues>(EMPTY_ACCEPTANCE);
-  const evidence = `${context.proofId}:${context.landlordVersion}`;
-  const [stated, setStated] = useState(evidence);
-  if (stated !== evidence) {
-    setStated(evidence);
-    setValues((prev) => ({ ...prev, numbers: [], nameMatchesPaper: false }));
+  const { proofId, landlordVersion } = context;
+  const [stated, setStated] = useState({ proofId, landlordVersion });
+  if (stated.proofId !== proofId || stated.landlordVersion !== landlordVersion) {
+    setStated({ proofId, landlordVersion });
+    setValues((prev) => (stated.proofId === proofId ? { ...prev, numbers: [], nameMatchesPaper: false } : { ...EMPTY_ACCEPTANCE, basis: prev.basis }));
   }
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
@@ -155,7 +155,7 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
         {values.method === "CALL" && (
           <fieldset aria-describedby={refused("numbersUsed") ? id("numbers-error") : undefined} className="space-y-1.5">
             <legend className="text-small font-medium text-ink">{t("paperCheck.accept.numbers")}</legend>
-            {context.sameAsLeadPhone === true && context.leadPhoneUsable === true && (
+            {context.sameAsLeadPhone === true && leadCounts && (
               <p className="text-xs text-slate-500">{t("paperCheck.accept.sameNumber")}</p>
             )}
             {CHECK_NUMBERS.map((name) => {
@@ -196,7 +196,7 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
               className={boxClass}
               checked={values.nameMatchesPaper}
               aria-invalid={refused("nameMatchesPaper") || undefined}
-              aria-describedby={refused("nameMatchesPaper") ? id("name-error") : undefined}
+              aria-describedby={refused("nameMatchesPaper") ? `${id("name-error")} ${id("name-hint")}` : id("name-hint")}
               onChange={(event) => patch({ nameMatchesPaper: event.target.checked })}
             />
             <span className="min-w-0 break-words">{t("paperCheck.accept.name", { name: context.nameAfterCheck ?? "" })}</span>
@@ -206,6 +206,9 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
               {t("paperCheck.accept.problems.name")}
             </p>
           )}
+          <p id={id("name-hint")} className="pl-6 text-xs text-slate-500">
+            {t("paperCheck.accept.nameHint")}
+          </p>
         </div>
         <FormField id={id("basis")} label={t("paperCheck.accept.basis")} required error={basisError} hint={t("paperCheck.accept.basisHint")}>
           <Textarea

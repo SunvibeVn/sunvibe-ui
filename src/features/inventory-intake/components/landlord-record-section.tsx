@@ -7,25 +7,30 @@ import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format/vietnam-time";
 
 import { commandFailure, type IntakeMessage as Message } from "../lib/intake-command";
+import { paperState } from "../lib/intake-steps";
 import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
 import { getLandlord } from "../services/landlord-api";
-import type { IntakeLandlord } from "../types";
+import type { IntakeLandlord, PaperOwnerState } from "../types";
 
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { Fact } from "./step-card";
 import { usePageHide } from "./use-page-hide";
 
-type Shown = { version: number | null; landlord: IntakeLandlord };
+type Shown = { of: string; landlord: IntakeLandlord };
+
+/** States of the current evidence that is not accepted: a manager then reads the values of another one (7.2). */
+const NOT_ACCEPTED: ReadonlySet<PaperOwnerState> = new Set(["NONE", "REFUSED", "CHECK_REQUIRED"]);
 
 /**
  * What this lead recorded of its landlord, by a press alone: the server logs each look (spec 7.2, P7-D5). It belongs to one
- * version of the block and lives in memory; an answer that comes after the page was left is dropped.
+ * version and state of the block and lives in memory; an answer that comes after the page was left is dropped.
  */
 export function LandlordRecordSection() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, leave } = useIntake();
-  const version = block.version ?? null;
+  // A stop or a change of the contact moves the state, and no version of the intake.
+  const now = `${block.version}:${paperState(block)}`;
   const [shown, setShown] = useState<Shown | null>(null);
   const [problem, setProblem] = useState<Message | null>(null);
   const [reading, setReading] = useState(false);
@@ -51,7 +56,7 @@ export function LandlordRecordSection() {
     if (mine !== newest.current) return;
     setReading(false);
     if (result.ok) {
-      setShown({ version, landlord: result.data });
+      setShown({ of: now, landlord: result.data });
       return;
     }
     const failure = commandFailure(result);
@@ -59,7 +64,7 @@ export function LandlordRecordSection() {
     else if (failure.kind === "message") setProblem(failure.message);
   };
 
-  const landlord = shown !== null && shown.version === version ? shown.landlord : null;
+  const landlord = shown !== null && shown.of === now ? shown.landlord : null;
   const detailsRef = useRef<HTMLDivElement>(null);
   // The button that was pressed is gone: what it showed takes the focus and is read out.
   useEffect(() => {
@@ -90,7 +95,13 @@ export function LandlordRecordSection() {
   const { fullName, phone, documentType, documentDate, fileReference, managed } = landlord;
   const empty = !fullName && !phone && !managed;
   return (
-    <div ref={detailsRef} tabIndex={-1} className="focus:outline-none">
+    <div ref={detailsRef} tabIndex={-1} className="space-y-2 focus:outline-none">
+      {managed && (
+        <div className="text-sm text-slate-700">
+          <p className="font-medium">{t("landlord.record.managed")}</p>
+          {NOT_ACCEPTED.has(landlord.state ?? "NONE") && <p>{t("landlord.record.otherEvidence")}</p>}
+        </div>
+      )}
       {empty ? (
         <p className="text-sm text-slate-700">{t("landlord.record.empty")}</p>
       ) : (

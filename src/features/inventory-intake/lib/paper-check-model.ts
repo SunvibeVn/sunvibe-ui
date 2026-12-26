@@ -54,14 +54,18 @@ export function canAccept(context: PaperCheckContext): boolean {
   return context.accepted === false && obstacles(context).length === 0;
 }
 
-/** Only while nothing was built with it: a completed intake keeps the evidence it was completed with (4.4, "Cancel"). */
-export function canCancel(context: PaperCheckContext, block: IntakeBlock): boolean {
-  return context.accepted === true && !(block.status === "COMPLETED" && context.onCurrentIntake !== false);
+/**
+ * Only while nothing was built with it: a completed intake keeps the evidence it was completed with (4.4, "Cancel"). Of an
+ * earlier intake the context does not tell; `keptProofId` is the evidence whose cancellation the server refused for that.
+ */
+export function canCancel(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): boolean {
+  if (context.accepted !== true || (keptProofId !== null && context.proofId === keptProofId)) return false;
+  return !(block.status === "COMPLETED" && context.onCurrentIntake !== false);
 }
 
 /** What a checker has to know before anything else, first things first. */
-export function checkHints(context: PaperCheckContext, block: IntakeBlock): CheckHint[] {
-  if (context.accepted === true) return [canCancel(context, block) ? "accepted" : "acceptedForGood"];
+export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): CheckHint[] {
+  if (context.accepted === true) return [canCancel(context, block, keptProofId) ? "accepted" : "acceptedForGood"];
   return context.countingRefusalUsed === true ? [...obstacles(context), "refusalUsed"] : obstacles(context);
 }
 

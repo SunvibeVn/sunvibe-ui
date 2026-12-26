@@ -306,23 +306,17 @@ describe("the account path beside the paper path", () => {
     { ...account, status: null, earlierResult: { propertyCode: "SV-1" }, readiness: { state: "ENDED" } },
   ];
 
-  it("steps_ownerPathAbsentOrAccount_areTheSame", () => {
+  // Null too: the result of an account whose home is gone keeps its account path (BR-31, spec PL-33).
+  it("steps_ownerPathAbsentAccountOrUnknown_areTheSame", () => {
     for (const block of blocks) {
       for (const viewer of [ASSIGNEE, OTHER]) {
-        expect(intakeSteps({ ...block, ownerPath: "ACCOUNT", paperOwner: null }, viewer)).toEqual(intakeSteps(block, viewer));
+        for (const ownerPath of ["ACCOUNT", null] as const) {
+          expect(intakeSteps({ ...block, ownerPath, paperOwner: null }, viewer)).toEqual(intakeSteps(block, viewer));
+          expect(restorationView({ ...block, ownerPath })).toBe(restorationView(block));
+        }
         expect(names(block, viewer)).not.toContain("landlord");
       }
     }
-  });
-
-  it("steps_ownerPathUnknown_noticeInPlaceOfTheOwnerSteps", () => {
-    const seen = blocks.map((block) => [names(block), names({ ...block, ownerPath: null })]);
-    for (const [today, unknown] of seen) {
-      const wanted = today.filter((name) => name !== "ownerCheck").map((name) => (name === "owner" ? "ownerUnknown" : name));
-      // A completed row whose check is due shows that check alone; the notice takes its place.
-      expect(unknown).toEqual(today.includes("ownerCheck") && !today.includes("owner") ? ["result", "ownerUnknown"] : wanted);
-    }
-    expect(intakeSteps({ ...account, ownerPath: null }, ASSIGNEE).at(-1)).toEqual({ name: "ownerUnknown", mode: "read" });
   });
 });
 

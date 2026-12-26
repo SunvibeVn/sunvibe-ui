@@ -86,6 +86,10 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     // An acceptance of an earlier intake is no part of the result that stands now.
     expect(canCancel({ ...accepted, onCurrentIntake: false }, completed)).toBe(true);
     expect([canCancel(OPEN, row()), canCancel({}, row())]).toEqual([false, false]);
+    // Unless the server has said that a result was completed with it: the context does not tell.
+    const earlier = { ...accepted, onCurrentIntake: false };
+    expect([canCancel(earlier, row(), "PR1"), checkHints(earlier, row(), "PR1")]).toEqual([false, ["acceptedForGood"]]);
+    expect([canCancel(earlier, row(), "PR0"), checkHints(earlier, row(), "PR0")]).toEqual([true, ["accepted"]]);
   });
 
   it("signalRows_elevenInOrder_absentIsZero", () => {

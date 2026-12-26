@@ -36,7 +36,10 @@ describe("evidenceProblems (paper owner 4.2, PA-2, PA-4)", () => {
       ["ễ".repeat(100), null],
       ["Nguyễn Văn 1", "nameDigits"],
       ["Nguyễn ٣ An", "nameDigits"],
+      ["Nguyễn ① An", "nameDigits"],
       ["Nguyễn\u200bAn", "invalid"],
+      ["Nguyễn\u2028An", "invalid"],
+      ["Nguyễn\u2029An", "invalid"],
       ["Nguyễn\u0000An", "invalid"],
     ];
     for (const [value, wanted] of cases) expect([value, problemOf("fullName", value)]).toEqual([value, wanted]);

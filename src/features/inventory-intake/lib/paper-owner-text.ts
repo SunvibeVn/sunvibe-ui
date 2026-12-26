@@ -26,10 +26,9 @@ const STATE_LABEL: Record<PaperOwnerState, IntakeKey> = {
   CASE_ANSWERED: "landlord.state.CASE_ANSWERED",
 };
 
-const NEXT: Record<Exclude<PaperOwnerState, "REFUSED">, IntakeKey> = {
+const NEXT: Record<Exclude<PaperOwnerState, "REFUSED" | "CHECKED">, IntakeKey> = {
   NONE: "landlord.next.NONE",
   CHECK_REQUIRED: "landlord.next.CHECK_REQUIRED",
-  CHECKED: "landlord.next.CHECKED",
   WITHDRAWN: "landlord.next.WITHDRAWN",
   STOPPED: "landlord.next.STOPPED",
   RECHECK_REQUIRED: "landlord.next.RECHECK_REQUIRED",
@@ -40,7 +39,8 @@ const NEXT: Record<Exclude<PaperOwnerState, "REFUSED">, IntakeKey> = {
 /** What the Sale reads of a refusal; the checker's note is never theirs. */
 const REFUSED: Record<PaperRefusalReason, { detail: IntakeKey; next: IntakeKey }> = {
   DOCUMENT_MISMATCH: { detail: "landlord.refused.DOCUMENT_MISMATCH", next: "landlord.refusedNext.again" },
-  OTHER_PERSON: { detail: "landlord.refused.OTHER_PERSON", next: "landlord.refusedNext.again" },
+  // The number may stand in somebody else's record: a manager settles that before anything is recorded again (BR-23, E-18).
+  OTHER_PERSON: { detail: "landlord.refused.OTHER_PERSON", next: "landlord.refusedNext.askManager" },
   LANDLORD_DENIED: { detail: "landlord.refused.LANDLORD_DENIED", next: "landlord.refusedNext.askManager" },
   OTHER: { detail: "landlord.refused.OTHER", next: "landlord.refusedNext.askManager" },
   OUT_OF_SCOPE: { detail: "landlord.refused.OUT_OF_SCOPE", next: "landlord.refusedNext.askManager" },
@@ -49,6 +49,17 @@ const REFUSED: Record<PaperRefusalReason, { detail: IntakeKey; next: IntakeKey }
 };
 
 export type PaperStateText = { label: IntakeKey; detail: IntakeKey | null; next: IntakeKey };
+
+/** What comes after an acceptance that stands. */
+function nextAfterCheck(block: IntakeBlock): IntakeKey {
+  // The case of this home was decided for the other intake (PL-37): only the managers' work or the lead's end moves it.
+  if (block.caseState === "WAITING") return "landlord.checkedNext.held";
+  if (block.status === "CASE_OPEN") return "landlord.checkedNext.case";
+  if (block.status !== "COMPLETED") return "landlord.checkedNext.open";
+  const reasons = block.readiness?.reasons ?? [];
+  if (reasons.includes("OWNER_NOT_ELIGIBLE")) return "landlord.checkedNext.managerLooks";
+  return reasons.includes("OWNER_NOT_CONFIRMED") ? "landlord.checkedNext.restore" : "landlord.checkedNext.nothing";
+}
 
 /** Where the landlord's paper stands, and what brings the intake on from there. */
 export function paperStateText(block: IntakeBlock): PaperStateText {
@@ -59,14 +70,13 @@ export function paperStateText(block: IntakeBlock): PaperStateText {
     // A reason this UI does not know yet reads as one without words.
     return { label, ...(Object.hasOwn(REFUSED, reason) ? REFUSED[reason as PaperRefusalReason] : { detail: null, next: "landlord.refusedNext.askManager" }) };
   }
-  if (state === "CHECKED") {
-    // The case of this home was decided for the other intake (PL-37): only the managers' work or the lead's end moves it.
-    if (block.caseState === "WAITING") return { label, detail: null, next: "landlord.next.held" };
-    if (block.status === "COMPLETED" && (block.readiness?.reasons ?? []).includes("OWNER_NOT_ELIGIBLE")) {
-      return { label, detail: null, next: "landlord.next.managerLooks" };
-    }
+  if (state === "CHECKED") return { label, detail: "landlord.checkedMeans", next: nextAfterCheck(block) };
+  const completed = block.status === "COMPLETED";
+  if (state === "CHECK_REQUIRED" && block.paperOwner?.documentType === "AUTHORIZATION") {
+    return { label, detail: null, next: "landlord.next.authorization" };
   }
-  if (state === "CASE_ANSWERED" && block.status === "COMPLETED") return { label, detail: null, next: "landlord.next.caseAnsweredCompleted" };
+  if (state === "CHECK_REQUIRED" && completed) return { label, detail: null, next: "landlord.next.checkRequiredCompleted" };
+  if (state === "CASE_ANSWERED" && completed) return { label, detail: null, next: "landlord.next.caseAnsweredCompleted" };
   return { label, detail: null, next: NEXT[state] };
 }
 
@@ -90,9 +100,6 @@ export function readinessReasonKey(reason: string, block: Pick<IntakeBlock, "own
 
 /** The words of a refusal beside the block as it reads now: the refusal read it again, and what it says depends on it. */
 export function messageKey(message: IntakeMessage, block: IntakeBlock): IntakeKey {
-  if (block.ownerPath !== "PAPER") return message.key;
-  if (message.key === "errors.proof-required") {
-    return paperState(block) === "CHECKED" ? "errors.proof-required-manager" : "errors.proof-required-paper";
-  }
-  return message.key === "errors.check-not-allowed" ? "errors.check-not-allowed-paper" : message.key;
+  if (block.ownerPath !== "PAPER" || message.key !== "errors.proof-required") return message.key;
+  return paperState(block) === "CHECKED" ? "errors.proof-required-manager" : "errors.proof-required-paper";
 }

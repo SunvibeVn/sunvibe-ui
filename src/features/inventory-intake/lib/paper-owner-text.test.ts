@@ -31,9 +31,14 @@ describe("paperStateText (US-11 AC-4, spec 5.3)", () => {
       [paper("NONE"), "Nothing recorded yet", "Record what the landlord's paper says. Another person then checks it."],
       [paper("CHECK_REQUIRED"), "Waiting for the check", "A manager reads the paper and calls the landlord. Search, target and completion open after that."],
       [
-        paper("CHECKED"),
-        "Paper checked",
-        "The papers were seen, they match the record, and the landlord was asked. This is no legal proof of ownership and no right to advertise.",
+        paper("CHECK_REQUIRED", { status: "COMPLETED" }),
+        "Waiting for the check",
+        "A manager reads the paper and calls the landlord. The result can be restored after that.",
+      ],
+      [
+        paper("CHECK_REQUIRED", { paperOwner: { state: "CHECK_REQUIRED", documentType: "AUTHORIZATION" } }),
+        "Waiting for the check",
+        "An authorization can't be accepted yet. The evidence waits until that is possible, or a manager refuses it.",
       ],
       [paper("WITHDRAWN"), "The landlord withdrew this property", "If the landlord wants to go on, record the evidence again."],
       [paper("STOPPED"), "The landlord stopped everything", "If the landlord comes back, record the evidence again. It is checked anew."],
@@ -49,12 +54,27 @@ describe("paperStateText (US-11 AC-4, spec 5.3)", () => {
     for (const [block, label, next] of rows) expect(words(block)).toEqual([label, null, next]);
   });
 
+  it("paperStateText_checked_saysWhatItMeansAndWhatComesNext", () => {
+    const means = "The papers were seen, they match the record, and the landlord was asked. This is no legal proof of ownership and no right to advertise.";
+    const suspended = (...reasons: ReadinessReason[]) => paper("CHECKED", { status: "COMPLETED", readiness: { state: "SUSPENDED", reasons } });
+    const rows: [IntakeBlock, string][] = [
+      [paper("CHECKED"), "Search, target and completion are open now."],
+      [paper("CHECKED", { status: "CASE_OPEN", caseState: "OPEN" }), "A manager has to answer the duplicate check first."],
+      [paper("CHECKED", { status: "COMPLETED", readiness: { state: "USABLE", reasons: [] } }), "There is nothing to record now."],
+      [suspended("LEAD_ON_HOLD"), "There is nothing to record now."],
+      [suspended("OWNER_NOT_CONFIRMED"), "The result can be restored now."],
+      [suspended("OWNER_NOT_CONFIRMED", "OWNER_NOT_ELIGIBLE"), "A manager has to look at the landlord's record. Nothing you record here changes that."],
+    ];
+    for (const [block, next] of rows) expect(words(block)).toEqual(["Paper checked", means, next]);
+  });
+
   it("paperStateText_everyRefusalReason_wordsForTheSale", () => {
     const again = "Correct it with the paper in hand, then record the evidence again.";
     const askManager = "Ask a manager what to do next.";
     const rows: [PaperRefusalReason | null, string | null, string][] = [
       ["DOCUMENT_MISMATCH", "The paper does not match what was recorded.", again],
-      ["OTHER_PERSON", "This is not the right person.", again],
+      // The number may belong to somebody else's record, which a manager settles first (BR-23, E-18).
+      ["OTHER_PERSON", "This is not the right person.", askManager],
       ["LANDLORD_DENIED", "The landlord said that something is not right.", askManager],
       ["OTHER", "For another reason.", askManager],
       ["OUT_OF_SCOPE", "This evidence can't be used here.", askManager],
@@ -114,7 +134,8 @@ describe("the words that both paths have", () => {
     const refused = { key: "errors.proof-required" as const };
     expect(say(messageKey(refused, paper("CHECKED")))).toBe("A manager has to look at the landlord's record. Nothing you record here changes that.");
     expect(say(messageKey(refused, paper("STOPPED")))).toBe("The landlord's evidence no longer carries this intake. The page has been reloaded.");
-    expect(say(messageKey({ key: "errors.check-not-allowed" }, paper("CHECK_REQUIRED")))).toContain("You can't check this evidence");
+    // Also the refusal of a suspension, which has nothing to do with the evidence.
+    expect(messageKey({ key: "errors.check-not-allowed" }, paper("CHECK_REQUIRED"))).toBe("errors.check-not-allowed");
     expect(messageKey({ key: "errors.stale" }, paper("CHECKED"))).toBe("errors.stale");
     for (const path of paths) {
       expect(messageKey(refused, path)).toBe("errors.proof-required");

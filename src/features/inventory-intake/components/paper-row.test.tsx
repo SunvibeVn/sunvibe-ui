@@ -84,6 +84,21 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
     }
   });
 
+  it("paperRow_pathClosedMeanwhile_takesTheFormAwayAndSaysSo", async () => {
+    const api = await open(DRAFT);
+    api.answers["PUT /landlord-evidence"] = () => json(409, { code: "OWNER_PATH_CLOSED" });
+    type(screen.getByLabelText(/^Landlord's name/), NAME);
+    type(screen.getByLabelText(/^Landlord's phone/), PHONE);
+    type(screen.getByLabelText(/^Kind of paper/), "SALE_CONTRACT");
+    type(screen.getByLabelText(/^Date on the paper/), "2019-05-20");
+    type(screen.getByLabelText(/^File reference/), REFERENCE);
+    await press("Record the evidence");
+    // Each try counts against the Sale's attempts, so no second one is offered.
+    expect(await screen.findByText("Evidence on paper can't be recorded here now. Ask a manager.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Record the evidence" })).toBeNull();
+    expect(api.sent.filter(({ method }) => method === "PUT")).toHaveLength(1);
+  });
+
   it("paperRow_checked_opensTheTargetAndSaysPaperChecked", async () => {
     await open(CHECKED);
     expect([badge(), titles()]).toEqual(["Paper checked", ["Parts", "Landlord's paper", "Target"]]);
@@ -137,7 +152,7 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
     }
   });
 
-  it("paperRow_ownerPathUnknown_saysToCallAManager", async () => {
+  it("ownerPathUnknown_keepsTheAccountStepsOfToday", async () => {
     const lost: IntakeBlock = {
       ...DRAFT,
       status: "COMPLETED",
@@ -146,8 +161,13 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
       result: { propertyCode: "SV-HOU-001" },
       readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"], units: [] },
     };
-    await open(lost);
-    expect(titles()).toEqual(["Result"]);
-    expect(screen.getByText("Nobody can tell who owns the home of this lead's result. Call a manager before you go on.")).toBeTruthy();
+    // The home of an account's result is gone: the account path goes on as before the paper path (BR-31, spec PL-33).
+    const api = await open(lost);
+    api.answers["POST /owner-confirmation"] = () => json(409, { code: "OWNER_PATH_CLOSED" });
+    expect([badge(), titles()]).toEqual(["Completed", ["Result", "Owner confirmation"]]);
+    type(screen.getByRole("textbox", { name: /^Owner's email/ }), "owner@example.com");
+    await press("Create the request");
+    // Where the server closes both paths, its refusal says what to do.
+    expect(await screen.findByText("The owner can't be recorded this way on this intake now. Ask a manager. The page has been reloaded.")).toBeTruthy();
   });
 });

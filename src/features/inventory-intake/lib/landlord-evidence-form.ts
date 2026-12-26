@@ -10,8 +10,8 @@ export const NAME_MAX = 100;
 const EARLIEST = "1900-01-01";
 
 const DIGIT = /\p{Nd}/u;
-/** Control and format characters: a name that holds one looks like another name. */
-const HIDDEN = /[\p{Cc}\p{Cf}]/u;
+/** Control and format characters and line breaks: a name that holds one looks like another name. */
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 /** The white space of the server, which is ASCII alone. */
 const PHONE_MARKS = /[ \t\n\r\f\v.\-()]/g;
 const PHONE = /^(?:0|\+84)[1-9][0-9]{8}$/;
@@ -37,7 +37,8 @@ function nameProblem(value: string): EvidenceProblem | null {
   if (name === "") return "required";
   if (HIDDEN.test(name)) return "invalid";
   if (name.length < NAME_MIN || name.length > NAME_MAX) return "nameLength";
-  return DIGIT.test(name) ? "nameDigits" : null;
+  // A circled or raised digit is one too, as the server reads it.
+  return DIGIT.test(name.normalize("NFKC")) ? "nameDigits" : null;
 }
 
 function dateProblem(value: string, today: string): EvidenceProblem | null {

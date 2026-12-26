@@ -82,6 +82,8 @@ describe("LandlordEvidenceForm (paper owner PU-1)", () => {
     await press(SUBMIT);
     await waitFor(() => expect(document.activeElement).toBe(field("Landlord's phone")));
     expect(errors()).toEqual({ "Landlord's phone": "This number can't be recorded as a landlord's." });
+    // The field alone speaks: a sentence above it would say that the record was looked at.
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(values()).toEqual(TYPED);
     // Neither the reason nor the server's own words reach the Sale (PA-4).
     expect(document.body.textContent).not.toMatch(/staff|employee|colleague|server text/i);

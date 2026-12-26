@@ -28,6 +28,8 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
   const { block, busy } = useIntake();
   const [values, setValues] = useState(EMPTY_EVIDENCE);
   const [again, setAgain] = useState(false);
+  /** The server closed the paper path: each further try would only count against the Sale's attempts. */
+  const [closed, setClosed] = useState(false);
 
   const forget = useCallback(() => {
     setValues(EMPTY_EVIDENCE);
@@ -61,12 +63,15 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
         </dl>
       )}
       {(state !== "NONE" || block.result) && <LandlordRecordSection />}
-      {takes && !open && (
+      {takes && closed && <p className="text-sm text-slate-700">{t("landlord.form.closed")}</p>}
+      {takes && !closed && !open && (
         <Button variant="secondary" disabled={busy} onClick={() => setAgain(true)}>
           {t("landlord.form.again")}
         </Button>
       )}
-      {takes && open && <LandlordEvidenceForm values={values} onChange={setValues} onRecorded={forget} focusOnOpen={again} />}
+      {takes && !closed && open && (
+        <LandlordEvidenceForm values={values} onChange={setValues} onRecorded={forget} onClosed={() => setClosed(true)} focusOnOpen={again} />
+      )}
     </StepCard>
   );
 }

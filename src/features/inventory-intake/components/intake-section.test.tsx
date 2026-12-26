@@ -40,6 +40,7 @@ describe.each<[string, Partial<IntakeBlock>]>([
       const { unmount } = show({ status, gate: { ready: true, reasons: [] }, ...path });
       await section();
       expect(screen.getByText("Status").nextElementSibling?.textContent).toBe(word);
+      expect(screen.queryByText("Not ready for inventory yet.")).toBeNull();
       unmount();
     }
   });

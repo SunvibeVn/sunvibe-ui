@@ -10,7 +10,10 @@ import { SCRIPT_VERSION } from "../lib/paper-check-form";
 /** The questions of BR-26 in the order of the call script; the answer that is sent names their version (PA-3, P7-D8). */
 const QUESTIONS = ["name", "phone", "holder", "property", "consent", "sender"] as const;
 
-/** What to do before an acceptance: the paper, the call or the meeting, and what to ask (BR-26). */
+/**
+ * What to do before an acceptance: the paper, the call or the meeting, and what to ask (BR-26). The lead opens beside this
+ * page, because leaving it forgets the evidence and what was typed.
+ */
 export function PaperCheckScriptSection({ leadId }: { leadId: string }) {
   const t = useTranslations("InventoryIntake");
   const askId = useId();
@@ -22,6 +25,8 @@ export function PaperCheckScriptSection({ leadId }: { leadId: string }) {
       <Link
         href={leadRoute(leadId)}
         prefetch={false}
+        target="_blank"
+        rel="noopener"
         className="inline-flex font-semibold text-violet-700 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
       >
         {t("paperCheck.script.leadLink")}

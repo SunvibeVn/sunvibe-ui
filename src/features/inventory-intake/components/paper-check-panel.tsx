@@ -44,6 +44,8 @@ function PaperCheckBody() {
   const [reading, setReading] = useState(false);
   /** How often a press has brought evidence: the evidence takes the focus then, and not after a conflict. */
   const [looks, setLooks] = useState(0);
+  /** Evidence whose cancellation the server refused for its state: a result was completed with it, so it is not offered again. */
+  const [keptProofId, setKeptProofId] = useState<string | null>(null);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
   const evidenceRef = useRef<HTMLDivElement>(null);
@@ -95,6 +97,8 @@ function PaperCheckBody() {
     if (await look()) setLooks((count) => count + 1);
   };
 
+  const { context, problem, nothing } = read;
+
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
     const step = await runPaperCheck({
@@ -111,12 +115,12 @@ function PaperCheckBody() {
       return COMMAND_IDLE;
     }
     if (step.kind === "leave") leave();
+    if (done === "paperCheck.cancelled" && step.kind === "message" && step.message.key === "errors.state") setKeptProofId(context?.proofId ?? null);
     const { state, notice } = commandOutcome(step);
     if (notice !== null) notify(notice);
     return state;
   };
 
-  const { context, problem, nothing } = read;
   return (
     <StepCard title={t("paperCheck.title")}>
       <p className="text-sm text-slate-600">{t("paperCheck.intro")}</p>
@@ -137,7 +141,7 @@ function PaperCheckBody() {
       {context !== null && (
         <div className="space-y-4">
           <div ref={evidenceRef} tabIndex={-1} className="space-y-4 focus:outline-none">
-            <PaperCheckNotice hints={checkHints(context, block)} />
+            <PaperCheckNotice hints={checkHints(context, block, keptProofId)} />
             <PaperCheckEvidenceSection context={context} />
           </div>
           {canAccept(context) && (
@@ -147,7 +151,7 @@ function PaperCheckBody() {
             </>
           )}
           {context.accepted === true ? (
-            canCancel(context, block) && <PaperCancellationForm context={context} send={send} />
+            canCancel(context, block, keptProofId) && <PaperCancellationForm context={context} send={send} />
           ) : (
             <PaperRefusalForm context={context} send={send} />
           )}

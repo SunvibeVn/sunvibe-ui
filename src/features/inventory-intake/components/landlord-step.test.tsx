@@ -11,7 +11,6 @@ import { getLandlord, putLandlordEvidence } from "../services/landlord-api";
 
 import { answered, press, refused, renderStep, type } from "./intake-page.test-support";
 import { LandlordStep } from "./landlord-step";
-import { OwnerUnknownNotice } from "./owner-unknown-notice";
 
 const paper = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock => ({
   status: "DRAFT",
@@ -129,10 +128,5 @@ describe("LandlordStep (paper owner PU-1, PU-2)", () => {
       expect([state, has(SUBMIT), has(AGAIN), screen.queryAllByRole("textbox")]).toEqual([state, false, false, []]);
       unmount();
     }
-  });
-
-  it("ownerUnknownNotice_saysToCallAManager", () => {
-    renderStep(<OwnerUnknownNotice />, { block: { ownerPath: null } });
-    expect(screen.getByRole("status").textContent).toBe("Nobody can tell who owns the home of this lead's result. Call a manager before you go on.");
   });
 });

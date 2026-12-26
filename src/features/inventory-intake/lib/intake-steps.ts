@@ -10,8 +10,6 @@ export type StepName =
   | "ownerCheck"
   /** The landlord's paper and its check, in place of the two owner steps (paper-owner spec 4.8). */
   | "landlord"
-  /** Nobody can tell whose home it is: call a manager. */
-  | "ownerUnknown"
   | "target"
   | "availability"
   | "preview"
@@ -75,20 +73,8 @@ function hasEarlierReadiness(block: IntakeBlock): boolean {
 
 /** The steps of the block for a viewer, in order. Only the lead's assignee acts (spec 4.3). */
 export function intakeSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeStep[] {
-  if (onPaper(block)) return paperSteps(block, viewer);
-  const steps = accountSteps(block, viewer);
-  // An absent field reads as the account path; null is the server saying that it cannot tell.
-  return block.ownerPath === null ? withoutOwnerSteps(steps) : steps;
-}
-
-/** The two owner steps give way to one notice, where the first of them stood. */
-function withoutOwnerSteps(steps: readonly IntakeStep[]): IntakeStep[] {
-  const isOwner = (step: IntakeStep): boolean => step.name === "owner" || step.name === "ownerCheck";
-  const first = steps.findIndex(isOwner);
-  return steps.flatMap((step, index): IntakeStep[] => {
-    if (!isOwner(step)) return [step];
-    return index === first ? [{ name: "ownerUnknown", mode: "read" }] : [];
-  });
+  // Null is no paper path either: the result of an account whose home is gone keeps the account's steps (BR-31, spec PL-33).
+  return onPaper(block) ? paperSteps(block, viewer) : accountSteps(block, viewer);
 }
 
 /** From the target on both paths are the same. */

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
+import en from "@/i18n/messages/en.json";
 
 import { commandFailure, commandOutcome, runCommand } from "./intake-command";
 
@@ -17,6 +18,18 @@ describe("commandFailure", () => {
   it("leaves the session states to the session screens", () => {
     expect(commandFailure({ ok: false, kind: "signed-out" })).toEqual({ kind: "session" });
     expect(commandFailure({ ok: false, kind: "unavailable" })).toEqual({ kind: "session" });
+  });
+
+  it("commandFailure_everyCodeOfThePaperPath_hasItsText", () => {
+    const codes = ["OWNER_PATH_CLOSED", "LANDLORD_ALREADY_CHECKED", "LANDLORD_NOT_OF_RESULT", "LANDLORD_PHONE_DIFFERS", "LANDLORD_RECHECK_PENDING", "LANDLORD_EVIDENCE_LIMIT", "LANDLORD_CONTACT_NOT_ACCEPTED", "PAPER_CHECK_INCOMPLETE"];
+    const texts: Record<string, unknown> = en.InventoryIntake.errors;
+    for (const fields of [[], ["phone"]]) {
+      for (const code of codes) {
+        const failure = commandFailure(http(400, code, fields));
+        const key = "message" in failure ? failure.message?.key.replace("errors.", "") : undefined;
+        expect([code, typeof texts[key ?? ""]]).toEqual([code, "string"]);
+      }
+    }
   });
 
   it("leaves the page on a 404: the lead or the intake is gone for this user", () => {

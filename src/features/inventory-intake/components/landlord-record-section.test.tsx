@@ -60,12 +60,32 @@ describe("LandlordRecordSection (paper owner 7.2, P7-D5)", () => {
     renderStep(<LandlordRecordSection />, { block, viewer: MANAGER });
     await press(SHOW);
     await screen.findByText("Trần Thị Bình");
+    // These are the values of an acceptance, while the state on screen is that of newer evidence.
+    expect(screen.getByText("From the accepted evidence of this lead.")).toBeTruthy();
+    expect(screen.getByText("The state above is about other evidence.")).toBeTruthy();
     expect(facts()).toMatchObject({
       "Landlord's record": "Stopped",
       "To be checked again since": "20/12/2026 09:00",
       "Name waiting for a check": "Trần T. Bình",
       "Phone waiting for a check": "+84905000111",
     });
+  });
+
+  it("landlordRecordSection_managedOfTheStateOnScreen_namesNoOther", async () => {
+    vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "CHECKED", managed: { recordState: "ACTIVE" } }));
+    renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state: "CHECKED" } }, viewer: MANAGER });
+    await press(SHOW);
+    expect(await screen.findByText("From the accepted evidence of this lead.")).toBeTruthy();
+    expect(screen.queryByText("The state above is about other evidence.")).toBeNull();
+  });
+
+  it("landlordRecordSection_newStateOfTheSameVersion_hidesTheOldAnswer", async () => {
+    const { read } = renderStep(<LandlordRecordSection />, { block });
+    await press(SHOW);
+    await screen.findByText("Trần Thị Bình");
+    // A stop moves no version of the intake.
+    read({ block: { ...block, paperOwner: { state: "STOPPED" } } });
+    expect(screen.queryByText("Trần Thị Bình")).toBeNull();
   });
 
   it("landlordRecordSection_nothingKept_saysSo", async () => {

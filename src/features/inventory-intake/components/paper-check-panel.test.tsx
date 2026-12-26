@@ -169,14 +169,16 @@ describe("PaperCheckPanel: what the checker reads (paper owner 7.2)", () => {
       "Who sent us this property?",
     ]);
     expect(screen.getByText(`Say this in Vietnamese, from the call script that managers hold. Version ${SCRIPT_VERSION}.`)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open the lead for its phone" }).getAttribute("href")).toBe("/workspace/owner-leads/L1");
+    // In a new tab: leaving this page forgets the evidence and all that was typed.
+    const link = screen.getByRole("link", { name: "Open the lead for its phone (new tab)" });
+    expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual(["/workspace/owner-leads/L1", "_blank"]);
     expect(screen.getByText("Tell the landlord how to withdraw.")).toBeTruthy();
   });
 
   it("paperCheckPanel_obstacle_saysWhyAndHidesTheQuestions", async () => {
     for (const change of [{ stopped: true }, { storedPhoneNotAccepted: true }] as const) {
       const { unmount } = await open({ ...CONTEXT, ...change });
-      expect(screen.getByText(/Don't call\. Refuse it with "Out of scope"\./)).toBeTruthy();
+      expect(screen.getByText(/Don't call\. Refuse it with "Out of scope"/)).toBeTruthy();
       expect([screen.queryByRole("list", { name: "Ask the landlord:" }), button(ACCEPT)]).toEqual([null, null]);
       expect(button(REFUSE)).toBeTruthy();
       unmount();
@@ -185,7 +187,7 @@ describe("PaperCheckPanel: what the checker reads (paper owner 7.2)", () => {
 
   it("paperCheckPanel_otherScriptVersion_asksToReloadThePage", async () => {
     await open({ ...CONTEXT, questionVersion: "landlord-check-2027-03" });
-    expect(screen.getByText("The questions have changed. Load this page again before you call.")).toBeTruthy();
+    expect(screen.getByText("The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.")).toBeTruthy();
     expect(button(ACCEPT)).toBeNull();
   });
 });
@@ -284,10 +286,21 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
   it("paperCheckPanel_oneNumberForBoth_oneCallIsEnough", async () => {
     await open({ ...CONTEXT, sameAsLeadPhone: true });
     fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
-    expect(screen.getByText("The lead's phone is the number in the landlord's record, so one call serves both.")).toBeTruthy();
+    const oneCall = () => screen.queryByText("The lead's phone is the number in the landlord's record, so one call serves both.") !== null;
+    // Only while the lead's phone counts.
+    expect(oneCall()).toBe(false);
     type(field("Accept", "Who sent the lead"), "LANDLORD");
+    expect(oneCall()).toBe(true);
     fireEvent.click(box(TICKS.lead));
     expect(missing()).toBe("Still needed: the time, the name on the paper, what you heard.");
+  });
+
+  it("paperCheckPanel_nameTick_saysWhatAWrongStoredNameMeans", async () => {
+    await open();
+    const hint = document.getElementById(box(TICKS.name).getAttribute("aria-describedby") ?? "")?.textContent;
+    expect(hint).toBe(
+      "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it.",
+    );
   });
 
   it("paperCheckPanel_timeInTheFuture_isRefusedAtItsField", async () => {
@@ -357,10 +370,20 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
   });
 
   it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
-    for (const change of [{ proofId: "PR2" }, { landlordVersion: 3 }]) {
+    // A call about other evidence is not claimed for this one; a change of the record alone leaves the call.
+    const cases: [Partial<PaperCheckContext>, string[]][] = [
+      [{ proofId: "PR2" }, ["Said the flat is hers", "", ""]],
+      [{ landlordVersion: 3 }, ["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]],
+    ];
+    for (const [change, stays] of cases) {
       vi.mocked(getPaperCheckContext).mockReset();
       const { unmount } = await conflict({ ...CONTEXT, version: 5, ...change });
-      expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+      // With the method gone the call's fields go too, so it is chosen again to look at them.
+      if (stays[1] === "") {
+        expect(screen.getByRole<HTMLInputElement>("radio", { name: "By phone" }).checked).toBe(false);
+        fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+      }
+      expect(kept()).toEqual(stays);
       expect([TICKS.lead, TICKS.record, TICKS.name].map((name) => box(name).checked)).toEqual([false, false, false]);
       expect(button(ACCEPT)?.disabled).toBe(true);
       unmount();
@@ -423,6 +446,17 @@ describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
     await waitFor(() => expect(calls.apply).toHaveBeenCalledWith(after));
     expect(vi.mocked(cancelPaperAcceptance).mock.calls).toEqual([["L1", { proofId: "PR1", expectedVersion: 4, landlordVersion: 2, basis: "Tied to the brother" }]]);
     expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.cancelled" }, "success");
+  });
+
+  it("paperCheckPanel_cancelRefusedForGood_isNotOfferedAgain", async () => {
+    // The evidence of a finished result, beside a new intake: the context can't tell, only the server's refusal does.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(refused(409, "INTAKE_STATE"));
+    const { calls } = await open({ ...CONTEXT, accepted: true, onCurrentIntake: false }, { block: { ...block, status: "DRAFT", paperOwner: { state: "NONE" } } });
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    await press("Cancel the acceptance");
+    expect(await screen.findByText("This evidence is accepted, and a result was completed with it, so it can't be cancelled.")).toBeTruthy();
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(calls.reload).toHaveBeenCalledTimes(1);
   });
 
   it("paperCheckPanel_acceptedEvidenceOfACompletedIntake_hasNoCancel", async () => {
