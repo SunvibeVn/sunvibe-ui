@@ -88,6 +88,16 @@ describe("previewView", () => {
   });
 
   it("reads an empty answer without failing", () => {
-    expect(previewView({})).toMatchObject({ units: [], terms: [], notCarried: [], warnings: [] });
+    expect(previewView({})).toMatchObject({ units: [], terms: [], notCarried: [], warnings: [], landlord: null });
+  });
+
+  it("previewView_paper_readsTheLandlordAndANullOwner", () => {
+    const landlord = { fullName: "Trần Thị Bình", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", state: "CHECKED" } as const;
+    const view = previewView({ ...preview, owner: null, landlord });
+    expect(view.landlord).toEqual({ name: "Trần Thị Bình", documentType: "landlord.documentType.SALE_CONTRACT", documentDate: "2019-05-20", checked: true });
+    expect(view.owner).toEqual({ masked: null, confirmed: false, checked: false });
+    expect(previewView({ ...preview, owner: null, landlord: {} }).landlord).toEqual({ name: null, documentType: null, documentDate: null, checked: false });
+    expect(previewView({ landlord: { documentType: "NEW_PAPER" as never } }).landlord?.documentType).toBeNull();
+    expect(previewView(preview).landlord).toBeNull();
   });
 });

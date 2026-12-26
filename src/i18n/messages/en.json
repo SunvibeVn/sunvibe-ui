@@ -2126,6 +2126,10 @@
       "ownerConfirmed": "Confirmed and checked",
       "ownerUnconfirmed": "Not confirmed",
       "account": "Account",
+      "landlord": "Landlord",
+      "paper": "Paper",
+      "document": "Document",
+      "documentDate": "Date on the document",
       "property": "Property",
       "code": "Code",
       "codeAtCompletion": "Set at completion",
@@ -2169,6 +2173,7 @@
     "restoration": {
       "title": "Restore the result",
       "intro": "The owner has confirmed again and the owner check is done.",
+      "introPaper": "The landlord's new evidence has been checked.",
       "submit": "Restore",
       "saving": "Restoring…"
     },

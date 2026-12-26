@@ -23,16 +23,28 @@ function SourceLine({ item }: { item: PreviewFieldSource }) {
 export function PreviewDetails({ view }: { view: PreviewView }) {
   const t = useTranslations("InventoryIntake");
   const none = t("preview.notRecorded");
+  const { landlord } = view;
   const type = labelOf(ASSET_TYPE_LABEL, view.property.assetType);
   const layout = labelOf(RENTAL_SCOPE_LABEL, view.property.layout);
 
   return (
     <div className="space-y-4">
       <dl className="grid gap-3 sm:grid-cols-2">
-        <Fact label={t("preview.owner")}>
-          {t(view.owner.confirmed && view.owner.checked ? "preview.ownerConfirmed" : "preview.ownerUnconfirmed")}
-        </Fact>
-        <Fact label={t("preview.account")}>{view.owner.masked ?? none}</Fact>
+        {landlord === null ? (
+          <>
+            <Fact label={t("preview.owner")}>
+              {t(view.owner.confirmed && view.owner.checked ? "preview.ownerConfirmed" : "preview.ownerUnconfirmed")}
+            </Fact>
+            <Fact label={t("preview.account")}>{view.owner.masked ?? none}</Fact>
+          </>
+        ) : (
+          <>
+            <Fact label={t("preview.landlord")}>{landlord.name ?? none}</Fact>
+            <Fact label={t("preview.paper")}>{t(landlord.checked ? "landlord.status.checked" : "landlord.status.waiting")}</Fact>
+            <Fact label={t("preview.document")}>{landlord.documentType === null ? none : t(landlord.documentType)}</Fact>
+            <Fact label={t("preview.documentDate")}>{landlord.documentDate === null ? none : formatDate(landlord.documentDate)}</Fact>
+          </>
+        )}
         <Fact label={t("preview.code")}>{view.property.code ?? t("preview.codeAtCompletion")}</Fact>
         <Fact label={t("preview.propertyTitle")}>{view.property.title ?? none}</Fact>
         <Fact label={t("preview.assetType")}>{type === null ? none : t(type)}</Fact>

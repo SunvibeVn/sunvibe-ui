@@ -17,6 +17,22 @@ const show = (value: IntakePreview) => render(inWorkspace(<PreviewDetails view={
 /** Label and value of each fact, from the first. */
 const facts = () => screen.getAllByRole("term").map((term) => [term.textContent, term.nextElementSibling?.textContent]);
 
+describe("PreviewDetails of a landlord's paper", () => {
+  it("previewDetails_paper_nameDocumentAndDate", () => {
+    const landlord = { fullName: "Trần Thị Bình", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", state: "CHECKED" } as const;
+    // The API sends no phone here (PU-7); one that came all the same is not shown.
+    const { container } = show({ ...preview, owner: null, landlord: { ...landlord, phone: "0905123456" } as never });
+    expect(facts().slice(0, 5)).toEqual([
+      ["Landlord", "Trần Thị Bình"],
+      ["Paper", "Paper checked"],
+      ["Document", "Sale contract"],
+      ["Date on the document", "20/05/2019"],
+      ["Code", "Set at completion"],
+    ]);
+    expect(container.textContent).not.toMatch(/0905|Account|Owner|verif/i);
+  });
+});
+
 describe("PreviewDetails of an account row", () => {
   it("previewDetails_account_wordsOfToday", () => {
     const { unmount } = show(preview);

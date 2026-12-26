@@ -8,10 +8,10 @@ import { formatDateTime } from "@/lib/format/vietnam-time";
 import {
   labelOf,
   MISSING_FOR_BROKERAGE_LABEL,
-  READINESS_REASON_LABEL,
   READINESS_STATE_LABEL,
   UNIT_REASON_LABEL,
 } from "../lib/labels";
+import { readinessReasonKey } from "../lib/paper-owner-text";
 import type { ReadinessState } from "../types";
 
 import { useIntake } from "./intake-context";
@@ -31,7 +31,7 @@ export function ResultPanel() {
   const { result, readiness } = block;
   // A result from an earlier row names only its property: the block keeps `result` for the current one.
   const propertyCode = result?.propertyCode ?? block.earlierResult?.propertyCode;
-  const reasons = (readiness?.reasons ?? []).flatMap((reason) => labelOf(READINESS_REASON_LABEL, reason) ?? []);
+  const reasons = (readiness?.reasons ?? []).flatMap((reason) => readinessReasonKey(reason, block) ?? []);
   const blocked = (readiness?.units ?? []).filter((unit) => unit.usable === false);
   const missing = (readiness?.missingForBrokerage ?? []).flatMap((item) => labelOf(MISSING_FOR_BROKERAGE_LABEL, item) ?? []);
 
