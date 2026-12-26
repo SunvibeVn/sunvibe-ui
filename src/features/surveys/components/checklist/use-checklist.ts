@@ -836,10 +836,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         return await flow.run<T>({
           group: null,
           run: async () => {
-            // As a save in `turn`: not after a refusal since the press, nor from a page that was left with nothing to send.
-            // On screen an empty `sendView` alone is no refusal: a submit empties it too, and a decision may follow.
+            // As a save in `turn`, except on screen without a refusal since the press: a submit empties `sendView` too, and
+            // a decision may follow it.
             const refused = accessOf(userId, checklistId).refusals !== refusals;
-            if (refused || (!live.current && sendView() === null)) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
+            if (sendView() === null && (refused || !live.current)) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
             const value = await send();
             return { value, end: endOf("error" in value ? value.error : null) };
           },

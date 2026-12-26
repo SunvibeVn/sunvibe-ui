@@ -2318,6 +2318,17 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["dimensions"]);
   });
 
+  it("pageOnScreen_aCallRefusedAndThenReadable_aCommandThatWaits_isStillSent", async () => {
+    await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await wait(5_000);
+    void page().submit();
+    await acted(() => void page().fail({ kind: "forbidden" }, "lead"));
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "submission"]);
+  });
+
   it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_aNoteAloneGoesToo", async () => {
     const { mountAnew } = await open();
     const key = { userId: A, leadId: KEY.leadId, form: "activity" } as const;
