@@ -218,6 +218,36 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     expect(within(region()).getByText(s.answers.resumed)).toBeTruthy();
   });
 
+  it("listingStopSection_rereadNotAskedFor_answerGoesAndAnOlderReadIsDropped: a re-read the section did not ask for takes the command's answer away, and the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops)
+      .mockResolvedValueOnce(ok(PAUSED))
+      .mockResolvedValueOnce(ok(PUBLISHED))
+      .mockResolvedValueOnce(ok(PUBLISHED))
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(ok(PAUSED));
+    vi.mocked(resumeListing).mockResolvedValueOnce(changed("PUBLISHED", 8));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(within(region()).getByRole("button", { name: s.actions.resume }));
+    expect(await within(region()).findByText(s.answers.resumed)).toBeTruthy();
+
+    rerenderWith(1);
+    expect(await within(region()).findByText(s.states.PUBLISHED)).toBeTruthy();
+    expect(within(region()).getByText(s.answers.resumed)).toBeTruthy();
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(s.answers.resumed)).toBeNull());
+
+    rerenderWith(3);
+    rerenderWith(4);
+    expect(await within(region()).findByText(/^Paused since/)).toBeTruthy();
+    older.resolve(ok(PUBLISHED));
+    await older.promise;
+    runPendingEffects();
+    expect(within(region()).getByText(/^Paused since/)).toBeTruthy();
+    expect(getListingStops).toHaveBeenCalledTimes(5);
+  });
+
   it("listingStopSection_resumeRefused_sentenceAndReread: a resume refused 409 LISTING_STATE_CONFLICT says so and the page reads again", async () => {
     vi.mocked(getListingStops).mockResolvedValueOnce(ok(PAUSED));
     vi.mocked(resumeListing).mockResolvedValueOnce(http(409, "LISTING_STATE_CONFLICT"));

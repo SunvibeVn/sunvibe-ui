@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingArchive, ListingStateChange } from "../types";
 
@@ -217,6 +218,37 @@ describe("ListingArchiveSection (listing-publish US-9 AC-2, AC-3, spec section 6
     rerenderWith({ refresh: 1 });
     await waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(2));
     expect(within(region()).getByText(a.answers.archived)).toBeTruthy();
+  });
+
+  it("listingArchiveSection_rereadNotAskedFor_sentenceGoesAndAnOlderReadIsDropped: a re-read the section did not ask for takes the refusal's sentence away, and the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(ok(BY_PERSON));
+    vi.mocked(archiveListing).mockResolvedValueOnce(http(409, "LISTING_ARCHIVED"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    expect(await within(region()).findByText(a.answers.archived)).toBeTruthy();
+
+    rerenderWith({ refresh: 1 });
+    await waitFor(() => expect(openButton().disabled).toBe(false));
+    expect(within(region()).getByText(a.answers.archived)).toBeTruthy();
+    rerenderWith({ refresh: 2 });
+    await waitFor(() => expect(within(region()).queryByText(a.answers.archived)).toBeNull());
+
+    rerenderWith({ refresh: 3 });
+    rerenderWith({ refresh: 4 });
+    expect(await within(region()).findByText(BY_PERSON.note as string)).toBeTruthy();
+    older.resolve(ok(UNARCHIVED));
+    await older.promise;
+    runPendingEffects();
+    expect(within(region()).getByText(BY_PERSON.note as string)).toBeTruthy();
+    expect(getListingArchive).toHaveBeenCalledTimes(5);
   });
 
   it("listingArchiveSection_concurrent_dialogStaysAndRereads: a 409 CONCURRENT_MODIFICATION keeps the dialog open with its values and the page reads again", async () => {

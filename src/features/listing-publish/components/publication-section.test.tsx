@@ -198,6 +198,21 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
     expect(putLiveButton()).toBeNull();
   });
 
+  it("publicationSection_olderRead_dropped: the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication).mockResolvedValueOnce(ok(WAITING)).mockReturnValueOnce(older.promise).mockResolvedValueOnce(ok(PUBLICATION));
+    const { rerenderWith } = renderSection();
+    expect(await within(region()).findByText(p.noLive)).toBeTruthy();
+
+    rerenderWith(1);
+    rerenderWith(2);
+    expect(await within(region()).findByText(/^Revision 2 is live since /)).toBeTruthy();
+    await act(async () => older.resolve(ok(WAITING)));
+    expect(within(region()).getByText(/^Revision 2 is live since /)).toBeTruthy();
+    expect(within(region()).queryByText(p.noLive)).toBeNull();
+    expect(getListingPublication).toHaveBeenCalledTimes(3);
+  });
+
   it("publicationSection_archived_sentenceOnlyNoButton: a read that answers ARCHIVED shows its one sentence and no other line or button", async () => {
     vi.mocked(getListingPublication).mockResolvedValueOnce(
       ok({ ...PUBLICATION, state: "ARCHIVED", live: null, approved: null, viewerMayPutLive: false, viewerMayCopy: false }),
