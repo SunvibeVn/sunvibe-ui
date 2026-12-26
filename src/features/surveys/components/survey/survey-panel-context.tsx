@@ -59,7 +59,8 @@ export type SurveyPanelController = {
   setBusy(source: SurveyCommandSource, busy: boolean): void;
   /**
    * After a 404 of the lead: drops what was typed for it, then back to the list with the "not found or no longer
-   * allowed" notice (C-37); keeps no lead id in the URL.
+   * allowed" notice (C-37); keeps no lead id in the URL. On a page that no longer shows the lead it only drops the text
+   * (SV-491).
    */
   leaveToList(): void;
 };
