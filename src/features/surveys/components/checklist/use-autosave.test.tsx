@@ -2167,6 +2167,65 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(conflictOf(3)).toBe(false);
   });
 
+  describe("the save of a page that was left is stored after the new page ended it (SV-451)", () => {
+    /** The save is out twice: from the page that was left, and once more from the new one. */
+    async function sentTwice() {
+      const opened = await open();
+      server.replies = ["hold", "hold"];
+      await typeNote("Two rooms");
+      await wait(5_000);
+      await opened.mountAnew();
+      expect(names()).toEqual(["dimensions", "dimensions"]);
+      return opened;
+    }
+
+    it("theRepeatWasRefused_theScreenReadsWhatIsStoredNow", async () => {
+      await sentTwice();
+      await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
+      expect([kept(), page().view.groups?.dimensions?.version]).toEqual([null, 1]);
+      const reads = server.reads;
+      await server.sent[0].end();
+      expect([storedNote(), server.reads]).toEqual(["Two rooms", reads + 1]);
+      expect(page().view.groups?.dimensions?.version).toBe(2);
+      expect(conflictOf(3)).toBe(false);
+    });
+
+    it("theRepeatWasRefused_whatWasTypedSince_staysForThePersonToCompare", async () => {
+      await sentTwice();
+      await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
+      await typeNote("Three rooms");
+      await server.sent[0].end();
+      expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+      expect(conflictOf(3)).toBe(true);
+    });
+
+    it("theChecklistIsRefusedMeanwhile_nothingIsRead", async () => {
+      await sentTwice();
+      await server.sent[1].end(refusal("content.spaces.0.layoutNote"));
+      server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+      await readNow();
+      const reads = server.reads;
+      await server.sent[0].end();
+      expect(server.reads).toBe(reads);
+    });
+
+    it("theRepeatWasAnswered_nothingIsReadOnceMore", async () => {
+      await sentTwice();
+      await server.sent[1].end();
+      const reads = server.reads;
+      await server.sent[0].end();
+      expect([server.reads, page().view.groups?.dimensions?.version]).toEqual([reads, 2]);
+    });
+
+    it("theLeadIsGoneMeanwhile_nothingIsRead", async () => {
+      await sentTwice();
+      await server.sent[1].end({ status: 404 });
+      const reads = server.reads;
+      await server.sent[0].end();
+      expect([server.reads, router.replace.mock.calls.length]).toEqual([reads, 1]);
+    });
+  });
+
   it("pageMountedAnew_theOldRunIsRefused_anEditLikeTheOldPagesText_stays", async () => {
     server.view = storedWith((content) => void Object.assign(content.dimensions.spaces?.[0] ?? {}, { layoutNote: "Old" }));
     const { mountAnew } = await open();
