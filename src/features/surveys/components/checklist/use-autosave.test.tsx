@@ -2295,7 +2295,7 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await wait(5_000);
     const old = page();
     const ended = vi.fn();
-    const give = { submit: () => old.submit(), takeOver: () => old.takeOver(TAKEOVER), decide: () => old.decide({ expectedVersion: 1, decision: "PASSED" } as Parameters<typeof old.decide>[0]) };
+    const give = { submit: () => old.submit(), takeOver: () => old.takeOver(TAKEOVER), decide: () => old.decide({ expectedVersion: 1, outcome: "PASSED", rejectedEvidence: [] }) };
     void give[command]().then(ended);
     server.readReply = { status, body: { code: "X" } };
     await mountAnew();
