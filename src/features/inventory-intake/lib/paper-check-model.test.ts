@@ -98,6 +98,9 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     // An accepted record keeps its name, a new one takes the typed name; where they are equal the context does not tell.
     expect([names("Bình", "T. Bình", "T. Bình"), names("Bình", "T. Bình", "Bình"), names("Bình", "Bình", "Bình")]).toEqual(["known", "new", "unclear"]);
     expect(wrongNameHint(OPEN)).toBe("unclear");
+    // The reason that fits is not offered to a checker whose refusal is used up.
+    const newName = { ...OPEN, typedName: "Bình", storedName: "T. Bình", nameAfterCheck: "Bình", nameDiffers: true };
+    expect(wrongNameHint({ ...newName, countingRefusalUsed: true })).toBe("newForAnother");
   });
 
   it("signalRows_elevenInOrder_absentIsZero", () => {

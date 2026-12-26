@@ -16,7 +16,7 @@ export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal:
 /**
  * The entries beside a new read. A note stays while a form can still send it. Beside other evidence the rest goes, because the call was about the
  * old one; beside a changed record the ticks go. When the acceptance is no longer possible its note is offered for the
- * refusal the page then asks for, and that copy goes again with the obstacle if nobody changed it.
+ * refusal the page then asks for, and that copy goes again with the obstacle or the evidence if nobody changed it.
  */
 export function entriesAfterRead(entries: CheckEntries, context: PaperCheckContext): CheckEntries {
   const { proofId, landlordVersion } = context;
@@ -34,6 +34,6 @@ export function entriesAfterRead(entries: CheckEntries, context: PaperCheckConte
     acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
   }
   if (sameEvidence && before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
-  else if (!before.acceptable && about.acceptable && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
+  else if (!before.acceptable && (about.acceptable || !sameEvidence) && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
   return { acceptance, refusal, about };
 }

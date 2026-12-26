@@ -331,6 +331,10 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
         'Right person, but this name is wrong? Refuse the evidence with "The paper does not match".',
       ],
       [
+        { typedName: "Trần T. Bình", storedName: "Bình", nameDiffers: true, nameAfterCheck: "Trần T. Bình", countingRefusalUsed: true },
+        "Right person, but this name is wrong? Record nothing, and leave the refusal to another checker.",
+      ],
+      [
         { typedName: "Trần T. Bình", storedName: "Trần T. Bình", nameDiffers: false, nameAfterCheck: "Trần T. Bình" },
         "Right person, but this name is wrong? If the landlord had evidence accepted before, record nothing: the evidence waits until a manager has corrected the name. For a new landlord, refuse it.",
       ],

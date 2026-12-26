@@ -50,6 +50,8 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     // What was heard about the old evidence is no reason to refuse the new one.
     const noNote = typed({ refusal: { ...refusal, basis: "" } });
     expect(entriesAfterRead(noNote, { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
+    // Nor when it was offered for the old one before.
+    expect(entriesAfterRead(entriesAfterRead(noNote, OBSTACLE), { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
   });
 
   it("entriesAfterRead_acceptedByAColleague_keepsNothing", () => {

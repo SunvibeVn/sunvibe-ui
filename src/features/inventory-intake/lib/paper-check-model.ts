@@ -74,9 +74,10 @@ export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptP
  * a manager corrects it; a new one takes the name that was typed, so the Sale records it again (BR-23). Where both names are
  * the same the context does not tell which record it is.
  */
-export function wrongNameHint(context: PaperCheckContext): "known" | "new" | "unclear" {
+export function wrongNameHint(context: PaperCheckContext): "known" | "new" | "newForAnother" | "unclear" {
   if (context.nameDiffers !== true) return "unclear";
-  return context.nameAfterCheck === context.storedName ? "known" : "new";
+  if (context.nameAfterCheck === context.storedName) return "known";
+  return context.countingRefusalUsed === true ? "newForAnother" : "new";
 }
 
 const SIGNALS: readonly (keyof PaperCheckSignals)[] = [
