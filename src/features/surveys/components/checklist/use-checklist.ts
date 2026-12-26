@@ -75,7 +75,15 @@ import { useSurveyCalls } from "../survey/survey-calls-context";
 import type { ChecklistPageMessage, CommandOutcome } from "./checklist-context";
 
 /** A page of a checklist that is on screen in this tab. One that was left goes on with its saves, but is not here. */
-type OpenPage = { page: object; checklistId: string; userId: string; view(): ChecklistView | null; take(answer: ChecklistView, notKept: NotKeptEdits): void };
+type OpenPage = {
+  page: object;
+  checklistId: string;
+  userId: string;
+  view(): ChecklistView | null;
+  take(answer: ChecklistView, notKept: NotKeptEdits): void;
+  /** Another page of the checklist was refused: this one reads again; `sends`: until then its own last read counts. */
+  readAgain(sends: boolean): void;
+};
 const openPages = new Set<OpenPage>();
 const pagesOf = (checklistId: string, userId: string | null) =>
   [...openPages].filter((page) => page.checklistId === checklistId && page.userId === userId);
@@ -87,6 +95,23 @@ const withoutTexts = (named: NotKeptEdits): NotKeptEdits =>
       .map(([group, edits]) => [group, edits.filter(({ relay }) => relay === undefined)] as const)
       .filter(([, edits]) => edits.length > 0),
   );
+
+/**
+ * What the server said of the access to a checklist, for every page of it in this tab, by user and checklist. A page that
+ * was left goes on with its saves and its reads, and another page may know better by now (SV-158, SV-451).
+ */
+type Access = {
+  /** How often the checklist was refused: what a page that was left read before that lets it send nothing more. */
+  refusals: number;
+  /** The newest read that succeeded: a refusal of an older one drops nothing. */
+  answered: number;
+};
+const accesses = new Map<string, Access>();
+const accessOf = (userId: string | null, checklistId: string): Access => accesses.get(`${userId}:${checklistId}`) ?? { refusals: 0, answered: 0 };
+const noteAccess = (userId: string | null, checklistId: string, change: Partial<Access>): void =>
+  void accesses.set(`${userId}:${checklistId}`, { ...accessOf(userId, checklistId), ...change });
+/** The reads of all pages, in the order they were sent. */
+let readsSent = 0;
 
 /** What a read answered: the checklist, or null with the result that says why not. */
 type ReadResult = { view: ChecklistView | null; result: Awaited<ReturnType<typeof getChecklist>> | null };
@@ -226,9 +251,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   /**
    * The newest view for sends, and whose it is. It moves with the view on screen, but hiding the route leaves it: what
    * was typed goes when the page is left, and its answer moves this on, so the next save has the right version. A 403,
-   * a page that is gone and a submit empty it; the next good read fills it again (survey-checklist AS-D13).
+   * a page that is gone and a submit empty it; the next good read fills it again (survey-checklist AS-D13). `refusals`:
+   * the count when it was set; it no longer holds once another page of the checklist was refused.
    */
-  const sendsRef = useRef<{ userId: string; view: ChecklistView } | null>(null);
+  const sendsRef = useRef<{ userId: string; view: ChecklistView; refusals: number } | null>(null);
   const [answers, setAnswers] = useState<Partial<Record<ChecklistGroupPath, number>>>({});
   const [readEnds, setReadEnds] = useState(0);
   /** The tries of the kept save, by its id. */
@@ -249,6 +275,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    */
   const settled = useRef(0);
   const live = useRef(false);
+  /** This page among the open ones of the checklist. */
+  const [thisPage] = useState(() => ({}));
   /** Closed while Next keeps the route hidden: a late answer never puts the checklist back (W16-32). */
   const [gate] = useState(createAnswerGate);
   /** Set by a 403 until a successful read says what the viewer may do (spec 6.3). */
@@ -260,6 +288,16 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   /** `read` itself, for a read that asks for another one (SV-004: newer in some versions, older in others). */
   const rereadRef = useRef<() => void>(() => undefined);
 
+  const sendView = useCallback(() => {
+    const sends = sendsRef.current;
+    return sends?.userId === userId && sends.refusals === accessOf(userId, checklistId).refusals ? sends.view : null;
+  }, [userId, checklistId]);
+  /** The server refused the checklist: the pages of it that were left send nothing more. */
+  const refuseLeftPages = useCallback(
+    () => noteAccess(userId, checklistId, { refusals: accessOf(userId, checklistId).refusals + 1 }),
+    [userId, checklistId],
+  );
+
   /** Applies a view event (`viewEvent`): the read, a save or takeover answer, a 403. True when the page reads again. */
   const dispatchView = useCallback(
     (event: ViewEvent): boolean => {
@@ -267,10 +305,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const next = viewEvent({ view: viewRef.current, locked: lockedRef.current }, event);
       // A 403 locks editing even while the route is hidden; nothing is shown until it is shown again.
       lockedRef.current = next.state.locked;
-      const sends = sendsRef.current?.userId === userId ? sendsRef.current.view : null;
+      const sends = sendView();
+      // Of a page that was left the read that follows decides (`refusedOutOfSight`): this may be about a command alone.
+      if (live.current && (event.type === "forbidden" || event.type === "readForbidden")) refuseLeftPages();
       const nextSends = event.type === "answer" && sends === null ? null : viewEvent({ view: sends, locked: false }, event);
       const sendable = nextSends === null || next.state.locked ? null : nextSends.state.view;
-      sendsRef.current = sendable === null ? null : { userId, view: sendable };
+      sendsRef.current = sendable === null ? null : { userId, view: sendable, refusals: accessOf(userId, checklistId).refusals };
       if (!gate.open()) return false;
       const { view } = next.state;
       const changed = view !== viewRef.current;
@@ -282,10 +322,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       // A read older than an answer that came while the route was hidden is not what the next save stands on.
       return next.reload || (event.type === "read" && nextSends?.reload === true);
     },
-    [userId, gate],
+    [userId, checklistId, gate, sendView, refuseLeftPages],
   );
 
-  const sendView = useCallback(() => (sendsRef.current?.userId === userId ? sendsRef.current.view : null), [userId]);
   const leadIdRef = useRef(urlLeadId);
   /** What the drafts of this page are kept under: the checklist's own lead once it was read. */
   const pageKey = useCallback(() => {
@@ -393,6 +432,29 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   }, [userId, urlLeadId, checklistId, router, pageKey]);
 
   /**
+   * A read of a page that was left was refused: nothing of it reaches the screen, and nothing more is sent before a read
+   * succeeds. A page of the checklist that is on screen asks for itself, and its answer decides. Without one the server's
+   * word on what was typed holds as it does for a page on screen (SV-158). After a newer read that succeeded
+   * (`overtaken`) nothing typed is dropped; a 403 then stops this page only, a 404 the sends of every page that was left.
+   */
+  const refusedOutOfSight = useCallback(
+    (error: ChecklistUiError, overtaken: boolean) => {
+      if (userId === null || (error.kind !== "not-found" && error.kind !== "forbidden")) return;
+      sendsRef.current = null;
+      const onScreen = pagesOf(checklistId, userId).filter(({ page }) => page !== thisPage);
+      const sending = onScreen.map((page) => page.view() !== null);
+      if (!overtaken || error.kind === "not-found") refuseLeftPages();
+      onScreen.forEach((page, index) => page.readAgain(sending[index]));
+      if (onScreen.length > 0 || overtaken) return;
+      if (error.kind === "not-found") leave("lead");
+      if (error.kind !== "forbidden") return;
+      forgetRequalifications(tabDrafts, userId);
+      dispatchView({ type: "readForbidden" });
+    },
+    [userId, checklistId, thisPage, leave, dispatchView, refuseLeftPages],
+  );
+
+  /**
    * Reads the checklist onto the screen; answers what the server said, also when a newer read takes the screen. A refusal
    * counts even while a newer read is on its way, which may never be answered: after a 403 the newer one can still show
    * the checklist, after a 404 the page has left and no read on its way counts.
@@ -400,11 +462,15 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const readResult = useCallback((): Promise<ReadResult> => {
     if (userId === null) return Promise.resolve({ view: null, result: null });
     const mine = ++newest.current;
+    const sent = ++readsSent;
     return getChecklist(checklistId).then((result) => {
       const answer = { view: result.ok ? result.data : null, result };
       setReadEnds((count) => count + 1);
-      if (mine <= settled.current || !live.current) return answer;
       const error = toChecklistUiError(result);
+      const { answered } = accessOf(userId, checklistId);
+      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent) });
+      else if (!live.current) refusedOutOfSight(error, sent < answered);
+      if (mine <= settled.current || !live.current) return answer;
       if (error === null) settled.current = mine;
       if (mine !== newest.current && error?.kind !== "forbidden" && error?.kind !== "not-found") return answer;
       if (error === null && result.ok) {
@@ -431,7 +497,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       else if (step.kind !== "session" && viewRef.current === null) setLoaded({ userId, value: { state: "error", error: failure } });
       return answer;
     });
-  }, [userId, checklistId, dispatchView, leave, forgetKept]);
+  }, [userId, checklistId, dispatchView, leave, forgetKept, refusedOutOfSight]);
   const read = useCallback(async () => (await readResult()).view, [readResult]);
 
   useEffect(() => {
@@ -472,6 +538,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     gate.show();
     return () => {
       gate.hide();
+      // Before the effect that says so: a refusal in between is one of a page that was left.
+      live.current = false;
       newest.current += 1;
       settled.current = newest.current;
       viewRef.current = null;
@@ -519,14 +587,18 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   // The answer to a save of a page that was left moves the drafts, so this one takes it in the same step: the screen is
   // never older than the person's own draft (SV-465). It reads all the same.
-  const [thisPage] = useState(() => ({}));
   useEffect(() => {
     if (userId === null) return;
     const take: OpenPage["take"] = (answer, named) => {
       dispatchView({ type: "answer", view: answer });
       for (const [group, edits] of Object.entries(named)) addNotKept(group as ChecklistGroupPath, edits);
     };
-    const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take };
+    const readAgain = (sends: boolean) => {
+      const { refusals } = accessOf(userId, checklistId);
+      if (sends && sendsRef.current !== null) sendsRef.current = { ...sendsRef.current, refusals };
+      rereadRef.current();
+    };
+    const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take, readAgain };
     openPages.add(page);
     return () => void openPages.delete(page);
   }, [thisPage, checklistId, userId, sendView, dispatchView, addNotKept]);
@@ -625,17 +697,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         forgetKept(view);
         return { view };
       }
-      // A page that was left acts on no read by itself, but its save must not go once more when the access is lost.
-      const lost = live.current || result === null ? undefined : toChecklistUiError(result)?.kind;
-      if (lost === "not-found") {
-        leave("lead");
-        return { view };
-      }
-      if (lost === "forbidden") dispatchView({ type: "forbidden" });
       keepWaiting(save, result ?? refused, true);
       return null;
     },
-    [kept, forgetKept, leave, dispatchView, keepWaiting],
+    [kept, forgetKept, keepWaiting],
   );
 
   /**
