@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
@@ -18,7 +18,6 @@ import {
   acceptanceProblems,
   type AcceptanceValues,
   CHECK_NUMBERS,
-  EMPTY_ACCEPTANCE,
   leadPhoneCounts,
   leadPhoneServes,
   missingParts,
@@ -39,24 +38,24 @@ const choiceClass = "flex items-start gap-2 text-sm text-slate-800";
 const boxClass =
   "mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
 
+type PaperAcceptanceFormProps = {
+  context: PaperCheckContext;
+  values: AcceptanceValues;
+  onChange(change: Partial<AcceptanceValues>): void;
+  send: SendPaperCheck;
+};
+
 type FormState = CommandState & { problems: AcceptanceProblems };
 
 const INITIAL: FormState = { ...COMMAND_IDLE, problems: {} };
 
 /**
- * What the checker states before the evidence is accepted (BR-26, 4.4). The button stays off until every part is given. When a
- * changed record comes on screen the ticks go, and beside other evidence the whole call: only the note stays (P7-D10).
+ * What the checker states before the evidence is accepted (BR-26, 4.4). The button stays off until every part is given. The
+ * panel holds the values, because a read may take this form away and bring it back (P7-D10).
  */
-export function PaperAcceptanceForm({ context, send }: { context: PaperCheckContext; send: SendPaperCheck }) {
+export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAcceptanceFormProps) {
   const t = useTranslations("InventoryIntake");
   const { leadId, busy } = useIntake();
-  const [values, setValues] = useState<AcceptanceValues>(EMPTY_ACCEPTANCE);
-  const { proofId, landlordVersion } = context;
-  const [stated, setStated] = useState({ proofId, landlordVersion });
-  if (stated.proofId !== proofId || stated.landlordVersion !== landlordVersion) {
-    setStated({ proofId, landlordVersion });
-    setValues((prev) => (stated.proofId === proofId ? { ...prev, numbers: [], nameMatchesPaper: false } : { ...EMPTY_ACCEPTANCE, basis: prev.basis }));
-  }
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
   const missing = missingParts(values, context);
@@ -71,19 +70,16 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
   useIntakeLock("paperAcceptance", pending);
   const formRef = useErrorFocus(state);
 
-  const patch = (change: Partial<AcceptanceValues>) => setValues((prev) => ({ ...prev, ...change }));
   const tick = (name: CheckNumber) =>
-    setValues((prev) => ({
-      ...prev,
-      numbers: prev.numbers.includes(name) ? prev.numbers.filter((item) => item !== name) : [...prev.numbers, name],
-    }));
+    onChange({ numbers: values.numbers.includes(name) ? values.numbers.filter((item) => item !== name) : [...values.numbers, name] });
 
   const refused = (field: string) => state.fields.includes(field);
   const timeError =
     state.problems.contactedAt !== undefined
       ? t(`paperCheck.accept.problems.${state.problems.contactedAt}`)
       : refused("contactedAt")
-        ? t("paperCheck.accept.problems.invalid")
+        ? // The server found a time it could read, but not one that a check can have: its clock is behind this computer's.
+          t(state.message?.key === "errors.check-incomplete" ? "paperCheck.accept.problems.future" : "paperCheck.accept.problems.invalid")
         : undefined;
   const basisError =
     state.problems.basis !== undefined ? t(`text.${state.problems.basis}`) : refused("basis") ? t("paperCheck.accept.problems.basis") : undefined;
@@ -103,7 +99,12 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
       {message !== null && <IntakeMessage value={message} />}
       <fieldset disabled={pending} className="min-w-0 max-w-xl space-y-3">
         <fieldset className="space-y-1.5">
-          <legend className="text-small font-medium text-ink">{t("paperCheck.accept.method")}</legend>
+          <legend className="text-small font-medium text-ink">
+            {t("paperCheck.accept.method")}
+            <span aria-hidden="true" className="ml-0.5 text-error">
+              *
+            </span>
+          </legend>
           {METHODS.map((method) => (
             <label key={method} className={choiceClass}>
               <input
@@ -111,7 +112,7 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
                 name={id("method")}
                 className={boxClass}
                 checked={values.method === method}
-                onChange={() => patch({ method })}
+                onChange={() => onChange({ method })}
               />
               <span className="min-w-0 break-words">{t(`paperCheck.accept.${method}`)}</span>
             </label>
@@ -133,7 +134,7 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
             invalid={timeError !== undefined}
             aria-required
             aria-describedby={describedBy(id("contactedAt"), timeError, shownTime !== "")}
-            onChange={(event) => patch({ contactedAt: event.target.value })}
+            onChange={(event) => onChange({ contactedAt: event.target.value })}
           />
         </FormField>
         <FormField id={id("leadSentBy")} label={t("paperCheck.accept.leadSentBy")} required>
@@ -142,7 +143,7 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
             id={id("leadSentBy")}
             value={values.leadSentBy}
             aria-required
-            onChange={(event) => patch({ leadSentBy: event.target.value as AcceptanceValues["leadSentBy"] })}
+            onChange={(event) => onChange({ leadSentBy: event.target.value as AcceptanceValues["leadSentBy"] })}
           >
             <option value="">{t("paperCheck.accept.senderPlaceholder")}</option>
             {SENDERS.map((sender) => (
@@ -154,7 +155,12 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
         </FormField>
         {values.method === "CALL" && (
           <fieldset aria-describedby={refused("numbersUsed") ? id("numbers-error") : undefined} className="space-y-1.5">
-            <legend className="text-small font-medium text-ink">{t("paperCheck.accept.numbers")}</legend>
+            <legend className="text-small font-medium text-ink">
+              {t("paperCheck.accept.numbers")}
+              <span aria-hidden="true" className="ml-0.5 text-error">
+                *
+              </span>
+            </legend>
             {context.sameAsLeadPhone === true && leadCounts && (
               <p className="text-xs text-slate-500">{t("paperCheck.accept.sameNumber")}</p>
             )}
@@ -197,9 +203,14 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
               checked={values.nameMatchesPaper}
               aria-invalid={refused("nameMatchesPaper") || undefined}
               aria-describedby={refused("nameMatchesPaper") ? `${id("name-error")} ${id("name-hint")}` : id("name-hint")}
-              onChange={(event) => patch({ nameMatchesPaper: event.target.checked })}
+              onChange={(event) => onChange({ nameMatchesPaper: event.target.checked })}
             />
-            <span className="min-w-0 break-words">{t("paperCheck.accept.name", { name: context.nameAfterCheck ?? "" })}</span>
+            <span className="min-w-0 break-words">
+              {t("paperCheck.accept.name", { name: context.nameAfterCheck ?? "" })}
+            </span>
+            <span aria-hidden="true" className="ml-0.5 text-error">
+              *
+            </span>
           </label>
           {refused("nameMatchesPaper") && (
             <p id={id("name-error")} className="text-small text-error">
@@ -215,20 +226,20 @@ export function PaperAcceptanceForm({ context, send }: { context: PaperCheckCont
             id={id("basis")}
             rows={3}
             autoComplete="off"
+            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={values.basis}
             invalid={basisError !== undefined}
             aria-required
             aria-describedby={describedBy(id("basis"), basisError, true)}
-            onChange={(event) => patch({ basis: event.target.value })}
+            onChange={(event) => onChange({ basis: event.target.value })}
           />
         </FormField>
       </fieldset>
-      {missing.length > 0 && (
-        <p id={id("missing")} className="text-sm text-slate-600">
-          {t("paperCheck.accept.missing", { parts: missing.map((part) => t(`paperCheck.accept.parts.${part}`)).join(", ") })}
-        </p>
-      )}
+      {/* Always there: the button is off and takes no focus, so a screen reader hears here what is still missing. */}
+      <p id={id("missing")} role="status" className="text-sm text-slate-600">
+        {missing.length > 0 && t("paperCheck.accept.missing", { parts: missing.map((part) => t(`paperCheck.accept.parts.${part}`)).join(", ") })}
+      </p>
       <Button
         type="submit"
         pending={pending}

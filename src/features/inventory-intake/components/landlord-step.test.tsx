@@ -9,7 +9,7 @@ vi.mock("../services/landlord-api", () => ({ putLandlordEvidence: vi.fn(), getLa
 
 import { getLandlord, putLandlordEvidence } from "../services/landlord-api";
 
-import { answered, press, refused, renderStep, type } from "./intake-page.test-support";
+import { answered, KeptRoute, leaveOrReturn, press, refused, renderStep, type } from "./intake-page.test-support";
 import { LandlordStep } from "./landlord-step";
 
 const paper = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock => ({
@@ -120,6 +120,22 @@ describe("LandlordStep (paper owner PU-1, PU-2)", () => {
     await waitFor(() => expect(calls.reload).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Waiting for the check")).toBeTruthy();
     expect(phone().value).toBe("0905123456");
+  });
+
+  it("landlordStep_textClearedAfterAConflict_keepsTheForm", () => {
+    const { read } = renderStep(<LandlordStep mode="act" />, { block: paper("NONE") });
+    type(phone(), "0905123456");
+    read({ block: paper("CHECK_REQUIRED", { version: 9 }) });
+    type(phone(), "");
+    expect([has(SUBMIT), has(AGAIN)]).toEqual([true, false]);
+  });
+
+  it("landlordStep_leftInsideTheApp_forgetsWhatWasTyped", async () => {
+    renderStep(<KeptRoute><LandlordStep mode="act" /></KeptRoute>, { block: paper("NONE") });
+    fill();
+    await leaveOrReturn();
+    await leaveOrReturn();
+    expect([screen.getByLabelText<HTMLInputElement>(/^Landlord's name/).value, phone().value]).toEqual(["", ""]);
   });
 
   it("landlordStep_readMode_hasNoForm", () => {

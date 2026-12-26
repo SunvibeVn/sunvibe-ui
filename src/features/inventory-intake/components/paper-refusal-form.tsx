@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useId, useState } from "react";
+import { useActionState, useId } from "react";
 
 import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { REASON_MAX } from "../lib/intake-text";
 import type { SendPaperCheck } from "../lib/paper-check-flow";
 import {
-  EMPTY_REFUSAL,
   offeredReason,
   refusalBody,
   type RefusalProblems,
@@ -29,15 +28,21 @@ import { useErrorFocus } from "./use-error-focus";
 const SENDERS: readonly RefusalLeadSender[] = ["LANDLORD", "OTHER_NOT_STAFF", "STAFF", "NOT_ASKED"];
 const FIELDS = ["reason", "leadSentBy", "basis"];
 
+type PaperRefusalFormProps = {
+  context: PaperCheckContext;
+  values: RefusalValues;
+  onChange(change: Partial<RefusalValues>): void;
+  send: SendPaperCheck;
+};
+
 type FormState = CommandState & { problems: RefusalProblems };
 
 const INITIAL: FormState = { ...COMMAND_IDLE, problems: {} };
 
 /** A refusal with its reason (BR-28, 4.4). The Sale reads the reason and never the note. */
-export function PaperRefusalForm({ context, send }: { context: PaperCheckContext; send: SendPaperCheck }) {
+export function PaperRefusalForm({ context, values, onChange, send }: PaperRefusalFormProps) {
   const t = useTranslations("InventoryIntake");
   const { leadId, busy } = useIntake();
-  const [values, setValues] = useState<RefusalValues>(EMPTY_REFUSAL);
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
 
@@ -50,7 +55,6 @@ export function PaperRefusalForm({ context, send }: { context: PaperCheckContext
   useIntakeLock("paperRefusal", pending);
   const formRef = useErrorFocus(state);
 
-  const patch = (change: Partial<RefusalValues>) => setValues((prev) => ({ ...prev, ...change }));
   const refused = (field: string) => state.fields.includes(field);
   const required = t("paperCheck.accept.problems.required");
   const reasonError = state.problems.reason !== undefined ? required : refused("reason") ? t("paperCheck.refuse.reasonChanged") : undefined;
@@ -75,7 +79,7 @@ export function PaperRefusalForm({ context, send }: { context: PaperCheckContext
             invalid={reasonError !== undefined}
             aria-required
             aria-describedby={describedBy(id("reason"), reasonError, true)}
-            onChange={(event) => patch({ reason: event.target.value as RefusalValues["reason"] })}
+            onChange={(event) => onChange({ reason: event.target.value as RefusalValues["reason"] })}
           >
             <option value="">{t("paperCheck.refuse.reasonPlaceholder")}</option>
             {refusalReasons(context).map((reason) => (
@@ -93,7 +97,7 @@ export function PaperRefusalForm({ context, send }: { context: PaperCheckContext
             invalid={senderError !== undefined}
             aria-required
             aria-describedby={describedBy(id("leadSentBy"), senderError)}
-            onChange={(event) => patch({ leadSentBy: event.target.value as RefusalValues["leadSentBy"] })}
+            onChange={(event) => onChange({ leadSentBy: event.target.value as RefusalValues["leadSentBy"] })}
           >
             <option value="">{t("paperCheck.accept.senderPlaceholder")}</option>
             {SENDERS.map((sender) => (
@@ -108,12 +112,13 @@ export function PaperRefusalForm({ context, send }: { context: PaperCheckContext
             id={id("basis")}
             rows={3}
             autoComplete="off"
+            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={values.basis}
             invalid={basisError !== undefined}
             aria-required
             aria-describedby={describedBy(id("basis"), basisError, true)}
-            onChange={(event) => patch({ basis: event.target.value })}
+            onChange={(event) => onChange({ basis: event.target.value })}
           />
         </FormField>
       </fieldset>

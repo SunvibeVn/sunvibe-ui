@@ -9,7 +9,7 @@ vi.mock("../services/landlord-api", () => ({ getLandlord: vi.fn() }));
 
 import { getLandlord } from "../services/landlord-api";
 
-import { answered, hidePage, MANAGER, press, refused, renderStep } from "./intake-page.test-support";
+import { answered, hidePage, KeptRoute, leaveOrReturn, MANAGER, press, refused, renderStep } from "./intake-page.test-support";
 import { LandlordRecordSection } from "./landlord-record-section";
 
 const block: IntakeBlock = { status: "AWAITING_OWNER", version: 5, ownerPath: "PAPER", paperOwner: { state: "CHECK_REQUIRED" } };
@@ -86,6 +86,20 @@ describe("LandlordRecordSection (paper owner 7.2, P7-D5)", () => {
     // A stop moves no version of the intake.
     read({ block: { ...block, paperOwner: { state: "STOPPED" } } });
     expect(screen.queryByText("Trần Thị Bình")).toBeNull();
+    // Gone and not only covered: the first state again asks for a new look.
+    read({ block });
+    expect(screen.queryByText("Trần Thị Bình")).toBeNull();
+    expect(screen.getByRole("button", { name: SHOW })).toBeTruthy();
+  });
+
+  it("landlordRecordSection_leftInsideTheApp_isForgotten", async () => {
+    renderStep(<KeptRoute><LandlordRecordSection /></KeptRoute>, { block });
+    await press(SHOW);
+    await screen.findByText("Trần Thị Bình");
+    await leaveOrReturn();
+    await leaveOrReturn();
+    expect(screen.queryByText("Trần Thị Bình")).toBeNull();
+    expect(getLandlord).toHaveBeenCalledTimes(1);
   });
 
   it("landlordRecordSection_nothingKept_saysSo", async () => {

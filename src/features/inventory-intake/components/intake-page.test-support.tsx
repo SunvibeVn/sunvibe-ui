@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { type ReactNode, useCallback, useState } from "react";
+import { Activity, type ReactNode, useCallback, useState } from "react";
 import { type Mock, vi } from "vitest";
 
 import { type ApiResult, englishSessionTexts, RequireSession } from "@/features/auth/client";
@@ -160,6 +160,21 @@ export async function press(name: string | RegExp): Promise<void> {
 
 /** The person leaves for another site; the browser may keep the page for Back. */
 export const hidePage = (): void => void act(() => void window.dispatchEvent(new Event("pagehide")));
+
+/** The browser shows the page again that it kept for Back. */
+export const showPage = (): void => void act(() => void window.dispatchEvent(new Event("pageshow")));
+
+/** A route that Next keeps hidden after navigating inside the app; `leaveOrReturn` hides it and shows it again. */
+export function KeptRoute({ children }: { children: ReactNode }) {
+  const [hidden, setHidden] = useState(false);
+  return (
+    <>
+      <button onClick={() => setHidden((before) => !before)}>Leave or return</button>
+      <Activity mode={hidden ? "hidden" : "visible"}>{children}</Activity>
+    </>
+  );
+}
+export const leaveOrReturn = (): Promise<void> => press("Leave or return");
 
 /** The titles of the steps and panels, from top to bottom. */
 export const titles = (): (string | null)[] => screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);

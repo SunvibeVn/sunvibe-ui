@@ -54,6 +54,7 @@ export function PaperCancellationForm({ context, send }: { context: PaperCheckCo
             id={basisId}
             rows={3}
             autoComplete="off"
+            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={basis}
             invalid={error !== undefined}

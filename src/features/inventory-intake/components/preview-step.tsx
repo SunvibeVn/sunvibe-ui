@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useLayoutEffect, useState } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -15,6 +15,7 @@ import { useIntake, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { PreviewDetails } from "./preview-details";
 import { StepCard } from "./step-card";
+import { usePageHide } from "./use-page-hide";
 
 type CompletionState = CommandState & { completed: boolean };
 
@@ -33,11 +34,31 @@ export function PreviewStep() {
   const [read, setRead] = useState<PreviewRead | null>(null);
   const [readFailed, setReadFailed] = useState<Message | null>(null);
   const [guard] = useState(createCompletionGuard);
+  const onPaper = block.ownerPath === "PAPER";
+  /** The browser left the page and may keep it for Back: no answer is shown until it is back. */
+  const left = useRef(false);
+
+  // On paper the preview holds the landlord's name. An account's shows a masked address alone, and stays.
+  const forget = useCallback(() => {
+    if (!onPaper) return;
+    left.current = true;
+    setRead(null);
+  }, [onPaper]);
+  usePageHide(forget);
+  useEffect(() => {
+    const onShow = () => {
+      if (!left.current) return;
+      left.current = false;
+      setAttempt((count) => count + 1);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
 
   useEffect(() => {
     let dropped = false;
     void getIntakePreview(leadId).then((result) => {
-      if (dropped) return;
+      if (dropped || left.current) return;
       if (result.ok) {
         setRead({ version, attempt, preview: result.data });
         setReadFailed(null);

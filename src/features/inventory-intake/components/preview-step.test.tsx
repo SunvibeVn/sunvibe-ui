@@ -1,7 +1,8 @@
-import { configure, screen, waitFor } from "@testing-library/react";
+import { act, configure, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { IntakeBlock } from "../types";
+import * as intakeApi from "../services/intake-api";
+import type { IntakeBlock, IntakePreview } from "../types";
 
 // Only the network and the router are fakes: a refusal of the completion shows above the steps, on the page.
 vi.mock("next/navigation", async (importOriginal) => ({
@@ -10,7 +11,8 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 import { IntakePage } from "./intake-page";
-import { type FakeApi, fakeApi, json, press, renderSignedIn, serve, signOut, titles } from "./intake-page.test-support";
+import { answered, type FakeApi, fakeApi, hidePage, json, press, renderSignedIn, renderStep, serve, showPage, signOut, titles } from "./intake-page.test-support";
+import { PreviewStep } from "./preview-step";
 
 // The whole page takes seconds to draw on a busy machine.
 configure({ asyncUtilTimeout: 10_000 });
@@ -49,7 +51,53 @@ async function open(refusal: () => Response): Promise<FakeApi> {
 }
 const previews = (api: FakeApi) => api.sent.filter(({ path }) => path.endsWith("/preview")).length;
 
-afterEach(signOut);
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await signOut();
+});
+
+describe("The preview of a page that was left (plan Global Constraints)", () => {
+  const NAME = "Trần Thị Bình";
+  const onPaper = PREVIEW as IntakePreview;
+  const paperPreview = answered(onPaper);
+
+  it("previewStep_paperPageLeft_forgetsTheLandlordAndReadsAgainOnReturn", async () => {
+    const getPreview = vi.spyOn(intakeApi, "getIntakePreview").mockResolvedValue(paperPreview);
+    renderStep(<PreviewStep />, { block: READY });
+    expect(await screen.findByText(NAME)).toBeTruthy();
+    hidePage();
+    expect(screen.queryByText(NAME)).toBeNull();
+    await act(async () => undefined);
+    expect(getPreview).toHaveBeenCalledTimes(1);
+    showPage();
+    expect(await screen.findByText(NAME)).toBeTruthy();
+    expect(getPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it("previewStep_paperAnswerAfterLeaving_isDropped", async () => {
+    let answer: (result: typeof paperPreview) => void = () => undefined;
+    vi.spyOn(intakeApi, "getIntakePreview").mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    renderStep(<PreviewStep />, { block: READY });
+    hidePage();
+    await act(async () => answer(paperPreview));
+    expect(screen.queryByText(NAME)).toBeNull();
+  });
+
+  it("previewStep_accountPageLeft_staysAsToday", async () => {
+    const owner = { state: "CONFIRMED", check: "DONE", accountAddressMasked: "o***@example.com" } as const;
+    const getPreview = vi.spyOn(intakeApi, "getIntakePreview").mockResolvedValue(answered({ ...onPaper, owner, landlord: null }));
+    for (const ownerPath of ["ACCOUNT", null, undefined] as const) {
+      getPreview.mockClear();
+      const { unmount } = renderStep(<PreviewStep />, { block: { ...READY, ownerPath, paperOwner: null } });
+      expect(await screen.findByText("o***@example.com")).toBeTruthy();
+      hidePage();
+      showPage();
+      await act(async () => undefined);
+      expect([screen.queryByText("o***@example.com") !== null, getPreview.mock.calls.length]).toEqual([true, 1]);
+      unmount();
+    }
+  });
+});
 
 describe("The completion of a landlord's paper", { timeout: 60_000 }, () => {
   it("previewStep_paperProofRefused_sendsToAManagerOrShowsTheNewState", async () => {

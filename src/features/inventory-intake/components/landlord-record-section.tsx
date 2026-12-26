@@ -32,6 +32,8 @@ export function LandlordRecordSection() {
   // A stop or a change of the contact moves the state, and no version of the intake.
   const now = `${block.version}:${paperState(block)}`;
   const [shown, setShown] = useState<Shown | null>(null);
+  // Gone for good: the same state again may stand for a changed record.
+  if (shown !== null && shown.of !== now) setShown(null);
   const [problem, setProblem] = useState<Message | null>(null);
   const [reading, setReading] = useState(false);
   const hintId = useId();

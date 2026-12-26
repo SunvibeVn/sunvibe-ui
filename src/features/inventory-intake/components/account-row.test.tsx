@@ -35,6 +35,7 @@ afterEach(signOut);
 describe.each<[string, Partial<IntakeBlock>]>([
   ["without ownerPath", {}],
   ["with ownerPath ACCOUNT", { ownerPath: "ACCOUNT", paperOwner: null }],
+  ["with ownerPath null", { ownerPath: null, paperOwner: null }],
 ])("The intake page of an account row %s", { timeout: 60_000 }, (_name, path) => {
   const OPEN: IntakeBlock = {
     version: 3,

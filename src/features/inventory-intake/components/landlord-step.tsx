@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useLayoutEffect, useState } from "react";
+import { type Dispatch, type SetStateAction, useCallback, useLayoutEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,8 +17,6 @@ import { LandlordRecordSection } from "./landlord-record-section";
 import { Fact, StepCard } from "./step-card";
 import { usePageHide } from "./use-page-hide";
 
-const isTyped = (values: EvidenceValues): boolean => Object.values(values).some((value) => value !== "");
-
 /**
  * The landlord's paper: where it stands, what this lead recorded, and the form (paper-owner spec PU-1, PU-2). What is typed
  * lives here, in memory alone, so a read that moves the evidence to "waiting" does not take the text away.
@@ -27,13 +25,14 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
   const t = useTranslations("InventoryIntake");
   const { block, busy } = useIntake();
   const [values, setValues] = useState(EMPTY_EVIDENCE);
-  const [again, setAgain] = useState(false);
+  /** Opened by a press, or typed in: it stays open when the evidence moves to "waiting". */
+  const [opened, setOpened] = useState(false);
   /** The server closed the paper path: each further try would only count against the Sale's attempts. */
   const [closed, setClosed] = useState(false);
 
   const forget = useCallback(() => {
     setValues(EMPTY_EVIDENCE);
-    setAgain(false);
+    setOpened(false);
   }, []);
   usePageHide(forget);
   // Next keeps a route hidden (Activity) after navigating away: a name or a phone must not come back with Back.
@@ -43,7 +42,11 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
   const { label, detail, next } = paperStateText(block);
   const { documentType, documentDate } = block.paperOwner ?? {};
   const takes = mode === "act" && takesEvidence(block);
-  const open = state !== "CHECK_REQUIRED" || again || isTyped(values);
+  const open = state !== "CHECK_REQUIRED" || opened;
+  const change: Dispatch<SetStateAction<EvidenceValues>> = (next) => {
+    setValues(next);
+    setOpened(true);
+  };
 
   return (
     <StepCard title={t("landlord.title")}>
@@ -65,12 +68,12 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
       {(state !== "NONE" || block.result) && <LandlordRecordSection />}
       {takes && closed && <p className="text-sm text-slate-700">{t("landlord.form.closed")}</p>}
       {takes && !closed && !open && (
-        <Button variant="secondary" disabled={busy} onClick={() => setAgain(true)}>
+        <Button variant="secondary" disabled={busy} onClick={() => setOpened(true)}>
           {t("landlord.form.again")}
         </Button>
       )}
       {takes && !closed && open && (
-        <LandlordEvidenceForm values={values} onChange={setValues} onRecorded={forget} onClosed={() => setClosed(true)} focusOnOpen={again} />
+        <LandlordEvidenceForm values={values} onChange={change} onRecorded={forget} onClosed={() => setClosed(true)} focusOnOpen={opened} />
       )}
     </StepCard>
   );

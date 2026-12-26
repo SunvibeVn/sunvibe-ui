@@ -63,6 +63,12 @@ function nextAfterCheck(block: IntakeBlock): IntakeKey {
 
 /** Where the landlord's paper stands, and what brings the intake on from there. */
 export function paperStateText(block: IntakeBlock): PaperStateText {
+  const text = textOfState(block);
+  // Behind a closed gate the page offers no form and no restoration; a manager can still finish a recheck.
+  return block.gate?.ready === true || paperState(block) === "RECHECK_REQUIRED" ? text : { ...text, next: "landlord.next.gateClosed" };
+}
+
+function textOfState(block: IntakeBlock): PaperStateText {
   const state = paperState(block);
   const label = STATE_LABEL[state];
   if (state === "REFUSED") {

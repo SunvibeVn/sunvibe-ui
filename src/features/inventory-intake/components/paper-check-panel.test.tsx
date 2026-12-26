@@ -16,7 +16,7 @@ vi.mock("../services/landlord-api", () => ({
 
 import { acceptPaper, cancelPaperAcceptance, getPaperCheckContext, refusePaper } from "../services/landlord-api";
 
-import { answered, hidePage, press, refused, renderStep, type } from "./intake-page.test-support";
+import { answered, hidePage, KeptRoute, leaveOrReturn, press, refused, renderStep, type } from "./intake-page.test-support";
 import { PaperCheckPanel } from "./paper-check-panel";
 
 const CHECKER: IntakeViewer = { assignee: false, manager: true, checker: true };
@@ -67,6 +67,7 @@ const button = (name: string) => screen.queryByRole<HTMLButtonElement>("button",
 const form = (name: string) => within(screen.getByRole("form", { name }));
 const field = (formName: string, label: string) => form(formName).getByLabelText<HTMLInputElement>(new RegExp(`^${label}`));
 const missing = () => screen.queryByText(/^Still needed/)?.textContent;
+const kept = () => [field("Accept", "What you heard").value, field("Accept", "Time of the call").value, field("Accept", "Who sent the lead").value];
 
 async function open(context: PaperCheckContext = CONTEXT, change: { block?: IntakeBlock; viewer?: IntakeViewer } = {}) {
   vi.mocked(getPaperCheckContext).mockResolvedValue(answered(context));
@@ -122,11 +123,32 @@ describe("PaperCheckPanel: who and when (paper owner 5.2, P7-D5, P7-D6)", () => 
     expect(screen.queryByRole("form")).toBeNull();
   });
 
+  it("paperCheckPanel_rightLost_takesTheEvidenceAway", async () => {
+    for (const code of ["OWNER_CHECK_NOT_ALLOWED", "FORBIDDEN"]) {
+      const { unmount } = await open();
+      vi.mocked(getPaperCheckContext).mockResolvedValue(refused(403, code));
+      await press("Read the evidence again");
+      await screen.findByRole("alert");
+      expect([code, document.body.textContent?.includes("Bình"), screen.queryByRole("form")]).toEqual([code, false, null]);
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_failedReadAgain_keepsTheEvidence", async () => {
+    await open();
+    vi.mocked(getPaperCheckContext).mockResolvedValue({ ok: false, kind: "network" });
+    await press("Read the evidence again");
+    expect((await screen.findByRole("alert")).textContent).toContain("Something went wrong");
+    expect(document.body.textContent).toContain("Bình");
+  });
+
   it("paperCheckPanel_nothingToCheck_saysSo", async () => {
     vi.mocked(getPaperCheckContext).mockResolvedValue(refused(409, "INTAKE_STATE"));
     renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    const region = screen.queryByRole("status");
     await press(READ);
-    expect(await screen.findByText("There is no evidence to check on this lead.")).toBeTruthy();
+    // Said by the region that was there before: a screen reader hears only what changes in it.
+    expect((await screen.findByText("There is no evidence to check on this lead.")).textContent).toBe(region?.textContent);
     expect([screen.queryByRole("alert"), screen.queryByRole("form")]).toEqual([null, null]);
   });
 });
@@ -202,7 +224,10 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
       expect(button(ACCEPT)?.disabled).toBe(missing() !== undefined);
     };
     expect(button(ACCEPT)?.disabled).toBe(true);
-    expect(document.getElementById(button(ACCEPT)?.getAttribute("aria-describedby") ?? "")?.textContent).toBe(missing());
+    const needed = document.getElementById(button(ACCEPT)?.getAttribute("aria-describedby") ?? "");
+    expect([needed?.textContent, needed?.getAttribute("role")]).toEqual([missing(), "status"]);
+    // Every part but the method's own fields is marked as needed.
+    for (const words of ["How you spoke", "The name on the paper is Trần T. Bình"]) expect(screen.getByText(words).parentElement?.textContent).toContain("*");
     step(() => fireEvent.click(screen.getByRole("radio", { name: "By phone" })));
     step(() => type(field("Accept", "Time of the call"), "2026-12-26T09:05"));
     step(() => type(field("Accept", "Who sent the lead"), "LANDLORD"));
@@ -316,6 +341,26 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
     expect(screen.getByRole<HTMLInputElement>("radio", { name: "By phone" }).checked).toBe(true);
   });
 
+  it("paperCheckPanel_timeRefusedByTheServer_saysWhy", async () => {
+    // The clock of this computer runs ahead of the server's; an unreadable time is another matter.
+    for (const [code, words] of [["PAPER_CHECK_INCOMPLETE", "The time can't be in the future."], ["VALIDATION_ERROR", "Enter a date and a time."]]) {
+      vi.mocked(acceptPaper).mockResolvedValue(refused(400, code, "contactedAt"));
+      const { unmount } = await open();
+      fillCall();
+      await press(ACCEPT);
+      expect(await screen.findByText(words)).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_notes_areNotSentToASpellChecker", async () => {
+    const { unmount } = await open();
+    expect([field("Accept", "What you heard"), field("Refuse", "What you found")].map((note) => note.getAttribute("spellcheck"))).toEqual(["false", "false"]);
+    unmount();
+    await open({ ...CONTEXT, accepted: true });
+    expect(field("Cancel the acceptance", "Why it was wrong").getAttribute("spellcheck")).toBe("false");
+  });
+
   it("paperCheckPanel_basisRefusedByTheServer_standsAtItsField", async () => {
     vi.mocked(acceptPaper).mockResolvedValue(refused(400, "VALIDATION_ERROR", "basis"));
     const { calls } = await open();
@@ -358,8 +403,6 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
     expect(view.calls.reload).toHaveBeenCalledTimes(1);
     return view;
   }
-  const kept = () => [field("Accept", "What you heard").value, field("Accept", "Time of the call").value, field("Accept", "Who sent the lead").value];
-
   it("paperCheckPanel_conflict_keepsTheTextAndTheTicksOfTheSameEvidence", async () => {
     await conflict({ ...CONTEXT, version: 5 });
     expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
@@ -367,6 +410,38 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
     await press(ACCEPT);
     await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
     expect(vi.mocked(acceptPaper).mock.calls[1][1].expectedVersion).toBe(5);
+  });
+
+  it("paperCheckPanel_obstacleAfterA409_keepsTheNote", async () => {
+    // The page now asks for a refusal: what was heard is offered there, and it comes back with the acceptance.
+    await conflict({ ...CONTEXT, version: 5, phoneDiffers: true });
+    expect(screen.queryByRole("form", { name: "Accept" })).toBeNull();
+    expect(field("Refuse", "What you found").value).toBe("Said the flat is hers");
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, version: 5 }));
+    await press("Read the evidence again");
+    await screen.findByRole("form", { name: "Accept" });
+    expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+    expect([TICKS.lead, TICKS.record, TICKS.name].map((name) => box(name).checked)).toEqual([true, true, true]);
+  });
+
+  it("paperCheckPanel_recordChangedBehindAnObstacle_dropsTheTicks", async () => {
+    await conflict({ ...CONTEXT, version: 5, landlordVersion: 3, recheckDue: true });
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, version: 5, landlordVersion: 3 }));
+    await press("Read the evidence again");
+    await screen.findByRole("form", { name: "Accept" });
+    expect(box(TICKS.name).checked).toBe(false);
+  });
+
+  it("paperCheckPanel_sameRefusalOfTheCommandAndTheRead_isSaidOnce", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    const { calls } = await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.check-not-allowed-paper", correlationId: "c-1" }));
+    // The page says it above the steps.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.body.textContent).not.toContain("Bình");
   });
 
   it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
@@ -493,6 +568,53 @@ describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () =
     await act(async () => answer(answered(CONTEXT)));
     expect(document.body.textContent).not.toContain("Bình");
     expect(button(READ)?.disabled).toBe(false);
+  });
+
+  it("paperCheckPanel_commandRefusedAfterLeaving_readsNothing", async () => {
+    const answers: [string, ApiResult<IntakeBlock>][] = [["conflict", refused(409, "CONCURRENT_MODIFICATION")], ["lost", { ok: false, kind: "network" }]];
+    const leave: [string, (unmount: () => void) => void][] = [["hidden", () => hidePage()], ["gone", (unmount) => unmount()]];
+    for (const [answerName, result] of answers) {
+      for (const [leaveName, go] of leave) {
+        vi.mocked(getPaperCheckContext).mockClear();
+        let answer: (result: ApiResult<IntakeBlock>) => void = () => undefined;
+        vi.mocked(acceptPaper).mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+        const { unmount } = await open();
+        fillCall();
+        await press(ACCEPT);
+        go(unmount);
+        await act(async () => answer(result));
+        // Nobody pressed "Read the evidence" again, and each look is logged.
+        const seen = [vi.mocked(getPaperCheckContext).mock.calls.length, document.body.textContent?.includes("Bình")];
+        expect([answerName, leaveName, ...seen]).toEqual([answerName, leaveName, 1, false]);
+        unmount();
+      }
+    }
+  });
+
+  it("paperCheckPanel_leftDuringTheReload_readsNothing", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    const { calls } = await open();
+    calls.reload.mockImplementation(async () => hidePage());
+    fillCall();
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.reload).toHaveBeenCalledTimes(1));
+    expect(getPaperCheckContext).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain("Bình");
+  });
+
+  it("paperCheckPanel_leftInsideTheApp_forgetsEverything", async () => {
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered(CONTEXT));
+    renderStep(<KeptRoute><PaperCheckPanel /></KeptRoute>, { block, viewer: CHECKER });
+    await press(READ);
+    await screen.findByRole("heading", { name: "The evidence" });
+    fillCall();
+    await leaveOrReturn();
+    await leaveOrReturn();
+    expect(document.body.textContent).not.toContain("Bình");
+    await press(READ);
+    await screen.findByRole("heading", { name: "The evidence" });
+    fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+    expect(kept()).toEqual(["", "", ""]);
   });
 
   it("paperCheckPanel_read_takesTheFocusToTheEvidence", async () => {

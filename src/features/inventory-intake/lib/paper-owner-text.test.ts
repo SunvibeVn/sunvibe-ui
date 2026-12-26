@@ -13,6 +13,7 @@ const say = (key: IntakeKey | null): string | null => (key === null ? null : t(k
 
 const paper = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock => ({
   status: "OWNER_CONFIRMED",
+  gate: { ready: true, reasons: [] },
   ownerPath: "PAPER",
   paperOwner: { state },
   ownerState: "NONE",
@@ -52,6 +53,17 @@ describe("paperStateText (US-11 AC-4, spec 5.3)", () => {
       ],
     ];
     for (const [block, label, next] of rows) expect(words(block)).toEqual([label, null, next]);
+  });
+
+  it("paperStateText_closedGate_promisesNothing", () => {
+    // The steps offer neither a form nor a restoration behind a closed gate.
+    const closed = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}) =>
+      words(paper(state, { status: "COMPLETED", gate: { ready: false }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] }, ...change }))[2];
+    for (const state of ["NONE", "CHECK_REQUIRED", "CHECKED", "REFUSED", "WITHDRAWN", "STOPPED", "PROPERTY_PAUSED", "CASE_ANSWERED"] as const) {
+      expect([state, closed(state)]).toEqual([state, "Nothing can be done here now, because the lead is not ready for inventory. The page shows why."]);
+    }
+    expect(closed("RECHECK_REQUIRED")).toBe("A manager has to finish that. There is nothing to record now.");
+    expect(words(paper("REFUSED", { gate: { ready: false }, paperOwner: { state: "REFUSED", refusalReason: "OTHER_PERSON" } }))[1]).toBe("This is not the right person.");
   });
 
   it("paperStateText_checked_saysWhatItMeansAndWhatComesNext", () => {
@@ -144,7 +156,9 @@ describe("the words that both paths have", () => {
   });
 
   it("paperTexts_neverSayVerified", () => {
-    const texts = JSON.stringify(en.InventoryIntake.landlord);
+    const { landlord, paperCheck, restoration, selection, errors } = en.InventoryIntake;
+    const codes = ["path-closed", "already-checked", "not-of-result", "phone-differs", "recheck-pending", "contact-not-accepted", "check-incomplete", "check-unanswered", "evidence-limit", "proof-required-paper", "proof-required-manager", "check-not-allowed-paper"] as const;
+    const texts = JSON.stringify([landlord, paperCheck, restoration.introPaper, selection.changeWarningPaper, codes.map((code) => errors[code])]);
     expect(texts).not.toMatch(/verif|sunvibe|legal owner/i);
   });
 });

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { contextAnswer, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { canAccept, canCancel, checkHints, readsPaperCheck } from "../lib/paper-check-model";
+import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
 
@@ -33,6 +34,9 @@ type Read = { context: PaperCheckContext | null; problem: Message | null; nothin
 
 const NOTHING_READ: Read = { context: null, problem: null, nothing: false };
 
+/** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
+const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden"]);
+
 /**
  * The evidence is read by a press alone, because each look is logged (P7-D5). It lives in memory, goes when the page is left,
  * and an answer that comes later is dropped. After a conflict it is read again and what was typed stays (PU-8).
@@ -41,6 +45,7 @@ function PaperCheckBody() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, reload, leave, notify, busy } = useIntake();
   const [read, setRead] = useState<Read>(NOTHING_READ);
+  const [entries, setEntries] = useState(NO_ENTRIES);
   const [reading, setReading] = useState(false);
   /** How often a press has brought evidence: the evidence takes the focus then, and not after a conflict. */
   const [looks, setLooks] = useState(0);
@@ -48,11 +53,15 @@ function PaperCheckBody() {
   const [keptProofId, setKeptProofId] = useState<string | null>(null);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
+  /** How often the page was left: a command that answers after that reads nothing, because nobody asked for that look. */
+  const left = useRef(0);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
   const forget = useCallback(() => {
     newest.current += 1;
+    left.current += 1;
     setRead(NOTHING_READ);
+    setEntries(NO_ENTRIES);
     setReading(false);
   }, []);
   usePageHide(forget);
@@ -68,6 +77,7 @@ function PaperCheckBody() {
     switch (answer.kind) {
       case "open":
         setRead({ context: answer.context, problem: null, nothing: false });
+        setEntries((prev) => entriesAfterRead(prev, answer.context));
         return true;
       case "nothing":
         setRead({ ...NOTHING_READ, nothing: true });
@@ -78,15 +88,15 @@ function PaperCheckBody() {
       case "session":
         return false;
       case "failed":
-        // Somebody who may not check keeps nothing on screen; after a failed read the text stays.
-        setRead((prev) => ({
-          context: answer.message.key === "errors.check-not-allowed-paper" ? null : prev.context,
-          problem: answer.message,
-          nothing: false,
-        }));
+        if (NO_RIGHT.has(answer.message.key)) {
+          forget();
+          setRead({ ...NOTHING_READ, problem: answer.message });
+        } else {
+          setRead((prev) => ({ context: prev.context, problem: answer.message, nothing: false }));
+        }
         return false;
     }
-  }, [leadId, leave]);
+  }, [leadId, leave, forget]);
 
   useEffect(() => {
     if (looks > 0) evidenceRef.current?.focus();
@@ -101,11 +111,12 @@ function PaperCheckBody() {
 
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
+    const visit = left.current;
     const step = await runPaperCheck({
       send: command,
       reload,
       reread: async () => {
-        await look();
+        if (visit === left.current) await look();
       },
     });
     if (step.kind === "done") {
@@ -115,7 +126,12 @@ function PaperCheckBody() {
       return COMMAND_IDLE;
     }
     if (step.kind === "leave") leave();
-    if (done === "paperCheck.cancelled" && step.kind === "message" && step.message.key === "errors.state") setKeptProofId(context?.proofId ?? null);
+    if (step.kind === "message") {
+      const { key } = step.message;
+      if (done === "paperCheck.cancelled" && key === "errors.state") setKeptProofId(context?.proofId ?? null);
+      // The page says it above the steps; the read after the command was refused for the same reason.
+      setRead((prev) => (prev.problem?.key === key ? { ...prev, problem: null } : prev));
+    }
     const { state, notice } = commandOutcome(step);
     if (notice !== null) notify(notice);
     return state;
@@ -127,17 +143,11 @@ function PaperCheckBody() {
       <Button variant="secondary" pending={reading} disabled={busy} onClick={() => void press()}>
         {t(context === null ? "paperCheck.read" : "paperCheck.readAgain")}
       </Button>
-      {reading && (
-        <span role="status" className="sr-only">
-          {t("paperCheck.reading")}
-        </span>
-      )}
+      {/* Always there, so that a screen reader hears what changes in it. */}
+      <p role="status" className={nothing && !reading ? "text-sm text-slate-700" : "sr-only"}>
+        {reading ? t("paperCheck.reading") : nothing ? t("paperCheck.nothing") : ""}
+      </p>
       {problem !== null && <IntakeMessage value={problem} />}
-      {nothing && (
-        <p role="status" className="text-sm text-slate-700">
-          {t("paperCheck.nothing")}
-        </p>
-      )}
       {context !== null && (
         <div className="space-y-4">
           <div ref={evidenceRef} tabIndex={-1} className="space-y-4 focus:outline-none">
@@ -147,13 +157,23 @@ function PaperCheckBody() {
           {canAccept(context) && (
             <>
               <PaperCheckScriptSection leadId={leadId} />
-              <PaperAcceptanceForm context={context} send={send} />
+              <PaperAcceptanceForm
+                context={context}
+                values={entries.acceptance}
+                onChange={(change) => setEntries((prev) => ({ ...prev, acceptance: { ...prev.acceptance, ...change } }))}
+                send={send}
+              />
             </>
           )}
           {context.accepted === true ? (
             canCancel(context, block, keptProofId) && <PaperCancellationForm context={context} send={send} />
           ) : (
-            <PaperRefusalForm context={context} send={send} />
+            <PaperRefusalForm
+              context={context}
+              values={entries.refusal}
+              onChange={(change) => setEntries((prev) => ({ ...prev, refusal: { ...prev.refusal, ...change } }))}
+              send={send}
+            />
           )}
         </div>
       )}

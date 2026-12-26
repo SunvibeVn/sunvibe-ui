@@ -12,7 +12,6 @@ export type IntakeOwnerState = NonNullable<IntakeBlock["ownerState"]>;
 export type IntakeOwnerCheck = NonNullable<IntakeBlock["ownerCheck"]>;
 export type IntakeCaseState = NonNullable<IntakeBlock["caseState"]>;
 /** Who says that the home is theirs: an account of the website, or a landlord who signs on paper only (BR-31). */
-export type OwnerPath = NonNullable<IntakeBlock["ownerPath"]>;
 export type PaperOwner = Schemas["IntakePaperOwner"];
 export type PaperOwnerState = NonNullable<PaperOwner["state"]>;
 export type PaperDocumentType = NonNullable<PaperOwner["documentType"]>;
@@ -67,7 +66,6 @@ export type LandlordEvidenceInput = Schemas["LandlordEvidenceRequest"];
 export type IntakeLandlord = Schemas["IntakeLandlord"];
 export type PaperCheckContext = Schemas["PaperCheckContext"];
 export type PaperCheckSignals = Schemas["PaperCheckSignals"];
-export type PaperCheckRefusal = Schemas["PaperCheckRefusal"];
 export type PaperCheckInput = Schemas["PaperCheckRequest"];
 export type CheckMethod = PaperCheckInput["method"];
 export type CheckNumber = NonNullable<PaperCheckInput["numbersUsed"]>[number];
