@@ -1,0 +1,84 @@
+import type { IntakeBlock, PaperCheckContext, PaperCheckSignals } from "../types";
+
+import type { IntakeViewer } from "./intake-viewer";
+import type { IntakeKey } from "./labels";
+import { SCRIPT_VERSION } from "./paper-check-form";
+
+// What a checker sees of evidence on paper (property-create paper owner 4.4, 5.2, 7.2). The server decides; the hints are
+// there so that nobody calls a landlord in vain (PL-29).
+
+/**
+ * On every row on paper, whatever its state: evidence of an earlier intake can still be refused and a dead acceptance
+ * cancelled (P7-D6). Whether this person had a part in the lead is known to the server alone.
+ */
+export function readsPaperCheck(block: Pick<IntakeBlock, "ownerPath">, viewer: IntakeViewer): boolean {
+  return block.ownerPath === "PAPER" && viewer.checker === true && !viewer.assignee;
+}
+
+export type CheckHint =
+  | "accepted"
+  | "acceptedForGood"
+  | "earlierIntake"
+  | "stopped"
+  | "storedPhone"
+  | "recheck"
+  | "gate"
+  | "authorization"
+  | "phoneChanged"
+  | "noAnswer"
+  | "scriptChanged"
+  | "refusalUsed";
+
+/** What keeps the evidence from being accepted now. A fact the server did not state counts as the closed one. */
+function obstacles(context: PaperCheckContext): CheckHint[] {
+  if (context.onCurrentIntake !== true) return ["earlierIntake"];
+  const stopped = context.stopped !== false;
+  const storedPhone = context.storedPhoneNotAccepted !== false;
+  const recheck = context.recheckDue !== false;
+  const { documentType } = context;
+  const found: Partial<Record<CheckHint, boolean>> = {
+    stopped,
+    // One reason to refuse is named: the first of these stands before the others.
+    storedPhone: storedPhone && !stopped,
+    recheck,
+    gate: context.gateReady !== true,
+    authorization: documentType !== "TITLE_CERTIFICATE" && documentType !== "SALE_CONTRACT",
+    phoneChanged: (context.phoneDiffers !== false || !context.storedPhone) && !stopped && !storedPhone && !recheck,
+    noAnswer: context.leadPhoneReason === "NO_ANSWER",
+    scriptChanged: context.questionVersion !== SCRIPT_VERSION,
+  };
+  return (Object.keys(found) as CheckHint[]).filter((hint) => found[hint] === true);
+}
+
+export function canAccept(context: PaperCheckContext): boolean {
+  return context.accepted === false && obstacles(context).length === 0;
+}
+
+/** Only while nothing was built with it: a completed intake keeps the evidence it was completed with (4.4, "Cancel"). */
+export function canCancel(context: PaperCheckContext, block: IntakeBlock): boolean {
+  return context.accepted === true && !(block.status === "COMPLETED" && context.onCurrentIntake !== false);
+}
+
+/** What a checker has to know before anything else, first things first. */
+export function checkHints(context: PaperCheckContext, block: IntakeBlock): CheckHint[] {
+  if (context.accepted === true) return [canCancel(context, block) ? "accepted" : "acceptedForGood"];
+  return context.countingRefusalUsed === true ? [...obstacles(context), "refusalUsed"] : obstacles(context);
+}
+
+const SIGNALS: readonly (keyof PaperCheckSignals)[] = [
+  "recordProofs",
+  "recordRefusals",
+  "recorderProofs",
+  "recorderRefusals",
+  "evidencesOnLead",
+  "numbersOnLead",
+  "staffPhonesRefusedOnLead",
+  "otherIntakesWithFileReference",
+  "otherOpenLeadsOfPhone",
+  "otherOwnersOnPhone",
+  "discardedRecordsWithPhone",
+];
+
+export function signalRows(context: Pick<PaperCheckContext, "signals">): { key: IntakeKey; value: number }[] {
+  return SIGNALS.map((name) => ({ key: `paperCheck.signals.${name}`, value: context.signals?.[name] ?? 0 }));
+}
