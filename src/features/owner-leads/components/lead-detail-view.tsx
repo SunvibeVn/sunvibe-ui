@@ -104,7 +104,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   const {
     history,
     open: openHistory,
-    forget: forgetHistory,
+    forget: forgetEntries,
     refresh: refreshHistory,
     loadOlder: loadOlderHistory,
     add: addToHistory,
@@ -117,6 +117,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     forget: forgetOlderChanges,
     loadOlder: loadOlderChanges,
   } = useOlderIntentChanges(userId, leadId, newestChanges);
+  /** Drops every page read for the lead: its History and its older requirement changes. */
+  const forgetHistory = useCallback(() => {
+    forgetEntries();
+    forgetOlderChanges();
+  }, [forgetEntries, forgetOlderChanges]);
 
   /**
    * Drops what was typed and can no longer be sent (SV-158). A 404: everything typed for this lead, the checklist edits
@@ -142,12 +147,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     setLoaded(null);
     setSurveyLoaded(null);
     forgetHistory();
-    forgetOlderChanges();
     forgetTyped({ kind: "not-found" });
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, router, forgetHistory, forgetOlderChanges, forgetTyped]);
+  }, [userId, router, forgetHistory, forgetTyped]);
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
@@ -161,11 +165,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
-      forgetOlderChanges();
       forgetTyped(error);
       setProblem({ userId, leadId, error });
     },
-    [userId, leadId, forgetHistory, forgetOlderChanges, forgetTyped],
+    [userId, leadId, forgetHistory, forgetTyped],
   );
 
   const load = useCallback((): Promise<boolean> => {
@@ -290,9 +293,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       setLoaded(null);
       setSurveyLoaded(null);
       forgetHistory();
-      forgetOlderChanges();
     },
-    [forgetHistory, forgetOlderChanges],
+    [forgetHistory],
   );
 
   const applySurveyResult = useCallback(
