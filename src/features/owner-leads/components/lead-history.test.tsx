@@ -48,8 +48,6 @@ const server = {
   callBack: undefined as string | undefined,
   /** The History, oldest first. */
   history: [] as LeadActivity[],
-  /** False: the API before sunvibe-server #167, with only the POST on the History path. */
-  pages: true,
   /** What the survey block holds besides its lead. */
   survey: {} as object,
   /** The reads in order: "lead", "newest" page of the History, or "older than <number>". */
@@ -167,8 +165,7 @@ async function answer(request: Request): Promise<Response> {
     if (request.method === "POST") {
       return saveNote(((await request.json()) as { note: string }).note, request.headers.get("Idempotency-Key"));
     }
-    if (server.pages) return historyPage(searchParams.get("cursor"));
-    return json(405, { code: "MALFORMED_REQUEST", message: "Request method 'GET' is not supported" });
+    return historyPage(searchParams.get("cursor"));
   }
   if (pathname.endsWith("/status-changes")) {
     const { toStatus, reason, nextActionAt } = (await request.json()) as { toStatus: LeadStatus; reason?: string; nextActionAt?: string };
@@ -182,7 +179,7 @@ async function answer(request: Request): Promise<Response> {
     server.reads.push("lead");
     await server.leadGate;
     if (server.lead !== 200) return json(server.lead, { code: "X" });
-    return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", closeReason: server.closeReason, activities: server.history, duplicateCandidates: [] });
+    return json(200, { ...summary(), requestCode: "SV-E2EA-AA2D", intent: "LONG_TERM_RENT", closeReason: server.closeReason, duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
@@ -239,7 +236,6 @@ beforeEach(() => {
     closeReason: null,
     callBack: undefined,
     history: entries(3),
-    pages: true,
     survey: {},
     reads: [],
     lead: 200,
@@ -265,15 +261,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// Pins of the page before the paged read: true with it too, and against a server that has no such read.
-describe.each([
-  ["the paged read", true],
-  ["no paged read", false],
-])("LeadHistory, the row of a survey command, a server with %s", { timeout: 40_000 }, (_name, pages) => {
-  beforeEach(() => {
-    server.pages = pages;
-  });
-
+describe("LeadHistory, the row of a survey command", { timeout: 40_000 }, () => {
   it("shows the row of a started checklist at once, without another read", async () => {
     server.survey = { checklistStart: { allowed: true, visitAppointmentId: APPOINTMENT, intakeDeclarationRequired: false } };
     await openLead();
@@ -310,59 +298,6 @@ describe.each([
   });
 });
 
-// Pins of the page as it was before the paged read: they stay true against a server that has no such read.
-describe("LeadHistory, a server without the paged read", { timeout: 40_000 }, () => {
-  beforeEach(() => {
-    server.pages = false;
-  });
-
-  it("shows every entry the lead carries, oldest first and numbered from 1", async () => {
-    server.history = entries(60);
-    await openLead();
-    await waitFor(() => expect(rows()).toHaveLength(60));
-    expect(rows()[0]).toEqual(["1", en.OwnerLeads.activity.SUBMITTED]);
-    expect(rows()[59]).toEqual(["60", "note 60"]);
-    expect(screen.queryByText("Show older entries")).toBeNull();
-  });
-
-  it("adds a saved note as the last row, without reading the lead again", async () => {
-    await openLead();
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    await typeEntry("called the owner");
-    expect(numbers()).toEqual(["1", "2", "3", "4"]);
-    await save();
-    await screen.findByText(H.saved);
-    expect(rows().at(-1)).toEqual(["4", "called the owner"]);
-    expect(server.reads.filter((read) => read === "lead")).toHaveLength(1);
-  });
-
-  it("shows the row of a status change after the reload it makes", async () => {
-    await openLead();
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    await typeEntry("");
-    fireEvent.change(screen.getByLabelText(H.statusLabel), { target: { value: "CONTACTED" } });
-    await save();
-    await screen.findByText(H.saved);
-    expect(rows().at(-1)).toEqual(["4", en.OwnerLeads.activity.STATUS_CHANGED]);
-    expect(server.reads.filter((read) => read === "lead")).toHaveLength(2);
-  });
-
-  it("says that a lead has no history yet", async () => {
-    server.history = [];
-    await openLead();
-    expect(await screen.findByText(H.empty)).toBeTruthy();
-    expect(rows()).toEqual([]);
-  });
-
-  it("offers no new entry on a closed lead", async () => {
-    server.status = "REJECTED";
-    await openLead();
-    await waitFor(() => expect(rows()).toHaveLength(3));
-    expect(screen.queryByLabelText(H.add)).toBeNull();
-    expect(card().querySelectorAll("thead th")).toHaveLength(5);
-  });
-});
-
 /** Entry `no`: the change that closed the lead by hand, without its reason, as the API gives it. */
 const closedByHand = (no: number, toStatus: LeadStatus): LeadActivity => ({
   ...entry(no),
@@ -372,14 +307,7 @@ const closedByHand = (no: number, toStatus: LeadStatus): LeadActivity => ({
   toStatus,
 });
 
-describe.each([
-  ["the paged read", true],
-  ["no paged read", false],
-])("LeadHistory, the reason of a lead closed by hand (SV-007), a server with %s", { timeout: 40_000 }, (_name, pages) => {
-  beforeEach(() => {
-    server.pages = pages;
-  });
-
+describe("LeadHistory, the reason of a lead closed by hand (SV-007)", { timeout: 40_000 }, () => {
   it("stands in the row that closed the lead, right after closing and after a reload", async () => {
     const { unmount } = await openLead();
     await waitFor(() => expect(rows()).toHaveLength(3));
@@ -610,6 +538,19 @@ describe("LeadHistory in pages (SV-055)", { timeout: 60_000 }, () => {
     const alert = (await screen.findByText(H.loadFailed)).closest('[role="alert"]');
     expect(alert?.textContent).toContain("c-read");
     expect(screen.getByRole("heading", { level: 1, name: "SV-E2EA-AA2D" })).toBeTruthy();
+    expect(line(H.empty)).toBeNull();
+    server.refuse = null;
+    await press(button(en.OwnerLeads.errors.retry));
+    await waitFor(() => expect(numbers()).toEqual(["1", "2", "3"]));
+    expect(line(H.loadFailed)).toBeNull();
+  });
+
+  it("shows a 405 of the first page as a failed read with a retry, like any other; the lead stays on the page", async () => {
+    server.refuse = 405;
+    await openLead();
+    expect((await screen.findByText(H.loadFailed)).closest('[role="alert"]')?.textContent).toContain("c-read");
+    expect(screen.getByRole("heading", { level: 1, name: "SV-E2EA-AA2D" })).toBeTruthy();
+    expect(rows()).toEqual([]);
     expect(line(H.empty)).toBeNull();
     server.refuse = null;
     await press(button(en.OwnerLeads.errors.retry));

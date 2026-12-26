@@ -14,8 +14,6 @@ export type LeadHistoryState = {
   leadId: string;
   /** The entries read; null until the first page is there. */
   held: HeldHistory | null;
-  /** The server has no paged read (sunvibe-server before #167): the lead's own `activities` are the whole History. */
-  whole: boolean;
   /** Why the last read of the newest page brought nothing; entries read before stay. */
   failed: LeadUiError | null;
   /** The read of older entries. */
@@ -29,10 +27,6 @@ const isSession = (error: LeadUiError): boolean => detailFailureAction(error) ==
 
 /** A 403 or a 404: the page no longer shows the lead. */
 const isRefusal = (error: LeadUiError): boolean => ["forbidden", "leave-to-list"].includes(detailFailureAction(error));
-
-/** GET on the path of the notes answers 405 where only the POST exists. */
-const hasNoPages = (result: ApiResult<LeadHistoryPage>): boolean =>
-  !result.ok && result.kind === "http" && result.status === 405;
 
 /**
  * Reads a lead's History in pages (SV-055). Nothing is read ahead: every read writes an access-log row. `open` starts with
@@ -68,16 +62,16 @@ export function useLeadHistory(userId: string | null, leadId: string) {
       const result = await answer;
       const now = current.current;
       if (mine <= settled.current) return null;
-      const error = result.ok || hasNoPages(result) ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
+      const error = result.ok ? null : (toLeadUiError(result) ?? { kind: "retry" as const });
       if (error === null) settled.current = mine;
       if (now === null) return error !== null && isRefusal(error) ? error : null;
       // A refusal counts even while a newer read is on its way, which may never be answered (SV-158).
       if (mine !== newest.current) return error !== null && isRefusal(error) ? error : null;
-      if (error === null) {
-        put(result.ok ? { ...now, held: newestPage(now.held, result.data), failed: null } : { ...now, whole: true, failed: null });
+      if (result.ok) {
+        put({ ...now, held: newestPage(now.held, result.data), failed: null });
         return null;
       }
-      if (!isSession(error)) put({ ...now, failed: error });
+      if (error !== null && !isSession(error)) put({ ...now, failed: error });
       return error;
     },
     [put],
@@ -89,7 +83,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
     visits.current += 1;
     settled.current = newest.current;
     // Not shown yet: until the first answer the section loads anyway.
-    current.current = { userId, leadId, held: null, whole: false, failed: null, older: "idle" };
+    current.current = { userId, leadId, held: null, failed: null, older: "idle" };
     return readNewest(getLeadHistory(leadId, userId));
   }, [userId, leadId, readNewest]);
 
@@ -107,8 +101,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
 
   /** The newest page again, after a command or a failure; its own request, so it holds what the command did. */
   const refresh = useCallback((): Read => {
-    const now = mineNow();
-    if (now === null || now.whole) return Promise.resolve(null);
+    if (mineNow() === null) return Promise.resolve(null);
     return readNewest(readHistoryPage(leadId));
   }, [leadId, mineNow, readNewest]);
 
@@ -141,7 +134,7 @@ export function useLeadHistory(userId: string | null, leadId: string) {
   const add = useCallback(
     (entry: LeadActivity): Read => {
       const now = mineNow();
-      if (now === null || now.whole) return Promise.resolve(null);
+      if (now === null) return Promise.resolve(null);
       if (now.held !== null) put({ ...now, held: addEntry(now.held, entry) });
       return now.held === null || now.failed !== null ? refresh() : Promise.resolve(null);
     },

@@ -66,7 +66,7 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     await server.leadGate;
-    return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", activities: [], duplicateCandidates: [] });
+    return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
@@ -376,7 +376,7 @@ describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1
   /** Opens the dialog on `block`, ticks the box and saves: refused as stale, after `meanwhile`. */
   async function saveAgainstAConflict(meanwhile: () => void, block: Record<string, unknown> = FIRST) {
     const json = async (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", activities: [], duplicateCandidates: [] };
+    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", duplicateCandidates: [] };
     server.override = (method, path) => {
       if (path.endsWith("/wards")) return json(200, []);
       if (method === "POST" && path.endsWith("/survey-appointments")) {
@@ -844,7 +844,7 @@ describe("LeadDetailView, the call-back in the Lead block (acquisition-owner-lea
   const leadWith = (nextActionAt: string | null, version = 1) => ({ id: LEAD, version, status: "CONTACTED", assignedUserId: USER, nextActionAt });
   const answerWith = (nextActionAt: string | null) => {
     server.override = (method, path) => {
-      if (path.endsWith(`/owner-leads/${LEAD}`)) return json(200, { ...leadWith(nextActionAt), requestCode: "SV-E2EA-AA2N", activities: [] });
+      if (path.endsWith(`/owner-leads/${LEAD}`)) return json(200, { ...leadWith(nextActionAt), requestCode: "SV-E2EA-AA2N" });
       if (method !== "POST" || !path.endsWith("/activities")) return null;
       const activity = { type: "NOTE_ADDED", occurredAt: "2026-12-24T01:00:00Z", note: "called", actorUserId: USER, nextActionAt: "2099-01-01T03:00:00Z" };
       return json(201, { activity, lead: leadWith("2099-01-01T03:00:00Z", 2) });
