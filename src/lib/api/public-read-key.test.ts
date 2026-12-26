@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { publicReadHeaders } from "./public-read-key";
+import { publicReadHeaders, publicReadKeyHeader } from "./public-read-key";
 
 // The headers the web server sends on a public listing read (listing-search E07-S13 spec E07S13-D15, AC-11, SV-345):
 // the service key when the host holds one, and the visitor's IP only beside it, only from the header the host names,
@@ -70,6 +70,16 @@ describe("publicReadHeaders", () => {
     expect(publicReadHeaders(request()), "header absent").toEqual({ [KEY_HEADER]: KEY });
   });
 
+  // listing-detail E07-S4 (E07S4-D13, SV-352): isIP of node:net accepts a zone id, the API refuses it, and it names an
+  // interface of one machine, not a visitor.
+  it("publicReadHeaders_zoneId_noVisitorIp", () => {
+    configure(KEY, "x-real-ip");
+    for (const value of ["fe80::1%eth0", "fe80::1%1"]) {
+      expect(publicReadHeaders(request({ "x-real-ip": value })), value).toEqual({ [KEY_HEADER]: KEY });
+    }
+    expect(publicReadHeaders(request({ "x-real-ip": "fe80::1" }))).toEqual({ [KEY_HEADER]: KEY, [IP_HEADER]: "fe80::1" });
+  });
+
   it("publicReadHeaders_sourceNamesAnotherHeader_forwardedForNotCarried", () => {
     for (const source of [undefined, "x-real-ip"]) {
       configure(KEY, source);
@@ -100,5 +110,30 @@ describe("publicReadHeaders", () => {
       [KEY_HEADER]: OTHER_KEY,
       [IP_HEADER]: "198.51.100.23",
     });
+  });
+});
+
+// The header of a stored read (listing-detail E07-S4 spec E07S4-D13): a "use cache" lookup cannot read the request, so it
+// names no visitor, whatever the host configured.
+describe("publicReadKeyHeader", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("publicReadKeyHeader_withAndWithoutAKey_keyHeaderOrNothing", () => {
+    for (const source of [undefined, "x-real-ip", "x-forwarded-for"]) {
+      configure(undefined, source);
+      expect(publicReadKeyHeader(), String(source)).toEqual({});
+
+      configure("", source);
+      expect(publicReadKeyHeader(), String(source)).toEqual({});
+
+      // The key alone, never the visitor header; read at each call.
+      configure(KEY, source);
+      expect(publicReadKeyHeader(), String(source)).toEqual({ [KEY_HEADER]: KEY });
+
+      configure(OTHER_KEY, source);
+      expect(publicReadKeyHeader(), String(source)).toEqual({ [KEY_HEADER]: OTHER_KEY });
+    }
   });
 });

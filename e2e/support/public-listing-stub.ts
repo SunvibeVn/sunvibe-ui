@@ -12,6 +12,11 @@ import { createServer, type ServerResponse } from "node:http";
 // before. Catalog reads are counted by neither total() nor listReads(): catalogReads() keeps them apart, with whether
 // the key or the visitor IP header came. A list answer may carry a Location header (a 3xx the web server must not
 // follow).
+//
+// listing-detail E07-S4 (E07S4-D15): the detail answer of a code can be set, and it also answers the sitemap feed
+// GET /api/v1/public/listings/sitemap-entries with the answers a spec sets (before that with the 404 it always gave). Feed
+// reads are counted by neither calls() nor total(): sitemapRecords() keeps them apart. Of a detail read and a feed read it
+// records whether the key or the visitor IP header came.
 
 /**
  * The one shown listing: the values of `PUBLIC_LISTING` (src/features/listing-detail/lib/public-listing.test-support.ts),
@@ -88,6 +93,12 @@ export type ListRecord = {
   forwardedForCame: boolean;
 };
 
+/** What the stub keeps of one detail read: never the key's value. */
+export type DetailRecord = { code: string; keyPresent: boolean; visitorIpCame: boolean };
+
+/** What the stub keeps of one read of the sitemap feed: the query without the "?" ("after=TD-2222-2222"), never the key's value. */
+export type SitemapRecord = { query: string; keyPresent: boolean; visitorIpCame: boolean };
+
 export type PublicListingStub = {
   /** The detail reads of one code so far. */
   calls(code: string): number;
@@ -105,11 +116,21 @@ export type PublicListingStub = {
   setWardsAnswer(provinceCode: string, answer: ListAnswer | null): void;
   /** One record per catalog read (province list or ward list), in order. */
   catalogReads(): CatalogRecord[];
+  /** The answer of every later detail read of one code; `null` gives the answer it had before again. */
+  setDetailAnswer(code: string, answer: ListAnswer | null): void;
+  /** One record per detail read, in order. */
+  detailRecords(): DetailRecord[];
+  /** The answers of the next reads of the sitemap feed: each read takes the next, the last repeats. */
+  setSitemapAnswers(answers: ListAnswer[]): void;
+  /** One record per read of the sitemap feed, in order. */
+  sitemapRecords(): SitemapRecord[];
   close(): Promise<void>;
 };
 
 const READ_PATH = /^\/api\/v1\/public\/listings\/([^/]+)$/;
 const LIST_PATH = "/api/v1/public/listings";
+/** READ_PATH matches it too, so its branch stands before the detail's. */
+const SITEMAP_PATH = "/api/v1/public/listings/sitemap-entries";
 const PROVINCES_PATH = "/api/v1/public/provinces";
 const WARDS_PATH = /^\/api\/v1\/public\/provinces\/([^/]+)\/wards$/;
 
@@ -139,7 +160,12 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
   let provincesAnswer: ListAnswer | null = null;
   const wardsAnswers = new Map<string, ListAnswer>();
   const catalog: CatalogRecord[] = [];
-  const answer = (request: { socket: { destroy(): void } }, response: ServerResponse, given: ListAnswer): void => {
+  const detailAnswers = new Map<string, ListAnswer>();
+  const details: DetailRecord[] = [];
+  let sitemapAnswers: ListAnswer[] = [NOT_FOUND];
+  let nextSitemapAnswer = 0;
+  const sitemapReads: SitemapRecord[] = [];
+  const answer =(request: { socket: { destroy(): void } }, response: ServerResponse, given: ListAnswer): void => {
     if (given === "drop") request.socket.destroy();
     else sendJson(response, given.status, given.body, given.location);
   };
@@ -169,6 +195,17 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
       answer(request, response, next);
       return;
     }
+    const caller = {
+      keyPresent: Boolean(request.headers["x-sunvibe-service-key"]),
+      visitorIpCame: request.headers["x-sunvibe-visitor-ip"] !== undefined,
+    };
+    if (request.method === "GET" && url.pathname === SITEMAP_PATH) {
+      sitemapReads.push({ query: url.search.slice(1), ...caller });
+      const next = sitemapAnswers[Math.min(nextSitemapAnswer, sitemapAnswers.length - 1)];
+      nextSitemapAnswer += 1;
+      answer(request, response, next);
+      return;
+    }
     const match = request.method === "GET" ? READ_PATH.exec(url.pathname) : null;
     if (!match) {
       sendJson(response, 404, errorBody("NOT_FOUND", "The resource was not found."));
@@ -176,6 +213,12 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
     }
     const code = decodeURIComponent(match[1]);
     counts.set(code, (counts.get(code) ?? 0) + 1);
+    details.push({ code, ...caller });
+    const detailAnswer = detailAnswers.get(code);
+    if (detailAnswer) {
+      answer(request, response, detailAnswer);
+      return;
+    }
     switch (code) {
       case STUB_CODES.shown:
         sendJson(response, 200, STUB_LISTING);
@@ -214,6 +257,16 @@ export async function startPublicListingStub(port: number): Promise<PublicListin
       else wardsAnswers.set(provinceCode, given);
     },
     catalogReads: () => catalog.map((record) => ({ ...record })),
+    setDetailAnswer: (code, given) => {
+      if (given === null) detailAnswers.delete(code);
+      else detailAnswers.set(code, given);
+    },
+    detailRecords: () => details.map((record) => ({ ...record })),
+    setSitemapAnswers: (answers) => {
+      sitemapAnswers = answers.length > 0 ? [...answers] : [NOT_FOUND];
+      nextSitemapAnswer = 0;
+    },
+    sitemapRecords: () => sitemapReads.map((record) => ({ ...record })),
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.closeAllConnections();
