@@ -21,7 +21,8 @@ type Failure = { message: string; correlationId?: string } | null;
 /**
  * "Start revision #n" after a return for documents (survey-checklist submission spec 6.1, A-7), with the intake dialog
  * when the viewer did not hold the previous revision; or why it waits for someone else. A start holds the page's command
- * lock, applies its answer (History row) without another read and opens the new revision.
+ * lock, applies its answer (History row) without another read and, while the page shows the lead, opens the new
+ * revision.
  */
 export function RevisionAction({ block }: { block: NonNullable<SurveyBlock> }) {
   const t = useTranslations("OwnerLeads");

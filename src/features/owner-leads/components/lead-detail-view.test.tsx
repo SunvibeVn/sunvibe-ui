@@ -707,11 +707,26 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       await waitFor(() => expect(held).toHaveLength(1));
     }
 
-    it.each(STARTS)("%s_startedWhileThePageIsHidden_movesNobody", async (_name, path, block, button) => {
+    it.each(STARTS)("%s_answeredWhileThePageIsHidden_movesNobody_andThePageShowsItLater", async (_name, path, block, button) => {
       await openAndStart(path, block, button);
       await show("hidden");
       await answerRead(0, 201, { checklist: { id: "C2" } });
+      server.block = {
+        currentVisitId: "V1",
+        appointments: [{ ...visited.appointments[0], checklists: [{ id: "C2", checklistNo: 2 }] }],
+        checklistStart: { allowed: false, intakeDeclarationRequired: false, blockedBy: null },
+      };
+      await show("visible");
+      expect(await screen.findAllByRole("link", { name: "Open checklist #2" })).not.toHaveLength(0);
       expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each(STARTS)("%s_answeredOnThePageShownAgain_opensIt", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await show("hidden");
+      await show("visible");
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      expect(router.push).toHaveBeenCalledTimes(1);
     });
 
     it.each(STARTS)("%s_startedOnScreen_opensIt", async (_name, path, block, button) => {

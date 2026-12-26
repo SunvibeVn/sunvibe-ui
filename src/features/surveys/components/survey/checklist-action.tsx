@@ -26,7 +26,7 @@ type Failure = { message: string; correlationId?: string } | null;
  * The checklist action of the current visit in the Survey section's top row (survey-checklist spec 6.1, W16-25):
  * "Start checklist (survey #n)" (with the intake dialog when the starter is not the performer), "Open checklist #m",
  * or the one-line reason. A start holds the page's command lock, applies its answer (History row) without another
- * read and opens the checklist page.
+ * read and, while the page shows the lead, opens the checklist page.
  */
 export function ChecklistAction({ block }: { block: NonNullable<SurveyBlock> }) {
   const t = useTranslations("OwnerLeads");
