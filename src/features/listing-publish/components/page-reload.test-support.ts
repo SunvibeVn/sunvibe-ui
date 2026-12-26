@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { createElement, type ReactNode, useEffect, useState } from "react";
 import { vi } from "vitest";
 
 /**
@@ -19,10 +19,10 @@ export function renderInPage(section: (refresh: number, onListingChanged: () => 
       onListingChanged();
       readAgain();
     };
-    return <div data-refresh={refresh}>{section(refresh, changed)}</div>;
+    return createElement("div", { "data-refresh": refresh }, section(refresh, changed));
   }
 
-  const { container } = render(<Page />);
+  const { container } = render(createElement(Page));
 
   /**
    * The page reads again for a reason of its own, and `answer` runs right after that draw, before its passive effects
