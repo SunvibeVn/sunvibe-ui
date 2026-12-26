@@ -4,7 +4,7 @@ import type { ApiResult } from "@/features/auth/client";
 import type { LeadSummary } from "@/features/lead-shared";
 import type { FieldError } from "@/lib/api";
 
-import { failureMessage, toCommandOutcome } from "./command-flow";
+import { type CommandFailure, failureMessage, toCommandOutcome } from "./command-flow";
 
 const http = (
   status: number,
@@ -62,6 +62,13 @@ describe("toCommandOutcome (spec 5.2, assign and status change)", () => {
     });
     expect(toCommandOutcome(http(403))).toEqual({ kind: "forbidden" });
     expect(toCommandOutcome(http(404, "NOT_FOUND", [], "c-4"))).toEqual({ kind: "gone" });
+  });
+
+  it("passes on how long a busy server asks to wait (SV-485)", () => {
+    const outcome = toCommandOutcome({ ok: false, kind: "http", status: 503, code: "CHANGE_IN_PROGRESS", fieldErrors: [], retryAfterSeconds: 2 });
+    const busy = { unit: "seconds", count: 2 };
+    expect(outcome).toEqual({ kind: "failed", busy });
+    expect(failureMessage(outcome as CommandFailure)).toEqual({ kind: "failed", busy });
   });
 
   it("maps network, 5xx, 429 and the session cases to failed (retry, draft kept)", () => {

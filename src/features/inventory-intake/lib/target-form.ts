@@ -15,6 +15,8 @@ export type TargetForm = {
   propertyId: string;
   propertyCode: string;
   units: readonly InventorySearchUnit[];
+  /** The code the block bound the link to when the property was picked (`boundCode`). */
+  pickedFor: string;
   /** Space id -> unit id. */
   mappings: Readonly<Record<string, string>>;
 };
@@ -26,11 +28,14 @@ export type TargetProblems = {
   mappings?: "required" | "overlap";
 };
 
+/** The code of the property this intake must link to; "" when any of the owner's will do. */
+export const boundCode = (block: IntakeBlock): string => block.forcedPropertyCode ?? block.earlierResult?.propertyCode ?? "";
+
 export function initialTarget(block: IntakeBlock): TargetForm {
   const modes = targetModes(block);
   const stored = block.target?.mode;
   const mode = modes.length === 1 ? modes[0] : (stored ?? "");
-  return { mode, canonicalSpaceId: block.target?.canonicalSpaceId ?? "", propertyId: "", propertyCode: "", units: [], mappings: {} };
+  return { mode, canonicalSpaceId: block.target?.canonicalSpaceId ?? "", propertyId: "", propertyCode: "", units: [], pickedFor: "", mappings: {} };
 }
 
 /** A new property to link to: its units and nothing of the last one's mappings. */
@@ -42,6 +47,19 @@ export function pickProperty(form: TargetForm, item: InventorySearchItem): Targe
     units: item.units ?? [],
     mappings: {},
   };
+}
+
+/**
+ * The form as it stands for the block read last. Only the link may be left: the form then shows and sends that, not the
+ * choice that is gone. A property picked before the block was bound to another code goes with its mappings, as the server
+ * refuses it (SV-485).
+ */
+export function standingTarget(typed: TargetForm, block: IntakeBlock): TargetForm {
+  const modes = targetModes(block);
+  const form = modes.length > 1 ? typed : { ...typed, mode: modes[0] };
+  const bound = boundCode(block);
+  if (form.propertyId === "" || form.pickedFor === bound || form.propertyCode === bound) return form;
+  return { ...form, propertyId: "", propertyCode: "", units: [], mappings: {} };
 }
 
 const selectedSpaces = (block: IntakeBlock): readonly string[] => block.selection?.spaceIds ?? [];

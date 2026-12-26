@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { busyOf, type BusyWait } from "@/features/lead-shared";
 
 // What a failed survey photo call means for the page (survey-media spec 6.3, 6.2), by `code` and field, never the
 // message. The checklist page turns each kind into its text and its uploader step.
@@ -33,7 +34,7 @@ export type MediaUiErrorKind =
   | "other-visit"
   | "not-available"
   | "referenced"
-  /** MEDIA_STORE_UNAVAILABLE, MEDIA_SERVER_BUSY: retried later, the queue kept. */
+  /** MEDIA_STORE_UNAVAILABLE, MEDIA_SERVER_BUSY, CHANGE_IN_PROGRESS: retried later, the queue kept. */
   | "busy"
   /** MEDIA_UPLOAD_EXPIRED, IDEMPOTENCY_KEY_REUSED: upload the photo again (a new photo). */
   | "upload-again"
@@ -56,6 +57,8 @@ export type MediaUiError = {
   kind: MediaUiErrorKind;
   /** `Retry-After` of a 429 or 503, in seconds. */
   retryAfterSeconds?: number;
+  /** A command of a button that the busy server did not take: how long to wait before it is pressed again. */
+  busy?: BusyWait;
   /** `rate-uploads`, `rate-budget`: the wait in whole minutes (at least 1). */
   minutes?: number;
   /** `duplicate`, `other-visit`: the matching photo (`allowedValues[0]`), null when the server named none. */
@@ -88,6 +91,7 @@ const UNAVAILABLE: Readonly<Record<string, MediaUiErrorKind>> = {
   MEDIA_SERVING_DISABLED: "serving-disabled",
   MEDIA_STORE_UNAVAILABLE: "busy",
   MEDIA_SERVER_BUSY: "busy",
+  CHANGE_IN_PROGRESS: "busy",
 };
 
 const RATE_FIELDS: Readonly<Record<string, MediaUiErrorKind>> = {
@@ -123,8 +127,12 @@ export function toMediaUiError(result: ApiResult<unknown> | LocalFailure, contex
   }
 
   const { status, code, fieldErrors, correlationId, retryAfterSeconds } = result;
+  // A refused budget has its own words, and an upload is sent again by itself.
+  const ownWords = fieldErrors.some(({ field }) => Object.hasOwn(RATE_FIELDS, field));
+  const pressed = (context === "remove" || context === "hold") && !ownWords;
   const withMeta = (error: MediaUiError): MediaUiError => ({
     ...error,
+    ...(pressed ? busyOf(result) : {}),
     ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     ...(correlationId === undefined ? {} : { correlationId }),
   });

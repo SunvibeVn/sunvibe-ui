@@ -1,4 +1,4 @@
-import type { OwnerLeadsKey } from "@/features/lead-shared";
+import type { BusyWait, OwnerLeadsKey } from "@/features/lead-shared";
 
 import type { ChecklistReadiness, ChecklistView } from "../../types";
 import type { ChecklistUiError } from "../checklist-ui-error";
@@ -60,7 +60,7 @@ export type SubmitFailureStep =
   /** 404, 403, an ended session, read-only, takeover, ineligible assignee: the page answers (`fail`). */
   | { kind: "page" }
   /** The panel says why; `reload`: the read says what is true now. */
-  | { kind: "message"; texts: OwnerLeadsKey[]; reload: boolean; correlationId?: string };
+  | { kind: "message"; texts: OwnerLeadsKey[]; reload: boolean; busy?: BusyWait; correlationId?: string };
 
 /**
  * What a refused submit does (spec 7.3). The text comes from the failing fields, not from the read, which may be older. A
@@ -89,6 +89,6 @@ export function submitFailureStep(error: ChecklistUiError): SubmitFailureStep {
     case "surveyor-ineligible":
       return { kind: "page" };
     default:
-      return message(["checklist.submit.errors.failed"], false);
+      return { ...message(["checklist.submit.errors.failed"], false), ...(error.busy && { busy: error.busy }) };
   }
 }

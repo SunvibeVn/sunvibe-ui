@@ -66,7 +66,7 @@ const LIST: MediaList = {
 
 type Json = Record<string, unknown>;
 /** `lost`: the server never got it. `storedButLost`: stored, and the answer was lost. */
-type Reply = "ok" | "lost" | "storedButLost" | "hold" | { status: number; body?: unknown; retryAfter?: number; stores?: boolean };
+type Reply = "ok" | "lost" | "storedButLost" | "hold" | { status: number; body?: unknown; retryAfter?: number; stores?: boolean ; /** Of a read: answered by `releaseReads`. */ held?: true };
 type Sent = { name: string; body: { expectedVersion: number; correction: unknown; content: Json }; at: number; end(reply?: Reply): Promise<void> };
 
 const server = {
@@ -167,7 +167,7 @@ async function answer(request: Request): Promise<Response> {
   const reply = server.readReply;
   // A read answers what was stored when it arrived, however late its answer is.
   const asked = server.view;
-  if (reply === "hold") await new Promise<void>((resolve) => server.heldReads.push(resolve));
+  if (reply === "hold" || (typeof reply !== "string" && reply.held)) await new Promise<void>((resolve) => server.heldReads.push(resolve));
   if (reply === "lost") throw new TypeError("Failed to fetch");
   if (typeof reply === "string") return json(200, asked);
   return json(reply.status, reply.body, reply.retryAfter === undefined ? {} : { "Retry-After": String(reply.retryAfter) });
@@ -202,9 +202,11 @@ async function open() {
         <RequireSession texts={englishSessionTexts}>
           <RequireRole anyOf={["SALE"]}>
             <SurveyCallsProvider value={calls}>
-              <Activity mode={mode}>
-                <ChecklistPage key={id} leadId={KEY.leadId} checklistId={KEY.checklistId} />
-              </Activity>
+              {[...below, id].map((each) => (
+                <Activity key={each} mode={each === id ? mode : "hidden"}>
+                  <ChecklistPage leadId={KEY.leadId} checklistId={KEY.checklistId} />
+                </Activity>
+              ))}
             </SurveyCallsProvider>
           </RequireRole>
         </RequireSession>
@@ -212,6 +214,8 @@ async function open() {
     </NextIntlClientProvider>
   );
   let id = 1;
+  /** Pages that stay hidden behind the one on screen, as Next keeps them. */
+  let below: number[] = [];
   let mode: "visible" | "hidden" = "visible";
   const { rerender } = render(at(mode, id));
   await flush();
@@ -221,6 +225,8 @@ async function open() {
     leave: () => ((mode = "hidden"), draw()),
     back: () => ((mode = "visible"), draw()),
     mountAnew: () => ((id += 1), draw()),
+    mountAbove: () => ((below = [id]), (id += 1), draw()),
+    backBelow: () => ((id = below[0]), (below = []), draw()),
     tab: (tab: string) => ((url.tab = tab), draw()),
   };
 }
@@ -952,6 +958,10 @@ describe("useAutosave: the code of a space while it is typed (survey-checklist A
       await wait(60_000);
       expect(codeSent()).toBe(false);
       isHeld();
+      // The save went again by itself and was answered: nothing says "not saved yet" any more (SV-479).
+      expect(storedNote()).toBe("Two rooms");
+      expect(screen.queryByText("Not saved yet. We keep trying while this page is on screen.")).toBeNull();
+      expect(document.activeElement).toBe(code());
     });
   });
 
@@ -2248,6 +2258,167 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await outOfSight();
     expect(names()).toHaveLength(1);
     expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+  });
+
+  it.each([
+    [403, { [NOTE_1]: "Two rooms" }],
+    [404, undefined],
+  ])("pageOpenedAnew_itsReadRefusedWith%s_theOldPageSendsNothingMore", async (status, left) => {
+    const { mountAnew } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status, body: { code: "X" } };
+    await mountAnew();
+    // The page that was left sends what was typed, one group after the other; the new one was refused meanwhile.
+    expect(names()).toEqual(["identification"]);
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    expect(draftOf("dimensions")?.edits).toEqual(left);
+  });
+
+  it("pageOpenedAnew_leftBeforeItsReadIsRefused_theOldPageSendsNothingMore", async () => {
+    const { mountAnew, leave } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await mountAnew();
+    await leave();
+    await releaseReads();
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+  });
+
+  it("pageOpenedAnew_anOlderReadOfTheOldPageRefused_thePageOnScreenAsksAgainBeforeItSends", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    server.replies = [STALE];
+    server.readReply = { status: 404, held: true };
+    await wait(5_000);
+    expect(names()).toEqual(["dimensions"]);
+    Object.assign(server, { readReply: "ok", always: "lost" });
+    await mountAnew();
+    // The new page was answered later than the read that is still out, and its repeat of the save got no answer.
+    const [reads, sent] = [server.reads, names().length];
+    expect(kept()).not.toBeNull();
+    server.readReply = { status: 404 };
+    await releaseReads();
+    expect(server.reads).toBe(reads + 1);
+    await wait(20_000);
+    expect(names()).toHaveLength(sent);
+    expect([draftOf("dimensions"), kept()]).toEqual([null, null]);
+  });
+
+  it("pageStoppedByAnotherOne_shownAgainAndReadable_sendsTheRest", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+    server.readReply = "ok";
+    await backBelow();
+    await wait(6_000);
+    expect(names()).toEqual(["identification", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pageStoppedByAnotherOne_shownAgain_sendsNothingBeforeItsReadIsAnswered", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    server.readReply = "hold";
+    await backBelow();
+    await server.sent[0].end();
+    await outOfSight();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+  });
+
+  it("pageStoppedByAnotherOne_shownAgain_aSecondRefusalOfThatOne_doesNotLetItSend", async () => {
+    const { mountAbove, backBelow } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAbove();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await acted(() => void fireEvent.click(screen.getByRole("button", { name: "Try again" })));
+    expect(server.heldReads).toHaveLength(1);
+    server.readReply = "hold";
+    await backBelow();
+    const reads = server.reads;
+    await acted(() => server.heldReads.shift()?.());
+    expect(server.reads).toBe(reads + 1);
+    await server.sent[0].end();
+    await outOfSight();
+    await wait(5_000);
+    expect(names()).toEqual(["identification"]);
+  });
+
+  it("pageOnScreen_aCommandOfAnotherPageRefused_stillSendsWhenItIsLeft", async () => {
+    const { mountAnew, leave } = await open();
+    const old = page();
+    await mountAnew();
+    await acted(() => void old.fail({ kind: "forbidden" }, "lead"));
+    await typeNote("Two rooms");
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pageOnScreen_askedToReadAgain_andLeftBeforeTheAnswer_stillSends", async () => {
+    const { mountAnew, leave } = await open();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await readNow();
+    server.readReply = "ok";
+    await mountAnew();
+    await typeNote("Two rooms");
+    server.readReply = "hold";
+    await acted(() => server.heldReads.shift()?.());
+    await leave();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
+  it("anOlderReadOfAnotherPageRefused403_afterThisOneWasRead_theRestStillGoes", async () => {
+    const { mountAnew, leave } = await open();
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" }, held: true };
+    await readNow();
+    server.readReply = "ok";
+    await mountAnew();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await leave();
+    await releaseReads();
+    await server.sent[0].end();
+    await wait(5_000);
+    expect(names()).toEqual(["identification", "dimensions"]);
+  });
+
+  it("pageOpenedAnew_refusedOnceAndThenReadable_sendsTheRest", async () => {
+    const { mountAnew } = await open();
+    await typeGeneral("Back door is open");
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    server.readReply = { status: 403, body: { code: "ACCESS_DENIED" } };
+    await mountAnew();
+    await server.sent[0].end();
+    server.readReply = "ok";
+    await mountAnew();
+    await wait(6_000);
+    expect(names()).toEqual(["identification", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
   });
 
   it("submitFailed_theChecklistGoesOnSaving", async () => {

@@ -1,4 +1,4 @@
-import { act, configure, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { Activity, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -640,6 +640,7 @@ const LEAD_FORMS = Object.keys({
 
 const OTHER_LEAD = "01JE2EHEAD0000000000000015";
 const NOT_OF_THE_LEAD = ["bulkAssignNote", `${OTHER_LEAD} activity`].sort();
+const refuseNow = (status: number) => json(status, { code: "X" });
 const refuse = (status: number) => Promise.resolve(json(status, { code: "X", correlationId: "c-refused" }));
 
 describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { timeout: 40_000 }, () => {
@@ -699,6 +700,62 @@ describe("ChecklistPage, what a refusal leaves of the typed text (SV-158)", { ti
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     await settle();
     expect(kept()).toEqual(NOT_OF_THE_LEAD);
+  });
+
+  // The page was left before its read was answered: what the answer says of the typed text holds all the same.
+  it.each([
+    ["404", 404, NOT_OF_THE_LEAD],
+    ["403", 403, all.filter((name) => name !== "surveyRequalify")],
+    ["500", 500, all],
+  ] as const)("typedText_%s_ofAReadAnsweredWhileThePageIsHidden", async (_name, status, left) => {
+    let end: (response: Response) => void = () => undefined;
+    let asked = 0;
+    server.override = (request) => {
+      if (!pathOf(request).endsWith(`/${VIEW.id}`)) return null;
+      asked += 1;
+      return new Promise<Response>((resolve) => (end = resolve));
+    };
+    const show = await openChecklist(() => waitFor(() => expect(asked).toBe(1)));
+    await show("hidden");
+    await act(async () => end(json(status, { code: "X" })));
+    await settle();
+    expect(kept()).toEqual([...left].sort());
+    // Whoever left is on another page by now.
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("typedText_404_ofAnOlderReadThanOneThatSucceeded_dropsNothing_alsoWhileHidden", async () => {
+    const ends: ((response: Response) => void)[] = [];
+    let holds = false;
+    server.override = (request) => {
+      if (request.method === "PUT") return refuse(409);
+      if (!holds || !pathOf(request).endsWith(`/${VIEW.id}`)) return null;
+      return new Promise<Response>((resolve) => ends.push(resolve));
+    };
+    const show = await openChecklist();
+    holds = true;
+    await saveG3();
+    await waitFor(() => expect(ends).toHaveLength(1));
+    await show("hidden");
+    await show("visible");
+    await waitFor(() => expect(ends).toHaveLength(2));
+    await act(async () => ends[1](json(200, VIEW)));
+    await show("hidden");
+    await act(async () => ends[0](refuseNow(404)));
+    await settle();
+    expect(kept()).toContain("activity");
+  });
+
+  it("typedText_404_ofThePageThatWasClosed_afterTheNextOneWasRead_dropsNothing", async () => {
+    let end: ((response: Response) => void) | null = null;
+    server.override = (request) => (pathOf(request).endsWith(`/${VIEW.id}`) ? new Promise<Response>((resolve) => (end ??= resolve)) : null);
+    await openChecklist(() => waitFor(() => expect(end).not.toBeNull()));
+    cleanup();
+    server.override = null;
+    await openChecklist();
+    await act(async () => end?.(refuseNow(404)));
+    await settle();
+    expect(kept()).toEqual(all);
   });
 
   // A photo or a snapshot that is gone may be all that the 404 says.
@@ -1118,10 +1175,11 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
       expect(document.body.textContent).not.toContain("SV-E2EA-AA2N");
     });
 
+    // While the page is hidden the refusal takes what was typed (SV-158); once it is shown again its newer read decides.
     it.each([
-      ["whileHidden", false],
-      ["onceShownAgain", true],
-    ])("aReadOfAPageThatWasLeft_refused_%s_changesNothing", async (_name, back) => {
+      ["whileHidden_takesWhatWasTyped_andMovesNobody", false, undefined],
+      ["onceShownAgain_changesNothing", true, "typed"],
+    ])("aReadOfAPageThatWasLeft_refused_%s", async (_name, back, left) => {
       await openWithTwoReads();
       const reason = { userId: A, leadId: VIEW.leadId ?? "", form: "surveyRequalify" } as const;
       tabDrafts.set(reason, "typed");
@@ -1133,7 +1191,7 @@ describe("ChecklistPage when its own read is refused (SV-158)", { timeout: 40_00
       await answerRead(0, 404);
       await answerRead(1, 403);
       expect(screen.queryByText(en.Session.forbiddenNotice)).toBeNull();
-      expect(tabDrafts.get(reason)).toBe("typed");
+      expect(tabDrafts.get(reason)).toBe(left);
       expect(router.replace).not.toHaveBeenCalled();
     });
   });

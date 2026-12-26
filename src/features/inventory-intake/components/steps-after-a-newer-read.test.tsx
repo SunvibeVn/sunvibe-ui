@@ -12,9 +12,10 @@ vi.mock("../services/intake-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/intake-api")>()),
   addSuspension: vi.fn(),
   putTarget: vi.fn(),
+  searchInventory: vi.fn(),
 }));
 
-import { addSuspension, putTarget } from "../services/intake-api";
+import { addSuspension, putTarget, searchInventory } from "../services/intake-api";
 
 import { IntakeProvider } from "./intake-context";
 import { SuspensionsPanel } from "./suspensions-panel";
@@ -82,7 +83,7 @@ const pick = (field: HTMLSelectElement, value: string) => fireEvent.change(field
 // A form shows what its next press sends, also when a newer read no longer offers the choice.
 describe("the steps of the intake after a newer read", () => {
   beforeEach(() => {
-    for (const call of [addSuspension, putTarget]) vi.mocked(call).mockReset().mockResolvedValue(FAILED);
+    for (const call of [addSuspension, putTarget, searchInventory]) vi.mocked(call).mockReset().mockResolvedValue(FAILED);
   });
 
   it("targetStep_aNewPropertyIsNoLongerOffered_theLinkIsShownAndNothingElseIsSent", async () => {
@@ -97,6 +98,44 @@ describe("the steps of the intake after a newer read", () => {
     await press(m.target.save);
     expect(putTarget).not.toHaveBeenCalled();
     expect(screen.getByText(m.target.problems.property)).toBeTruthy();
+  });
+
+  const found = (propertyId: string, propertyCode: string) =>
+    ({ ok: true, status: 200, replayed: false, data: { items: [{ propertyId, propertyCode, units: [{ unitId: `${propertyId}-U1`, unitCode: "A-101" }, { unitId: `${propertyId}-U2`, unitCode: "A-102" }] }], page: 0, size: 20, totalElements: 1 } }) as never;
+  async function pickFound(code: string) {
+    fireEvent.change(screen.getByRole("textbox", { name: m.search.propertyCode }), { target: { value: code } });
+    await press(m.search.submit);
+    await press(m.search.pick);
+  }
+
+  it("targetStep_aNewerReadNamesAnotherProperty_theOnePickedBeforeIsNotSent", async () => {
+    vi.mocked(searchInventory).mockResolvedValueOnce(found("H1", "P-0001")).mockResolvedValueOnce(found("H7", "P-0007"));
+    const read = renderIntake(<TargetStep mode="act" />);
+    fireEvent.click(screen.getByRole("radio", { name: m.target.link }));
+    await pickFound("P-0001");
+    for (const [index, unit] of ["H1-U1", "H1-U2"].entries()) pick(screen.getAllByRole("combobox")[index] as HTMLSelectElement, unit);
+
+    read({ ...BLOCK, version: 1, forcedPropertyCode: "P-0007" });
+    expect(screen.queryAllByRole("combobox")).toEqual([]);
+    expect((screen.getByRole("textbox", { name: m.search.propertyCode }) as HTMLInputElement).value).toBe("P-0007");
+    await press(m.target.save);
+    expect(putTarget).not.toHaveBeenCalled();
+    expect(screen.getByText(m.target.problems.property)).toBeTruthy();
+
+    await pickFound("P-0007");
+    for (const [index, unit] of ["H7-U1", "H7-U2"].entries()) pick(screen.getAllByRole("combobox")[index] as HTMLSelectElement, unit);
+    await press(m.target.save);
+    expect(vi.mocked(putTarget).mock.calls.map(([, body]) => body)).toMatchObject([{ mode: "LINK", propertyId: "H7", expectedVersion: 1 }]);
+  });
+
+  it("targetStep_aNewerReadBindsNothing_thePickedPropertyStays", async () => {
+    vi.mocked(searchInventory).mockResolvedValueOnce(found("H1", "P-0001"));
+    const read = renderIntake(<TargetStep mode="act" />);
+    fireEvent.click(screen.getByRole("radio", { name: m.target.link }));
+    await pickFound("P-0001");
+    pick(screen.getAllByRole("combobox")[0] as HTMLSelectElement, "H1-U1");
+    read({ ...BLOCK, version: 1 });
+    expect((screen.getAllByRole("combobox")[0] as HTMLSelectElement).value).toBe("H1-U1");
   });
 
   it("targetStep_nothingChosenAndOnlyTheLinkIsLeft_theLinkIsShownAsChosen", () => {

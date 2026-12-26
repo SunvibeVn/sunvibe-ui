@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { busyOf, type BusyWait } from "@/features/lead-shared";
 
 /** What a failed survey call means for the workspace UI (spec 6.7). */
 export type SurveyUiErrorKind =
@@ -23,6 +24,8 @@ export type SurveyUiError = {
   kind: SurveyUiErrorKind;
   /** `validation` only: API field name -> the first server message for that field (never shown as is). */
   fieldErrors?: Record<string, string>;
+  /** The server was busy and did not take the call: how long to wait before it goes again. */
+  busy?: BusyWait;
   /** Shown in small text under every message when present (ADR-010). */
   correlationId?: string;
 };
@@ -91,6 +94,6 @@ export function toSurveyUiError(result: ApiResult<unknown>): SurveyUiError | nul
     case 422:
       return withCorrelation({ kind: byCode(UNPROCESSABLE, code) ?? "retry" }, correlationId);
     default:
-      return withCorrelation({ kind: "retry" }, correlationId);
+      return withCorrelation({ kind: "retry", ...busyOf(result) }, correlationId);
   }
 }
