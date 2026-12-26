@@ -21,6 +21,7 @@ vi.mock("../services/stop-api", async (importOriginal) => ({
 import { getListingStops, pauseListing, reinstateListing, resumeListing, takeDownListing } from "../services/stop-api";
 
 import { ListingStopSection } from "./listing-stop-section";
+import { renderInPage } from "./page-reload.test-support";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -246,6 +247,31 @@ describe("ListingStopSection (listing-publish US-8, spec section 6, E06S8-D10, D
     runPendingEffects();
     expect(within(region()).getByText(/^Paused since/)).toBeTruthy();
     expect(getListingStops).toHaveBeenCalledTimes(5);
+  });
+
+  it("listingStopSection_answerAsAReloadIsDrawn_sentenceStays: the resume answers right after a re-read of the page is drawn, and its sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingStops>>();
+    vi.mocked(getListingStops)
+      .mockResolvedValueOnce(ok(PAUSED))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(resumeListing).mockReturnValueOnce(answer.promise);
+    const page = renderInPage(element);
+    fireEvent.click(await within(region()).findByRole("button", { name: s.actions.resume }));
+    fireEvent.click(within(region()).getByRole("button", { name: s.actions.resume }));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(changed("PUBLISHED", 8)));
+      await vi.waitFor(() => expect(getListingStops).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText(s.answers.resumed));
+      own.resolve(ok(PUBLISHED));
+      await vi.waitFor(() => within(region()).getByText(s.states.PUBLISHED));
+      expect(within(region()).queryByText(s.answers.resumed)).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("listingStopSection_resumeRefused_sentenceAndReread: a resume refused 409 LISTING_STATE_CONFLICT says so and the page reads again", async () => {

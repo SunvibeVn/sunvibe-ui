@@ -18,6 +18,7 @@ vi.mock("../services/archive-api", async (importOriginal) => ({
 import { archiveListing, getListingArchive } from "../services/archive-api";
 
 import { ListingArchiveSection } from "./listing-archive-section";
+import { renderInPage } from "./page-reload.test-support";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -249,6 +250,33 @@ describe("ListingArchiveSection (listing-publish US-9 AC-2, AC-3, spec section 6
     runPendingEffects();
     expect(within(region()).getByText(BY_PERSON.note as string)).toBeTruthy();
     expect(getListingArchive).toHaveBeenCalledTimes(5);
+  });
+
+  it("listingArchiveSection_answerAsAReloadIsDrawn_sentenceStays: the archive is refused right after a re-read of the page is drawn, and the sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingArchive>>();
+    vi.mocked(getListingArchive)
+      .mockResolvedValueOnce(ok(UNARCHIVED))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingStateChange>>();
+    vi.mocked(archiveListing).mockReturnValueOnce(answer.promise);
+    const page = renderInPage((refresh, onListingChanged) => element({ refresh, dataVersion: 7, listingRereading: false }, onListingChanged));
+    fireEvent.click(await within(region()).findByRole("button", { name: a.open }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: a.groups.UNIT_LET }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: a.dialog.submit }));
+    await waitFor(() => expect(archiveListing).toHaveBeenCalledTimes(1));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(http(409, "LISTING_ARCHIVED")));
+      await vi.waitFor(() => expect(getListingArchive).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText(a.answers.archived));
+      own.resolve(ok(BY_PERSON));
+      await vi.waitFor(() => within(region()).getByText(BY_PERSON.note as string));
+      expect(within(region()).queryByText(a.answers.archived)).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("listingArchiveSection_concurrent_dialogStaysAndRereads: a 409 CONCURRENT_MODIFICATION keeps the dialog open with its values and the page reads again", async () => {

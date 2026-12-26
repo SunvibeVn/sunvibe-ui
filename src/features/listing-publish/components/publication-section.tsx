@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -110,7 +110,9 @@ export function PublicationSection({
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
 
-  useEffect(() => {
+  // A layout effect, in the commit that draws the re-read: a later one could run after a command's answer arrived and
+  // take `asked` for this re-read, and the section's own re-read would then drop that answer.
+  useLayoutEffect(() => {
     let dropped = false;
     const own = asked.current;
     asked.current = false;

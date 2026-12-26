@@ -21,6 +21,7 @@ vi.mock("../services/review-api", async (importOriginal) => ({
 import { getListingPublication, putListingRevisionLive } from "../services/publication-api";
 import { copyListingRevision } from "../services/review-api";
 
+import { renderInPage } from "./page-reload.test-support";
 import { PublicationSection } from "./publication-section";
 
 const p = en.ListingPublish.publication;
@@ -211,6 +212,30 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
     expect(within(region()).getByText(/^Revision 2 is live since /)).toBeTruthy();
     expect(within(region()).queryByText(p.noLive)).toBeNull();
     expect(getListingPublication).toHaveBeenCalledTimes(3);
+  });
+
+  it("publicationSection_answerAsAReloadIsDrawn_sentenceStays: the put live answers right after a re-read of the page is drawn, and its sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingRevisionChange>>();
+    vi.mocked(putListingRevisionLive).mockReturnValueOnce(answer.promise);
+    const page = renderInPage(element);
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(LIVE));
+      await vi.waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText("Revision 3 is live."));
+      own.resolve(ok({ ...PUBLICATION, approved: null, viewerMayPutLive: false }));
+      await vi.waitFor(() => within(region()).getByText(/^Revision 2 is live since /));
+      expect(within(region()).queryByText("Revision 3 is live.")).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("publicationSection_archived_sentenceOnlyNoButton: a read that answers ARCHIVED shows its one sentence and no other line or button", async () => {
