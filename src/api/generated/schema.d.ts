@@ -3013,13 +3013,6 @@ export interface components {
             /** @description User id (ULID) of the person who looks after the ward */
             userId: string;
         };
-        BaseErrorModel: {
-            /** Format: int32 */
-            code?: number;
-            /** Format: date-time */
-            errorTime?: string;
-            message?: string;
-        };
         /** @description The basis of a proxy visit record or a resumption */
         BasisRequest: {
             /**
@@ -10778,9 +10771,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10885,9 +10880,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11352,9 +11349,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11459,9 +11458,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11557,9 +11558,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11648,9 +11651,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11755,9 +11760,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12024,7 +12031,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ErrorResponse"] | components["schemas"]["BaseErrorModel"];
+                    "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Authentication required */
@@ -12117,6 +12124,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reports from this address; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12198,6 +12207,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12268,6 +12279,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12290,7 +12303,10 @@ export interface operations {
     getPublicListing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The web server's key for the read of one listing; a caller without it is limited per address */
+                "X-Sunvibe-Service-Key"?: string;
+            };
             path: {
                 code: string;
             };
@@ -12320,9 +12336,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description RATE_LIMITED: too many reads from this address; the Retry-After header gives the seconds to wait */
+            /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19016,9 +19034,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_REQUEST_LIMIT, or too many requests from this address */
+            /** @description OWNER_REQUEST_LIMIT, without a Retry-After; or RATE_LIMITED: too many requests from this address, with a Retry-After */
             429: {
                 headers: {
+                    /** @description Seconds to wait; sent with RATE_LIMITED only */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -23407,7 +23427,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -23465,7 +23485,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
@@ -23541,7 +23561,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
