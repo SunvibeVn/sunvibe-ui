@@ -266,6 +266,12 @@ describe("GroupPanel: the result of a save beside its button, and the first prob
     expect(status.parentElement?.className.split(" ")).toEqual(expect.arrayContaining(["flex", "flex-wrap"]));
   });
 
+  it("with large text on a narrow screen its fields stay inside the group (SV-527)", () => {
+    openPanel();
+    // A fieldset is never narrower than its content unless told so, and a long word counts as a whole there.
+    expect(panel().className.split(" ")).toEqual(expect.arrayContaining(["[&_fieldset]:min-w-0", "wrap-anywhere"]));
+  });
+
   /** The bar as a browser lays it out: `position` from the width of the screen, the height from its status text. */
   function layBar(position: "sticky" | "static", height: number) {
     const bar = saveButton().closest("[data-save-bar]") as HTMLElement;

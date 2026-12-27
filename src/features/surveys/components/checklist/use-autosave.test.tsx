@@ -241,9 +241,14 @@ const times = () => server.sent.map((each) => each.at);
 const noteSent = (index: number, space = 0) => (server.sent[index].body.content.spaces as Json[])[space].layoutNote;
 const region = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
 const note = (space = 0) => region(3).getAllByRole<HTMLTextAreaElement>("textbox", { name: /^Layout/ })[space];
-const typeNote = (value: string, space = 0) => act(async () => void fireEvent.change(note(space), { target: { value } }));
+/** Types as a person can: an event alone would also change a field that is closed. */
+const typeIn = (field: HTMLTextAreaElement, value: string) => {
+  expect(field.matches(":disabled")).toBe(false);
+  return act(async () => void fireEvent.change(field, { target: { value } }));
+};
+const typeNote = (value: string, space = 0) => typeIn(note(space), value);
 const generalNote = () => region(1).getAllByRole<HTMLTextAreaElement>("textbox").at(-1) as HTMLTextAreaElement;
-const typeGeneral = (value: string) => act(async () => void fireEvent.change(generalNote(), { target: { value } }));
+const typeGeneral = (value: string) => typeIn(generalNote(), value);
 const press = (no: number, name = "Save") => acted(() => void fireEvent.click(region(no).getByRole("button", { name })));
 const statusOf = (no: number) => region(no).getByRole("status").textContent;
 const conflictOf = (no: number) => region(no).queryByText("This group changed since you opened it. Compare and choose.") !== null;
@@ -338,7 +343,11 @@ beforeEach(() => {
   // A tab that was another user's in the test before takes the first sign-in again.
   window.dispatchEvent(new Event("focus"));
 });
-afterEach(() => {
+afterEach(async () => {
+  // As the time limit of a call does: a submit of this test without an answer would hold the pages of the next one.
+  server.readReply = "ok";
+  for (const each of server.sent) await each.end("lost");
+  await releaseReads();
   // The page is taken away after this: it has nothing left to send into the next test.
   tabDrafts.resetFor(null);
   vi.useRealTimers();
@@ -2462,6 +2471,149 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await server.sent[0].end();
     expect(names()).toEqual(["submission"]);
     expect(page().view.status).toBe("SUBMITTED");
+  });
+
+  const NOT_READY: Reply = { status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } };
+  it.each([
+    ["taken", "ok", "SUBMITTED"],
+    ["takenAndTheAnswerLost", "storedButLost", "SUBMITTED"],
+    ["refused", NOT_READY, "DRAFT"],
+    ["lost", "lost", "DRAFT"],
+  ] as [string, Reply, string][])("pageOpenedAnew_whileASubmitIsOnItsWay_nothingIsTypedBeforeItKnowsTheEnd: %s", async (_name, reply, status) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    // What was typed here would go with the submit, which does not hold it.
+    expect(note().matches(":disabled")).toBe(true);
+    expect(region(3).getByText(en.OwnerLeads.checklist.panel.locked)).toBeTruthy();
+    server.readReply = "hold";
+    await server.sent[0].end(reply);
+    expect(note().matches(":disabled")).toBe(true);
+    // The page that was left reads first after a refusal, then the one on screen.
+    server.readReply = "ok";
+    await releaseReads();
+    expect(page().view.status).toBe(status);
+    expect(page().locks.all).toBe(false);
+    expect(names()).toEqual(["submission"]);
+    if (status === "SUBMITTED") return;
+    expect(note().matches(":disabled")).toBe(false);
+    await typeNote("Three rooms");
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+    await wait(5_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Three rooms");
+  });
+
+  it.each(["staysOpen", "isLeft"])("pageOpenedAnew_whileASubmitIsOnItsWay_whatWasUnsavedBefore_waitsForItsEnd: thePage_%s", async (then) => {
+    const { mountAnew, leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await mountAnew();
+    if (then === "isLeft") await leave();
+    await wait(10_000);
+    // The person was told that this text is not part of the submitted record.
+    expect(names()).toEqual(["submission"]);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+    await server.sent[0].end(NOT_READY);
+    await wait(5_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it("pageOpenedAnew_whileASubmitIsOnItsWay_theReadAfterItFails_theFieldsOpenAgain", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    server.readReply = "lost";
+    await server.sent[0].end(NOT_READY);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it.each(["isOnItsWay", "waits"])("pageLeftAndShownAgain_whileItsSubmit_%s_nothingIsTypedBeforeTheAnswer", async (submit) => {
+    const { leave, back } = await open();
+    server.replies = ["hold", "hold"];
+    if (submit === "waits") {
+      await typeNote("Two rooms");
+      await wait(5_000);
+    }
+    await acted(() => void page().submit());
+    await leave();
+    await back();
+    expect(note().matches(":disabled")).toBe(true);
+    if (submit === "waits") await server.sent[0].end();
+    expect(names().at(-1)).toBe("submission");
+    expect(note().matches(":disabled")).toBe(true);
+    await server.sent.at(-1)?.end(NOT_READY);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it.each(["isLeftAndShownAgain", "staysOnScreen"])("submitTaken_itsAnswerLost_nothingIsTypedBeforeThePageKnows: thePage_%s", async (then) => {
+    const { leave, back } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    if (then === "isLeftAndShownAgain") {
+      await leave();
+      await back();
+    }
+    server.readReply = "hold";
+    await server.sent[0].end("storedButLost");
+    expect(note().matches(":disabled")).toBe(true);
+    await releaseReads();
+    expect(page().view.status).toBe("SUBMITTED");
+  });
+
+  it("submitTaken_itsAnswerLost_whatWasUnsavedBefore_waitsForTheRead", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await wait(10_000);
+    server.readReply = "hold";
+    await server.sent[0].end("storedButLost");
+    expect(names()).toEqual(["submission"]);
+    await releaseReads();
+    await wait(10_000);
+    expect(page().view.status).toBe("SUBMITTED");
+    expect(names()).toEqual(["submission"]);
+    // As after an answer: it can never be saved, and nothing asks about it when the page is left.
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("submitNotTaken_itsAnswerLost_whatWasUnsavedBefore_staysAndIsSaved", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await server.sent[0].end("lost");
+    expect(page().view.status).toBe("DRAFT");
+    expect(note().value).toBe("Two rooms");
+    await wait(10_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
+  it.each(["thePageOfThePress", "aPageOpenedMeanwhile"])("submitRefusedAsBusy_theFieldsOpenWithoutARead: %s", async (which) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    if (which === "aPageOpenedMeanwhile") await mountAnew();
+    const reads = server.reads;
+    await server.sent[0].end({ status: 429, body: { code: "RATE_LIMITED" }, retryAfter: 5 });
+    expect(server.reads).toBe(reads);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it("pressedSave_onItsWay_theNotesStayOpen", async () => {
+    await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await press(3);
+    expect(page().locks.groups).toEqual(["dimensions"]);
+    expect(note().matches(":disabled")).toBe(false);
+    await server.sent[0].end();
   });
 
   it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_theTextGoes_andTheOldPageSendsNothingMore", async () => {

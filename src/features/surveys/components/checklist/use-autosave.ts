@@ -283,6 +283,8 @@ function createSaver() {
     if (page.commands.view()?.editable !== true) return;
     // The end of a command, of the run and of the check each look again.
     if (run !== null || judging !== null || page.commands.flow.busy()) return;
+    // The page is drawn again at the end of it.
+    if (page.commands.besideSubmit()) return;
     if (notSooner > now()) return arm(notSooner);
     const { commands } = page;
     const kept = commands.kept();
@@ -351,8 +353,9 @@ function createSaver() {
   }
 
   async function untilFree(commands: AutosaveCommands): Promise<void> {
-    while (judging !== null || commands.flow.busy()) {
+    while (judging !== null || commands.flow.busy() || commands.besideSubmit()) {
       if (judging !== null) await judging;
+      else if (commands.besideSubmit()) await commands.submitEnded();
       else
         await new Promise<void>((resolve) => {
           const stop = commands.flow.onFree(() => {
