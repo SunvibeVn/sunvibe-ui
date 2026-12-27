@@ -338,7 +338,11 @@ beforeEach(() => {
   // A tab that was another user's in the test before takes the first sign-in again.
   window.dispatchEvent(new Event("focus"));
 });
-afterEach(() => {
+afterEach(async () => {
+  // As the time limit of a call does: a submit of this test without an answer would hold the pages of the next one.
+  server.readReply = "ok";
+  for (const each of server.sent) await each.end("lost");
+  await releaseReads();
   // The page is taken away after this: it has nothing left to send into the next test.
   tabDrafts.resetFor(null);
   vi.useRealTimers();
@@ -2462,6 +2466,76 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     await server.sent[0].end();
     expect(names()).toEqual(["submission"]);
     expect(page().view.status).toBe("SUBMITTED");
+  });
+
+  const NOT_READY: Reply = { status: 409, body: { code: "CHECKLIST_NOT_READY", errors: [] } };
+  it.each([
+    ["taken", "ok", "SUBMITTED"],
+    ["takenAndTheAnswerLost", "storedButLost", "SUBMITTED"],
+    ["refused", NOT_READY, "DRAFT"],
+    ["lost", "lost", "DRAFT"],
+  ] as [string, Reply, string][])("pageOpenedAnew_whileASubmitIsOnItsWay_nothingIsTypedBeforeItKnowsTheEnd: %s", async (_name, reply, status) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    // What was typed here would go with the submit, which does not hold it.
+    expect(note().matches(":disabled")).toBe(true);
+    expect(region(3).getByText(en.OwnerLeads.checklist.panel.locked)).toBeTruthy();
+    server.readReply = "hold";
+    await server.sent[0].end(reply);
+    expect(note().matches(":disabled")).toBe(true);
+    // The page that was left reads first after a refusal, then the one on screen.
+    server.readReply = "ok";
+    await releaseReads();
+    expect(page().view.status).toBe(status);
+    expect(page().locks.all).toBe(false);
+    expect(names()).toEqual(["submission"]);
+    if (status === "SUBMITTED") return;
+    expect(note().matches(":disabled")).toBe(false);
+    await typeNote("Three rooms");
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+    await wait(5_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Three rooms");
+  });
+
+  it("pageOpenedAnew_whileASubmitIsOnItsWay_theReadAfterItFails_theFieldsOpenAgain", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    server.readReply = "lost";
+    await server.sent[0].end(NOT_READY);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it.each(["isOnItsWay", "waits"])("pageLeftAndShownAgain_whileItsSubmit_%s_nothingIsTypedBeforeTheAnswer", async (submit) => {
+    const { leave, back } = await open();
+    server.replies = ["hold", "hold"];
+    if (submit === "waits") {
+      await typeNote("Two rooms");
+      await wait(5_000);
+    }
+    await acted(() => void page().submit());
+    await leave();
+    await back();
+    expect(note().matches(":disabled")).toBe(true);
+    if (submit === "waits") await server.sent[0].end();
+    expect(names().at(-1)).toBe("submission");
+    expect(note().matches(":disabled")).toBe(true);
+    await server.sent.at(-1)?.end(NOT_READY);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it("pressedSave_onItsWay_theNotesStayOpen", async () => {
+    await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await press(3);
+    expect(page().locks.groups).toEqual(["dimensions"]);
+    expect(note().matches(":disabled")).toBe(false);
+    await server.sent[0].end();
   });
 
   it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_theTextGoes_andTheOldPageSendsNothingMore", async () => {
