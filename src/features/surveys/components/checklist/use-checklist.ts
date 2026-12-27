@@ -105,6 +105,8 @@ type Access = {
   refusals: number;
   /** The newest read that succeeded: a refusal of an older one drops nothing. */
   answered: number;
+  /** The checklist's own lead, once a read brought it; the address of a page may name another one. */
+  leadId?: string;
 };
 const accesses = new Map<string, Access>();
 const accessOf = (userId: string | null, checklistId: string): Access => accesses.get(`${userId}:${checklistId}`) ?? { refusals: 0, answered: 0 };
@@ -413,7 +415,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // a requalification (survey-schedule spec 6.2, SV-158).
     const ownLeadId = pageKey()?.leadId ?? urlLeadId;
     sendsRef.current = null;
-    for (const leadId of new Set([urlLeadId, ownLeadId])) {
+    // Only from a page on screen: raised by one that was left, the count would also stop a page on screen, unasked.
+    if (gone === "lead" && live.current) refuseLeftPages();
+    for (const leadId of new Set([urlLeadId, ownLeadId, accessOf(userId, checklistId).leadId ?? ownLeadId])) {
       if (gone === "lead") {
         forgetLeadDrafts(tabDrafts, { userId, leadId });
         continue;
@@ -429,7 +433,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     if (!live.current) return;
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, urlLeadId, checklistId, router, pageKey]);
+  }, [userId, urlLeadId, checklistId, router, pageKey, refuseLeftPages]);
 
   /**
    * A read of a page that was left was refused: nothing of it reaches the screen, and nothing more is sent before a read
@@ -460,7 +464,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * the checklist, after a 404 the page has left and no read on its way counts.
    */
   const readResult = useCallback((): Promise<ReadResult> => {
-    if (userId === null) return Promise.resolve({ view: null, result: null });
+    // A page that was left asks only for the person it was opened for (AS-16).
+    if (userId === null || (!live.current && signedInUserId() !== userId)) return Promise.resolve({ view: null, result: null });
     const mine = ++newest.current;
     const sent = ++readsSent;
     return getChecklist(checklistId).then((result) => {
@@ -468,7 +473,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       setReadEnds((count) => count + 1);
       const error = toChecklistUiError(result);
       const { answered } = accessOf(userId, checklistId);
-      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent) });
+      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent), ...(answer.view?.leadId && { leadId: answer.view.leadId }) });
       else if (!live.current) refusedOutOfSight(error, sent < answered);
       if (mine <= settled.current || !live.current) return answer;
       if (error === null) settled.current = mine;
@@ -826,10 +831,15 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const withAll = useCallback(
     async <T extends CommandOutcome | DecisionResult>(send: () => Promise<T>, giveUp: (error: ChecklistUiError) => T): Promise<T> => {
       holdAll();
+      const { refusals } = accessOf(userId, checklistId);
       try {
         return await flow.run<T>({
           group: null,
           run: async () => {
+            // As a save in `turn`, except on screen without a refusal since the press: a submit empties `sendView` too, and
+            // a decision may follow it.
+            const refused = accessOf(userId, checklistId).refusals !== refusals;
+            if (sendView() === null && (refused || !live.current)) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
             const value = await send();
             return { value, end: endOf("error" in value ? value.error : null) };
           },
@@ -839,7 +849,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         releaseAll();
       }
     },
-    [flow, holdAll, releaseAll],
+    [flow, holdAll, releaseAll, sendView, userId, checklistId],
   );
 
   const takeOver = useCallback(
