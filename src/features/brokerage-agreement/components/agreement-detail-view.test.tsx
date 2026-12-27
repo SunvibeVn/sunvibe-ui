@@ -16,9 +16,11 @@ vi.mock("../services/agreement-api", async (importOriginal) => ({
   listAgreements: vi.fn(),
   recordPaper: vi.fn(),
   recordNotSigned: vi.fn(),
+  recordPhotoConsentWithdrawal: vi.fn(),
 }));
 
 import { getAgreement, listAgreements, openDraft, recordNotSigned, recordPaper } from "../services/agreement-api";
+import { recordPhotoConsentWithdrawal } from "../services/agreement-api";
 
 import { AgreementDetailView } from "./agreement-detail-view";
 
@@ -444,5 +446,116 @@ describe("AgreementDetailView, the signed agreement (brokerage-agreement E05-S11
     expect(screen.queryByRole("region", { name: p.title })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Reason: The rent is too low.")).toBeTruthy();
+  });
+});
+
+describe("AgreementDetailView, the photo permission (brokerage-agreement US-7, spec section 6, UF-8)", () => {
+  const c = en.BrokerageAgreement.photoConsent;
+  const ACTIVE: BrokerageAgreementDetail = {
+    ...DETAIL,
+    status: "ACTIVE",
+    dataVersion: 7,
+    versions: [{ versionNo: 1, status: "EFFECTIVE", startDate: "2027-01-01", endDate: "2027-12-31" }],
+    advertising: { allowed: true, reasonGroups: [], endDate: "2027-12-31", photoConsent: { interior: true, exterior: true } },
+    viewerStopActions: ["SUSPEND"],
+    viewerMayRecordPhotoConsentWithdrawal: true,
+  };
+  const RECORD = {
+    type: "INTERIOR",
+    reportedOn: "2026-12-20",
+    channel: "PHONE_CALL",
+    source: "The owner called the office.",
+    recordedAt: "2026-12-21T03:15:00Z",
+  } as const;
+
+  // jsdom has the dialog element but not its methods (see agreement-draft-dialog.test.tsx).
+  beforeAll(() => {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+      this.open = true;
+    };
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+      if (!this.open) return;
+      this.open = false;
+      this.dispatchEvent(new Event("close"));
+    };
+  });
+
+  beforeEach(() => {
+    for (const call of [getAgreement, recordPhotoConsentWithdrawal]) vi.mocked(call).mockReset();
+  });
+
+  /** Records an interior withdrawal through the page's section once. */
+  async function recordOnce() {
+    fireEvent.click(await screen.findByRole("button", { name: c.open }));
+    const dialog = screen.getByRole("dialog", { name: c.dialog.title });
+    fireEvent.click(within(dialog).getByRole("radio", { name: c.dialog.typeOption.INTERIOR }));
+    fireEvent.change(within(dialog).getByLabelText("How the owner said it"), { target: { value: "PHONE_CALL" } });
+    fireEvent.change(within(dialog).getByLabelText(c.dialog.source), { target: { value: RECORD.source } });
+    fireEvent.click(within(dialog).getByRole("button", { name: c.dialog.submit }));
+  }
+
+  it("agreementDetailView_photoWithdrawalRecorded_rereadsSectionAfterTheStops: the section follows the agreement's state; a record reads the agreement again, which shows its line and the photos that are left", async () => {
+    vi.mocked(getAgreement)
+      .mockResolvedValueOnce(answered(ACTIVE))
+      .mockResolvedValueOnce(
+        answered({
+          ...ACTIVE,
+          dataVersion: 8,
+          advertising: { ...ACTIVE.advertising, allowed: true, reasonGroups: [], photoConsent: { interior: false, exterior: true } },
+          photoConsentWithdrawals: [RECORD],
+        }),
+      );
+    vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce({ ok: true, status: 204, replayed: false, data: undefined });
+    renderView();
+
+    const section = await screen.findByRole("region", { name: c.heading });
+    const stops = screen.getByRole("region", { name: "Agreement state" });
+    const versions = screen.getByRole("region", { name: m.versions });
+    expect(stops.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section.compareDocumentPosition(versions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(section).getByText(c.none)).toBeTruthy();
+    expect(getAgreement).toHaveBeenCalledTimes(1);
+
+    await recordOnce();
+
+    expect(
+      await screen.findByText("Interior and common areas withdrawn (told by a phone call on 20 Dec 2026). Recorded on 2026-12-21 10:15."),
+    ).toBeTruthy();
+    expect(screen.getByText("Source: The owner called the office.")).toBeTruthy();
+    expect(screen.getByText("Public photos: exterior")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(getAgreement).toHaveBeenCalledTimes(2);
+    expect(recordPhotoConsentWithdrawal).toHaveBeenCalledTimes(1);
+  });
+
+  it("agreementDetailView_photoWithdrawalOnEnded_dialogClosedRereadSentence: a record refused because the agreement ended closes the dialog, reads the agreement again and says why, and the button is gone", async () => {
+    vi.mocked(getAgreement)
+      .mockResolvedValueOnce(answered(ACTIVE))
+      .mockResolvedValueOnce(
+        answered({
+          ...ACTIVE,
+          status: "TERMINATED",
+          dataVersion: 8,
+          endedAt: "2026-12-21T03:15:00Z",
+          viewerStopActions: [],
+          viewerMayRecordPhotoConsentWithdrawal: false,
+        }),
+      );
+    vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce({
+      ok: false,
+      kind: "http",
+      status: 409,
+      code: "AGREEMENT_ENDED",
+      fieldErrors: [],
+    });
+    renderView();
+
+    await recordOnce();
+
+    expect(await screen.findByText("This agreement has ended.")).toBeTruthy();
+    expect(getAgreement).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("region", { name: c.heading })).toBeNull();
+    expect(recordPhotoConsentWithdrawal).toHaveBeenCalledTimes(1);
   });
 });
