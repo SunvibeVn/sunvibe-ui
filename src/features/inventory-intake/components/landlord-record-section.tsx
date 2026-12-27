@@ -21,6 +21,8 @@ type Shown = { of: string; landlord: IntakeLandlord };
 
 /** States of the current evidence that is not accepted: a manager then reads the values of another one (7.2). */
 const NOT_ACCEPTED: ReadonlySet<PaperOwnerState> = new Set(["NONE", "REFUSED", "CHECK_REQUIRED"]);
+/** States of evidence that ended, before its acceptance or after: they do not tell whether these are its values. */
+const MAY_BE_ANOTHER: ReadonlySet<PaperOwnerState> = new Set(["WITHDRAWN", "CASE_ANSWERED"]);
 
 /**
  * What this lead recorded of its landlord, by a press alone: the server logs each look (spec 7.2, P7-D5). It belongs to one
@@ -103,6 +105,7 @@ export function LandlordRecordSection() {
         <div className="text-sm text-slate-700">
           <p className="font-medium">{t("landlord.record.managed")}</p>
           {NOT_ACCEPTED.has(state) && <p>{t(state === "NONE" ? "landlord.record.doesNotCount" : "landlord.record.otherEvidence")}</p>}
+          {MAY_BE_ANOTHER.has(state) && <p>{t("landlord.record.maybeOther")}</p>}
         </div>
       )}
       {empty ? (

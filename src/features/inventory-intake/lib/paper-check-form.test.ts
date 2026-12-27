@@ -129,6 +129,14 @@ describe("the bodies of the checker's commands", () => {
     expect(refusalReasons({ ...CONTEXT, countingRefusalUsed: true })).toEqual(["DOCUMENT_MISSING", "OUT_OF_SCOPE"]);
   });
 
+  it("refusalReasons_boundEvidence_hasNoOutdatedPhone", () => {
+    const bound = { ...CONTEXT, phoneDiffers: true, boundByAnswer: true };
+    expect(refusalReasons(bound)).toEqual(["DOCUMENT_MISMATCH", "LANDLORD_DENIED", "OTHER_PERSON", "OTHER", "DOCUMENT_MISSING", "OUT_OF_SCOPE"]);
+    // Chosen before the evidence was read again.
+    expect(refusalProblems({ reason: "PHONE_OUTDATED", leadSentBy: "NOT_ASKED", basis: "New number" }, bound)).toEqual({ reason: "required" });
+    expect(refusalReasons({ ...bound, boundByAnswer: false })).toContain("PHONE_OUTDATED");
+  });
+
   it("refusalProblems_everyPart_isNeeded", () => {
     expect(refusalProblems(EMPTY_REFUSAL, CONTEXT)).toEqual({ reason: "required", leadSentBy: "required", basis: "required" });
     const full = { reason: "OTHER", leadSentBy: "NOT_ASKED", basis: "No file" } as const;

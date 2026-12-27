@@ -2058,6 +2058,7 @@
         "pendingPhone": "Phone waiting for a check",
         "managed": "From the accepted evidence of this lead.",
         "otherEvidence": "The state above is about other evidence.",
+        "maybeOther": "The state above may be about other evidence.",
         "doesNotCount": "It doesn't count for the present intake."
       }
     },
@@ -2210,6 +2211,7 @@
         "gate": "The lead is not ready for inventory now. The evidence waits, or is refused.",
         "authorization": "An authorization can't be accepted yet. The evidence waits, or is refused with \"Out of scope\".",
         "phoneChanged": "The number recorded here is no longer the one in the landlord's record. Refuse it with \"The number changed since\".",
+        "bound": "A manager's answer in a duplicate case tied this evidence to the landlord's record. As the landlord's own number, only the one in that record counts, not the one the Sale typed. Don't tell the Sale that number.",
         "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
         "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.",
         "refusalUsed": "You have used your refusal on this lead. Leave a refusal to another checker, unless one of the reasons still offered here is true."

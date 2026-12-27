@@ -127,7 +127,8 @@ const COUNTS: Record<PaperRefusalReason, boolean> = {
 export function refusalReasons(context: PaperCheckContext): PaperRefusalReason[] {
   return (Object.keys(COUNTS) as PaperRefusalReason[]).filter((reason) => {
     if (COUNTS[reason] && context.countingRefusalUsed === true) return false;
-    return reason !== "PHONE_OUTDATED" || context.phoneDiffers === true;
+    // Of evidence that a case answer bound, the typed number counts for nothing (PL-40).
+    return reason !== "PHONE_OUTDATED" || (context.phoneDiffers === true && context.boundByAnswer !== true);
   });
 }
 
