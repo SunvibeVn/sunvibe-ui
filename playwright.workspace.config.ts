@@ -5,7 +5,7 @@ import { isPaperPathRun, runMetadata, SIGNED_IN_REPORTERS } from "./e2e/support/
 
 const BASE_URL = "http://localhost:3000";
 
-/** No photo, name, code or password on screen may land in a trace, video, screenshot or report. */
+/** No photo, name, code or password on screen may land in a trace, video or screenshot; a failure still snapshots the page (e2e.mdc). */
 const NOTHING_KEPT = { ...devices["Desktop Chrome"], trace: "off", video: "off", screenshot: "off" } as const;
 
 // Photos on screen as in survey-media.

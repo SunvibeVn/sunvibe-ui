@@ -22,10 +22,11 @@ import {
 //
 // The run of the paper path (playwright.workspace.config.ts): the API started with E2E_PAPER_PATH=true (sunvibe-server
 // scripts/dev/run-e2e-media-api), both seeds loaded again just before, then `E2E_PAPER_PATH=true npm run e2e:workspace`. It
-// starts from L15's QUALIFIED end state of survey-checklist-review. The case of the last test is stubbed in the browser.
+// starts from L15's QUALIFIED end state of survey-checklist-review. The two cases of E-23 are stubbed in the browser.
 //
 // Budget: 2 logins (SALE, ADMIN). Every name, number and note here is invented; the landlord's number belongs to no staff
-// account and no lead of the seeds. No trace, video or screenshot in this project: a name must not land in a file.
+// account and no lead of the seeds. No trace, video or screenshot in this project; a failed test still
+// writes a snapshot of the page into test-results, so .cursor/rules/e2e.mdc holds for that folder and no real name stands here.
 
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
@@ -34,6 +35,8 @@ const INTAKE_PAGE = `/workspace/owner-leads/${L15.id}/inventory-intake`;
 const PATH_IS_OFF = "The paper path is off: start the API with E2E_PAPER_PATH=true";
 
 const LANDLORD = { name: "Trần Thị Bình", phone: "0912000099", reference: "HS-2026-00012" } as const;
+/** Owners of the stubbed cases, beside the landlord above. */
+const OTHER_OWNERS = ["Lê Thị Lan", "Nguyễn Văn Cường"] as const;
 const NOTES = {
   refusal: "The folder is empty",
   acceptance: "Met at the home with the original paper",
@@ -218,24 +221,11 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     await expect(step(sale, "Result")).toContainText("Usable");
   });
 
-  test("BR-14: name, phone and notes are in no address and in no storage of either browser", async () => {
-    await remember(sale);
-    await remember(admin);
-    // What is searched is there to be searched.
-    expect([addresses.length > 0, kept.length]).toEqual([true, 6]);
-    const secrets = [LANDLORD.name, LANDLORD.phone.slice(1), LANDLORD.reference, NOTES.refusal, NOTES.acceptance];
-    for (const [index, secret] of secrets.entries()) {
-      const forms = [secret, encodeURIComponent(secret), encodeURIComponent(secret).replaceAll("%20", "+")];
-      const found = [...addresses, ...kept].some((text) => forms.some((form) => text.includes(form)));
-      expect(found, `value ${index + 1} in an address or a storage`).toBe(false);
-    }
-  });
-
   test("E-23: a case asks about two owners, and its answer is corrected", async () => {
     const [ASKED, ANSWERED] = ["01JE2ECASE0000000000000011", "01JE2ECASE0000000000000012"];
     const one = (caseId: string, rest = "") => new RegExp(`/api/v1/staff/inventory-cases/${caseId}${rest}$`);
     const owner = (fullName: string) => ({ kind: "PAPER", fullName, documentType: "SALE_CONTRACT", documentDate: "2019-05-20" });
-    const [waiting, first, second] = [owner("Trần Thị Bình"), owner("Lê Thị Lan"), owner("Nguyễn Văn Cường")];
+    const [waiting, first, second] = [owner(LANDLORD.name), owner(OTHER_OWNERS[0]), owner(OTHER_OWNERS[1])];
     const facts = (caseId: string, leadCode: string) => ({
       caseId,
       signal: "ADDRESS",
@@ -311,6 +301,7 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     await expect(decision).toContainText("Lê Thị Lan");
     await decision.getByLabel("Are the two owners one person?").selectOption("SAME_PERSON");
     await decision.getByLabel("Basis").fill(NOTES.sameHouse);
+    await remember(admin);
     await button(decision, "Save the decision").click();
 
     // Somebody else stands on the other side now: the answer was not about them.
@@ -336,6 +327,7 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     await expect(answer.getByRole("heading", { name: "Correct the answer", exact: true })).toBeVisible();
     await answer.getByLabel("Are the owners one person?").selectOption("SAME_PERSON");
     await answer.getByLabel("Basis").fill(NOTES.bothPapers);
+    await remember(admin);
     await button(answer, "Save the answer").click();
     await expect(notice(admin, "The answer is saved.")).toBeVisible();
     await expect(answer).toContainText("Same person,");
@@ -346,5 +338,19 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
       { outcome: "SAME_ASSET", proceedingIntakeId: "I2", ownerAnswer: "OTHER_PERSON", basis: NOTES.sameHouse, expectedVersion: 4 },
       { proofId: "PR1", otherProofId: "PR2", answer: "SAME_PERSON", basis: NOTES.bothPapers, expectedVersion: 8 },
     ]);
+  });
+
+  test("BR-14: name, phone and notes are in no address and in no storage of either browser", async () => {
+    await remember(sale);
+    await remember(admin);
+    // What is searched is there to be searched.
+    expect([addresses.length > 0, kept.length]).toEqual([true, 8]);
+    const notes = [NOTES.refusal, NOTES.acceptance, NOTES.sameHouse, NOTES.bothPapers];
+    const secrets = [LANDLORD.name, LANDLORD.phone.slice(1), LANDLORD.reference, ...OTHER_OWNERS, ...notes];
+    for (const [index, secret] of secrets.entries()) {
+      const forms = [secret, encodeURIComponent(secret), encodeURIComponent(secret).replaceAll("%20", "+")];
+      const found = [...addresses, ...kept].some((text) => forms.some((form) => text.includes(form)));
+      expect(found, `value ${index + 1} in an address or a storage`).toBe(false);
+    }
   });
 });
