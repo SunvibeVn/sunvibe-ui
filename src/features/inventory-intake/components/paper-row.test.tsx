@@ -152,6 +152,29 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
     }
   });
 
+  it("paperRow_caseAnswered_saysWhyAndTakesTheEvidenceAgain", async () => {
+    // A manager answered in a duplicate case: the row went back to its parts, and the evidence ended (PL-37).
+    const api = await open({ ...DRAFT, version: 6, paperOwner: { ...WAITING.paperOwner, state: "CASE_ANSWERED" } });
+    expect([badge(), titles()]).toEqual(["Parts selected", ["Parts", "Landlord's paper"]]);
+    expect(screen.getByText("A manager's answer in a duplicate case ended this evidence")).toBeTruthy();
+    expect(screen.getByText("Record the evidence again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record the evidence" })).toBeTruthy();
+    for (const secret of [NAME, "905123456", "/inventory-cases"]) expect([secret, document.body.innerHTML.includes(secret)]).toEqual([secret, false]);
+    expect(api.sent.some(({ path }) => path.endsWith("/landlord"))).toBe(false);
+  });
+
+  it("paperRow_caseAnsweredOnAResult_sendsToTheManagers", async () => {
+    await open({
+      ...CHECKED,
+      status: "COMPLETED",
+      paperOwner: { ...WAITING.paperOwner, state: "CASE_ANSWERED" },
+      result: { propertyCode: "SV-HOU-001" },
+      readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"], units: [] },
+    });
+    expect(badge()).toBe("Completed");
+    expect(screen.getByText("The managers have to answer the case first. Evidence recorded before that wins nothing.")).toBeTruthy();
+  });
+
   it("ownerPathUnknown_keepsTheAccountStepsOfToday", async () => {
     const lost: IntakeBlock = {
       ...DRAFT,
