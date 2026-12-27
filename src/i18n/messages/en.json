@@ -2777,6 +2777,7 @@
         "CANCELLED": "Cancelled",
         "PAPER_RECORDED": "Signed agreement recorded",
         "OWNER_NOT_SIGNED": "Owner did not sign",
+        "PHOTO_CONSENT_WITHDRAWN": "Photo permission withdrawn or narrowed",
         "OTHER": "Another event"
       },
       "actors": {
