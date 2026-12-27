@@ -59,7 +59,7 @@ const INITIAL: WithdrawalState = { errors: {}, outcome: null, round: 0 };
  * date they said it (today in Vietnam at first and at most), how, and who reported it. Every value but the choice is private
  * (BR-17). The browser checks the fields before any request; one request per click, with no data version (S9b-D6). The
  * record cannot be undone and a second one would be stored (S9b-D15): after an outcome nobody knows the page is read again,
- * and the dialog goes when the record it sent is there.
+ * and the dialog goes when the record it sent is there; closed while the page could not be read, it leaves no page to record on.
  */
 export function PhotoConsentWithdrawalDialog({
   agreementId,
@@ -121,7 +121,10 @@ export function PhotoConsentWithdrawalDialog({
   }, [state]);
 
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   const errorOf = (field: PhotoConsentWithdrawalField): string | undefined => {
     const key = errors[field] ?? server.errors[field];

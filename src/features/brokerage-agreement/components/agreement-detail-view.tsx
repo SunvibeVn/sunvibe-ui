@@ -94,6 +94,8 @@ export function AgreementDetailView({
   const hidden = useRef(false);
   /** Counts what makes an answer of a read in place late: another read, or a route that Next hid. */
   const reads = useRef(0);
+  /** A read in place failed: the page still shows what it read before a command whose outcome nobody knows. */
+  const unread = useRef(false);
 
   useEffect(() => {
     let dropped = false;
@@ -123,6 +125,7 @@ export function AgreementDetailView({
     return () => {
       hidden.current = true;
       reads.current += 1;
+      unread.current = false;
       landing.current = null;
       setModel(LOADING);
       setEditing(false);
@@ -154,10 +157,13 @@ export function AgreementDetailView({
     setUnsure(false);
   };
   // A saved or sent draft, a new draft, an activation or a refusal, or a "Reload": leave edit mode, close the send
-  // dialog and read the agreement again.
+  // dialog and read the agreement again. A form closed while the page was unread ends here too, and the page then says it.
   const reread = () => {
+    const leftUnread = unread.current;
+    unread.current = false;
     leaveForms();
     retry();
+    if (leftUnread) setUnsure(true);
   };
   // The new draft was refused because a version is still pending: say so and read the agreement again.
   const rereadStillPending = () => {
@@ -178,11 +184,15 @@ export function AgreementDetailView({
   // Nobody knows what became of a command: read again without taking the page away, so that its form can stay. Without an
   // answer that shows the agreement the page stays as it is, and the form offers "Reload".
   const rereadFor = async (asked: AskedCommand): Promise<boolean> => {
+    // The answer of the command came to a route that Next hid: it reads and keeps nothing.
+    if (hidden.current) return false;
+    unread.current = true;
     reads.current += 1;
     const read = reads.current;
     const after = agreementAfter(await getAgreement(agreementId));
     if (read !== reads.current || model.kind !== "ready") return false;
     if (after.kind !== "ready" && after.kind !== "not-found") return false;
+    unread.current = false;
     if (after.kind === "not-found" || !stillOffered(model, after, asked)) {
       leaveForms();
       setFormsRound((count) => count + 1);
@@ -192,6 +202,8 @@ export function AgreementDetailView({
     setModel(after);
     return true;
   };
+
+  const unsureAlert = unsure && <Alert tone="info">{t("unsure.unknown")}</Alert>;
 
   switch (model.kind) {
     case "session":
@@ -204,7 +216,8 @@ export function AgreementDetailView({
       );
     case "not-found":
       return (
-        <div ref={failureRef} tabIndex={-1} className="outline-none">
+        <div ref={failureRef} tabIndex={-1} className="space-y-3 outline-none">
+          {unsureAlert}
           <Alert tone="info">
             <p>{t("detail.notFound")}</p>
           </Alert>
@@ -288,7 +301,7 @@ export function AgreementDetailView({
           <Fragment key={`below-${dataVersion}`}>{belowAdvertising}</Fragment>
           {unsure && (
             <div ref={noticeRef} tabIndex={-1} className="outline-none">
-              <Alert tone="info">{t("unsure.unknown")}</Alert>
+              {unsureAlert}
             </div>
           )}
           {stopChanged !== null && (
@@ -341,7 +354,7 @@ export function AgreementDetailView({
                 {t("detail.versions")}
               </h2>
               {canEditDraft && draftEditor === undefined && (
-                <div className="flex flex-wrap gap-2">
+                <div key={formsRound} className="flex flex-wrap gap-2">
                   <Button ref={editRef} variant="secondary" className="px-4 py-2" onClick={() => setEditing(true)}>
                     {t("edit.open")}
                   </Button>

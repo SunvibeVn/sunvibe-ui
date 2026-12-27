@@ -39,6 +39,14 @@ describe("runWrite (SV-523): an answer that says nothing was stored, apart from 
     expect(await sent(http(503, "MEDIA_STORE_UNAVAILABLE"))).toEqual({ kind: "unknown", read: false });
     expect(await sent(http(504, "GATEWAY_TIMEOUT"))).toEqual({ kind: "unknown", read: false });
   });
+
+  it("runWrite_answerTheCallerCannotRead_unknown: the write was sent, so a throw while its answer is read never says that it failed", async () => {
+    const answer = Promise.resolve<ApiResult<string>>({ ok: true, status: 201, replayed: false, data: "" });
+    const unreadable = () => {
+      throw new TypeError("no body");
+    };
+    expect(await runWrite(() => answer, unreadable)).toEqual({ kind: "unknown", read: false });
+  });
 });
 
 describe("rereadAfter (SV-523): the screen reads its data again after an outcome nobody knows", () => {

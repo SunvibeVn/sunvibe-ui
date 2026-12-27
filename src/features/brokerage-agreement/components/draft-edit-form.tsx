@@ -129,9 +129,13 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
   }, INITIAL);
 
   const unsure = useUnsureAnswer(state.outcome, onUnknown);
+  // The draft changed since this form was opened, by the save nobody knows the outcome of or by somebody else: a save with
+  // the version this form was opened with could only be refused, so it waits for "Reload".
+  const changed = unsure.outcome?.kind === "unknown" && unsure.outcome.read && dataVersion !== openedVersion;
+  const held = unsure.held || changed;
 
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "saved" || unsure.held) return;
+    if (sending.current || state.outcome?.kind === "saved" || held) return;
     sending.current = true;
     dispatch();
   };
@@ -148,11 +152,8 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
   const baseId = useId();
   const idOf = (name: string) => `${baseId}-${name}`;
 
-  const { problems } = state;
-  // The draft changed since this form was opened, by this save or by somebody else: read as the server would refuse it.
-  const changed = unsure.outcome?.kind === "unknown" && unsure.outcome.read && dataVersion !== openedVersion;
-  const outcome: EditState["outcome"] = changed ? { kind: "refused", reason: "stale" } : state.outcome;
-  // "Reload" may be what found the change: its notice goes with it, and this message takes its focus.
+  const { problems, outcome } = state;
+  // "Reload" may be what found the change: the message takes the focus again.
   useEffect(() => {
     if (changed) messageRef.current?.focus();
   }, [changed]);
@@ -288,6 +289,14 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
     outcome !== null && "correlationId" in outcome && outcome.correlationId !== undefined ? (
       <p className="mt-1 text-xs">{t("edit.supportCode", { code: outcome.correlationId })}</p>
     ) : null;
+  const staleAlert = (
+    <Alert tone="error">
+      <p>{t("edit.errors.stale")}</p>
+      <Button variant="secondary" className="mt-2 px-4 py-2" onClick={onReload}>
+        {t("edit.reload")}
+      </Button>
+    </Alert>
+  );
   let message: ReactNode = null;
   if (outcome?.kind === "refused" && outcome.reason === "notEligible") {
     message = (
@@ -300,15 +309,12 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
         ))}
       </Alert>
     );
+  } else if (outcome?.kind === "refused" && outcome.reason === "stale") {
+    message = staleAlert;
   } else if (outcome?.kind === "refused") {
     message = (
       <Alert tone="error">
         <p>{t(REFUSAL_TEXT[outcome.reason])}</p>
-        {outcome.reason === "stale" && (
-          <Button variant="secondary" className="mt-2 px-4 py-2" onClick={onReload}>
-            {t("edit.reload")}
-          </Button>
-        )}
       </Alert>
     );
   } else if (outcome?.kind === "invalid" || outcome?.kind === "failed") {
@@ -347,7 +353,8 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
               {message}
             </div>
           )}
-          {!changed && <UnsureNotice ref={messageRef} answer={unsure} />}
+          <UnsureNotice ref={messageRef} answer={unsure} />
+          {changed && staleAlert}
           <dl className="space-y-2 text-sm">
             <div>
               <dt className="text-slate-500">{t("edit.transactionType")}</dt>
@@ -499,10 +506,10 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
             />
           </fieldset>
           <div className="flex flex-wrap gap-3">
-            <SubmitButton fullWidth={false} disabled={pending || unsure.held}>
+            <SubmitButton fullWidth={false} disabled={pending || held}>
               {t("edit.save")}
             </SubmitButton>
-            <Button variant="secondary" disabled={pending} onClick={onCancel}>
+            <Button variant="secondary" disabled={pending} onClick={held ? onReload : onCancel}>
               {t("edit.cancel")}
             </Button>
           </div>

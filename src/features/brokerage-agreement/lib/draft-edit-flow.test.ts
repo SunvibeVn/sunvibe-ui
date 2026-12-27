@@ -82,7 +82,7 @@ describe("saveDraft (brokerage-agreement E05-S3, spec section 4, S3-D3)", () => 
     expect(await save(http(403, "FORBIDDEN"))).toEqual({ kind: "refused", reason: "notFound" });
   });
 
-  it("saveDraft_otherFailure_failedWithCorrelation: any other failure is failed, with its support code when it has one", async () => {
+  it("saveDraft_otherFailure_failedOrUnknown: any other answer is failed, or unknown after a 5xx or none (SV-523), with its support code when it has one", async () => {
     expect(await save(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await save(http(400, "MALFORMED_REQUEST", { correlationId: "c-8" }))).toEqual({
       kind: "failed",

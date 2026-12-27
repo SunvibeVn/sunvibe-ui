@@ -87,7 +87,10 @@ export function CancellationDialog({
   }, [state]);
 
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
 
   return (

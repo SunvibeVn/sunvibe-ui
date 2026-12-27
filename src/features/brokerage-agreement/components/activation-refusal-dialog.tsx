@@ -120,7 +120,10 @@ export function ActivationRefusalDialog({
   const { outcome } = state;
   const busy = pending || outcome?.kind === "recorded";
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   let noteError: string | undefined;
   if (outcome?.kind === "refused" && outcome.reason === "badNote") noteError = t("activation.refusal.errors.badNote");

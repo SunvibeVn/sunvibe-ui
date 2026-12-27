@@ -22,19 +22,18 @@ function unsureOf(result: ApiResult<unknown>): UnsureOutcome | null {
 
 /**
  * Sends one write and never throws: the two outcomes above are read here, for every write alike, and any other answer by
- * the caller. A refused request, one the session could not authorize included, is not unknown: it was not taken in.
+ * the caller; an answer the caller cannot read is unknown too, since the write was sent. A refused request, one the session could not authorize included, is not unknown: it was not taken in.
  */
 export async function runWrite<T, O>(
   send: () => Promise<ApiResult<T>>,
   outcomeOf: (result: ApiResult<T>) => O,
 ): Promise<O | UnsureOutcome> {
-  let result: ApiResult<T>;
   try {
-    result = await send();
+    const result = await send();
+    return unsureOf(result) ?? outcomeOf(result);
   } catch {
     return { kind: "unknown", read: false };
   }
-  return unsureOf(result) ?? outcomeOf(result);
 }
 
 /**

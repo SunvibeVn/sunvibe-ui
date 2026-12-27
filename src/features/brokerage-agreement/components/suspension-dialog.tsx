@@ -98,7 +98,10 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
   }, [state]);
 
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   const errorOf = (field: SuspensionField): string | undefined => {
     const key = errors[field] ?? server.errors[field];

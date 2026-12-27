@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -54,15 +55,19 @@ const submit = () => screen.getByRole("button", { name: m.draft.submit }) as HTM
 /** Opens the draft of the unit, types its period and sends it once; the read that follows gives `then`. */
 async function draftOnce(then: ApiResult<BrokerageEligibility>) {
   vi.mocked(getEligibility).mockResolvedValueOnce(units(free)).mockResolvedValue(then);
-  render(
+  const page = (mode: "visible" | "hidden") => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <EligibilitySection leadId="L1" refreshKey={1} />
-    </NextIntlClientProvider>,
+      <Activity mode={mode}>
+        <EligibilitySection leadId="L1" refreshKey={1} />
+      </Activity>
+    </NextIntlClientProvider>
   );
+  const view = render(page("visible"));
   fireEvent.click(await screen.findByRole("button", { name: m.eligibility.draft }));
   fireEvent.change(start(), { target: { value: "2027-01-01" } });
   fireEvent.change(screen.getByLabelText(m.draft.endDate), { target: { value: "2027-12-31" } });
   fireEvent.click(submit());
+  return { show: (mode: "visible" | "hidden") => view.rerender(page(mode)) };
 }
 
 describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () => {
@@ -122,5 +127,41 @@ describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () =
     await waitFor(() => expect(submit().disabled).toBe(false));
     expect(start().value).toBe("2027-01-01");
     expect(createAgreement).toHaveBeenCalledTimes(1);
+  });
+
+  it("draftUnsure_leftWhileUnread_readFirst: the section reads the units before a draft can be opened again, and says why", async () => {
+    vi.mocked(createAgreement).mockResolvedValue(LOST);
+    await draftOnce(LOST);
+    await screen.findByText(m.unsure.unread);
+
+    fireEvent.click(screen.getAllByRole("button", { name: m.draft.cancel }).at(-1) as HTMLElement);
+    expect(await screen.findByText(m.eligibility.loadFailed)).toBeTruthy();
+    expect(dialog()).toBeNull();
+    expect(screen.getByText(m.unsure.unknown)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: m.eligibility.draft })).toBeNull();
+
+    vi.mocked(getEligibility).mockResolvedValue(units(drafted));
+    fireEvent.click(screen.getByRole("button", { name: m.eligibility.retry }));
+    expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    expect(createAgreement).toHaveBeenCalledTimes(1);
+  });
+
+  it("draftUnsure_unitsNoLongerAvailable_sectionStillSaysIt: a 404 leaves the sentence and no list", async () => {
+    vi.mocked(createAgreement).mockResolvedValue(LOST);
+    await draftOnce({ ok: false, kind: "http", status: 404, code: "NOT_FOUND", fieldErrors: [] });
+
+    expect(await screen.findByText(m.unsure.unknown)).toBeTruthy();
+    expect(dialog()).toBeNull();
+    expect(screen.queryByText("P101")).toBeNull();
+  });
+
+  it("draftUnsure_answerAfterHidden_nothingRead: a route that Next hid while the draft was sent reads nothing", async () => {
+    let answer: (value: typeof LOST) => void = () => undefined;
+    vi.mocked(createAgreement).mockReturnValue(new Promise((done) => (answer = done)));
+    const { show } = await draftOnce(units(free));
+
+    show("hidden");
+    await act(async () => answer(LOST));
+    expect(getEligibility).toHaveBeenCalledTimes(1);
   });
 });

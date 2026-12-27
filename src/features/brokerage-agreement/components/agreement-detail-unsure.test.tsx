@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity } from "react";
 import { type Mock, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -172,8 +173,11 @@ type Command = {
   submit: () => HTMLButtonElement;
   /** What was typed is still in the form. */
   kept: () => void;
+  /** Leaves the form without sending; absent for the two forms that stand on the page and cannot be closed. */
+  leave?: () => void;
 };
 const button = (scope: { getByRole: typeof screen.getByRole }, name: string) => scope.getByRole("button", { name }) as HTMLButtonElement;
+const leaveDialog = () => fireEvent.click(dialog().getByRole("button", { name: /^(Keep it|Keep editing|Cancel)$/ }));
 const mock = (name: keyof typeof api) => api[name] as unknown as Mock;
 
 const COMMANDS: Command[] = [
@@ -189,6 +193,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.stop.suspendDialog.submit),
     kept: () => expect(field(dialog(), /^Note/).value).toBe("A different price."),
+    leave: leaveDialog,
   },
   {
     name: "release",
@@ -201,6 +206,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.stop.releaseDialog.submit),
     kept: () => expect(field(dialog(), m.stop.releaseDialog.reason).value).toBe("Settled."),
+    leave: leaveDialog,
   },
   {
     name: "terminate",
@@ -214,6 +220,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.stop.terminateDialog.submit),
     kept: () => expect(field(dialog(), m.stop.terminateDialog.sunvibeNote).value).toBe("The papers do not match."),
+    leave: leaveDialog,
   },
   {
     name: "cancel",
@@ -223,6 +230,7 @@ const COMMANDS: Command[] = [
     fill: () => press(screen, m.stop.actions.cancel),
     submit: () => button(dialog(), m.stop.cancelDialog.submit),
     kept: () => expect(screen.getByRole("dialog")).toBeTruthy(),
+    leave: leaveDialog,
   },
   {
     name: "photo withdrawal",
@@ -238,6 +246,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.photoConsent.dialog.submit),
     kept: () => expect(field(dialog(), m.photoConsent.dialog.source).value).toBe("Called the Sale."),
+    leave: leaveDialog,
   },
   {
     name: "not signed",
@@ -250,6 +259,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.notSigned.submit),
     kept: () => expect(field(dialog(), /^Reason/).value).toBe("The rent is too low."),
+    leave: leaveDialog,
   },
   {
     name: "paper record",
@@ -267,6 +277,7 @@ const COMMANDS: Command[] = [
       for (const [label, value] of PAPER) expect(field(dialog(), label).value).toBe(value);
       expect((dialog().getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
     },
+    leave: leaveDialog,
   },
   {
     name: "lock for signing",
@@ -276,6 +287,7 @@ const COMMANDS: Command[] = [
     fill: () => press(screen, m.send.open),
     submit: () => button(dialog(), m.send.submit),
     kept: () => expect(screen.getByRole("dialog")).toBeTruthy(),
+    leave: leaveDialog,
   },
   {
     name: "open a new draft",
@@ -297,6 +309,7 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(screen, m.edit.save),
     kept: () => expect(field(screen, m.edit.monthlyRent).value).toBe("8000000"),
+    leave: () => press(screen, m.edit.cancel),
   },
   {
     name: "activate",
@@ -322,26 +335,36 @@ const COMMANDS: Command[] = [
     },
     submit: () => button(dialog(), m.activation.refusal.submit),
     kept: () => expect(field(dialog(), /^Note/).value).toBe("The date differs."),
+    leave: leaveDialog,
   },
 ];
 
-function renderView() {
-  render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+const page = (mode: "visible" | "hidden" = "visible") => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <Activity mode={mode}>
       <AgreementDetailView agreementId={AGREEMENT_ID} />
-    </NextIntlClientProvider>,
-  );
+    </Activity>
+  </NextIntlClientProvider>
+);
+
+/** A promise with its resolver, to hold an answer until the test lets it go. */
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
 }
 
 /** Opens the page and sends the command once. */
 async function sendOnce(command: Command) {
   vi.mocked(api.getAgreement).mockResolvedValueOnce(answered(command.before));
-  renderView();
+  const view = render(page());
   await screen.findByRole("heading", { level: 1, name: m.detail.title });
   command.fill();
   fireEvent.click(command.submit());
+  return { show: (mode: "visible" | "hidden") => view.rerender(page(mode)) };
 }
 
+const NETWORK = { ok: false, kind: "network" } as const;
 const LOST: [string, () => Promise<unknown>][] = [
   ["no answer", () => Promise.resolve({ ok: false, kind: "network" })],
   ["a call that throws", () => Promise.reject(new TypeError("lost"))],
@@ -405,9 +428,16 @@ describe("AgreementDetailView, a command whose outcome is not known (SV-523, S9b
       command.kept();
       expect(command.submit().disabled).toBe(true);
 
+      // While it reads the button says so; a read that fails again gives a new alert, which is read out.
+      const alert = screen.getByRole("alert");
+      const reading = deferred<ApiResult<BrokerageAgreementDetail>>();
+      vi.mocked(api.getAgreement).mockReturnValueOnce(reading.promise);
       press(screen, "Reload");
-      await waitFor(() => expect(api.getAgreement).toHaveBeenCalledTimes(3));
-      await act(async () => undefined);
+      await waitFor(() => expect(button(screen, "Reload").disabled).toBe(true));
+      expect(api.getAgreement).toHaveBeenCalledTimes(3);
+      await act(async () => reading.resolve(NETWORK));
+      await waitFor(() => expect(button(screen, "Reload").disabled).toBe(false));
+      expect(screen.getByRole("alert")).not.toBe(alert);
       expect(screen.getByText(UNREAD)).toBeTruthy();
       expect(command.submit().disabled).toBe(true);
 
@@ -417,6 +447,24 @@ describe("AgreementDetailView, a command whose outcome is not known (SV-523, S9b
       expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
       command.kept();
       await waitFor(() => expect(command.submit().disabled).toBe(false));
+      expect(command.call).toHaveBeenCalledTimes(1);
+    });
+
+    it.runIf(command.leave !== undefined)("left while the page cannot be read: the page is read before anything can be opened again, and says it", async () => {
+      command.call.mockResolvedValue(NETWORK);
+      vi.mocked(api.getAgreement).mockResolvedValue(NETWORK);
+      await sendOnce(command);
+      await screen.findByText(UNREAD);
+
+      command.leave?.();
+      expect(await screen.findByText(m.detail.loadFailed)).toBeTruthy();
+      expect(api.getAgreement).toHaveBeenCalledTimes(3);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getAllByRole("button")).toHaveLength(1);
+
+      vi.mocked(api.getAgreement).mockResolvedValue(answered(command.before));
+      press(screen, m.detail.retry);
+      expect(await screen.findByText(UNKNOWN)).toBeTruthy();
       expect(command.call).toHaveBeenCalledTimes(1);
     });
 
@@ -439,46 +487,129 @@ describe("AgreementDetailView, what a read after an unknown outcome changes (SV-
   });
   const of = (name: string) => COMMANDS.find((command) => command.name === name) as Command;
 
-  it("unsure_draftChangedMeanwhile_neverOverwritten: a draft with another data version reads as changed, and a save still sends the version the form was opened with", async () => {
+  it("unsure_draftWithAnotherVersion_saveWaits: a draft stored by this save, or changed by somebody else, says both and cannot be saved over", async () => {
     const edit = of("edit the draft");
     edit.call.mockResolvedValue({ ok: false, kind: "network" });
     vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...DRAFTING, dataVersion: 8 }));
     await sendOnce(edit);
 
     expect(await screen.findByText(m.edit.errors.stale)).toBeTruthy();
-    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
     edit.kept();
+    expect(edit.submit().disabled).toBe(true);
 
-    edit.call.mockResolvedValue(http(409, "CONCURRENT_MODIFICATION"));
-    await waitFor(() => expect(edit.submit().disabled).toBe(false));
-    fireEvent.click(edit.submit());
-    await waitFor(() => expect(edit.call).toHaveBeenCalledTimes(2));
-    expect(edit.call.mock.calls[1]?.[1]).toMatchObject({ expectedDataVersion: 7 });
-    expect(await screen.findByText(m.edit.errors.stale)).toBeTruthy();
+    press(screen, m.edit.reload);
+    expect(await screen.findByRole("button", { name: m.edit.open })).toBeTruthy();
+    expect(edit.call).toHaveBeenCalledTimes(1);
   });
 
-  it("unsure_lockOfAChangedDraft_dialogGoes: a draft that changed is not locked unread", async () => {
+  it.each(COMMANDS.filter(({ name }) => name !== "edit the draft" && name !== "photo withdrawal"))(
+    "unsure_agreementChangedMeanwhile_formGoes: $name is not sent again on an agreement the person has not seen",
+    async (command) => {
+      command.call.mockResolvedValue(NETWORK);
+      vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...command.before, dataVersion: 99 }));
+      await sendOnce(command);
+
+      const message = await screen.findByText(UNKNOWN);
+      await waitFor(() => expect(message.closest('[tabindex="-1"]')).toBe(document.activeElement));
+      expect(screen.getAllByText(UNKNOWN)).toHaveLength(1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(command.call).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("unsure_lockDialogGoes_focusOnTheNotice: the focus goes to the sentence that says why, not back to the button that opened the dialog", async () => {
     const lock = of("lock for signing");
-    lock.call.mockResolvedValue({ ok: false, kind: "network" });
-    vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...DRAFTING, dataVersion: 8 }));
-    await sendOnce(lock);
+    lock.call.mockResolvedValue(NETWORK);
+    vi.mocked(api.getAgreement).mockResolvedValueOnce(answered(DRAFTING)).mockResolvedValue(answered({ ...DRAFTING, dataVersion: 8 }));
+    render(page());
+    const opener = await screen.findByRole("button", { name: m.send.open });
+    opener.focus();
+    lock.fill();
+    fireEvent.click(lock.submit());
+
+    const message = await screen.findByText(UNKNOWN);
+    await act(async () => undefined);
+    expect(message.closest('[tabindex="-1"]')).toBe(document.activeElement);
+  });
+
+  it.each([
+    ["a source that ends with a no-break space", "Called the Sale.\u00a0", "Called the Sale.\u00a0", undefined],
+    ["an older equal record that the list no longer shows", "Called the Sale.", "Called the Sale.", "2026-11-02T03:00:00Z"],
+  ])("unsure_withdrawalStored_recognised: %s", async (_row, typed, stored, earlier) => {
+    const [record] = WITHDRAWN.photoConsentWithdrawals ?? [];
+    const line = { ...record, source: stored } as NonNullable<typeof record>;
+    const photo = of("photo withdrawal");
+    const before = earlier === undefined ? ACTIVE : { ...ACTIVE, photoConsentWithdrawals: [{ ...line, recordedAt: earlier }] };
+    photo.call.mockResolvedValue(NETWORK);
+    vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...WITHDRAWN, photoConsentWithdrawals: [line] }));
+    await sendOnce({ ...photo, before, fill: () => (photo.fill(), type(dialog(), m.photoConsent.dialog.source, typed)) });
 
     expect(await screen.findByText(UNKNOWN)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("unsure_releaseAfterAnotherChange_sendsTheVersionReadNow: the reason stays, and the second try carries the new data version", async () => {
-    const release = of("release");
-    release.call.mockResolvedValue({ ok: false, kind: "network" });
-    vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...SUSPENDED, dataVersion: 12 }));
-    await sendOnce(release);
+  it("unsure_escapeWhileUnread_noSecondWithdrawal: Esc over a page that was not read leaves no button to record on", async () => {
+    const photo = of("photo withdrawal");
+    photo.call.mockResolvedValue(NETWORK);
+    vi.mocked(api.getAgreement).mockResolvedValue(NETWORK);
+    await sendOnce(photo);
+    await screen.findByText(UNREAD);
 
-    await screen.findByText(UNKNOWN);
-    release.kept();
-    await waitFor(() => expect(release.submit().disabled).toBe(false));
-    fireEvent.click(release.submit());
-    await waitFor(() => expect(release.call).toHaveBeenCalledTimes(2));
-    expect(release.call.mock.calls.map((call) => call[1].expectedDataVersion)).toEqual([11, 12]);
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+    expect(await screen.findByText(m.detail.loadFailed)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: m.photoConsent.open })).toBeNull();
+  });
+
+  it("unsure_leftDuringReload_lateReadDropped: the read of the page wins over the one the closed form had asked for", async () => {
+    const suspend = of("suspend");
+    suspend.call.mockResolvedValue(NETWORK);
+    vi.mocked(api.getAgreement).mockResolvedValue(NETWORK);
+    await sendOnce(suspend);
+    await screen.findByText(UNREAD);
+
+    const late = deferred<ApiResult<BrokerageAgreementDetail>>();
+    vi.mocked(api.getAgreement).mockReturnValueOnce(late.promise).mockResolvedValue(answered(SUSPENDED));
+    press(screen, "Reload");
+    await waitFor(() => expect(button(screen, "Reload").disabled).toBe(true));
+    suspend.leave?.();
+    expect(await screen.findByRole("button", { name: m.stop.actions.release })).toBeTruthy();
+    await act(async () => late.resolve(answered(ACTIVE)));
+
+    expect(screen.getByRole("button", { name: m.stop.actions.release })).toBeTruthy();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+  });
+
+  it("unsure_answerAfterHidden_nothingRead: a route that Next hid while the command ran reads and keeps nothing of the agreement (BR-17)", async () => {
+    const suspend = of("suspend");
+    const answer = deferred<unknown>();
+    suspend.call.mockReturnValue(answer.promise);
+    vi.mocked(api.getAgreement).mockResolvedValue(answered(ACTIVE));
+    const { show } = await sendOnce(suspend);
+
+    show("hidden");
+    await act(async () => answer.resolve(NETWORK));
+    expect(api.getAgreement).toHaveBeenCalledTimes(1);
+
+    vi.mocked(api.getAgreement).mockReturnValue(new Promise(() => undefined));
+    show("visible");
+    expect(screen.getByText(m.detail.loading)).toBeTruthy();
+  });
+
+  it("unsure_hiddenDuringTheRead_lateReadDropped: its answer does not bring the agreement back into a hidden route", async () => {
+    const suspend = of("suspend");
+    suspend.call.mockResolvedValue(NETWORK);
+    const late = deferred<ApiResult<BrokerageAgreementDetail>>();
+    vi.mocked(api.getAgreement).mockReturnValue(late.promise);
+    const { show } = await sendOnce(suspend);
+    await waitFor(() => expect(api.getAgreement).toHaveBeenCalledTimes(2));
+
+    show("hidden");
+    await act(async () => late.resolve(answered(SUSPENDED)));
+    vi.mocked(api.getAgreement).mockReturnValue(new Promise(() => undefined));
+    show("visible");
+    expect(screen.getByText(m.detail.loading)).toBeTruthy();
   });
 
   it("unsure_anotherWithdrawalMeanwhile_formStays: a record that is not the one sent does not close the form", async () => {
@@ -501,6 +632,7 @@ describe("AgreementDetailView, what a read after an unknown outcome changes (SV-
     await sendOnce(suspend);
 
     expect(await screen.findByText(m.detail.notFound)).toBeTruthy();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

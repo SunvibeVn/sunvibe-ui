@@ -43,13 +43,18 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
   const unsureRef = useRef<HTMLDivElement>(null);
   /** Counts what makes the answer of a read behind the dialog late: another read, or a route that Next hid. */
   const reads = useRef(0);
+  /** A read behind the dialog failed: the list is the one from before a draft whose outcome nobody knows. */
+  const unread = useRef(false);
+  /** Next hides the route: an answer that comes meanwhile reads and keeps nothing. */
+  const hidden = useRef(false);
   const headingId = useId();
 
   useEffect(() => {
     let dropped = false;
     reads.current += 1;
+    const read = reads.current;
     void getEligibility(leadId).then((result) => {
-      if (!dropped) setModel(eligibilityAfter(result));
+      if (!dropped && read === reads.current) setModel(eligibilityAfter(result));
     });
     return () => {
       dropped = true;
@@ -57,21 +62,23 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
   }, [leadId, refreshKey, attempt]);
 
   // Next keeps this route hidden (Activity): what it showed is forgotten, and the next read starts as the first one.
-  useLayoutEffect(
-    () => () => {
+  useLayoutEffect(() => {
+    hidden.current = false;
+    return () => {
+      hidden.current = true;
       reads.current += 1;
+      unread.current = false;
       setModel(LOADING);
       setUnsure(false);
-    },
-    [],
-  );
+    };
+  }, []);
 
   // The dialog and the button that opened it are gone: the sentence that says why takes the focus.
   useEffect(() => {
     if (unsure) unsureRef.current?.focus();
   }, [unsure]);
 
-  if (model.kind === "hidden") return null;
+  if (model.kind === "hidden" && !unsure) return null;
 
   const retry = () => {
     setModel(LOADING);
@@ -83,13 +90,24 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
   };
   // A refused draft: read again, keeping the list on screen until the answer arrives.
   const reread = () => setAttempt((count) => count + 1);
+  // The dialog closed: over a list from before a draft whose outcome nobody knows, the section reads first and says so.
+  const closeDraft = () => {
+    setDraftFor(null);
+    if (!unread.current) return;
+    unread.current = false;
+    setUnsure(true);
+    retry();
+  };
   // Nobody knows whether the draft was created. Answers whether the units could be read again.
   const rereadFor = async (unitId: string): Promise<boolean> => {
+    if (hidden.current) return false;
+    unread.current = true;
     reads.current += 1;
     const read = reads.current;
     const result = await getEligibility(leadId);
     const after = eligibilityAfter(result);
     if (read !== reads.current || after.kind === "error" || (!result.ok && result.kind !== "http")) return false;
+    unread.current = false;
     if (after.kind !== "ready" || !after.rows.some((row) => row.unitId === unitId && row.canDraft)) {
       setDraftFor(null);
       setUnsure(true);
@@ -182,13 +200,13 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
           {model.assignedOnly && <p className="text-sm text-slate-600">{t("eligibility.assignedOnly")}</p>}
         </>
       )}
-      <p className="text-sm text-slate-600">{t("eligibility.notListed")}</p>
+      {model.kind !== "hidden" && <p className="text-sm text-slate-600">{t("eligibility.notListed")}</p>}
       {draftFor !== null && (
         <AgreementDraftDialog
           leadId={leadId}
           unitId={draftFor.unitId}
           unitCode={draftFor.unitCode}
-          onClose={() => setDraftFor(null)}
+          onClose={closeDraft}
           onRefused={reread}
           onUnknown={() => rereadFor(draftFor.unitId)}
         />

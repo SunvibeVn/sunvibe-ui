@@ -16,16 +16,17 @@ type UnsureNoticeProps = {
 /**
  * What a form of the agreement says when its answer does not tell what became of the command (SV-523, S9b-D15): the
  * server was busy, with the time to wait; or nobody can tell whether the change was saved, with the page read again since,
- * or "Reload" while it could not be read. Nothing for any other answer.
+ * or "Reload" while it could not be read, said again after each read that fails. Nothing for any other answer.
  */
 export function UnsureNotice({ answer, ref }: UnsureNoticeProps) {
   const t = useTranslations("BrokerageAgreement");
-  const { outcome, reload } = answer;
+  const { outcome, reload, reloading, failures } = answer;
   if (outcome === null) return null;
 
   return (
     <div ref={ref} tabIndex={-1} className="outline-none">
-      <Alert tone="error">
+      {/* A new alert after a "Reload" that failed: an unchanged one would not be read out again. */}
+      <Alert key={failures} tone="error">
         {outcome.kind === "busy" ? (
           <p>{t("unsure.busy", outcome.wait)}</p>
         ) : (
@@ -36,6 +37,7 @@ export function UnsureNotice({ answer, ref }: UnsureNoticeProps) {
               <Button
                 variant="secondary"
                 className="mt-2 px-4 py-2"
+                pending={reloading}
                 onClick={(event) => {
                   // The button goes with a read that succeeds: the message keeps the focus.
                   event.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus();

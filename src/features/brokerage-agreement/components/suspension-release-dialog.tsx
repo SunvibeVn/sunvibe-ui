@@ -99,7 +99,10 @@ export function SuspensionReleaseDialog({
   }, [state]);
 
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   const errorKey = errors.reason ?? server.errors.reason;
   const reasonError = errorKey === undefined ? undefined : t(errorKey);

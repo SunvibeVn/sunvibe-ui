@@ -47,7 +47,7 @@ describe("openDraft (brokerage-agreement E05-S5, S5-D10, S5-D14)", () => {
     expect(await open(http(404, "NOT_FOUND"))).toEqual({ kind: "refused", reason: "notFound" });
     expect(await open(http(403, "FORBIDDEN"))).toEqual({ kind: "refused", reason: "notFound" });
 
-    // Any other answer is failed, with its support code when it has one.
+    // Any other answer is failed, or unknown after a 5xx or none (SV-523), with its support code when it has one.
     expect(await open(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await open(http(400, "VALIDATION_FAILED", { fields: ["expectedDataVersion"] }))).toStrictEqual({ kind: "failed" });
     expect(await open(http(409, "AGREEMENT_NOT_DRAFT"))).toStrictEqual({ kind: "failed" });

@@ -112,7 +112,10 @@ export function NotSignedDialog({
   const { outcome } = state;
   const busy = pending || outcome?.kind === "recorded";
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   let reasonError: string | undefined;
   if (outcome?.kind === "refused" && outcome.reason === "badReason") reasonError = t("notSigned.errors.badReason");

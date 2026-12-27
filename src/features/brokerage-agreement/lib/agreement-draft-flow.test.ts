@@ -75,7 +75,7 @@ describe("submitDraft (brokerage-agreement E05-S2, spec section 6)", () => {
     expect(await submit(http(409, "CONCURRENT_MODIFICATION"))).toEqual({ kind: "refused", reason: "conflict" });
   });
 
-  it("submitDraft_otherFailure_failedWithCorrelation: any other failure is failed, with its support code when it has one", async () => {
+  it("submitDraft_otherFailure_failedOrUnknown: any other answer is failed, or unknown after a 5xx or none (SV-523), with its support code when it has one", async () => {
     expect(await submit(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await submit(http(400, "MALFORMED_REQUEST", { correlationId: "c-8" }))).toEqual({
       kind: "failed",

@@ -1,7 +1,7 @@
 import type { BrokerageAgreementPhotoConsentWithdrawalRequest } from "../types";
 
 import type { AgreementModel } from "./agreement-model";
-import { photoConsentLine } from "./photo-consent-model";
+import { type PhotoConsentLine, photoConsentLine } from "./photo-consent-model";
 
 /** The command whose outcome is not known, as its form names it; a photo withdrawal with the record it sent. */
 export type AskedCommand =
@@ -20,12 +20,20 @@ type Ready = Extract<AgreementModel, { kind: "ready" }>;
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** How many records on the page say what `sent` says. */
-function recordsLike(model: Ready, sent: BrokerageAgreementPhotoConsentWithdrawalRequest): number {
+/** The records on the page that say what `sent` says, newest first; blanks around the source count for neither side. */
+function recordsLike(model: Ready, sent: BrokerageAgreementPhotoConsentWithdrawalRequest): PhotoConsentLine[] {
   return (model.photoConsent?.lines ?? []).filter((line) => {
     const { recordedAt } = line.phrase.values ?? {};
-    return same(line, photoConsentLine({ ...sent, source: sent.source.trim() }, String(recordedAt)));
-  }).length;
+    const expected = photoConsentLine({ ...sent, source: sent.source.trim() }, String(recordedAt));
+    return same({ ...line, source: line.source?.trim() ?? null }, expected);
+  });
+}
+
+/** Whether the page holds a record like `sent` that it did not hold before; the list shows only the newest ones. */
+function recordedSince(before: Ready, after: Ready, sent: BrokerageAgreementPhotoConsentWithdrawalRequest): boolean {
+  const now = recordsLike(after, sent);
+  const then = recordsLike(before, sent);
+  return now.length > then.length || (now.length > 0 && !same(now[0], then[0]));
 }
 
 /**
@@ -35,44 +43,31 @@ function recordsLike(model: Ready, sent: BrokerageAgreementPhotoConsentWithdrawa
  *
  * A second try is refused by the server when the first was stored: by the state (a suspension, an end, a new
  * agreement) or by the data version (every other one). A photo withdrawal alone would be recorded twice, so its form goes
- * once the page holds the record it sent. Locking, cancelling and opening a draft hold nothing typed: they go with any
- * change, so that nobody locks a draft they have not read. The edit form stays with the data version it was opened with.
+ * once the page holds the record it sent. Every other form goes with any change of the agreement: nobody ends, activates
+ * or locks what they have not read. Only the edit form stays, with the data version it was opened with, and says so.
  */
 export function stillOffered(before: Ready, after: Ready, asked: AskedCommand): boolean {
   if (typeof asked === "object") {
     const { photoWithdrawal: sent } = asked;
-    return after.photoConsent?.mayRecord === true && recordsLike(after, sent) <= recordsLike(before, sent);
+    return after.photoConsent?.mayRecord === true && !recordedSince(before, after, sent);
   }
-  const unchanged = after.dataVersion !== null && after.dataVersion === before.dataVersion;
+  if (asked === "editDraft") return after.canEditDraft;
+  if (after.dataVersion !== before.dataVersion) return false;
+  const actions = after.stop?.actions;
   switch (asked) {
     case "suspend":
-      return after.stop?.actions.suspend === true;
     case "release":
-      return after.stop?.actions.release === true && after.dataVersion !== null && same(after.stop.lines, before.stop?.lines);
-    case "terminate":
-      return (after.stop?.actions.terminateTypes.length ?? 0) > 0;
     case "cancel":
-      return unchanged && after.stop?.actions.cancel === true;
+      return actions?.[asked] === true;
+    case "terminate":
+      return (actions?.terminateTypes.length ?? 0) > 0;
     case "openDraft":
-      return unchanged && after.canOpenDraft;
+      return after.canOpenDraft;
     case "sendDraft":
-      return unchanged && after.canEditDraft;
-    case "editDraft":
       return after.canEditDraft;
     case "activation":
-      return after.dataVersion !== null && same(activationOf(after), activationOf(before)) && activationOf(after) !== null;
+      return same(after.activation, before.activation);
     case "paperRecord":
-      return after.paperRecord?.viewerIsAssignedSale === true && same(paperOf(after), paperOf(before));
+      return after.paperRecord?.viewerIsAssignedSale === true && same(after.paperRecord, before.paperRecord);
   }
-}
-
-/** The version and the statement a manager decides on; null when the page offers no decision. */
-function activationOf({ activation }: Ready) {
-  if (activation === undefined || activation.kind === "waiting") return null;
-  return [activation.kind, activation.versionNo, activation.kind === "decide" ? activation.statementVersion : null];
-}
-
-/** The version and the statement the signed agreement is recorded for. */
-function paperOf({ paperRecord }: Ready) {
-  return paperRecord === undefined ? null : [paperRecord.part.versionNo, paperRecord.part.statement.version];
 }
