@@ -417,14 +417,14 @@ describe("ValueEditor, the amount to send (survey-checklist SV-269)", () => {
     expect(rent.line()).toBe("");
   });
 
-  it("amount_replacedFromOutsideAfterTyping_lineFollows_andIsNotReadOut", () => {
+  it("amount_replacedFromOutsideAfterTyping_takesItsLineAway", () => {
     const rent = cell({ kind: "rent" }, null, "Field");
     rent.type("12,500");
     rent.leave();
     rent.set({ amount: 14000000, currency: "VND", unit: "MONTH" });
     expect(rent.input.value).toBe("14000000");
-    expect(rent.line()).toBe("Amount to send: 14.000.000 ₫");
-    expect(rent.readOut()).toBe("Amount to send: 12.500 ₫");
+    expect(rent.line()).toBe("");
+    expect(rent.readOut()).toBe("");
   });
 
   // Not while the person types: a screen reader may read out each change of the description of the field in use.

@@ -55,12 +55,15 @@ export function useAboveSaveBar() {
       bar.setAttribute("data-in-flow", "");
       group.style.setProperty("--save-bar", "8px");
     },
-    // A tap moves nothing, so the line of a tapped money field may be behind the bar: typing brings it up.
+    // The line of a money field may be behind the bar after a tap, which moves nothing, or when it takes a second row:
+    // typing brings it up, once the line of this key is drawn.
     onInput({ currentTarget: group, target }: FormEvent<HTMLElement>) {
-      const bar = barOf(group);
-      if (bar === null || bar.hasAttribute("data-in-flow") || !(target instanceof HTMLElement)) return;
-      const whole = wholeOf(target);
-      if (whole !== target && overlap(bar, whole) && makeRoom(group, target)) target.scrollIntoView({ block: "nearest" });
+      if (!(target instanceof HTMLElement) || wholeOf(target) === target) return;
+      requestAnimationFrame(() => {
+        const bar = barOf(group);
+        if (bar === null || bar.hasAttribute("data-in-flow") || document.activeElement !== target) return;
+        if (overlap(bar, wholeOf(target)) && makeRoom(group, target)) target.scrollIntoView({ block: "nearest" });
+      });
     },
     onBlur({ currentTarget: group, target, relatedTarget }: FocusEvent<HTMLElement>) {
       kept.current = document.activeElement === target ? target : null;

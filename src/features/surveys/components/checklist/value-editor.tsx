@@ -138,11 +138,11 @@ function MoneyInput({
   disabled?: boolean;
 }) {
   const t = useTranslations("OwnerLeads");
-  const [typed, setTyped] = useState<"no" | "now" | "left">("no");
+  /** The amount as last typed here, and whether the field was left since; another amount came from outside. */
+  const [typed, setTyped] = useState<{ amount: number | null; left: boolean } | null>(null);
   const amount = typeof props.value === "number" ? props.value : null;
-  /** What was read out when the field was left; a later change from outside is not. */
-  const [said, setSaid] = useState("");
-  const line = typed === "no" || amount === null || amount < min || amount > MONEY_MAX ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) });
+  const sendable = amount !== null && amount >= min && amount <= MONEY_MAX;
+  const line = sendable && typed?.amount === amount ? t("requirement.amountToSend", { amount: formatVnd(amount) }) : "";
   const lineId = `${props.id}-send`;
   return (
     <div data-seen-whole className="space-y-1.5">
@@ -150,25 +150,20 @@ function MoneyInput({
         {...props}
         value={amount}
         onChange={(next) => {
-          setTyped("now");
-          setSaid("");
+          setTyped({ amount: next, left: false });
           onChange(next);
         }}
         decimals={false}
         thousands
-        lineId={line === "" || typed === "now" ? undefined : lineId}
-        onLeave={() => {
-          if (typed !== "now") return;
-          setTyped("left");
-          setSaid(line);
-        }}
+        lineId={line !== "" && typed?.left ? lineId : undefined}
+        onLeave={() => setTyped((was) => was && { ...was, left: true })}
       />
       {/* The height of one line is kept while it is empty, so that a first amount moves nothing where it fits in one. */}
       <p id={lineId} className="min-h-4 text-xs wrap-anywhere text-slate-600">
         {line}
       </p>
       <p aria-live="polite" className="sr-only">
-        {said}
+        {typed?.left ? line : ""}
       </p>
     </div>
   );

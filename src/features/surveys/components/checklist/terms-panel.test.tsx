@@ -94,12 +94,15 @@ describe("TermsPanel, the line of an amount and the save bar (survey-checklist S
     vi.spyOn(bar, "offsetHeight", "get").mockReturnValue(100);
     vi.spyOn(bar, "getBoundingClientRect").mockReturnValue(new DOMRect(0, barTop, 300, 100));
     vi.spyOn(box, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 500, 300, 50));
-    vi.spyOn(whole, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 470, 300, lineBottom - 470));
+    const shown = vi.spyOn(whole, "getBoundingClientRect");
+    const drawLine = (bottom: number) => void shown.mockReturnValue(new DOMRect(0, 470, 300, bottom - 470));
+    drawLine(lineBottom);
     const scrolled = vi.mocked(Element.prototype.scrollIntoView);
     scrolled.mockClear();
     const room = () => (bar.closest("section") as HTMLElement).style.getPropertyValue("--save-bar");
-    return { box, bar, scrolled, room };
+    return { box, bar, scrolled, room, drawLine };
   }
+  const nextFrame = () => act(async () => new Promise((done) => requestAnimationFrame(done)));
 
   it("amount_takesTheFocus_roomIsKeptForItsLineToo", () => {
     const { box, scrolled, room } = layOut(560, 572);
@@ -127,13 +130,55 @@ describe("TermsPanel, the line of an amount and the save bar (survey-checklist S
     await act(async () => new Promise((done) => setTimeout(done)));
     expect(scrolled).not.toHaveBeenCalled();
     fireEvent.input(box, { target: { value: "12,500" } });
+    await nextFrame();
     expect(scrolled.mock.contexts).toEqual(moves ? [box] : []);
   });
 
-  it("feeName_typedBehindTheBar_movesNothing", () => {
+  // The amount itself is on the second line, and no other key may follow.
+  it("amount_keyThatWrapsItsLine_isMeasuredOnceTheLineIsDrawn", async () => {
+    const { box, scrolled, room, drawLine } = layOut(580, 572);
+    act(() => box.focus());
+    scrolled.mockClear();
+    fireEvent.input(box, { target: { value: "12,500" } });
+    drawLine(588);
+    await nextFrame();
+    expect(room()).toBe("146px");
+    expect(scrolled.mock.contexts).toEqual([box]);
+  });
+
+  it("amount_leftBeforeTheLineIsDrawn_movesNothing", async () => {
+    const { box, scrolled } = layOut(560, 572);
+    act(() => box.focus());
+    fireEvent.input(box, { target: { value: "12,500" } });
+    act(() => box.blur());
+    scrolled.mockClear();
+    await nextFrame();
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["scrolls with the page", (bar: HTMLElement) => bar.setAttribute("data-in-flow", "")],
+    ["is not at the bottom of a wide screen", (bar: HTMLElement) => bar.style.setProperty("position", "static")],
+  ])("amount_typedWhileTheBar_%s_movesNothing", async (_, set) => {
+    const { box, bar, scrolled } = layOut(560, 572);
+    act(() => box.focus());
+    scrolled.mockClear();
+    set(bar);
+    const inFlow = bar.hasAttribute("data-in-flow");
+    fireEvent.input(box, { target: { value: "12,500" } });
+    await nextFrame();
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(bar.hasAttribute("data-in-flow")).toBe(inFlow);
+  });
+
+  it("feeName_typedBehindTheBar_movesNothing", async () => {
     const { box, scrolled } = layOut(400, 572);
     const name = within(box.closest("fieldset") as HTMLElement).getByRole("textbox", { name: "Fee" });
+    vi.spyOn(name, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 420, 300, 50));
+    act(() => name.focus());
+    scrolled.mockClear();
     fireEvent.input(name, { target: { value: "Lift and stairs" } });
+    await nextFrame();
     expect(scrolled).not.toHaveBeenCalled();
   });
 });
