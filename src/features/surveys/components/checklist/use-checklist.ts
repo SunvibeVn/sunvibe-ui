@@ -132,6 +132,8 @@ const watchSubmits = (watcher: () => void) => {
   return () => void submitWatchers.delete(watcher);
 };
 const noSubmit = () => false;
+const isSentElsewhere = (page: object, checklistId: string, userId: string | null) =>
+  [...submits].some((each) => each.sent && each.page !== page && each.checklistId === checklistId && each.userId === userId);
 
 /** What a read answered: the checklist, or null with the result that says why not. */
 type ReadResult = { view: ChecklistView | null; result: Awaited<ReturnType<typeof getChecklist>> | null };
@@ -151,6 +153,10 @@ type SaveWatcher = {
 /** What the page needs to save by itself (`use-autosave.ts`). */
 export type AutosaveCommands = {
   flow: Pick<CommandFlow, "runIfFree" | "busy" | "onFree">;
+  /** A submit that another page of the checklist sent is on its way: nothing goes by itself beside it (AS-D11). */
+  besideSubmit(): boolean;
+  /** Resolves when no such submit is left. */
+  submitEnded(): Promise<void>;
   /** The newest view for sends, also while the route is hidden; null: nothing may be sent. */
   view(): ChecklistView | null;
   /** The save that has no answer yet. */
@@ -980,6 +986,17 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const autosave = useMemo<AutosaveCommands>(
     () => ({
       flow,
+      besideSubmit: () => isSentElsewhere(thisPage, checklistId, userId),
+      submitEnded: () =>
+        new Promise((resolve) => {
+          const look = () => {
+            if (isSentElsewhere(thisPage, checklistId, userId)) return;
+            stop();
+            resolve();
+          };
+          const stop = watchSubmits(look);
+          look();
+        }),
       view: sendView,
       kept,
       retry,
@@ -1002,11 +1019,13 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       },
       readEnds,
     }),
-    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds],
+    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds, thisPage, userId],
   );
 
   const submitHolds = useCallback(
-    () => [...submits].some((each) => each.checklistId === checklistId && each.userId === userId && (each.sent || each.page === thisPage)),
+    () =>
+      isSentElsewhere(thisPage, checklistId, userId) ||
+      [...submits].some((each) => each.page === thisPage && each.checklistId === checklistId && each.userId === userId),
     [checklistId, userId, thisPage],
   );
   const submitting = useSyncExternalStore(watchSubmits, submitHolds, noSubmit);

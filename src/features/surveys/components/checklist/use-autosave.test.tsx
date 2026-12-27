@@ -2500,6 +2500,23 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(storedNote()).toBe("Three rooms");
   });
 
+  it.each(["staysOpen", "isLeft"])("pageOpenedAnew_whileASubmitIsOnItsWay_whatWasUnsavedBefore_waitsForItsEnd: thePage_%s", async (then) => {
+    const { mountAnew, leave } = await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await mountAnew();
+    if (then === "isLeft") await leave();
+    await wait(10_000);
+    // The person was told that this text is not part of the submitted record.
+    expect(names()).toEqual(["submission"]);
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Two rooms" });
+    await server.sent[0].end(NOT_READY);
+    await wait(5_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("pageOpenedAnew_whileASubmitIsOnItsWay_theReadAfterItFails_theFieldsOpenAgain", async () => {
     const { mountAnew } = await open();
     server.replies = ["hold"];
