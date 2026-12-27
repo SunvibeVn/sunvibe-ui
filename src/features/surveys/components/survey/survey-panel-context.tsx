@@ -40,9 +40,10 @@ export type SurveyPanelController = {
   applySurveyResult(result: SurveyCommandResult): void;
   /**
    * Applies a checklist start (survey-checklist spec 6.1): the History row is appended, the lead row is untouched. No
-   * reload; the page then opens the checklist.
+   * reload. True while the page shows the lead: only then it opens the checklist, as whoever went on to another page
+   * stays there (SV-491).
    */
-  applyChecklistStarted(result: ChecklistStarted): void;
+  applyChecklistStarted(result: ChecklistStarted): boolean;
   /**
    * Loads the detail and the survey block again (C-36, A-23: after an assign, a status or requirement change, or a
    * refused survey command). Resolves to true when the detail answer was applied;

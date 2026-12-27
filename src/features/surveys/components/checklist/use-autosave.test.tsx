@@ -2318,6 +2318,21 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["dimensions"]);
   });
 
+  it.each(["hidden", "shownAgain"])("pageLeft_aSubmitThatWaits_carriesTheVersionAfterTheSave: %s", async (then) => {
+    const { leave, back } = await open();
+    server.replies = ["hold", "hold"];
+    await typeNote("Two rooms");
+    await wait(5_000);
+    void page().submit();
+    await leave();
+    server.readReply = "hold";
+    if (then === "shownAgain") await back();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions", "submission"]);
+    expect(server.view.version).toBe((VIEW.version ?? 0) + 1);
+    expect(server.sent[1].body.expectedVersion).toBe(server.view.version);
+  });
+
   it("pageOnScreen_aCallRefusedAndThenReadable_aCommandThatWaits_isStillSent", async () => {
     await open();
     await typeNote("Two rooms");
@@ -2344,10 +2359,50 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     // The new page sends the save once more, as it has no answer yet.
     server.replies = ["hold", "hold"];
     await wait(5_000);
-    void page().submit();
+    void page().takeOver(TAKEOVER);
     await mountAnew();
     await server.sent[0].end();
-    expect(names()).toEqual(["dimensions", "dimensions", "submission"]);
+    expect(names()).toEqual(["dimensions", "dimensions", "takeovers"]);
+  });
+
+  it.each(["staysOpen", "isLeftToo", "isLeftForTheOldOne"])("pageOpenedAnew_aSubmitThatWaitsOnTheOldPage_isNotSent_theNewPage_%s", async (then) => {
+    const { mountAbove, backBelow, leave } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold", "hold", "hold"];
+    await wait(5_000);
+    const submitted = page().submit();
+    await mountAbove();
+    await typeNote("Three rooms");
+    if (then === "isLeftToo") await leave();
+    if (then === "isLeftForTheOldOne") await backBelow();
+    await server.sent[0].end();
+    expect(names()).not.toContain("submission");
+    expect(draftOf("dimensions")?.edits).toEqual({ [NOTE_1]: "Three rooms" });
+    // Nothing is said on screen: the panel that asked is gone, and the page shows a draft that can be submitted.
+    expect(await submitted).toEqual({ kind: "failed", error: { kind: "stale" } });
+  });
+
+  it("pageOpenedAnew_beforeItsFirstRead_aSubmitThatWaitsOnTheOldPage_isNotSentEither", async () => {
+    const { mountAnew } = await open();
+    await typeNote("Two rooms");
+    server.replies = ["hold"];
+    await wait(5_000);
+    void page().submit();
+    server.readReply = "hold";
+    await mountAnew();
+    await server.sent[0].end();
+    expect(names()).toEqual(["dimensions"]);
+  });
+
+  it("pageOpenedAnew_whileASubmitIsOnItsWay_showsWhatWasSubmitted", async () => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    await mountAnew();
+    expect(page().view.status).toBe("DRAFT");
+    await server.sent[0].end();
+    expect(names()).toEqual(["submission"]);
+    expect(page().view.status).toBe("SUBMITTED");
   });
 
   it("pageOpenedAnew_underTheAddressOfAnotherLead_itsRead404_theTextGoes_andTheOldPageSendsNothingMore", async () => {
