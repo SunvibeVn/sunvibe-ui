@@ -87,7 +87,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
         {t("skipToContent")}
       </a>
       {/* White bar of the mockup (A-9): logo, "Workspace", the user's name and "Sign Out"; no link to the workspace itself. In a
-          bar narrower than 16rem (a phone with the text at 200 %) the name and "Sign Out" go under the logo, in the same height. */}
+          bar narrower than 16rem (a phone with the text at 200 %) "Sign Out" goes under the logo, in the same height, and the name takes what is left beside it. */}
       <header className="@container sticky top-0 z-50 border-b border-slate-200 bg-white">
         <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 @max-[16rem]:grid @max-[16rem]:grid-cols-[auto_minmax(0,1fr)] @max-[16rem]:content-center @max-[16rem]:gap-x-2 @max-[16rem]:gap-y-0">
           <div className="flex min-w-0 items-center gap-3 @max-[16rem]:contents">
