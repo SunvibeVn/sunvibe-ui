@@ -27,6 +27,8 @@ export type CheckHint =
   | "phoneChanged"
   | "noAnswer"
   | "scriptChanged"
+  /** No obstacle: a case answer tied the evidence to this record, so the record's number counts and the typed one does not (PL-40). */
+  | "bound"
   | "refusalUsed";
 
 /** What keeps the evidence from being accepted now. A fact the server did not state counts as the closed one. */
@@ -34,7 +36,10 @@ function obstacles(context: PaperCheckContext): CheckHint[] {
   if (context.onCurrentIntake !== true) return ["earlierIntake"];
   const stopped = context.stopped !== false;
   const storedPhone = context.storedPhoneNotAccepted !== false;
-  const recheck = context.recheckDue !== false;
+  const bound = context.boundByAnswer === true;
+  // Bound evidence is accepted with the number of the record: without one, the contact has to be settled first.
+  const noPhone = bound && !context.storedPhone && !stopped && !storedPhone;
+  const recheck = context.recheckDue !== false || noPhone;
   const { documentType } = context;
   const found: Partial<Record<CheckHint, boolean>> = {
     stopped,
@@ -43,7 +48,7 @@ function obstacles(context: PaperCheckContext): CheckHint[] {
     recheck,
     gate: context.gateReady !== true,
     authorization: documentType !== "TITLE_CERTIFICATE" && documentType !== "SALE_CONTRACT",
-    phoneChanged: (context.phoneDiffers !== false || !context.storedPhone) && !stopped && !storedPhone && !recheck,
+    phoneChanged: (context.phoneDiffers !== false || !context.storedPhone) && !bound && !stopped && !storedPhone && !recheck,
     noAnswer: context.leadPhoneReason === "NO_ANSWER",
     scriptChanged: context.questionVersion !== SCRIPT_VERSION,
   };
@@ -66,7 +71,9 @@ export function canCancel(context: PaperCheckContext, block: IntakeBlock, keptPr
 /** What a checker has to know before anything else, first things first. */
 export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): CheckHint[] {
   if (context.accepted === true) return [canCancel(context, block, keptProofId) ? "accepted" : "acceptedForGood"];
-  return context.countingRefusalUsed === true ? [...obstacles(context), "refusalUsed"] : obstacles(context);
+  const found = obstacles(context);
+  const hints: CheckHint[] = found.length === 0 && context.boundByAnswer === true ? ["bound"] : found;
+  return context.countingRefusalUsed === true ? [...hints, "refusalUsed"] : hints;
 }
 
 /**

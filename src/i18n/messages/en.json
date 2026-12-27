@@ -1868,6 +1868,9 @@
       "check-incomplete": "This is not enough for an acceptance yet. Check the marked parts.",
       "check-unanswered": "Nothing is known about the lead's phone right now, so no check can be saved. Try again later.",
       "evidence-limit": "Too much evidence was recorded in a short time. Please wait and try again.",
+      "answer-required": "This ruling needs an answer about the two owners. The case has been read again: answer below.",
+      "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
+      "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
     },
@@ -2055,6 +2058,7 @@
         "pendingPhone": "Phone waiting for a check",
         "managed": "From the accepted evidence of this lead.",
         "otherEvidence": "The state above is about other evidence.",
+        "maybeOther": "The state above may be about other evidence.",
         "doesNotCount": "It doesn't count for the present intake."
       }
     },
@@ -2207,6 +2211,7 @@
         "gate": "The lead is not ready for inventory now. The evidence waits, or is refused.",
         "authorization": "An authorization can't be accepted yet. The evidence waits, or is refused with \"Out of scope\".",
         "phoneChanged": "The number recorded here is no longer the one in the landlord's record. Refuse it with \"The number changed since\".",
+        "bound": "A manager's answer in a duplicate case tied this evidence to the landlord's record. As the landlord's own number, only the one in that record counts, not the one the Sale typed. Don't tell the Sale that number.",
         "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
         "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.",
         "refusalUsed": "You have used your refusal on this lead. Leave a refusal to another checker, unless one of the reasons still offered here is true."
@@ -2393,13 +2398,16 @@
       "title": "Inventory cases",
       "tabs": {
         "OPEN": "Open",
-        "DECIDED": "Decided"
+        "DECIDED": "Decided",
+        "ANSWER_DUE": "Answer due"
       },
+      "answerDue": "Answer due",
       "statusLabel": "Show",
       "loading": "Loading the cases",
       "empty": "No cases here.",
       "unavailable": "Inventory cases are not available.",
       "loadFailed": "The cases could not be read.",
+      "tooMany": "Too many reads in a short time. Wait a minute, then try again.",
       "retry": "Try again",
       "opened": "Opened {date}",
       "pageOf": "Page {page} of {total}",
@@ -2429,8 +2437,17 @@
         "ownerUnknown": "No checked confirmation yet",
         "outcome": "Outcome",
         "basis": "Basis",
+        "basisHidden": "Not shown, because it may name a landlord.",
         "decidedAt": "Decided",
         "none": "Not recorded"
+      },
+      "owners": {
+        "waiting": "Owner on the side that waits",
+        "other": "Owner on the side that goes on",
+        "account": "An owner with an account. The name is not shown here.",
+        "accountShort": "An owner with an account",
+        "paper": "{document}, {date}",
+        "logged": "Names are shown for this answer only. Each look is logged."
       },
       "decision": {
         "title": "Decision",
@@ -2439,10 +2456,49 @@
         "proceeding": "The intake that goes on",
         "proceedingPlaceholder": "Choose an intake",
         "proceedingOption": "Lead {code}",
+        "ownerAnswer": "Are the two owners one person?",
         "basis": "Basis",
+        "basisHint": "Why you decide this. No phone number and no identity number.",
+        "basisReadByAll": "Everybody who can open this case reads this. Don't name a landlord.",
+        "basisRefused": "This can't be saved. Leave out phone and identity numbers.",
+        "answerNotNeeded": "No answer about the owners is needed any more. Look at the case and save again.",
+        "notYours": "The two sides have different owners. Only a sales manager or an admin with no part in either side can rule that this is the same asset.",
         "submit": "Save the decision",
         "saving": "Saving…",
         "required": "This is required."
+      },
+      "answer": {
+        "title": "Are the owners one person?",
+        "intro": "\"Same owner\" above compares the records. This says whether two records are the same person.",
+        "SAME_PERSON": "Same person",
+        "OTHER_PERSON": "Different people",
+        "placeholder": "Choose an answer",
+        "sameHint": "Same person: the evidence of the side that waits may end. Its Sale then records it again, and it belongs to the other side's landlord record.",
+        "sameHintAccount": "Same person: the side that waits goes on waiting, because an account and a landlord on paper can't be joined yet.",
+        "otherHint": "Different people: the side that waits goes on waiting. The property of the other side, now or once it is completed, is stopped until somebody answers differently.",
+        "otherEnds": "If evidence was recorded because of \"same person\", it ends, behind a completed result too.",
+        "unsure": "Not sure? Open each lead and call first. Leave this open until you know.",
+        "said": "{answer}, {time}",
+        "none": "No answer yet",
+        "about": "Answered about {name}",
+        "aboutAccount": "Answered about an owner with an account",
+        "otherUnknown": "The owner of the other side is not known now.",
+        "dueAgain": "The same answer is needed again, so that the evidence accepted for this landlord ends.",
+        "notShown": "The owners are not shown to you.",
+        "which": "Which landlord",
+        "whichPlaceholder": "Choose a landlord",
+        "isAbout": "This answer is about {owner}.",
+        "isAboutAccount": "This answer is about an owner with an account.",
+        "whoCan": "Only a sales manager or an admin with no part in either side can answer.",
+        "byAnother": "Another manager has to correct this answer.",
+        "give": "Give the answer",
+        "again": "Answer again",
+        "correct": "Correct the answer",
+        "correctHint": "The latest answer counts. The earlier one stays in the record.",
+        "submit": "Save the answer",
+        "saving": "Saving…",
+        "saved": "The answer is saved.",
+        "notAllowed": "You can't give this answer: you had a part in one of the two sides, or the answer that stands is yours."
       }
     },
     "account": {

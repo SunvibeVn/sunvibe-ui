@@ -68,27 +68,28 @@ function PaperCheckBody() {
   // Next keeps this route hidden (Activity): a name, a phone or a note must not come back with Back.
   useLayoutEffect(() => forget, [forget]);
 
-  const look = useCallback(async (): Promise<boolean> => {
+  /** Answers the evidence it shows; null for every other answer. */
+  const look = useCallback(async (): Promise<PaperCheckContext | null> => {
     const mine = ++newest.current;
     setReading(true);
     const answer = contextAnswer(await getPaperCheckContext(leadId));
-    if (mine !== newest.current) return false;
+    if (mine !== newest.current) return null;
     setReading(false);
     switch (answer.kind) {
       case "open":
         setRead({ context: answer.context, problem: null, nothing: false });
         setEntries((prev) => entriesAfterRead(prev, answer.context));
-        return true;
+        return answer.context;
       case "nothing":
         // What was typed goes with the evidence it was about: the next one may be another landlord's.
         forget();
         setRead({ ...NOTHING_READ, nothing: true });
-        return false;
+        return null;
       case "leave":
         leave();
-        return false;
+        return null;
       case "session":
-        return false;
+        return null;
       case "failed":
         if (NO_RIGHT.has(answer.message.key)) {
           forget();
@@ -96,7 +97,7 @@ function PaperCheckBody() {
         } else {
           setRead((prev) => ({ context: prev.context, problem: answer.message, nothing: false }));
         }
-        return false;
+        return null;
     }
   }, [leadId, leave, forget]);
 
@@ -106,7 +107,7 @@ function PaperCheckBody() {
 
   const press = async () => {
     notify(null);
-    if (await look()) setLooks((count) => count + 1);
+    if ((await look()) !== null) setLooks((count) => count + 1);
   };
 
   const { context, problem, nothing } = read;
@@ -114,12 +115,12 @@ function PaperCheckBody() {
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
     const visit = left.current;
-    let readAgain = false;
-    const step = await runPaperCheck({
+    const again: { context: PaperCheckContext | null } = { context: null };
+    let step = await runPaperCheck({
       send: command,
       reload,
       reread: async () => {
-        if (visit === left.current) readAgain = await look();
+        if (visit === left.current) again.context = await look();
       },
     });
     if (step.kind === "done") {
@@ -133,9 +134,12 @@ function PaperCheckBody() {
       const { key } = step.message;
       if (done === "paperCheck.cancelled" && key === "errors.state") setKeptProofId(context?.proofId ?? null);
       // Refused, and no read has shown that this person may still see the evidence.
-      if (NO_RIGHT.has(key) && !readAgain) forget();
+      if (NO_RIGHT.has(key) && again.context === null) forget();
       // The page says it above the steps; the read after the command was refused for the same reason.
       setRead((prev) => (prev.problem?.key === key ? { ...prev, problem: null } : prev));
+      // Of bound evidence the server compares no typed number: its record has lost the phone, and nothing is to be refused.
+      const bound = (again.context ?? context)?.boundByAnswer === true;
+      if (bound && key === "errors.phone-differs") step = { ...step, message: { ...step.message, key: "errors.recheck-pending" } };
     }
     const { state, notice } = commandOutcome(step);
     if (notice !== null) notify(notice);

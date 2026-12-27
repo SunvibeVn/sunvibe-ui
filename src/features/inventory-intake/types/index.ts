@@ -84,6 +84,13 @@ export type CaseSignal = NonNullable<InventoryCase["signal"]>;
 export type CaseStatus = NonNullable<InventoryCase["status"]>;
 export type CaseOutcome = NonNullable<InventoryCase["outcome"]>;
 export type CaseDecisionInput = Schemas["CaseDecisionRequest"];
+/** One side of a case; `owner` is null for a reader who had a part in either side, and where nobody is asked (PU-6). */
+export type CaseOwnerSide = Schemas["InventoryCaseOwnerSide"];
+export type CaseOwnerAnswer = Schemas["InventoryCaseOwnerAnswer"];
+export type CaseOwner = Schemas["InventoryCaseOwner"];
+/** Whether the owners of both sides are one person. */
+export type OwnerAnswer = NonNullable<CaseOwnerAnswer["answer"]>;
+export type CaseOwnerAnswerInput = Schemas["CaseOwnerAnswerRequest"];
 
 export type OwnerConfirmationList = Schemas["OwnerConfirmationList"];
 export type OwnerConfirmationItem = Schemas["OwnerConfirmationItem"];

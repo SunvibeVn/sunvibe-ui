@@ -72,6 +72,47 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     expect(checkHints({ ...OPEN, gateReady: false, documentType: "AUTHORIZATION" }, row())).toEqual(["gate", "authorization"]);
   });
 
+  it("canAccept_boundEvidence_theTypedNumberIsNoObstacle", () => {
+    const bound = { ...OPEN, boundByAnswer: true, phoneDiffers: true, typedPhone: "+84905000111" };
+    expect([canAccept(bound), checkHints(bound, row())]).toEqual([true, ["bound"]]);
+    expect(checkHints({ ...bound, countingRefusalUsed: true }, row())).toEqual(["bound", "refusalUsed"]);
+    // Nothing else opens for it.
+    const obstacles: [Partial<PaperCheckContext>, string[]][] = [
+      [{ onCurrentIntake: false }, ["earlierIntake"]],
+      [{ stopped: true }, ["stopped"]],
+      [{ storedPhoneNotAccepted: true }, ["storedPhone"]],
+      [{ recheckDue: true }, ["recheck"]],
+      [{ gateReady: false }, ["gate"]],
+      [{ documentType: "AUTHORIZATION" }, ["authorization"]],
+      [{ leadPhoneUsable: false, leadPhoneReason: "NO_ANSWER" }, ["noAnswer"]],
+      [{ questionVersion: "landlord-check-2027-03" }, ["scriptChanged"]],
+    ];
+    for (const [change, hints] of obstacles) {
+      const context = { ...bound, ...change };
+      expect([change, canAccept(context), checkHints(context, row())]).toEqual([change, false, hints]);
+    }
+    expect(checkHints({ ...bound, accepted: true }, row())).toEqual(["accepted"]);
+    // Not said, or not so: the typed number counts as before.
+    for (const boundByAnswer of [false, undefined]) {
+      expect(checkHints({ ...bound, boundByAnswer }, row())).toEqual(["phoneChanged"]);
+    }
+  });
+
+  it("checkHints_boundWithoutAPhone_waitsForTheContact", () => {
+    for (const storedPhone of [null, undefined]) {
+      const context = { ...OPEN, boundByAnswer: true, phoneDiffers: true, storedPhone };
+      expect([canAccept(context), checkHints(context, row())]).toEqual([false, ["recheck"]]);
+    }
+  });
+
+  it("checkHints_boundAndStopped_saysOnlyNotToCall", () => {
+    const bound = { ...OPEN, boundByAnswer: true, phoneDiffers: true };
+    expect(checkHints({ ...bound, stopped: true }, row())).toEqual(["stopped"]);
+    // A stopped record that has no number either: one reason is named.
+    expect(checkHints({ ...bound, stopped: true, storedPhone: null }, row())).toEqual(["stopped"]);
+    expect(checkHints({ ...bound, storedPhoneNotAccepted: true, storedPhone: null }, row())).toEqual(["storedPhone"]);
+  });
+
   it("checkHints_refusalUsed_isSaidBesideTheRest", () => {
     expect(checkHints({ ...OPEN, countingRefusalUsed: true }, row())).toEqual(["refusalUsed"]);
     expect(canAccept({ ...OPEN, countingRefusalUsed: true })).toBe(true);

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { decideCase, getCase, listCases } from "./cases-api";
+import { answerCaseOwner, decideCase, getCase, listCases } from "./cases-api";
 
 /** A fake typed client: the calls it received. */
 function fakeClient() {
@@ -29,5 +29,21 @@ describe("case calls", () => {
       { method: "GET", path: "/api/v1/staff/inventory-cases/{caseId}", init: { params: { path: { caseId: "C1" } } } },
       { method: "POST", path: "/api/v1/staff/inventory-cases/{caseId}/decision", init: { params: { path: { caseId: "C1" } }, body: decision } },
     ]);
+  });
+
+  it("casesApi_answer_pathAndBody", async () => {
+    const { calls, deps } = fakeClient();
+    // Null says that the case showed no evidence of the other side; it is sent back as shown.
+    const answer = { proofId: "PR1", otherProofId: null, answer: "SAME_PERSON", basis: "Both papers in hand", expectedVersion: 3 } as const;
+    await answerCaseOwner("C1", answer, deps);
+    expect(calls).toEqual([
+      { method: "POST", path: "/api/v1/staff/inventory-cases/{caseId}/owner-answers", init: { params: { path: { caseId: "C1" } }, body: answer } },
+    ]);
+  });
+
+  it("casesApi_answerDue_isAStatusOfTheList", async () => {
+    const { calls, deps } = fakeClient();
+    await listCases({ status: "ANSWER_DUE", page: 0, size: 20 }, deps);
+    expect(calls.map(({ init }) => init)).toEqual([{ params: { query: { status: "ANSWER_DUE", page: 0, size: 20 } } }]);
   });
 });

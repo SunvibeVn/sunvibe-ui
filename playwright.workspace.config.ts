@@ -1,9 +1,21 @@
-import { defineConfig, devices } from "@playwright/test";
+import { defineConfig, devices, type PlaywrightTestConfig } from "@playwright/test";
 
 import { API_URL } from "./e2e/support/api";
-import { runMetadata, SIGNED_IN_REPORTERS } from "./e2e/support/run-versions";
+import { isPaperPathRun, runMetadata, SIGNED_IN_REPORTERS } from "./e2e/support/run-versions";
 
 const BASE_URL = "http://localhost:3000";
+
+/** No photo, name, code or password on screen may land in a trace, video or screenshot; a failure still snapshots the page (e2e.mdc). */
+const NOTHING_KEPT = { ...devices["Desktop Chrome"], trace: "off", video: "off", screenshot: "off" } as const;
+
+// Photos on screen as in survey-media.
+const CHECKLIST_REVIEW = { name: "survey-checklist-review", testMatch: "survey-checklist-review.spec.ts", use: NOTHING_KEPT };
+
+/** The paper path of an owner, from the QUALIFIED end state that the review leaves on L15. */
+const PAPER_PATH_PROJECTS: PlaywrightTestConfig["projects"] = [
+  CHECKLIST_REVIEW,
+  { name: "paper-owner", testMatch: "paper-owner.spec.ts", dependencies: ["survey-checklist-review"], use: NOTHING_KEPT },
+];
 
 /**
  * E2E specs of the staff workspace (acquisition-owner-lead-queue-ui spec 5.8). Run with `npm run e2e:workspace`; they
@@ -14,6 +26,11 @@ const BASE_URL = "http://localhost:3000";
  * survey-media, survey-checklist-review, inventory-intake, requalification.
  * Each project depends on the one before it, so Playwright runs them in that order whatever the file names
  * (admin.spec.ts sorts first) and skips the later ones when an earlier one fails (they would start on fixture data the earlier spec did not leave).
+ *
+ * The paper path of an owner (property-create paper-owner P8-D12) is a run of its own, because a switch of the server says on
+ * which path a new intake is. Start the API with `E2E_PAPER_PATH=true` (sunvibe-server
+ * scripts/dev/run-e2e-media-api), load both seeds again, then `E2E_PAPER_PATH=true npm run e2e:workspace`: only
+ * survey-checklist-review and paper-owner run. Without the variable, in both places, the list below runs and no paper spec does.
  */
 export default defineConfig({
   testDir: "./e2e/workspace",
@@ -30,7 +47,7 @@ export default defineConfig({
     // A trace records request headers, and the Bearer token must never land in a file.
     trace: "off",
   },
-  projects: [
+  projects: isPaperPathRun() ? PAPER_PATH_PROJECTS : [
     { name: "access", testMatch: "access.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "sale", testMatch: "sale.spec.ts", dependencies: ["access"], use: { ...devices["Desktop Chrome"] } },
     { name: "leader", testMatch: "leader.spec.ts", dependencies: ["sale"], use: { ...devices["Desktop Chrome"] } },
@@ -49,13 +66,7 @@ export default defineConfig({
       dependencies: ["survey-checklist"],
       use: { ...devices["Desktop Chrome"], trace: "off", video: "off", screenshot: "off" },
     },
-    {
-      // Photos on screen as in survey-media: none may land in a trace, video, screenshot or report.
-      name: "survey-checklist-review",
-      testMatch: "survey-checklist-review.spec.ts",
-      dependencies: ["survey-media"],
-      use: { ...devices["Desktop Chrome"], trace: "off", video: "off", screenshot: "off" },
-    },
+    { ...CHECKLIST_REVIEW, dependencies: ["survey-media"] },
     {
       // From L15's QUALIFIED end state, while it still holds its PASSED. The code, the phrase and the password are on
       // screen: none may land in a trace, video, screenshot or report.
