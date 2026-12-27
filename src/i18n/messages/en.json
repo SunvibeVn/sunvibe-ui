@@ -2445,6 +2445,7 @@
         "waiting": "Owner on the side that waits",
         "other": "Owner on the side that goes on",
         "account": "An owner with an account. The name is not shown here.",
+        "accountShort": "An owner with an account",
         "paper": "{document}, {date}",
         "logged": "Names are shown for this answer only. Each look is logged."
       },
@@ -2486,6 +2487,7 @@
         "which": "Which landlord",
         "whichPlaceholder": "Choose a landlord",
         "isAbout": "This answer is about {owner}.",
+        "isAboutAccount": "This answer is about an owner with an account.",
         "whoCan": "Only a sales manager or an admin with no part in either side can answer.",
         "byAnother": "Another manager has to correct this answer.",
         "give": "Give the answer",

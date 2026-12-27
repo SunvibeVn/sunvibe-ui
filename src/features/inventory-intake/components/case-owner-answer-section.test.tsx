@@ -218,6 +218,16 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
     expect(text()).not.toContain("This answer is about");
   });
 
+  it("caseOwnerAnswerSection_twoOwnersOneWithAnAccount_namesTheKind", async () => {
+    // The waiting intake was accepted for an account first, and for a landlord on paper later.
+    const account = { ...DUE, proofId: "PR0", owner: ACCOUNT };
+    await open(caseWith([account, DUE]));
+    expect(options(which()!)).toEqual(["Choose a landlord", "An owner with an account", "Trần Thị Bình · Sale contract, 20/05/2019"]);
+    await close();
+    await open(caseWith([account, SAID_SAME]));
+    expect(text()).toContain("This answer is about an owner with an account.");
+  });
+
   it("caseOwnerAnswerSection_firstOfTwoGiven_saysWhoIsLeft", async () => {
     const former = { ...DUE, proofId: "PR0", owner: CUONG };
     const { api } = await open(caseWith([former, DUE]));
@@ -326,18 +336,22 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
     expect([reads(api), answer().value, basis().value]).toEqual([2, "SAME_PERSON", "Both papers in hand"]);
   });
 
-  it("caseOwnerAnswerSection_busyServer_isNoStoredAnswer", async () => {
+  it.each([
+    // The server says that it stored nothing.
+    ["busy", SAID_SAME, 503, { code: "CHANGE_IN_PROGRESS" }],
+    // Whoever gave an answer can't correct it: one that this manager may correct is somebody else's.
+    ["lost", { ...SAID_SAME, mayAnswer: true }, 502, {}],
+  ])("caseOwnerAnswerSection_sameAnswerOfAnother_isNotOurs (%s)", async (_name, stored, status, body) => {
     const { api, server } = await open(caseWith([DUE]));
-    // The server says that it stored nothing; somebody else gave the same answer in that moment.
     api.answers[ANSWER] = () => {
-      server.item = caseWith([{ ...SAID_SAME, mayAnswer: true }], other(LAN), 9);
-      return json(503, { code: "CHANGE_IN_PROGRESS" });
+      server.item = caseWith([stored], other(LAN), 9);
+      return json(status, body);
     };
     type(answer(), "SAME_PERSON");
     type(basis(), "Both papers in hand");
     await press("Save the answer");
     expect(await screen.findByText("Something went wrong. Please try again.")).toBeTruthy();
-    expect([screen.queryByText(SAVED), heading(), basis().value]).toEqual([null, "Correct the answer", "Both papers in hand"]);
+    expect([screen.queryByText(SAVED), text().includes("Same person, 20/12/2026 09:05")]).toEqual([null, true]);
   });
 
   it("caseOwnerAnswerSection_noRightAndNothingRead_namesNobody", async () => {

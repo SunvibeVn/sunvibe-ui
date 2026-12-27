@@ -89,9 +89,12 @@ type AnswerState = { message: Message | null; problems: CaseAnswerProblems; basi
 
 const INITIAL: AnswerState = { message: null, problems: {}, basisRefused: false };
 
-/** The answer was stored although its reply was lost: it stands now, and it did not before, or it was due once more. */
+/**
+ * The answer was stored although its reply was lost: it stands now, and it did not before, or it was due once more. Nobody
+ * can correct their own answer, so one that this person may correct is somebody else's.
+ */
 const isStored = (item: InventoryCase | null, sent: CaseOwnerAnswerInput): boolean =>
-  item !== null && answerRows(item).some((row) => row.proofId === sent.proofId && row.answer === sent.answer && !row.due);
+  item !== null && answerRows(item).some((row) => row.proofId === sent.proofId && row.answer === sent.answer && !row.due && row.choices.length === 0);
 
 function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOwnerAnswerSectionProps & { rows: readonly AnswerRow[] }) {
   const t = useTranslations("InventoryIntake");
@@ -134,6 +137,7 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
 
   const ownerText = ({ owner }: AnswerRow): string => {
     if (owner === null) return t("cases.detail.none");
+    if (owner.kind === "ACCOUNT") return t("cases.owners.accountShort");
     const paper = paperOf(owner);
     return [owner.fullName ?? t("cases.detail.none"), paper === null ? null : t("cases.owners.paper", { document: t(paper.document), date: formatDate(paper.date) })]
       .filter(Boolean)
@@ -157,7 +161,7 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
       </h3>
       {row !== null && saysWhom && (
         <p id={id("about")} className="text-sm break-words text-slate-900">
-          {t("cases.answer.isAbout", { owner: ownerText(row) })}
+          {row.owner?.kind === "ACCOUNT" ? t("cases.answer.isAboutAccount") : t("cases.answer.isAbout", { owner: ownerText(row) })}
         </p>
       )}
       {corrects && <p className="text-sm text-slate-700">{t("cases.answer.correctHint")}</p>}
