@@ -123,8 +123,18 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     [userId, leadId],
   );
 
+  /**
+   * A 404 of a read or a command: the lead is gone for this user. A command may be answered after the page stopped
+   * showing the lead (hidden by Next, or after a 403): only what was typed goes then, and whoever went on to another
+   * page stays there (SV-491).
+   */
   const leaveToList = useCallback(() => {
     if (userId === null) return;
+    const now = live.current;
+    if (now === null || now.userId !== userId || now.leadId !== leadId) {
+      forgetTyped({ kind: "not-found" });
+      return;
+    }
     live.current = null;
     // The lead is gone for this user (404, e.g. reassigned away): forget it and its survey block, so the route Next
     // keeps hidden (Activity) holds none of its data and never shows it again (survey-schedule BR-1, US-2 AC-3).
@@ -136,7 +146,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, router, forgetHistory, forgetTyped]);
+  }, [userId, leadId, router, forgetHistory, forgetTyped]);
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
