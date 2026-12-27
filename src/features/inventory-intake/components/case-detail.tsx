@@ -26,7 +26,7 @@ import {
   withOutcome,
   withProceeding,
 } from "../lib/case-decision-form";
-import { answerHints, decisionQuestion, OWNER_ANSWERS, withAccount } from "../lib/case-owner-answer-model";
+import { answerHints, basisHidden, decisionQuestion, OWNER_ANSWERS, withAccount } from "../lib/case-owner-answer-model";
 import { commandOutcome, type IntakeMessage as Message, runCommand } from "../lib/intake-command";
 import { CASES_PATH } from "../lib/intake-routes";
 import { REASON_MAX } from "../lib/intake-text";
@@ -44,6 +44,7 @@ import { decideCase, getCase } from "../services/cases-api";
 import { toIntakeUiError } from "../services/intake-api";
 import type { CaseOutcome, InventoryCase, OwnerAnswer } from "../types";
 
+import { CaseOwnerAnswerSection } from "./case-owner-answer-section";
 import { CaseOwnersList } from "./case-owners-list";
 import { IntakeMessage } from "./intake-message";
 import { Fact, StepCard } from "./step-card";
@@ -79,7 +80,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const t = useTranslations("InventoryIntake");
   const [view, setView] = useState<DetailView | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [notice, setNotice] = useState<Message | null>(null);
+  const [notice, setNotice] = useState<{ message: Message; tone: "error" | "success" } | null>(null);
   /** The page is left, in the app or by the browser: nothing is read or shown until it is back. */
   const away = useRef(true);
   /** Number of the newest read; an older answer is dropped. */
@@ -88,23 +89,25 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const [visit, setVisit] = useState(0);
   const visitNow = useRef(0);
 
-  const load = useCallback((): Promise<void> => {
-    if (away.current) return Promise.resolve();
+  /** Answers the case it shows; null for every other answer. */
+  const load = useCallback((): Promise<InventoryCase | null> => {
+    if (away.current) return Promise.resolve(null);
     const mine = ++newest.current;
     return getCase(caseId).then((result) => {
-      if (mine !== newest.current) return;
+      if (mine !== newest.current) return null;
       if (result.ok) {
         setView({ kind: "ready", item: result.data });
-        return;
+        return result.data;
       }
       const error = toIntakeUiError(result);
-      if (error?.kind === "signed-out" || error?.kind === "unavailable") return;
+      if (error?.kind === "signed-out" || error?.kind === "unavailable") return null;
       if (error?.kind === "not-found" || error?.kind === "forbidden" || error?.kind === "case-not-allowed") {
         setView({ kind: "gone" });
-        return;
+        return null;
       }
       const failed: DetailView = error?.correlationId === undefined ? { kind: "error" } : { kind: "error", correlationId: error.correlationId };
       setView((previous) => viewAfterFailedRead(previous, failed));
+      return null;
     });
   }, [caseId]);
 
@@ -137,9 +140,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
   }, [load, attempt]);
 
   const inThisVisit = () => visit === visitNow.current;
-  const reload = async () => {
-    if (inThisVisit()) await load();
-  };
+  const reload = async () => (inThisVisit() ? load() : null);
   const show = (item: InventoryCase) => {
     if (!inThisVisit()) return;
     newest.current += 1;
@@ -148,8 +149,8 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const gone = () => {
     if (inThisVisit()) setView({ kind: "gone" });
   };
-  const notify = (message: Message | null) => {
-    if (inThisVisit()) setNotice(message);
+  const notify = (message: Message | null, tone: "error" | "success" = "error") => {
+    if (inThisVisit()) setNotice(message === null ? null : { message, tone });
   };
 
   const back = (
@@ -162,7 +163,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
   return (
     <div className="space-y-4">
       {back}
-      {notice !== null && <IntakeMessage value={notice} />}
+      {notice !== null && <IntakeMessage value={notice.message} tone={notice.tone} />}
       {view === null && (
         <div role="status" aria-busy="true">
           <span className="sr-only">{t("cases.detail.loading")}</span>
@@ -184,6 +185,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
       {view?.kind === "ready" && (
         <>
           <CaseFacts item={view.item} />
+          <CaseOwnerAnswerSection item={view.item} reload={reload} onAnswered={show} onGone={gone} onNotice={notify} />
           {isDecidable(view.item) && (
             <DecisionForm item={view.item} reload={reload} onDecided={show} onGone={gone} onNotice={notify} />
           )}
@@ -257,6 +259,7 @@ function CaseFacts({ item }: { item: InventoryCase }) {
             <Fact label={t("cases.detail.outcome")}>{t(outcome)}</Fact>
             {item.decidedAt && <Fact label={t("cases.detail.decidedAt")}>{formatDateTime(item.decidedAt)}</Fact>}
             {item.basis && <Fact label={t("cases.detail.basis")}>{item.basis}</Fact>}
+            {basisHidden(item) && <Fact label={t("cases.detail.basis")}>{t("cases.detail.basisHidden")}</Fact>}
           </dl>
         </StepCard>
       )}
@@ -266,7 +269,7 @@ function CaseFacts({ item }: { item: InventoryCase }) {
 
 type DecisionFormProps = {
   item: InventoryCase;
-  reload(): Promise<void>;
+  reload(): Promise<unknown>;
   onDecided(item: InventoryCase): void;
   onGone(): void;
   /** A message that outlives this form: the read after a refusal can show a case nobody may decide any more. */

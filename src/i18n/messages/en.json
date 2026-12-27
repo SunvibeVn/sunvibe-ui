@@ -2399,6 +2399,7 @@
         "DECIDED": "Decided",
         "ANSWER_DUE": "Answer due"
       },
+      "answerDue": "Answer due",
       "statusLabel": "Show",
       "loading": "Loading the cases",
       "empty": "No cases here.",
@@ -2433,6 +2434,7 @@
         "ownerUnknown": "No checked confirmation yet",
         "outcome": "Outcome",
         "basis": "Basis",
+        "basisHidden": "Not shown, because it may name a landlord.",
         "decidedAt": "Decided",
         "none": "Not recorded"
       },
@@ -2461,6 +2463,8 @@
         "required": "This is required."
       },
       "answer": {
+        "title": "Are the owners one person?",
+        "intro": "\"Same owner\" above compares the records. This says whether two records are the same person.",
         "SAME_PERSON": "Same person",
         "OTHER_PERSON": "Different people",
         "placeholder": "Choose an answer",
@@ -2469,7 +2473,25 @@
         "otherHint": "Different people: the side that waits goes on waiting. The property of the other side, now or once it is completed, is stopped until somebody answers differently.",
         "otherEnds": "If evidence was recorded because of \"same person\", it ends, behind a completed result too.",
         "unsure": "Not sure? Open each lead and call first. Leave this open until you know.",
-        "otherUnknown": "The owner of the other side is not known now."
+        "said": "{answer}, {time}",
+        "none": "No answer yet",
+        "about": "Answered about {name}",
+        "aboutAccount": "Answered about an owner with an account",
+        "otherUnknown": "The owner of the other side is not known now.",
+        "dueAgain": "The same answer is needed again, so that the evidence accepted for this landlord ends.",
+        "notShown": "The owners are not shown to you.",
+        "which": "Which landlord",
+        "whichPlaceholder": "Choose a landlord",
+        "whoCan": "Only a sales manager or an admin with no part in either side can answer.",
+        "byAnother": "Another manager has to correct this answer.",
+        "give": "Give the answer",
+        "again": "Answer again",
+        "correct": "Correct the answer",
+        "correctHint": "The latest answer counts. The earlier one stays in the record.",
+        "submit": "Save the answer",
+        "saving": "Saving…",
+        "saved": "The answer is saved.",
+        "notAllowed": "You can't give this answer: you had a part in one of the two sides, or the answer that stands is yours."
       }
     },
     "account": {

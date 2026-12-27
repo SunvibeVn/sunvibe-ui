@@ -236,6 +236,12 @@ describe("CaseDetailView (spec 4.10)", { timeout: 60_000 }, () => {
     expect(reads(api)).toBe(2);
   });
 
+  it("caseDetail_basisHidden_saysWhy", async () => {
+    open(() => json(200, { ...OPEN_CASE, ...DECISION, ...UNASKED, basis: null }));
+    await shown();
+    expect(fact("Basis")).toBe("Not shown, because it may name a landlord.");
+  });
+
   it("caseDetail_leftInsideTheApp_forgetsTheCase", async () => {
     const api = open(() => json(200, OPEN_CASE));
     await shown();
