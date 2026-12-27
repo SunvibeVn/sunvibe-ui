@@ -1,0 +1,78 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { LandlordEvidenceInput, PaperCancellationInput, PaperCheckInput, PaperRefusalInput } from "../types";
+
+import { acceptPaper, cancelPaperAcceptance, getLandlord, getPaperCheckContext, putLandlordEvidence, refusePaper } from "./landlord-api";
+
+type Call = { method: string; path: string; init: { params: { path: unknown; query?: unknown }; body?: unknown } };
+
+/** A fake typed client: the calls it received. */
+function fakeClient() {
+  const calls: Call[] = [];
+  const record = (method: string) => (path: string, init: Call["init"]) => {
+    calls.push({ method, path, init });
+    return Promise.resolve();
+  };
+  const client = { GET: record("GET"), POST: record("POST"), PUT: record("PUT") };
+  const callApi = vi.fn(async (run: (c: never) => unknown) => {
+    await run(client as never);
+    return { ok: true, data: {}, status: 200, replayed: false } as never;
+  });
+  return { calls, deps: { callApi: callApi as never } };
+}
+
+const evidence: LandlordEvidenceInput = {
+  fullName: "Tran Thi Mai",
+  phone: "0900000001",
+  documentType: "TITLE_CERTIFICATE",
+  documentDate: "2020-05-01",
+  fileReference: "HS-2026-00012",
+  expectedVersion: 3,
+};
+const check: PaperCheckInput = {
+  proofId: "PR1",
+  method: "CALL",
+  contactedAt: "2026-12-26T02:00:00.000Z",
+  leadSentBy: "LANDLORD",
+  numbersUsed: ["LANDLORD_PHONE", "LEAD_PHONE"],
+  nameMatchesPaper: true,
+  basis: "Mai knows the house",
+  questionVersion: "landlord-check-2026-12",
+  expectedVersion: 4,
+  landlordVersion: 2,
+};
+const refusal: PaperRefusalInput = { proofId: "PR1", reason: "OTHER_PERSON", leadSentBy: "NOT_ASKED", basis: "Another Mai", expectedVersion: 4 };
+const cancellation: PaperCancellationInput = { proofId: "PR1", basis: "Wrong Mai", expectedVersion: 5, landlordVersion: 2 };
+
+async function sixCalls(): Promise<Call[]> {
+  const { calls, deps } = fakeClient();
+  await putLandlordEvidence("L1", evidence, deps);
+  await getLandlord("L1", deps);
+  await getPaperCheckContext("L1", deps);
+  await acceptPaper("L1", check, deps);
+  await refusePaper("L1", refusal, deps);
+  await cancelPaperAcceptance("L1", cancellation, deps);
+  return calls;
+}
+
+describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
+  it("landlordApi_sixCalls_pathsAndBodies", async () => {
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake";
+    const params = { path: { leadId: "L1" } };
+    expect(await sixCalls()).toEqual([
+      { method: "PUT", path: `${base}/landlord-evidence`, init: { params, body: evidence } },
+      { method: "GET", path: `${base}/landlord`, init: { params } },
+      { method: "GET", path: `${base}/paper-check-context`, init: { params } },
+      { method: "POST", path: `${base}/paper-check`, init: { params, body: check } },
+      { method: "POST", path: `${base}/paper-check/refusal`, init: { params, body: refusal } },
+      { method: "POST", path: `${base}/paper-check/cancellation`, init: { params, body: cancellation } },
+    ]);
+  });
+
+  it("landlordApi_nameAndPhone_areInNoAddress", async () => {
+    for (const { path, init } of await sixCalls()) {
+      const address = JSON.stringify([path, init.params]);
+      for (const secret of ["Mai", "0900000001", "HS-2026-00012", "PR1"]) expect(address).not.toContain(secret);
+    }
+  });
+});

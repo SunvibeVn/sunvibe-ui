@@ -9,7 +9,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 import { intakeRoute } from "../lib/intake-routes";
-import { INTAKE_STATUS_LABEL, READINESS_STATE_LABEL } from "../lib/labels";
+import { READINESS_STATE_LABEL } from "../lib/labels";
+import { statusKey } from "../lib/paper-owner-text";
 import { sectionAfter, type SectionView } from "../lib/section-visibility";
 import { getIntakeBlock } from "../services/intake-api";
 
@@ -70,7 +71,7 @@ export function IntakeSection({ leadId, refreshKey }: SectionProps) {
         <>
           <dl className="grid gap-3 sm:grid-cols-3">
             <Fact label={t("section.status")}>
-              <Badge tone="info">{t(INTAKE_STATUS_LABEL[view.block.status ?? "NONE"])}</Badge>
+              <Badge tone="info">{t(statusKey(view.block))}</Badge>
             </Fact>
             {propertyCode && <Fact label={t("section.property")}>{propertyCode}</Fact>}
             {readiness && readiness !== "NONE" && <Fact label={t("section.readiness")}>{t(READINESS_STATE_LABEL[readiness])}</Fact>}

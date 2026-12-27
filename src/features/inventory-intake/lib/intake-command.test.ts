@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
+import en from "@/i18n/messages/en.json";
 
 import { commandFailure, commandOutcome, runCommand } from "./intake-command";
 
@@ -17,6 +18,18 @@ describe("commandFailure", () => {
   it("leaves the session states to the session screens", () => {
     expect(commandFailure({ ok: false, kind: "signed-out" })).toEqual({ kind: "session" });
     expect(commandFailure({ ok: false, kind: "unavailable" })).toEqual({ kind: "session" });
+  });
+
+  it("commandFailure_everyCodeOfThePaperPath_hasItsText", () => {
+    const codes = ["OWNER_PATH_CLOSED", "LANDLORD_ALREADY_CHECKED", "LANDLORD_NOT_OF_RESULT", "LANDLORD_PHONE_DIFFERS", "LANDLORD_RECHECK_PENDING", "LANDLORD_EVIDENCE_LIMIT", "LANDLORD_CONTACT_NOT_ACCEPTED", "PAPER_CHECK_INCOMPLETE"];
+    const texts: Record<string, unknown> = en.InventoryIntake.errors;
+    for (const fields of [[], ["phone"]]) {
+      for (const code of codes) {
+        const failure = commandFailure(http(400, code, fields));
+        const key = "message" in failure ? failure.message?.key.replace("errors.", "") : undefined;
+        expect([code, typeof texts[key ?? ""]]).toEqual([code, "string"]);
+      }
+    }
   });
 
   it("leaves the page on a 404: the lead or the intake is gone for this user", () => {
@@ -57,6 +70,34 @@ describe("commandFailure", () => {
 
   it("a refused link keeps the mapping to correct", () => {
     expect(commandFailure(http(400, "LINK_MAPPING_INVALID"))).toMatchObject({ message: { key: "errors.link-invalid" }, reload: false });
+  });
+
+  it("commandFailure_paperCodes_stayOrReadAgain", () => {
+    const table: [number, string, string, boolean][] = [
+      [409, "OWNER_PATH_CLOSED", "errors.path-closed", true],
+      [409, "LANDLORD_ALREADY_CHECKED", "errors.already-checked", true],
+      [409, "LANDLORD_NOT_OF_RESULT", "errors.not-of-result", true],
+      [409, "LANDLORD_PHONE_DIFFERS", "errors.phone-differs", true],
+      [409, "LANDLORD_RECHECK_PENDING", "errors.recheck-pending", true],
+      [400, "PAPER_CHECK_INCOMPLETE", "errors.check-unanswered", false],
+      [429, "LANDLORD_EVIDENCE_LIMIT", "errors.evidence-limit", false],
+    ];
+    for (const [status, code, key, reload] of table) {
+      expect(commandFailure(http(status, code))).toEqual({ kind: "message", message: { key, correlationId: "c-1" }, reload });
+    }
+  });
+
+  it("commandFailure_contactNotAccepted_namesItsFieldAndItsMessage", () => {
+    expect(commandFailure(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", ["phone"]))).toEqual({
+      kind: "fields",
+      fields: ["phone"],
+      message: { key: "errors.contact-not-accepted", correlationId: "c-1" },
+    });
+    expect(commandFailure(http(400, "PAPER_CHECK_INCOMPLETE", ["numbersUsed"]))).toEqual({
+      kind: "fields",
+      fields: ["numbersUsed"],
+      message: { key: "errors.check-incomplete", correlationId: "c-1" },
+    });
   });
 
   it("a 5xx or a lost answer reads the block again: the command may have committed", () => {
@@ -110,6 +151,11 @@ describe("commandOutcome", () => {
       state: { message: { key: "errors.validation" }, fields: ["note"] },
       notice: null,
     });
+  });
+
+  it("commandOutcome_fieldsWithTheirOwnMessage_showIt", () => {
+    const own = { key: "errors.contact-not-accepted" as const, correlationId: "c-1" };
+    expect(commandOutcome({ kind: "fields", fields: ["phone"], message: own })).toEqual({ state: { message: own, fields: ["phone"] }, notice: null });
   });
 
   it("nothing shows after a success, a session state or a leave", () => {

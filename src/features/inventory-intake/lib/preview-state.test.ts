@@ -6,12 +6,12 @@ import type { IntakeCompletionResult } from "../types";
 
 import { previewOfRead, runCompletion } from "./preview-state";
 
-const http = (status: number, code: string): ApiResult<IntakeCompletionResult> => ({
+const http = (status: number, code: string, fieldErrors: { field: string; message: string }[] = []): ApiResult<IntakeCompletionResult> => ({
   ok: false,
   kind: "http",
   status,
   code,
-  fieldErrors: [],
+  fieldErrors,
   correlationId: "c-1",
 });
 
@@ -52,6 +52,12 @@ describe("runCompletion", () => {
   it("forgets the preview on a refused link as well: nothing of it can be completed", async () => {
     const { order, run } = flow(http(400, "LINK_MAPPING_INVALID"));
     await run;
+    expect(order).toEqual(["send", "clear", "reload"]);
+  });
+
+  it("runCompletion_contactNotAccepted_forgetsThePreviewAndReads", async () => {
+    const { order, run } = flow(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", [{ field: "phone", message: "x" }]));
+    await expect(run).resolves.toMatchObject({ kind: "fields", message: { key: "errors.contact-not-accepted" } });
     expect(order).toEqual(["send", "clear", "reload"]);
   });
 
