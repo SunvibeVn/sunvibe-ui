@@ -23,6 +23,7 @@ const EVENT_TEXT: Record<EventType, EligibilityKey> = {
   CANCELLED: "history.events.CANCELLED",
   PAPER_RECORDED: "history.events.PAPER_RECORDED",
   OWNER_NOT_SIGNED: "history.events.OWNER_NOT_SIGNED",
+  PHOTO_CONSENT_WITHDRAWN: "history.events.PHOTO_CONSENT_WITHDRAWN",
   OTHER: "history.events.OTHER",
 };
 

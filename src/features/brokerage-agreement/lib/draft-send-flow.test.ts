@@ -74,4 +74,13 @@ describe("sendDraft (brokerage-agreement E05-S4, S4-D2, S4-D6, S4-D11)", () => {
     expect(await send({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
     expect(await send({ ok: false, kind: "unavailable" })).toStrictEqual({ kind: "failed" });
   });
+
+  it("draftSendFlow_feeNameNotAllowed_positionsFromOne: a fee name not in Vietnamese is refused with the places of those fees, counted from 1 in the answer's order; another entry is left out (D9-20)", async () => {
+    const fields = ["terms.mandatoryFees[0].name", "terms.mandatoryFees[2].name", "terms.deposit"];
+    expect(await send(http(409, "AGREEMENT_FEE_NAME_NOT_ALLOWED", { fields }))).toStrictEqual({
+      kind: "refused",
+      reason: "feeNames",
+      positions: [1, 3],
+    });
+  });
 });

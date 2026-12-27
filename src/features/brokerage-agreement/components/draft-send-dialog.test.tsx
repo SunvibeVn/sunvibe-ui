@@ -175,4 +175,26 @@ describe("DraftSendDialog (brokerage-agreement E05-S4, S4-D14, UF-3, UF-4)", () 
     fireEvent.click(keepEditing());
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("draftSendDialog_feeNames_namesTheFeesToRename: a fee name not in Vietnamese stays in the dialog with the place of each fee to rename in the draft (D9-20)", async () => {
+    const props = renderDialog();
+    const refusedAt = (...indexes: number[]) =>
+      http(409, "AGREEMENT_FEE_NAME_NOT_ALLOWED", { fields: indexes.map((index) => `terms.mandatoryFees[${index}].name`) });
+
+    vi.mocked(submitDraft).mockResolvedValueOnce(refusedAt(1));
+    await sendOnce();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Fee names must be written in Vietnamese. Rename fee 2 in the draft, then lock it.",
+    );
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("Rename fee 2 in the draft"));
+
+    vi.mocked(submitDraft).mockResolvedValueOnce(refusedAt(0, 2));
+    await sendOnce();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Fee names must be written in Vietnamese. Rename fee 1, 3 in the draft, then lock it.",
+    );
+    expect(screen.queryByRole("button", { name: s.reload })).toBeNull();
+    expect(props.onSent).not.toHaveBeenCalled();
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
 });

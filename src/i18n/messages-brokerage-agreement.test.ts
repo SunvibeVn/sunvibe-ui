@@ -41,3 +41,52 @@ describe("BrokerageAgreement texts, the paper record (brokerage-agreement E05-S1
     }
   });
 });
+
+/** The keys of the photo permission section and its dialog (brokerage-agreement E05-S9b, spec section 6). */
+const PHOTO_CONSENT_KEYS = [
+  "heading",
+  "intro",
+  "none",
+  "item",
+  "source",
+  "more",
+  "scope.INTERIOR",
+  "scope.EXTERIOR",
+  "scope.BOTH",
+  "scope.OTHER",
+  "open",
+  "dialog.title",
+  "dialog.type",
+  "dialog.typeOption.INTERIOR",
+  "dialog.typeOption.EXTERIOR",
+  "dialog.typeOption.BOTH",
+  "dialog.source",
+  "dialog.scopeNote",
+  "dialog.submit",
+  "dialog.cancel",
+  "dialog.busy",
+  "dialog.unknown",
+  "fieldErrors.type",
+  "fieldErrors.source",
+];
+
+describe("BrokerageAgreement texts, the photo permission and the fee names (brokerage-agreement E05-S9b, UF-9)", () => {
+  it("photoPermissionAndFeeNameTexts_say43space_neverTheOldName: every new text exists, is not blank and never says the old name; the introduction names 43space", () => {
+    const section = TEXTS.filter(([key]) => key.startsWith("photoConsent."));
+    expect(section.map(([key]) => key).sort()).toEqual(PHOTO_CONSENT_KEYS.map((key) => `photoConsent.${key}`).sort());
+
+    const single = [
+      "advertising.photos.exterior",
+      "history.events.PHOTO_CONSENT_WITHDRAWN",
+      "send.errors.feeNames",
+      "activation.errors.feeNames",
+    ];
+    const others = TEXTS.filter(([key]) => single.includes(key));
+    expect(others.map(([key]) => key).sort()).toEqual([...single].sort());
+
+    const texts = [...section, ...others];
+    expect(texts.filter(([, text]) => text.trim() === "")).toEqual([]);
+    expect(texts.filter(([, text]) => /sun[\s-]?vibe/i.test(text))).toEqual([]);
+    expect(Object.fromEntries(section)["photoConsent.intro"]).toContain("43space");
+  });
+});

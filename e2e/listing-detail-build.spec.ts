@@ -21,7 +21,7 @@ const DESCRIPTION =
   "Căn hộ chung cư, 2 phòng ngủ, 65 m², cho thuê dài hạn tại Phường Hải Châu, Đà Nẵng. Giá 8.000.000 ₫/tháng, có phí bắt buộc khác.";
 const NOT_FOUND = {
   heading: "Không tìm thấy tin đăng",
-  message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+  message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên 43space.",
   tabTitle: "Không tìm thấy tin đăng | 43space",
 } as const;
 const FAILURE_MESSAGE = "Trang tạm thời chưa tải được. Vui lòng thử lại sau ít phút.";

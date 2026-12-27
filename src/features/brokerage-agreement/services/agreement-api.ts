@@ -15,6 +15,7 @@ import type {
   BrokerageAgreementNotSignedRequest,
   BrokerageAgreementPage,
   BrokerageAgreementPaperRecordRequest,
+  BrokerageAgreementPhotoConsentWithdrawalRequest,
   BrokerageAgreementSurveyTerms,
   BrokerageAgreementSuspensionReleaseRequest,
   BrokerageAgreementSuspensionRequest,
@@ -197,6 +198,25 @@ export function terminateAgreement(
 ): Promise<ApiResult<undefined>> {
   return deps.callApi((client) =>
     client.POST("/api/v1/staff/brokerage-agreements/{agreementId}/termination", { params: { path: { agreementId } }, body }),
+  );
+}
+
+/**
+ * POST the record of what the owner said outside the website about the unit's photos: which item(s) 43space may no longer
+ * use, when, by which channel and who reported it (brokerage-agreement US-7 AC-1, BR-9, S9b-D6). No data version: the
+ * record is never refused because the page was stale. A 204 has no body, so the page reads the detail again. The server
+ * decides who may record (the lead's assigned Sale or a manager).
+ */
+export function recordPhotoConsentWithdrawal(
+  agreementId: string,
+  body: BrokerageAgreementPhotoConsentWithdrawalRequest,
+  deps: AgreementDeps = DEFAULT_DEPS,
+): Promise<ApiResult<undefined>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/brokerage-agreements/{agreementId}/photo-consent-withdrawals", {
+      params: { path: { agreementId } },
+      body,
+    }),
   );
 }
 
