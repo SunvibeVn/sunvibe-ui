@@ -177,14 +177,10 @@ export function LeadHistory({ history, onOlder, onRetry }: LeadHistoryProps) {
   const [paged, setPaged] = useState(false);
 
   const held = history?.held ?? null;
-  const whole = history?.whole === true;
-  const activities = useMemo(
-    () => (whole ? (lead.activities ?? NO_ENTRIES) : held === null ? NO_ENTRIES : entriesOf(held)),
-    [whole, lead.activities, held],
-  );
-  const known = whole || held !== null;
+  const activities = useMemo(() => (held === null ? NO_ENTRIES : entriesOf(held)), [held]);
+  const known = held !== null;
   const failed = history?.failed ?? null;
-  const total = held === null ? activities.length : countOf(held);
+  const total = held === null ? 0 : countOf(held);
   const hasOlder = held !== null && held.older !== null;
   const firstNo = held === null ? undefined : firstNoOf(held);
   const rows = useMemo(() => collapseChecklistSaves(activities, firstNo), [activities, firstNo]);
