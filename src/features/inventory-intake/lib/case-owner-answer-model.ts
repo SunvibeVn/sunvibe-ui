@@ -1,6 +1,8 @@
 import type { CaseOwner, CaseOwnerAnswer, CaseOwnerSide, InventoryCase, OwnerAnswer } from "../types";
 
 import type { CaseDecisionForm } from "./case-decision-form";
+import { type IntakeKey, labelOf } from "./labels";
+import { DOCUMENT_TYPE_LABEL } from "./paper-owner-text";
 
 // What a duplicate case asks about its owners (paper-owner spec PU-6, E-23): beside a ruling, and later on the decided case.
 // The server shows the owners to whoever may answer and checks every answer again; nothing here opens a right.
@@ -108,4 +110,21 @@ export function withAccount(one: CaseOwner | null, two: CaseOwner | null): boole
 /** Every decision has a basis: without one, the server keeps it from this reader. */
 export function basisHidden(item: InventoryCase): boolean {
   return item.status === "DECIDED" && !item.basis;
+}
+
+/** Kind and date of a landlord's paper; null for an account, and while one of them is missing. */
+export function paperOf(owner: CaseOwner): { document: IntakeKey; date: string } | null {
+  const document = labelOf(DOCUMENT_TYPE_LABEL, owner.documentType);
+  return document === null || !owner.documentDate ? null : { document, date: owner.documentDate };
+}
+
+/**
+ * What each offered answer does, and the way out when unsure. `account`: one of the two has an account. `ends`: "different
+ * people" would follow "same person".
+ */
+export function answerHints(choices: readonly OwnerAnswer[], { account, ends }: { account: boolean; ends: boolean }): IntakeKey[] {
+  const hints: IntakeKey[] = [];
+  if (choices.includes("SAME_PERSON")) hints.push(account ? "cases.answer.sameHintAccount" : "cases.answer.sameHint");
+  if (choices.includes("OTHER_PERSON")) hints.push("cases.answer.otherHint", ...(ends ? (["cases.answer.otherEnds"] as const) : []));
+  return [...hints, "cases.answer.unsure"];
 }

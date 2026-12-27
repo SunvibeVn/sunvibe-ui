@@ -2396,7 +2396,8 @@
       "title": "Inventory cases",
       "tabs": {
         "OPEN": "Open",
-        "DECIDED": "Decided"
+        "DECIDED": "Decided",
+        "ANSWER_DUE": "Answer due"
       },
       "statusLabel": "Show",
       "loading": "Loading the cases",
@@ -2435,6 +2436,13 @@
         "decidedAt": "Decided",
         "none": "Not recorded"
       },
+      "owners": {
+        "waiting": "Owner on the side that waits",
+        "other": "Owner on the side that goes on",
+        "account": "An owner with an account. The name is not shown here.",
+        "paper": "{document}, {date}",
+        "logged": "Names are shown for this answer only. Each look is logged."
+      },
       "decision": {
         "title": "Decision",
         "outcome": "Outcome",
@@ -2442,10 +2450,26 @@
         "proceeding": "The intake that goes on",
         "proceedingPlaceholder": "Choose an intake",
         "proceedingOption": "Lead {code}",
+        "ownerAnswer": "Are the two owners one person?",
         "basis": "Basis",
+        "basisHint": "Why you decide this. No phone number and no identity number.",
+        "basisRefused": "This can't be saved. Leave out phone and identity numbers.",
+        "answerNotNeeded": "No answer about the owners is needed any more. Look at the case and save again.",
+        "notYours": "The two sides have different owners. Only a sales manager or an admin with no part in either side can rule that this is the same asset.",
         "submit": "Save the decision",
         "saving": "Saving…",
         "required": "This is required."
+      },
+      "answer": {
+        "SAME_PERSON": "Same person",
+        "OTHER_PERSON": "Different people",
+        "placeholder": "Choose an answer",
+        "sameHint": "Same person: the evidence of the side that waits may end. Its Sale then records it again, and it belongs to the other side's landlord record.",
+        "sameHintAccount": "Same person: the side that waits goes on waiting, because an account and a landlord on paper can't be joined yet.",
+        "otherHint": "Different people: the side that waits goes on waiting. The property of the other side, now or once it is completed, is stopped until somebody answers differently.",
+        "otherEnds": "If evidence was recorded because of \"same person\", it ends, behind a completed result too.",
+        "unsure": "Not sure? Open each lead and call first. Leave this open until you know.",
+        "otherUnknown": "The owner of the other side is not known now."
       }
     },
     "account": {

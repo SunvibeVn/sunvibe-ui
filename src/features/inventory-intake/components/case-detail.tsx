@@ -16,13 +16,17 @@ import { formatDateTime } from "@/lib/format/vietnam-time";
 
 import {
   type CaseDecisionForm,
+  decisionAnswer,
   decisionBody,
   type DecisionProblems,
   decisionProblems,
   isDecidable,
   NEW_DECISION,
   proceedingChoices,
+  withOutcome,
+  withProceeding,
 } from "../lib/case-decision-form";
+import { answerHints, decisionQuestion, OWNER_ANSWERS, withAccount } from "../lib/case-owner-answer-model";
 import { commandOutcome, type IntakeMessage as Message, runCommand } from "../lib/intake-command";
 import { CASES_PATH } from "../lib/intake-routes";
 import { REASON_MAX } from "../lib/intake-text";
@@ -38,18 +42,22 @@ import {
 } from "../lib/labels";
 import { decideCase, getCase } from "../services/cases-api";
 import { toIntakeUiError } from "../services/intake-api";
-import type { CaseOutcome, InventoryCase } from "../types";
+import type { CaseOutcome, InventoryCase, OwnerAnswer } from "../types";
 
+import { CaseOwnersList } from "./case-owners-list";
 import { IntakeMessage } from "./intake-message";
 import { Fact, StepCard } from "./step-card";
+import { useErrorFocus } from "./use-error-focus";
+import { usePageHide } from "./use-page-hide";
 
 const OUTCOMES = Object.keys(CASE_OUTCOME_LABEL) as CaseOutcome[];
 
 type DetailView = { kind: "ready"; item: InventoryCase } | { kind: "error"; correlationId?: string } | { kind: "gone" };
 
-type DecisionState = { message: Message | null; problems: DecisionProblems };
+/** `basisRefused`: the server refused the text beside an answer about the owners. */
+type DecisionState = { message: Message | null; problems: DecisionProblems; basisRefused: boolean };
 
-const INITIAL: DecisionState = { message: null, problems: {} };
+const INITIAL: DecisionState = { message: null, problems: {}, basisRefused: false };
 
 const backClass =
   "inline-flex min-h-8 items-center gap-1.5 rounded-full bg-violet-600/90 px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
@@ -63,20 +71,28 @@ export function CaseDetailView({ caseId }: { caseId: string }) {
   );
 }
 
+/**
+ * A case can hold names of landlords, and each look at it is logged. So it lives in memory for one visit: leaving the page
+ * drops it with what was typed, and coming back reads it again (P8-D8).
+ */
 function CaseDetail({ caseId }: { caseId: string }) {
   const t = useTranslations("InventoryIntake");
   const [view, setView] = useState<DetailView | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<Message | null>(null);
-  /** False while the route is hidden: a late answer is dropped, so no case lands in it. */
-  const live = useRef(false);
+  /** The page is left, in the app or by the browser: nothing is read or shown until it is back. */
+  const away = useRef(true);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
+  /** Which visit the shown case belongs to, and the visit of now: a command of an earlier one changes and reads nothing. */
+  const [visit, setVisit] = useState(0);
+  const visitNow = useRef(0);
 
   const load = useCallback((): Promise<void> => {
+    if (away.current) return Promise.resolve();
     const mine = ++newest.current;
     return getCase(caseId).then((result) => {
-      if (!live.current || mine !== newest.current) return;
+      if (mine !== newest.current) return;
       if (result.ok) {
         setView({ kind: "ready", item: result.data });
         return;
@@ -92,25 +108,49 @@ function CaseDetail({ caseId }: { caseId: string }) {
     });
   }, [caseId]);
 
+  const forget = useCallback(() => {
+    away.current = true;
+    newest.current += 1;
+    visitNow.current += 1;
+    setVisit(visitNow.current);
+    setView(null);
+    setNotice(null);
+  }, []);
+  usePageHide(forget);
+  useEffect(() => {
+    const onShow = () => {
+      if (!away.current) return;
+      away.current = false;
+      setAttempt((count) => count + 1);
+    };
+    window.addEventListener("pageshow", onShow);
+    return () => window.removeEventListener("pageshow", onShow);
+  }, []);
   // Next keeps this route hidden (Activity): nothing of the case stays in it.
   useLayoutEffect(() => {
-    live.current = true;
-    return () => {
-      live.current = false;
-      setView(null);
-      setNotice(null);
-    };
-  }, []);
+    away.current = false;
+    return forget;
+  }, [forget]);
 
   useEffect(() => {
     void load();
   }, [load, attempt]);
 
-  const decided = useCallback((item: InventoryCase) => {
-    if (!live.current) return;
+  const inThisVisit = () => visit === visitNow.current;
+  const reload = async () => {
+    if (inThisVisit()) await load();
+  };
+  const show = (item: InventoryCase) => {
+    if (!inThisVisit()) return;
     newest.current += 1;
     setView({ kind: "ready", item });
-  }, []);
+  };
+  const gone = () => {
+    if (inThisVisit()) setView({ kind: "gone" });
+  };
+  const notify = (message: Message | null) => {
+    if (inThisVisit()) setNotice(message);
+  };
 
   const back = (
     <Link href={CASES_PATH} prefetch={false} className={backClass}>
@@ -145,7 +185,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
         <>
           <CaseFacts item={view.item} />
           {isDecidable(view.item) && (
-            <DecisionForm item={view.item} reload={load} onDecided={decided} onGone={() => setView({ kind: "gone" })} onNotice={setNotice} />
+            <DecisionForm item={view.item} reload={reload} onDecided={show} onGone={gone} onNotice={notify} />
           )}
         </>
       )}
@@ -238,27 +278,46 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
   const [form, setForm] = useState<CaseDecisionForm>(NEW_DECISION);
   const outcomeId = useId();
   const proceedingId = useId();
+  const answerId = useId();
+  const answerHintsId = useId();
   const basisId = useId();
+  const notYoursId = useId();
+  const question = decisionQuestion(item, form);
 
   const [state, dispatch, pending] = useActionState(async (): Promise<DecisionState> => {
     const problems = decisionProblems(form, item);
-    if (Object.keys(problems).length > 0) return { message: null, problems };
+    if (Object.keys(problems).length > 0) return { ...INITIAL, problems };
     onNotice(null);
-    const step = await runCommand({ send: () => decideCase(item.caseId ?? "", decisionBody(form, item)), reload });
+    const body = decisionBody(form, item);
+    const step = await runCommand({ send: () => decideCase(item.caseId ?? "", body), reload });
     if (step.kind === "done") {
       onDecided(step.data);
       return INITIAL;
     }
     if (step.kind === "leave") onGone();
+    if (step.kind === "fields" && body.ownerAnswer !== undefined) {
+      if (step.fields.includes("ownerAnswer")) {
+        // The owners are no longer two people to tell apart.
+        await reload();
+        onNotice({ key: "cases.decision.answerNotNeeded" });
+        return INITIAL;
+      }
+      if (step.fields.includes("basis")) return { ...INITIAL, basisRefused: true };
+    }
     const { state: outcome, notice } = commandOutcome(step);
     if (notice !== null) onNotice(notice);
-    return { message: outcome.message, problems: {} };
+    return { ...INITIAL, message: outcome.message };
   }, INITIAL);
+  const formRef = useErrorFocus(state);
 
   const choices = form.outcome === "SAME_ASSET" ? proceedingChoices(item) : [];
   const outcomeError = state.problems.outcome === undefined ? undefined : t("cases.decision.required");
   const proceedingError = state.problems.proceeding === undefined ? undefined : t("cases.decision.required");
-  const basisError = state.problems.basis === undefined ? undefined : t(`text.${state.problems.basis}`);
+  const answerError = state.problems.ownerAnswer === "required" ? t("cases.decision.required") : undefined;
+  const basisError =
+    state.problems.basis !== undefined ? t(`text.${state.problems.basis}`) : state.basisRefused ? t("cases.decision.basisRefused") : undefined;
+  const asks = question.kind === "ask";
+  const notYours = question.kind === "notYours";
 
   return (
     <StepCard title={t("cases.decision.title")}>
@@ -267,6 +326,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
         here renders again to repaint it. A decision is final, so a refusal must leave on screen what the next Save sends.
       */}
       <form
+        ref={formRef}
         noValidate
         className="space-y-3"
         onSubmit={(event) => {
@@ -283,7 +343,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
               invalid={outcomeError !== undefined}
               aria-required
               aria-describedby={describedBy(outcomeId, outcomeError)}
-              onChange={(event) => setForm({ ...form, outcome: event.target.value as CaseDecisionForm["outcome"] })}
+              onChange={(event) => setForm(withOutcome(form, event.target.value as CaseDecisionForm["outcome"]))}
             >
               <option value="">{t("cases.decision.outcomePlaceholder")}</option>
               {OUTCOMES.map((value) => (
@@ -301,7 +361,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
                 invalid={proceedingError !== undefined}
                 aria-required
                 aria-describedby={describedBy(proceedingId, proceedingError)}
-                onChange={(event) => setForm({ ...form, proceedingIntakeId: event.target.value })}
+                onChange={(event) => setForm(withProceeding(form, event.target.value))}
               >
                 <option value="">{t("cases.decision.proceedingPlaceholder")}</option>
                 {choices.map((choice) => (
@@ -312,21 +372,61 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
               </Select>
             </FormField>
           )}
-          <FormField id={basisId} label={t("cases.decision.basis")} required error={basisError}>
+          {asks && (
+            <div className="space-y-3">
+              <CaseOwnersList waiting={question.waiting} other={question.other} />
+              <p className="text-xs text-slate-500">{t("cases.owners.logged")}</p>
+              <FormField id={answerId} label={t("cases.decision.ownerAnswer")} required error={answerError}>
+                <Select
+                  id={answerId}
+                  value={decisionAnswer(form, item)}
+                  invalid={answerError !== undefined}
+                  aria-required
+                  aria-describedby={[describedBy(answerId, answerError), answerHintsId].filter(Boolean).join(" ")}
+                  onChange={(event) => setForm({ ...form, ownerAnswer: { value: event.target.value as OwnerAnswer | "", about: question.about } })}
+                >
+                  <option value="">{t("cases.answer.placeholder")}</option>
+                  {OWNER_ANSWERS.map((value) => (
+                    <option key={value} value={value}>
+                      {t(`cases.answer.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              {/* Beside an error too: what an answer ends has to be read before it is given. */}
+              <div id={answerHintsId} className="space-y-1 text-caption text-ink-muted">
+                {answerHints(OWNER_ANSWERS, { account: withAccount(question.waiting, question.other), ends: false }).map((key) => (
+                  <p key={key}>{t(key)}</p>
+                ))}
+              </div>
+            </div>
+          )}
+          <FormField
+            id={basisId}
+            label={t("cases.decision.basis")}
+            required
+            error={basisError}
+            hint={asks ? t("cases.decision.basisHint") : undefined}
+          >
             <Textarea
               id={basisId}
               rows={3}
               autoComplete="off"
+              spellCheck={false}
               maxLength={REASON_MAX * 2}
               value={form.basis}
               invalid={basisError !== undefined}
               aria-required
-              aria-describedby={describedBy(basisId, basisError)}
+              aria-describedby={describedBy(basisId, basisError, asks)}
               onChange={(event) => setForm({ ...form, basis: event.target.value })}
             />
           </FormField>
         </fieldset>
-        <Button type="submit" pending={pending}>
+        {/* Always there: the button is off and takes no focus, so a screen reader hears here why. */}
+        <p id={notYoursId} role="status" className={notYours ? "max-w-xl text-sm text-slate-700" : "sr-only"}>
+          {notYours && t("cases.decision.notYours")}
+        </p>
+        <Button type="submit" pending={pending} disabled={notYours} aria-describedby={notYours ? notYoursId : undefined}>
           {pending ? t("cases.decision.saving") : t("cases.decision.submit")}
         </Button>
       </form>
