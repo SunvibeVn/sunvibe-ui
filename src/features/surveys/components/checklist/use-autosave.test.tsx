@@ -2582,6 +2582,19 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(draftOf("dimensions")).toBeNull();
   });
 
+  it("submitNotTaken_itsAnswerLost_whatWasUnsavedBefore_staysAndIsSaved", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await server.sent[0].end("lost");
+    expect(page().view.status).toBe("DRAFT");
+    expect(note().value).toBe("Two rooms");
+    await wait(10_000);
+    expect(names()).toEqual(["submission", "dimensions"]);
+    expect(storedNote()).toBe("Two rooms");
+  });
+
   it("submitRefusedAsBusy_theFieldsOpenWithoutARead", async () => {
     await open();
     server.replies = [{ status: 429, body: { code: "RATE_LIMITED" }, retryAfter: 5 }];

@@ -961,11 +961,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         notStarted,
       ).then(
         (outcome) => {
-          const unknown = outcome.kind === "failed" && outcome.error.busy === undefined && endOf(outcome.error).kind === "unanswered";
-          const reading = mine.sent && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => unknown || page !== thisPage) : [];
+          const busy = outcome.kind === "failed" && outcome.error.busy !== undefined;
+          const unknown = outcome.kind === "failed" && !busy && endOf(outcome.error).kind === "unanswered";
+          const reading = mine.sent && !busy && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => unknown || page !== thisPage) : [];
           void Promise.all(reading.map((page) => page.readAgain(false)))
             .then((views) => {
-              const taken = views.find((view) => view?.status === "SUBMITTED");
+              const taken = views.find((view) => view?.status !== undefined && view.status !== "DRAFT");
               if (unknown && taken && signedInUserId() === userId) dropTyped(taken);
             })
             .finally(release);
