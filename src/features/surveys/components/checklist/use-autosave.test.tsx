@@ -2565,6 +2565,32 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(page().view.status).toBe("SUBMITTED");
   });
 
+  it("submitTaken_itsAnswerLost_whatWasUnsavedBefore_waitsForTheRead", async () => {
+    await open();
+    server.replies = ["hold"];
+    await typeNote("Two rooms");
+    await acted(() => void page().submit());
+    await wait(10_000);
+    server.readReply = "hold";
+    await server.sent[0].end("storedButLost");
+    expect(names()).toEqual(["submission"]);
+    await releaseReads();
+    await wait(10_000);
+    expect(page().view.status).toBe("SUBMITTED");
+    expect(names()).toEqual(["submission"]);
+    // As after an answer: it can never be saved, and nothing asks about it when the page is left.
+    expect(draftOf("dimensions")).toBeNull();
+  });
+
+  it("submitRefusedAsBusy_theFieldsOpenWithoutARead", async () => {
+    await open();
+    server.replies = [{ status: 429, body: { code: "RATE_LIMITED" }, retryAfter: 5 }];
+    const reads = server.reads;
+    await acted(() => void page().submit());
+    expect(server.reads).toBe(reads);
+    expect(note().matches(":disabled")).toBe(false);
+  });
+
   it("pressedSave_onItsWay_theNotesStayOpen", async () => {
     await open();
     await typeNote("Two rooms");

@@ -83,7 +83,7 @@ type OpenPage = {
   view(): ChecklistView | null;
   take(answer: ChecklistView, notKept: NotKeptEdits): void;
   /** Another page of the checklist was refused: this one reads again; `sends`: until then its own last read counts. */
-  readAgain(sends: boolean): Promise<unknown>;
+  readAgain(sends: boolean): Promise<ChecklistView | null>;
 };
 const openPages = new Set<OpenPage>();
 const pagesOf = (checklistId: string, userId: string | null) =>
@@ -132,8 +132,9 @@ const watchSubmits = (watcher: () => void) => {
   return () => void submitWatchers.delete(watcher);
 };
 const noSubmit = () => false;
-const isSentElsewhere = (page: object, checklistId: string, userId: string | null) =>
-  [...submits].some((each) => each.sent && each.page !== page && each.checklistId === checklistId && each.userId === userId);
+const submitsOf = (checklistId: string, userId: string | null) =>
+  [...submits].filter((each) => each.checklistId === checklistId && each.userId === userId);
+const isSubmitOut = (checklistId: string, userId: string | null) => submitsOf(checklistId, userId).some((each) => each.sent);
 
 /** What a read answered: the checklist, or null with the result that says why not. */
 type ReadResult = { view: ChecklistView | null; result: Awaited<ReturnType<typeof getChecklist>> | null };
@@ -153,7 +154,7 @@ type SaveWatcher = {
 /** What the page needs to save by itself (`use-autosave.ts`). */
 export type AutosaveCommands = {
   flow: Pick<CommandFlow, "runIfFree" | "busy" | "onFree">;
-  /** A submit that another page of the checklist sent is on its way: nothing goes by itself beside it (AS-D11). */
+  /** A submit of the checklist is on its way, or the read after it: nothing goes by itself beside it (AS-D11). */
   besideSubmit(): boolean;
   /** Resolves when no such submit is left. */
   submitEnded(): Promise<void>;
@@ -312,7 +313,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   /** Counts the 403 and 404 answers of checklist calls: the photos' object URLs are revoked on each (survey-media 6.2). */
   const [accessLost, setAccessLost] = useState(0);
   /** `read` itself, for a read that asks for another one (SV-004: newer in some versions, older in others). */
-  const rereadRef = useRef<() => Promise<unknown>>(() => Promise.resolve());
+  const rereadRef = useRef<() => Promise<ChecklistView | null>>(() => Promise.resolve(null));
 
   const sendView = useCallback(() => {
     const sends = sendsRef.current;
@@ -932,6 +933,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         submits.delete(mine);
         tellSubmitWatchers();
       };
+      /** The revision left the draft: what is typed for it can never be saved. */
+      const dropTyped = (view: ChecklistView) => {
+        setNotKept({});
+        if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: view.leadId ?? urlLeadId, checklistId });
+      };
       return withAll<CommandOutcome>(
         async () => {
           // Another page of the checklist came on screen since the press, and more may be typed there (AS-D13): the
@@ -944,9 +950,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
             send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
             apply: (answer) => {
               setMessage(null);
-              setNotKept({});
               sendsRef.current = null;
-              if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: answer.leadId ?? urlLeadId, checklistId });
+              dropTyped(answer);
               merge(answer);
             },
             read,
@@ -956,9 +961,14 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         notStarted,
       ).then(
         (outcome) => {
-          const unknown = outcome.kind === "failed" && endOf(outcome.error).kind === "unanswered";
+          const unknown = outcome.kind === "failed" && outcome.error.busy === undefined && endOf(outcome.error).kind === "unanswered";
           const reading = mine.sent && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => unknown || page !== thisPage) : [];
-          void Promise.allSettled(reading.map((page) => page.readAgain(false))).then(release);
+          void Promise.all(reading.map((page) => page.readAgain(false)))
+            .then((views) => {
+              const taken = views.find((view) => view?.status === "SUBMITTED");
+              if (unknown && taken && signedInUserId() === userId) dropTyped(taken);
+            })
+            .finally(release);
           return outcome;
         },
         (error: unknown) => {
@@ -995,11 +1005,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const autosave = useMemo<AutosaveCommands>(
     () => ({
       flow,
-      besideSubmit: () => isSentElsewhere(thisPage, checklistId, userId),
+      besideSubmit: () => isSubmitOut(checklistId, userId),
       submitEnded: () =>
         new Promise((resolve) => {
           const look = () => {
-            if (isSentElsewhere(thisPage, checklistId, userId)) return;
+            if (isSubmitOut(checklistId, userId)) return;
             stop();
             resolve();
           };
@@ -1028,13 +1038,11 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       },
       readEnds,
     }),
-    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds, thisPage, userId],
+    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds, userId],
   );
 
   const submitHolds = useCallback(
-    () =>
-      isSentElsewhere(thisPage, checklistId, userId) ||
-      [...submits].some((each) => each.page === thisPage && each.checklistId === checklistId && each.userId === userId),
+    () => submitsOf(checklistId, userId).some((each) => each.sent || each.page === thisPage),
     [checklistId, userId, thisPage],
   );
   const submitting = useSyncExternalStore(watchSubmits, submitHolds, noSubmit);
