@@ -131,7 +131,7 @@ describe("CaseDetailView (spec 4.10)", { timeout: 60_000 }, () => {
       expect(titles()).toEqual(["This intake", "Candidate", "Decision"]);
       expect([fact("Outcome"), fact("Decided"), fact("Basis"), fact("Same owner")]).toEqual([
         "Same asset",
-        "09:05 20/12/2026",
+        "20/12/2026 09:05",
         "Seen on the spot",
         sameOwner,
       ]);
