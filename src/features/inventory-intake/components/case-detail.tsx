@@ -20,6 +20,7 @@ import {
   decisionBody,
   type DecisionProblems,
   decisionProblems,
+  isBasisReadByAll,
   isDecidable,
   NEW_DECISION,
   proceedingChoices,
@@ -285,6 +286,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
   const answerId = useId();
   const answerHintsId = useId();
   const basisId = useId();
+  const readByAllId = useId();
   const notYoursId = useId();
   const question = decisionQuestion(item, form);
 
@@ -324,6 +326,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
   const [named, setNamed] = useState(false);
   if (asks && !named) setNamed(true);
   const notYours = question.kind === "notYours";
+  const readByAll = isBasisReadByAll(form, item);
 
   return (
     <StepCard title={t("cases.decision.title")}>
@@ -423,10 +426,16 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
               value={form.basis}
               invalid={basisError !== undefined}
               aria-required
-              aria-describedby={describedBy(basisId, basisError, named)}
+              aria-describedby={[describedBy(basisId, basisError, named), readByAll && readByAllId].filter(Boolean).join(" ") || undefined}
               onChange={(event) => setForm({ ...form, basis: event.target.value })}
             />
           </FormField>
+          {/* Beside an error too, as the hints of the answer. */}
+          {readByAll && (
+            <p id={readByAllId} className="text-caption text-ink-muted">
+              {t("cases.decision.basisReadByAll")}
+            </p>
+          )}
         </fieldset>
         {/* Always there: the button is off and takes no focus, so a screen reader hears here why. */}
         <p id={notYoursId} role="status" className={notYours ? "max-w-xl text-sm text-slate-700" : "sr-only"}>

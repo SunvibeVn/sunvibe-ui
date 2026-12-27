@@ -2459,6 +2459,7 @@
         "ownerAnswer": "Are the two owners one person?",
         "basis": "Basis",
         "basisHint": "Why you decide this. No phone number and no identity number.",
+        "basisReadByAll": "Everybody who can open this case reads this. Don't name a landlord.",
         "basisRefused": "This can't be saved. Leave out phone and identity numbers.",
         "answerNotNeeded": "No answer about the owners is needed any more. Look at the case and save again.",
         "notYours": "The two sides have different owners. Only a sales manager or an admin with no part in either side can rule that this is the same asset.",

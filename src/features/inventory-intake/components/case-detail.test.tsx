@@ -266,7 +266,13 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
   }
   const values = () => [outcome().value, proceeding().value, answer().value, basis().value];
   const BASIS_HINT = "Why you decide this. No phone number and no identity number.";
-  const basisHint = () => document.getElementById(basis().getAttribute("aria-describedby") ?? "")?.textContent;
+  const READ_BY_ALL = "Everybody who can open this case reads this. Don't name a landlord.";
+  /** What stands at the basis, as a screen reader gets it. */
+  const basisSays = () =>
+    (basis().getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => document.getElementById(id)?.textContent);
 
   it("caseDetail_questionStands_showsBothOwnersAndSendsTheAnswer", async () => {
     const api = open(() => json(200, ASKED));
@@ -387,7 +393,7 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
     const api = await refusedWith(400, { code: "VALIDATION_FAILED", errors: [{ field: "ownerAnswer", message: "x" }] }, next);
     expect(await screen.findByText("No answer about the owners is needed any more. Look at the case and save again.")).toBeTruthy();
     expect([reads(api), screen.queryByLabelText(/^Are the two owners/), basis().value]).toEqual([2, null, "The same house"]);
-    expect(basisHint()).toBe(BASIS_HINT);
+    expect(basisSays()).toEqual([BASIS_HINT, READ_BY_ALL]);
     await press("Save the decision");
     await waitFor(() => expect(bodies(api)).toHaveLength(2));
     expect(bodies(api)[1]).toEqual({ outcome: "SAME_ASSET", proceedingIntakeId: "I2", basis: "The same house", expectedVersion: 5 });
@@ -413,9 +419,29 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
     // Today's form, until a ruling asks about two landlords.
     expect(basis().getAttribute("aria-describedby")).toBeNull();
     rule();
-    expect(basisHint()).toBe(BASIS_HINT);
+    // Beside an answer about the owners the server keeps the basis from everybody else.
+    expect(basisSays()).toEqual([BASIS_HINT]);
     type(outcome(), "DIFFERENT_ASSET");
-    expect([basisHint(), basis().value]).toEqual([BASIS_HINT, "The same house"]);
+    expect([basisSays(), basis().value]).toEqual([[BASIS_HINT, READ_BY_ALL], "The same house"]);
+  });
+
+  it("caseDetail_rulingWithoutAnAnswer_saysWhoReadsTheBasis", async () => {
+    open(() => json(200, OPEN_CASE));
+    await shown();
+    type(outcome(), "SAME_ASSET");
+    // Which side waits decides whether an answer goes with it.
+    expect(basisSays()).toEqual([]);
+    type(proceeding(), "I2");
+    expect(basisSays()).toEqual([READ_BY_ALL]);
+    await press("Save the decision");
+    // An error at the field does not take it away.
+    await waitFor(() => expect(basis().getAttribute("aria-invalid")).toBe("true"));
+    expect(basisSays()).toHaveLength(2);
+    expect(basisSays()).toContain(READ_BY_ALL);
+    type(outcome(), "DIFFERENT_ASSET");
+    expect(basisSays()).toContain(READ_BY_ALL);
+    type(outcome(), "");
+    expect(basisSays()).not.toContain(READ_BY_ALL);
   });
 
   it.each([

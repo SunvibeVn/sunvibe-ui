@@ -67,6 +67,12 @@ export function decisionAnswer(form: CaseDecisionForm, item: InventoryCase): Own
   return question.kind === "ask" ? answerFor(form.ownerAnswer, question.about, OWNER_ANSWERS) : "";
 }
 
+/** This ruling goes without an answer about the owners, so its basis is read by everybody who can open the case (spec 16). */
+export function isBasisReadByAll(form: CaseDecisionForm, item: InventoryCase): boolean {
+  if (form.outcome === "" || decisionQuestion(item, form).kind !== "none") return false;
+  return !namesProceeding(form, item) || form.proceedingIntakeId !== "";
+}
+
 export function decisionProblems(form: CaseDecisionForm, item: InventoryCase): DecisionProblems {
   const problems: DecisionProblems = {};
   if (form.outcome === "") problems.outcome = "required";
