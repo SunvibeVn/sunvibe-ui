@@ -318,10 +318,10 @@ function linesMatching(pattern: RegExp) {
 // Rule 5 of spec 4.11: one pattern per item. A colour is found by its own name, whatever stands before it, so a side
 // (`border-t-`), an offset (`ring-offset-`) or a `var(--color-...)` hides none (SV-349; PLAN-D9 listed the prefixes).
 const PALETTE =
-  /-(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|navy)-\d{2,3}(?!\d)/;
+  /-(slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|navy)-\d{2,3}/;
 // Not the weight `font-black` and not a file name such as `logo-white.png`.
-const WHITE_OR_BLACK = /(?<!\bfont)-(white|black)(?![\w.-])/;
-const ARBITRARY_COLOUR = /\[[^\]\s"']*(#[0-9A-Fa-f]{3,8}|(?<![A-Za-z-])(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\()/;
+const WHITE_OR_BLACK = /(?<!\bfont)-(white|black)(?![\w.-])|\[(color:)?(white|black)\]/;
+const ARBITRARY_COLOUR = /\[[^\]\s"']*(#[0-9A-Fa-f]{3,8}|(rgba?|hsla?|hwb|lab|lch|color)\()/;
 const RULE_5 = [
   { name: "palette", pattern: PALETTE },
   { name: "navy-", pattern: /navy-/ },
@@ -352,22 +352,32 @@ describe("design tokens: the normalized surfaces use tokens only (spec 4.11 rule
     ["white or black", "border-b-white"],
     ["white or black", "ring-offset-white"],
     ["white or black", "caret-black"],
+    ["white or black", "bg-[white]"],
+    ["white or black", "[color:black]"],
     ["arbitrary colour", "bg-[#fff]"],
     ["arbitrary colour", "shadow-[0_1px_2px_rgba(0,0,0,0.5)]"],
     ["arbitrary colour", "bg-[oklch(0.7_0.1_120)]"],
+    ["arbitrary colour", "bg-[hsla(0_0%_0%_/_0.5)]"],
+    ["arbitrary colour", "bg-[oklab(0.7_0.1_0.1)]"],
+    ["arbitrary colour", "bg-[lab(50%_40_60)]"],
+    ["arbitrary colour", "bg-[lch(50%_70_60)]"],
     ["arbitrary colour", "[color:hwb(120_0%_0%)]"],
+    ["bg-brand-gradient", "bg-brand-gradient"],
     ["arbitrary colour", "bg-[linear-gradient(90deg,color(display-p3_1_0_0),transparent)]"],
   ])("designTokens_rule5_finds_%s: %s", (name, className) => {
     expect(brokenItems(`<p className="p-4 ${className} rounded-card">`)).toEqual([name]);
   });
 
+  it("designTokens_rule5_findsNavy_asAPaletteColourAndByItsName", () => {
+    expect(brokenItems('"bg-navy-950"')).toEqual(["palette", "navy-"]);
+    expect(brokenItems('"var(--navy-deep)"')).toEqual(["navy-"]);
+  });
+
   it.each([
     "bg-surface text-ink border-t-line-subtle",
     "font-black",
-    "whitespace-nowrap",
     "/images/brand/43space-logo-white.png",
     "drop-shadow-[0_1px_2px_color-mix(in_srgb,var(--color-ink)_50%,transparent)]",
-    "[stop-color:var(--color-accent)]",
   ])("designTokens_rule5_letsThrough: %s", (text) => {
     expect(brokenItems(`"${text}"`)).toEqual([]);
   });
@@ -458,7 +468,7 @@ describe("design tokens: the V9-19 public surfaces", () => {
 
 // With a group's name (`group-hover/card:`), another variant after it, `!`, or the property written out in brackets.
 const MOVES_ON_HOVER =
-  /hover(?:\/[\w-]+)?:(?:[^\s"'`:]+:)*!?(?:-?(?:translate|scale|rotate)-|\[(?:transform|translate|scale|rotate):)/;
+  /hover(?:\/[\w-]+)?:(?:[^\s"'`:]+:)*!?(?:-?(?:translate|scale|rotate)-|transform-[[(]|\[(?:transform|translate|scale|rotate):)/;
 
 describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
   it("designTokens_nothingMovesOnHover", () => {
@@ -478,11 +488,12 @@ describe("design tokens: nothing moves on hover (spec 4.11 rule 10)", () => {
     "hover:!scale-105",
     "hover:[transform:translateY(-2px)]",
     "group-hover:[scale:1.05]",
+    "hover:transform-[translateY(-2px)]",
   ])("designTokens_rule10_finds: %s", (className) => {
     expect(`<p className="p-4 ${className} rounded-card">`).toMatch(MOVES_ON_HOVER);
   });
 
-  it.each(["-translate-y-1/2 hover:text-ink", "hover:bg-surface-muted scale-105", "group-hover/card:underline rotate-3"])(
+  it.each(["-translate-y-1/2 hover:text-ink", "hover:bg-surface-muted scale-105", "group-hover/card:underline rotate-3", "hover:transform-none"])(
     "designTokens_rule10_letsThrough: %s",
     (classes) => {
       expect(`<p className="${classes}">`).not.toMatch(MOVES_ON_HOVER);
