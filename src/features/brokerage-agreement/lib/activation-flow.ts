@@ -4,6 +4,7 @@ import { activate as postActivation } from "../services/agreement-api";
 import type { BrokerageAgreementActivationRequest } from "../types";
 
 import type { ActivationField } from "./activation-form";
+import { feeNamePositions } from "./draft-send-flow";
 import { type EligibilityKey, reasonText } from "./reason-text";
 
 /** What one activation ended with, for the activation section (brokerage-agreement E05-S6, spec section 6). */
@@ -11,6 +12,8 @@ export type ActivationOutcome =
   | { kind: "activated" }
   /** The unit cannot get an agreement now: one text per reason group, in the answer's order. */
   | { kind: "refused"; reason: "notEligible"; groupKeys: EligibilityKey[] }
+  /** Mandatory fees the version names with an old English name (D9-20): their places in its list, from 1. */
+  | { kind: "refused"; reason: "feeNames"; positions: number[] }
   /** The server refused the call time (its window): its text on the field. */
   | { kind: "refused"; reason: "fields"; fields: Partial<Record<ActivationField, EligibilityKey>> }
   /**
@@ -45,10 +48,11 @@ const isFormField = (field: string): field is ActivationField => Object.hasOwn(F
  * the answer by kind, status, `code` and field, never by message: 204 → `activated`; 403
  * `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` → `notIndependent`; 409 `AGREEMENT_NOT_AWAITING_ACTIVATION` or
  * `AGREEMENT_STATEMENT_OUTDATED` → `reload`; 409 `AGREEMENT_PAPER_RECORD_REQUIRED` → `paperRecordRequired`; 409
- * `AGREEMENT_VERSION_PERIOD_ENDED` → `periodEnded`; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts;
- * 409 `CONCURRENT_MODIFICATION`, a stale data version or a lost race alike → `concurrent`; 400 whose entries all name
- * the call time → `fields`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code.
- * No value of the body is part of an outcome (BR-17).
+ * `AGREEMENT_VERSION_PERIOD_ENDED` → `periodEnded`; 409 `AGREEMENT_FEE_NAME_NOT_ALLOWED` (D9-20) → `feeNames` with the
+ * fees' places; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts; 409 `CONCURRENT_MODIFICATION`, a stale
+ * data version or a lost race alike → `concurrent`; 400 whose entries all name the call time → `fields`; 404 and 403
+ * `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code. No value of the body is part of an outcome
+ * (BR-17).
  */
 export async function activateVersion(
   agreementId: string,
@@ -66,6 +70,9 @@ export async function activateVersion(
   }
   if (status === 409 && code === "AGREEMENT_PAPER_RECORD_REQUIRED") return { kind: "refused", reason: "paperRecordRequired" };
   if (status === 409 && code === "AGREEMENT_VERSION_PERIOD_ENDED") return { kind: "refused", reason: "periodEnded" };
+  if (status === 409 && code === "AGREEMENT_FEE_NAME_NOT_ALLOWED") {
+    return { kind: "refused", reason: "feeNames", positions: feeNamePositions(fieldErrors.map((entry) => entry.field)) };
+  }
   if (status === 409 && code === "AGREEMENT_NOT_ELIGIBLE") {
     const groupKeys = fieldErrors
       .filter((entry) => entry.field.startsWith(GROUP_PREFIX))
