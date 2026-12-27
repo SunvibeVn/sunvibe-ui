@@ -92,6 +92,22 @@ describe("toIntakeUiError", () => {
     });
   });
 
+  it("api_ownerAnswerRequired_isAMessageAndNoField", () => {
+    // Without its field: the case is read again, so that the question shows.
+    const failed = http(400, "OWNER_ANSWER_REQUIRED", [{ field: "ownerAnswer", message: "x" }]);
+    expect(toIntakeUiError(failed)).toEqual({ kind: "answer-required", correlationId: "c-1" });
+  });
+
+  it("api_stateOfAnotherCase_carriesItsId", () => {
+    const state = (...fields: string[]) => toIntakeUiError(http(409, "INTAKE_STATE", fields.map((field) => ({ field, message: "x" }))));
+    expect(state("case.C2")).toEqual({ kind: "other-case", caseId: "C2", correlationId: "c-1" });
+    for (const fields of [[], ["case."], ["case"], ["gate.C2"]]) {
+      expect([fields, state(...fields)]).toEqual([fields, { kind: "state", correlationId: "c-1" }]);
+    }
+    // No other code speaks of a case.
+    expect(toIntakeUiError(http(409, "CONCURRENT_MODIFICATION", [{ field: "case.C2", message: "x" }]))).toEqual({ kind: "stale", correlationId: "c-1" });
+  });
+
   it("api_mapsErrorCodes: reads each gate reason from its error entry", () => {
     const failed = http(409, "INTAKE_GATE_FAILED", [
       { field: "gate.NOT_QUALIFIED", message: "x" },

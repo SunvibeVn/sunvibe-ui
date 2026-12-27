@@ -88,6 +88,23 @@ describe("LandlordRecordSection (paper owner 7.2, P7-D5)", () => {
     expect(screen.queryByText("The state above is about other evidence.")).toBeNull();
   });
 
+  it("landlordRecordSection_stateThatDoesNotTell_saysMaybe", async () => {
+    for (const state of ["WITHDRAWN", "CASE_ANSWERED"] as const) {
+      vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state, managed: { recordState: "ACTIVE" } }));
+      const { unmount } = renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state } }, viewer: MANAGER });
+      await press(SHOW);
+      expect(await screen.findByText("The state above may be about other evidence.")).toBeTruthy();
+      expect(screen.queryByText("The state above is about other evidence.")).toBeNull();
+      unmount();
+    }
+    // Only a manager reads the values of accepted evidence; a Sale reads what the state is about.
+    vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "CASE_ANSWERED" }));
+    renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state: "CASE_ANSWERED" } } });
+    await press(SHOW);
+    await screen.findByText("Trần Thị Bình");
+    expect(screen.queryByText(/The state above/)).toBeNull();
+  });
+
   it("landlordRecordSection_newStateOfTheSameVersion_hidesTheOldAnswer", async () => {
     const { read } = renderStep(<LandlordRecordSection />, { block });
     await press(SHOW);

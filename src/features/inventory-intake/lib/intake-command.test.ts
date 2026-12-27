@@ -32,6 +32,19 @@ describe("commandFailure", () => {
     }
   });
 
+  it("commandFailure_otherCase_keepsTheIdAndReadsAgain", () => {
+    expect(commandFailure(http(409, "INTAKE_STATE", ["case.C2"]))).toEqual({
+      kind: "message",
+      message: { key: "errors.other-case", correlationId: "c-1", caseId: "C2" },
+      reload: true,
+    });
+    expect(commandFailure(http(400, "OWNER_ANSWER_REQUIRED", ["ownerAnswer"]))).toEqual({
+      kind: "message",
+      message: { key: "errors.answer-required", correlationId: "c-1" },
+      reload: true,
+    });
+  });
+
   it("leaves the page on a 404: the lead or the intake is gone for this user", () => {
     expect(commandFailure(http(404, "NOT_FOUND"))).toEqual({ kind: "leave" });
   });

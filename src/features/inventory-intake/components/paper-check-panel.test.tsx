@@ -484,6 +484,44 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
   });
 });
 
+describe("PaperCheckPanel: evidence that an answer bound (PL-40)", () => {
+  const BOUND: PaperCheckContext = { ...CONTEXT, boundByAnswer: true, phoneDiffers: true, typedPhone: "+84905000111" };
+  const SAYS = /^A manager's answer in a duplicate case tied this evidence to the landlord's record\./;
+
+  it("paperCheckPanel_boundEvidence_saysWhichNumberCounts", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(answered({ ...block, version: 5, paperOwner: { state: "CHECKED" } }));
+    await open(BOUND);
+    const said = screen.getByText(SAYS);
+    expect(said.compareDocumentPosition(screen.getByRole("list", { name: "Ask the landlord:" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...(field("Refuse", "Reason") as unknown as HTMLSelectElement).options].map((option) => option.textContent)).not.toContain("The number changed since");
+    // The tick names the number of the record, not the one that was typed.
+    fillCall();
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(acceptPaper).mock.calls[0][1]).toMatchObject({ proofId: "PR1", numbersUsed: ["LEAD_PHONE", "LANDLORD_PHONE"] });
+  });
+
+  it("paperCheckPanel_boundEvidenceLostItsPhone_saysThatItWaits", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(409, "LANDLORD_PHONE_DIFFERS"));
+    const { calls, unmount } = await open(BOUND);
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...BOUND, landlordVersion: 3, storedPhone: null }));
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.recheck-pending", correlationId: "c-1" }));
+    expect(screen.getByText("The landlord's contact has to be checked again first. The evidence waits.")).toBeTruthy();
+    expect([button(ACCEPT), screen.queryByText(/Refuse it with/)]).toEqual([null, null]);
+    unmount();
+
+    // Corrected meanwhile: no answer binds the evidence any more, so the words and the reason of today are the right ones.
+    vi.mocked(getPaperCheckContext).mockReset();
+    const second = await open(BOUND);
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...BOUND, boundByAnswer: false }));
+    await press(ACCEPT);
+    await waitFor(() => expect(second.calls.notify).toHaveBeenLastCalledWith({ key: "errors.phone-differs", correlationId: "c-1" }));
+  });
+});
+
 describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
   const options = () => [...(field("Refuse", "Reason") as unknown as HTMLSelectElement).options].map((option) => option.textContent);
 

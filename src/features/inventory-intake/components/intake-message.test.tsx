@@ -23,6 +23,14 @@ describe("IntakeMessage", () => {
     expect(screen.getByRole("alert").textContent).toBe("This needs a checked owner confirmation first.Support code: c-1");
   });
 
+  it("intakeMessage_otherCase_linksToIt", () => {
+    const { rerender } = render(inWorkspace(<IntakeMessage value={{ key: "errors.other-case", caseId: "C2" }} />));
+    expect(screen.getByRole("alert").textContent).toContain("Another decided case ties this intake to a different property");
+    expect(screen.getByRole("link", { name: "Open that case" }).getAttribute("href")).toBe("/workspace/inventory-cases/C2");
+    rerender(inWorkspace(<IntakeMessage value={{ key: "errors.state" }} />));
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("intakeMessage_newWordsOfTheSameMessage_leaveTheFocusAlone", () => {
     const { rerender } = render(draw("errors.proof-required-paper"));
     expect(document.activeElement?.contains(screen.getByRole("alert"))).toBe(true);
