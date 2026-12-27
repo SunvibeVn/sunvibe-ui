@@ -4,6 +4,7 @@
 // (2026-12-22-listing-publish-e06-s13-photo-review-spec.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity, type ReactNode, Suspense, use } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -230,6 +231,56 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
     const { container } = renderView();
     await waitFor(() => expect(getListing).toHaveBeenCalledTimes(4));
     await waitFor(() => expect(container.textContent).toBe(""));
+  });
+
+  /** Something beside the page that is not there yet: it suspends to the boundary above both. */
+  function Part({ ready }: { ready: Promise<void> | null }) {
+    if (ready) use(ready);
+    return null;
+  }
+  const page = (children: ReactNode) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      {children}
+    </NextIntlClientProvider>
+  );
+  const HEADING = { level: 1, name: "Listing TD-7K3M-Q9TX" } as const;
+
+  it("listingDetailView_boundaryAboveSuspendsAgain_listingShownAgain: a drawn page hidden by the Suspense boundary above it and shown again never stays on the loading line", async () => {
+    vi.mocked(getListing).mockResolvedValue(answered(DETAIL));
+    const tree = (ready: Promise<void> | null) =>
+      page(
+        <Suspense fallback={<p>fallback</p>}>
+          <ListingDetailView listingId={LISTING_ID} />
+          <Part ready={ready} />
+        </Suspense>,
+      );
+    const view = render(tree(null));
+    await screen.findByRole("heading", HEADING);
+
+    const part = deferred<void>();
+    view.rerender(tree(part.promise));
+    expect(screen.getByText("fallback")).toBeTruthy();
+    await act(async () => part.resolve());
+
+    expect(screen.queryByText("fallback")).toBeNull();
+    expect(await screen.findByRole("heading", HEADING)).toBeTruthy();
+    expect(screen.queryByText(p.loading)).toBeNull();
+  });
+
+  it("listingDetailView_routeHidden_nothingStaysAndBackReadsAgain: a route Next keeps hidden holds nothing of the listing, and coming back reads it again", async () => {
+    vi.mocked(getListing).mockResolvedValue(answered(DETAIL));
+    const tree = (mode: "visible" | "hidden") => page(<Activity mode={mode}>{<ListingDetailView listingId={LISTING_ID} />}</Activity>);
+    const view = render(tree("visible"));
+    await screen.findByRole("heading", HEADING);
+    expect(getListing).toHaveBeenCalledTimes(1);
+
+    await act(async () => view.rerender(tree("hidden")));
+    await waitFor(() => expect(document.body.textContent).toBe(p.loading));
+    expect(getListing).toHaveBeenCalledTimes(1);
+
+    await act(async () => view.rerender(tree("visible")));
+    expect(await screen.findByRole("heading", HEADING)).toBeTruthy();
+    expect(getListing).toHaveBeenCalledTimes(2);
   });
 
   it("listingDetailView_ready_currentRevisionAboveRevisions: the 'Current revision' region precedes the 'Revisions' region", async () => {
