@@ -28,6 +28,8 @@ type SubmitConfirmDialogProps = {
   warnings: readonly string[];
   /** A group has edits that were not saved: they stay out of the submitted record. */
   unsaved: boolean;
+  /** A save is on its way: what the record will hold is known with its answer. */
+  saving: boolean;
   pending: boolean;
   onClose(): void;
   onConfirm(): void;
@@ -37,7 +39,7 @@ type SubmitConfirmDialogProps = {
  * Asks once before a submit (survey-checklist submission spec 6.1, D3-1): what stays open, that the record and its
  * photos freeze, and that it is a site record, not a legal, safety or photo-permission check.
  */
-export function SubmitConfirmDialog({ unconfirmed, warnings, unsaved, pending, onClose, onConfirm }: SubmitConfirmDialogProps) {
+export function SubmitConfirmDialog({ unconfirmed, warnings, unsaved, saving, pending, onClose, onConfirm }: SubmitConfirmDialogProps) {
   const t = useTranslations("OwnerLeads");
   return (
     <Dialog
@@ -50,7 +52,7 @@ export function SubmitConfirmDialog({ unconfirmed, warnings, unsaved, pending, o
           <Button variant="secondary" disabled={pending} onClick={onClose}>
             {t("checklist.submit.dialog.cancel")}
           </Button>
-          <Button pending={pending} onClick={onConfirm}>
+          <Button pending={pending || saving} onClick={onConfirm}>
             {pending ? t("checklist.submit.submitting") : t("checklist.submit.dialog.confirm")}
           </Button>
         </>

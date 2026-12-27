@@ -1939,6 +1939,87 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(names()).toEqual(["submission", "dimensions"]);
   });
 
+  describe("theSubmitDialogIsOpen_whatItCallsUnsaved_staysSo (survey-checklist AS-D11)", () => {
+    const submitTexts = en.OwnerLeads.checklist.submit;
+    const dialog = () => screen.queryByRole("dialog");
+    const inDialog = (name: string) => within(dialog() as HTMLElement).getByRole<HTMLButtonElement>("button", { name });
+    const warning = () => screen.queryByText(submitTexts.dialog.unsaved);
+    const pressSubmit = () => acted(() => void fireEvent.click(screen.getByRole("button", { name: submitTexts.button })));
+    /** The dialog is open, with a text of G1 that was typed `ms` before the last answer the page waited for. */
+    const openWithLateText = async (ms = 0) => {
+      server.view = { ...VIEW, readiness: { ...VIEW.readiness, submissionAvailable: true } } as ChecklistView;
+      HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+        this.open = true;
+      };
+      HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+        this.open = false;
+      };
+      const shown = await open();
+      server.replies = ["hold"];
+      await typeNote("Two rooms");
+      await pressSubmit();
+      await typeGeneral("Late");
+      await wait(ms);
+      expect(dialog()).toBeNull();
+      await server.sent[0].end();
+      expect(warning()).not.toBeNull();
+      return shown;
+    };
+
+    it.each([0, 10_000])("nothingGoesByItself_andTheRecordDoesNotHoldIt: typed %i ms before", async (ms) => {
+      await openWithLateText(ms);
+      await wait(60_000);
+      expect(names()).toEqual(["dimensions"]);
+      expect(warning()).not.toBeNull();
+      await acted(() => void fireEvent.click(inDialog(submitTexts.dialog.confirm)));
+      expect(names()).toEqual(["dimensions", "submission"]);
+    });
+
+    it("closed_theTextGoesByItself", async () => {
+      await openWithLateText();
+      await wait(10_000);
+      await acted(() => void fireEvent.click(within(dialog() as HTMLElement).getAllByRole("button", { name: submitTexts.dialog.cancel })[0]));
+      expect(dialog()).toBeNull();
+      expect(names()).toEqual(["dimensions", "identification"]);
+    });
+
+    it("anotherTabOfThePage_nothingIsHeldAnyMore", async () => {
+      const { tab } = await openWithLateText();
+      await tab("preview");
+      await tab("edit");
+      expect(dialog()).toBeNull();
+      await typeNote("Three rooms");
+      await wait(20_000);
+      expect(storedNote()).toBe("Three rooms");
+    });
+
+    it("outOfSight_theTextGoes_andTheDialogWaitsForTheAnswer", async () => {
+      await openWithLateText();
+      server.replies = ["hold"];
+      await outOfSight();
+      await inSight();
+      expect(names()).toEqual(["dimensions", "identification"]);
+      expect(warning()).toBeNull();
+      expect(inDialog(submitTexts.dialog.confirm).disabled).toBe(true);
+      await server.sent[1].end();
+      expect(warning()).toBeNull();
+      expect(inDialog(submitTexts.dialog.confirm).disabled).toBe(false);
+    });
+
+    it("outOfSight_noAnswer_theDialogClosesAndSaysWhy", async () => {
+      await openWithLateText();
+      server.replies = ["lost"];
+      await outOfSight();
+      expect(dialog()).toBeNull();
+      const text = () => within(screen.getByRole("region", { name: submitTexts.title })).queryByText(/^Not saved yet/);
+      expect(text()).not.toBeNull();
+      await inSight();
+      await wait(10_000);
+      expect(names()).toEqual(["dimensions", "identification", "identification"]);
+      expect(text()).toBeNull();
+    });
+  });
+
   it("sendReady_duringALeavingRun_waitsForOneMoreRound", async () => {
     await open();
     server.replies = ["hold", "hold"];
