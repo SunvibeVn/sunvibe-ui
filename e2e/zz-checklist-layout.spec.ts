@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 import { emptyContent, viewOf } from "../src/features/surveys/lib/checklist/fixtures.test-support";
 import { fullContent } from "../src/features/surveys/lib/checklist/full-checklist.test-support";
-import { API_URL } from "./support/api";
+const API_URL = "https://api.example.test";
 
 // A measurement, not a test to keep: the layout of the checklist page on narrow screens with large text. Made-up data.
 const VIEWS = { full: viewOf(fullContent()), emptyParts: viewOf(emptyContent("PARTS")), emptyWhole: viewOf(emptyContent("WHOLE")) };

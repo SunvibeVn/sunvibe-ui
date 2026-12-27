@@ -42,7 +42,7 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_OWNER_INTAKE_ENABLED: "true",
       NEXT_PUBLIC_AUTH_PHONE_MODE: "off",
-      NEXT_PUBLIC_API_URL: API_URL,
+      NEXT_PUBLIC_API_URL: productionServer ? "https://api.example.test" : API_URL,
     },
   },
 });
