@@ -50,7 +50,7 @@ test("checklist layout @production", async ({ page, context, baseURL }) => {
       if (text !== null) sheet.replaceSync(text);
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
       const width = document.documentElement.clientWidth;
-      const main = document.querySelector("main") ?? document.body;
+      const main = document.body;
       const clipped = (element: Element) => {
         for (let up = element.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return true;
         return false;
@@ -93,7 +93,7 @@ test("checklist layout @production", async ({ page, context, baseURL }) => {
         }).join("\n"));
         console.log(`   boxes ${boxes.split("\n").length} ${createHash("sha256").update(boxes).digest("hex").slice(0, 16)}`);
       } else if (found.count > 0) {
-        for (const css of TRIES) {
+        for (const css of [] as string[]) {
           const next = await measure(css);
           console.log(`   try ${css} => page +${next.over}, ${next.count}: ${next.leaves.slice(0, 4).join(" | ")}`);
         }
