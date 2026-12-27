@@ -434,7 +434,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
         deposit: null,
         minimumTermMonths: 12,
         paymentPeriodMonths: 1,
-        mandatoryFees: [{ name: "Electricity", basis: "AMOUNT", amount: 3500, currency: "VND", chargeUnit: "PER_KWH" }],
+        mandatoryFees: [{ name: "Điện", basis: "AMOUNT", amount: 3500, currency: "VND", chargeUnit: "PER_KWH" }],
       },
       sources: [
         { field: "monthlyRent", source: "OWNER_STATED", date: "2026-11-10" },
@@ -461,7 +461,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await agreement.getByLabel("Deposit", { exact: true }).selectOption({ label: "Months of rent" });
     await agreement.getByLabel("Value", { exact: true }).fill("2");
     await button(agreement, "Add a fee").click();
-    await agreement.getByLabel("Fee name", { exact: true }).nth(1).fill("Water");
+    await agreement.getByLabel("Fee name", { exact: true }).nth(1).fill("Nước");
     await agreement.getByLabel("Basis", { exact: true }).nth(1).selectOption({ label: "Provider's rate" });
 
     // A double click saves once, leaves edit mode and reads the agreement again.
@@ -473,8 +473,8 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
       "8,000,000 VND per month",
       "2 months' rent",
       "12 months",
-      "Electricity: 3,500 VND per kWh",
-      "Water: provider's rate",
+      "Điện: 3,500 VND per kWh",
+      "Nước: provider's rate",
     ];
     for (const text of saved) await expect(agreement.getByText(text, { exact: true })).toBeVisible({ timeout: 20_000 });
     expect(calls.filter((call) => call.method === "PUT" && call.url.pathname.endsWith("/draft"))).toHaveLength(1);
@@ -833,6 +833,65 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     }
   });
 
+  test("agreementPhotoConsent_saleRecordsInteriorWithdrawal_sectionAndHistory (PE-1, brokerage-agreement US-7 AC-1, AC-3, AC-4, BR-17)", async () => {
+    // The agreement the chain activated above (version 2, signed today, its interior photos allowed and its exterior ones
+    // not), open on the Sale's side with its history shown. The owner said by phone, today, that the interior photos must
+    // go. What the page shows follows today's date in Vietnam as the tests above read it; once the period has passed the
+    // test fails with the same message, never skips. No login, no owner POST: the header's budget is unchanged. It leaves
+    // the Sale on this page, where the stop test starts.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+    if (today > "2027-12-31") {
+      throw new Error(
+        "The chain's fixed agreement period (1 Jan 2027 to 31 Dec 2027, set in agreementDraft_fromTheLeadPage_opensItsPage) has passed: move those dates forward before this test can activate the agreement.",
+      );
+    }
+    const beforeStart = today < "2027-01-01";
+    const agreement = mainArea(sale);
+    const section = agreement.getByRole("region", { name: "Photo permission", exact: true });
+    const source = "The owner called the office.";
+
+    // The assigned Sale records it: only the interior and common areas, today, by phone. A double click sends one request.
+    await expect(section.getByText("No withdrawal recorded.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await button(section, "Record a withdrawal").click();
+    const dialog = sale.getByRole("dialog", { name: "Record a photo withdrawal", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("radio", { name: "Interior and common areas", exact: true }).check();
+    await expect(dialog.getByLabel("Reported on", { exact: true })).toHaveValue(today);
+    await dialog.getByLabel("How the owner said it", { exact: true }).selectOption({ label: "Phone call" });
+    await dialog.getByLabel("Source (who reported it and how)", { exact: true }).fill(source);
+    const calls = recordApiCalls(sale);
+    await button(dialog, "Record the withdrawal").dblclick();
+    await expect(dialog).toHaveCount(0, { timeout: 20_000 });
+
+    // The page read again: the record with its source, and the agreement still active.
+    await expect(
+      section.getByText(/^Interior and common areas withdrawn \(told by a phone call on .+\)\. Recorded on .+\.$/),
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(section.getByText(`Source: ${source}`, { exact: true })).toBeVisible();
+    await expect(section.getByRole("listitem")).toHaveCount(1);
+    expect(calls.filter((call) => call.method === "POST" && call.url.pathname.endsWith("/photo-consent-withdrawals"))).toHaveLength(1);
+    await expect(agreement.locator("dl").first().getByRole("definition").first()).toHaveText("Active");
+
+    // Before its start the unit may not be advertised for the same one reason as before; once in effect, with no photo.
+    const panel = agreement.getByRole("region", { name: "Advertising", exact: true });
+    if (beforeStart) {
+      await expect(panel).toHaveText(
+        ["Advertising", "Sunvibe may not advertise this unit now:", "Advertising starts on 1 Jan 2027."].join(""),
+      );
+    } else {
+      await expect(panel.getByText("No public photos", { exact: true })).toBeVisible();
+    }
+
+    // The history stayed open over the read: one row with the Sale's name, and no source in it (BR-17).
+    const history = agreement.getByRole("region", { name: "History", exact: true });
+    const event = history
+      .getByRole("listitem")
+      .filter({ has: sale.getByText("Photo permission withdrawn or narrowed", { exact: true }) });
+    await expect(event).toHaveCount(1, { timeout: 20_000 });
+    await expect(event.getByText(fixture.sale.name, { exact: true })).toBeVisible();
+    await expect(history.getByText(source)).toHaveCount(0);
+  });
+
   test("agreementStop_suspendLiftTerminateCancel_staff (E2E-5, brokerage-agreement US-5 AC-2, AC-4, AC-5, US-1 AC-5)", async () => {
     // The agreement the chain activated above (version 2, 1 Jan 2027 to 31 Dec 2027, set in
     // agreementDraft_fromTheLeadPage_opensItsPage), open on the Sale's side. The manager is the chain's admin page (E2E
@@ -1005,7 +1064,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
         deposit: null,
         minimumTermMonths: 12,
         paymentPeriodMonths: 1,
-        mandatoryFees: [{ name: "Electricity", basis: "AMOUNT", amount: 3500, currency: "VND", chargeUnit: "PER_KWH" }],
+        mandatoryFees: [{ name: "Điện", basis: "AMOUNT", amount: 3500, currency: "VND", chargeUnit: "PER_KWH" }],
       },
       sources: [
         { field: "monthlyRent", source: "OWNER_STATED", date: "2026-11-10" },
@@ -1027,7 +1086,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await agreement.getByLabel("Deposit", { exact: true }).selectOption({ label: "Months of rent" });
     await agreement.getByLabel("Value", { exact: true }).fill("2");
     await button(agreement, "Add a fee").click();
-    await agreement.getByLabel("Fee name", { exact: true }).nth(1).fill("Water");
+    await agreement.getByLabel("Fee name", { exact: true }).nth(1).fill("Nước");
     await agreement.getByLabel("Basis", { exact: true }).nth(1).selectOption({ label: "Provider's rate" });
     await button(agreement, "Save the draft").click();
     await expect(agreement.getByRole("heading", { name: "Editing the draft", exact: true })).toHaveCount(0, { timeout: 20_000 });
