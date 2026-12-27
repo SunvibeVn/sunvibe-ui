@@ -597,6 +597,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/listings/sitemap-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The shown listings by code, for the sitemap: their addresses' parts and when they last changed */
+        get: operations["listPublicListingSitemapEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/public/listings/{code}": {
         parameters: {
             query?: never;
@@ -840,6 +857,23 @@ export interface paths {
         put?: never;
         /** Record that the owner did not sign the version locked for signing, with an optional private reason, against the data version read */
         post: operations["recordBrokerageAgreementNotSigned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/brokerage-agreements/{agreementId}/photo-consent-withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record that the owner withdrew or narrowed the photo permission outside the site, on an agreement that has not ended */
+        post: operations["recordBrokerageAgreementPhotoConsentWithdrawal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3110,6 +3144,7 @@ export interface components {
             startsAt?: string;
             terms?: components["schemas"]["BrokerageAgreementTerms"];
         };
+        /** @description Which photos of the unit may be public now. Each item is answered on its own: after a withdrawal the exterior may be on while the interior is off */
         BrokerageAgreementAdvertisingPhotoConsent: {
             /** @description Photos of the exterior may be public now */
             exterior?: boolean;
@@ -3219,10 +3254,14 @@ export interface components {
              * @description When the agreement ended: the end of its version for an expiry, the moment of a termination or a cancellation; null while it has not ended
              */
             endedAt?: string | null;
+            /** @description Whether older withdrawals of the photo permission exist; their events stay in the paged history */
+            morePhotoConsentWithdrawals?: boolean;
             /** @description Whether older suspension records exist; their events stay in the paged history */
             moreSuspensions?: boolean;
             /** @description The statement the basis lead's assigned Sale makes to record the signed paper of the latest version, while that version is locked for signing within its 7 days; null otherwise. Sent to every reader: the text is not private */
             paperRecordStatement?: components["schemas"]["BrokerageAgreementStatement"] | null;
+            /** @description The recorded withdrawals of the photo permission, newest first, at most 20; kept after the agreement ended; an absent list reads as none */
+            photoConsentWithdrawals?: components["schemas"]["BrokerageAgreementPhotoConsentWithdrawal"][];
             /** @enum {string} */
             status?: "DRAFTING" | "AWAITING_CONFIRMATION" | "ACTIVE" | "SUSPENDED" | "EXPIRED" | "TERMINATED" | "CANCELLED";
             /** @description The suspension records, newest first, at most 20; an absent list reads as none */
@@ -3240,6 +3279,8 @@ export interface components {
             viewerIsAssignedSale?: boolean;
             /** @description Whether the caller holds SALE_LEADER, SALES_MANAGER or ADMIN and is neither the basis lead's assignee nor an author of the version awaiting activation; a hint, the server decides; always sent */
             viewerMayDecideActivation?: boolean;
+            /** @description Whether the caller may record a withdrawal of the photo permission now: the basis lead's assigned Sale or a caller holding SALE_LEADER, SALES_MANAGER or ADMIN, while the agreement has not ended; a hint, the server decides */
+            viewerMayRecordPhotoConsentWithdrawal?: boolean;
             /** @description The stops the caller may take now, in this order; a hint, the server decides; empty on an agreement that ended */
             viewerStopActions?: ("CANCEL" | "SUSPEND" | "RELEASE_SUSPENSION" | "TERMINATE_OWNER_WITHDREW" | "TERMINATE_UNIT_LET" | "TERMINATE_SUNVIBE")[];
         };
@@ -3474,7 +3515,7 @@ export interface components {
              * @description The event; OTHER for one this version of the server does not know
              * @enum {string}
              */
-            type?: "CREATED" | "DRAFT_EDITED" | "VERSION_SENT" | "OWNER_CONFIRMED" | "OWNER_REJECTED" | "VERSION_LAPSED" | "DRAFT_OPENED" | "ACTIVATED" | "ACTIVATION_REFUSED" | "VERSION_STARTED" | "SUSPENDED" | "SUSPENSION_RELEASED" | "TERMINATED" | "EXPIRED" | "CANCELLED" | "PAPER_RECORDED" | "OWNER_NOT_SIGNED" | "OTHER";
+            type?: "CREATED" | "DRAFT_EDITED" | "VERSION_SENT" | "OWNER_CONFIRMED" | "OWNER_REJECTED" | "VERSION_LAPSED" | "DRAFT_OPENED" | "ACTIVATED" | "ACTIVATION_REFUSED" | "VERSION_STARTED" | "SUSPENDED" | "SUSPENSION_RELEASED" | "TERMINATED" | "EXPIRED" | "CANCELLED" | "PAPER_RECORDED" | "OWNER_NOT_SIGNED" | "PHOTO_CONSENT_WITHDRAWN" | "OTHER";
             /**
              * Format: int32
              * @description The version the event is about; null for none
@@ -3689,6 +3730,57 @@ export interface components {
             statementVersion: string;
             /** @description 1 to 20 versions of one owner the document covers, no agreement twice; all recorded or none */
             versions: components["schemas"]["BrokerageAgreementPaperItemInput"][];
+        };
+        BrokerageAgreementPhotoConsentWithdrawal: {
+            /**
+             * @description How the owner said it
+             * @enum {string}
+             */
+            channel?: "PHONE_CALL" | "IN_PERSON" | "MESSAGE" | "EMAIL" | "OTHER";
+            /**
+             * Format: date-time
+             * @description When staff recorded it
+             */
+            recordedAt?: string;
+            /**
+             * Format: date
+             * @description The date the owner said it, a calendar date in Vietnam
+             */
+            reportedOn?: string;
+            /** @description Who said it and how it was checked; private */
+            source?: string;
+            /**
+             * @description What the owner no longer allows. INTERIOR: photos of the interior and common areas; EXTERIOR: photos of the exterior; BOTH: neither
+             * @enum {string}
+             */
+            type?: "INTERIOR" | "EXTERIOR" | "BOTH";
+        };
+        /**
+         * @example {
+         *       "type": "INTERIOR",
+         *       "reportedOn": "2026-12-20",
+         *       "channel": "PHONE_CALL",
+         *       "source": "The owner called the office line."
+         *     }
+         */
+        BrokerageAgreementPhotoConsentWithdrawalRequest: {
+            /**
+             * @description How the owner said it
+             * @enum {string}
+             */
+            channel: "PHONE_CALL" | "IN_PERSON" | "MESSAGE" | "EMAIL" | "OTHER";
+            /**
+             * Format: date
+             * @description The date the owner said it, a calendar date in Vietnam from 2000-01-01 to today
+             */
+            reportedOn: string;
+            /** @description Private: who said it and how it was checked; at most 500 characters as sent, trimmed, not blank; no control or bidirectional formatting character */
+            source: string;
+            /**
+             * @description What the owner no longer allows. INTERIOR: photos of the interior and common areas; EXTERIOR: photos of the exterior; BOTH: neither
+             * @enum {string}
+             */
+            type: "INTERIOR" | "EXTERIOR" | "BOTH";
         };
         BrokerageAgreementRejectionRequest: {
             /**
@@ -8029,6 +8121,26 @@ export interface components {
             unit: components["schemas"]["ListingReviewUnit"];
             viewerMayReview: boolean;
         };
+        ListingSitemapEntriesResponse: {
+            /** @description The first 250 shown listings after the code asked with, by code, or all of them when there are fewer */
+            entries: components["schemas"]["ListingSitemapEntryResponse"][];
+            /** @description The code of the last entry when more shown listings follow it: ask again with it; null on the last page */
+            nextAfter: string | null;
+        };
+        ListingSitemapEntryResponse: {
+            /** @description The public code, TD- and two groups of four */
+            code: string;
+            /**
+             * Format: date-time
+             * @description When the listing's public data last changed or it was last shown again
+             */
+            lastChangedAt: string;
+            provinceCode: string | null;
+            /** @description The URL words: type, bedrooms and ward, lower-case ASCII; empty when no part has a value */
+            urlWords: string;
+            /** @description The province and ward codes are set together from the catalog, or both null */
+            wardCode: string | null;
+        };
         ListingStateChange: {
             /**
              * Format: int64
@@ -8774,6 +8886,7 @@ export interface components {
             /** Format: int32 */
             bedrooms: number;
             city?: string;
+            /** Format: int64 */
             depositPrice: number;
             description?: string;
             district: string;
@@ -8784,6 +8897,7 @@ export interface components {
             longitude?: number;
             /** Format: int32 */
             minRentMonths: number;
+            /** Format: int64 */
             monthlyPrice: number;
             /** @description The owner's user id (required). The owner must be able to sign in and must not hold a staff or admin role; the owner gets the OWNER role if missing. The caller is never the owner by default. */
             ownerId: string;
@@ -12019,6 +12133,76 @@ export interface operations {
             };
         };
     };
+    listPublicListingSitemapEntries: {
+        parameters: {
+            query?: {
+                /** @description Only the listings after this code, which need not be that of a listing */
+                after?: string;
+            };
+            header?: {
+                /** @description The web server's key for the feed; a caller without it is limited per address */
+                "X-Sunvibe-Service-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 250 shown listings after the code given, by code, and the code to ask on with while more follow */
+            200: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingSitemapEntriesResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED: after is not one listing code (an empty one included); one entry names the parameter, never the value; MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the public read is switched off */
+            404: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR: a read failed, a listing's facts could not be read, or a ward is not in the catalog's province; no list is shown */
+            500: {
+                headers: {
+                    /** @description no-store on every answer of the path */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     getPublicListing: {
         parameters: {
             query?: never;
@@ -12578,7 +12762,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the one awaiting activation, or its 14 days have passed; no entry), AGREEMENT_PAPER_RECORD_REQUIRED (an ownerCalledAt for a version of the old path, so, where online answers are switched off, every activation of such a version; no entry), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_STATEMENT_OUTDATED (not the activation statement of the version's basis; no entry), AGREEMENT_VERSION_PERIOD_ENDED (the end date has passed; no entry) or AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) */
+            /** @description AGREEMENT_NOT_AWAITING_ACTIVATION (the version is not the one awaiting activation, or its 14 days have passed; no entry), AGREEMENT_PAPER_RECORD_REQUIRED (an ownerCalledAt for a version of the old path, so, where online answers are switched off, every activation of such a version; no entry), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_STATEMENT_OUTDATED (not the activation statement of the version's basis; no entry), AGREEMENT_VERSION_PERIOD_ENDED (the end date has passed; no entry), AGREEMENT_FEE_NAME_NOT_ALLOWED (one terms.mandatoryFees[i].name entry, i from 0, per fee with an old English prefill name) or AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13068,7 +13252,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description AGREEMENT_NOT_DRAFT (the agreement has no draft), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_VERSION_INCOMPLETE (one entry per missing part, in the order photoConsent, terms.monthlyRent, terms.deposit, terms.minimumTermMonths, terms.paymentPeriodMonths, terms.mandatoryFees, feePolicy.formula, feePolicy.dueDays, feePolicy.renewal, feePolicy.earlyLeaseEnd, feePolicy.protectionDays), AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) or AGREEMENT_SENDING_NOT_AVAILABLE (sending to owners is not open on this server; no entry) */
+            /** @description AGREEMENT_NOT_DRAFT (the agreement has no draft), CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between), AGREEMENT_VERSION_INCOMPLETE (one entry per missing part, in the order photoConsent, terms.monthlyRent, terms.deposit, terms.minimumTermMonths, terms.paymentPeriodMonths, terms.mandatoryFees, feePolicy.formula, feePolicy.dueDays, feePolicy.renewal, feePolicy.earlyLeaseEnd, feePolicy.protectionDays), AGREEMENT_FEE_NAME_NOT_ALLOWED (one terms.mandatoryFees[i].name entry, i from 0, per fee with an old English prefill name), AGREEMENT_NOT_ELIGIBLE (one reasonGroups.<GROUP> entry per group, in the order BASIS, PROPERTY, UNIT, OWNER) or AGREEMENT_SENDING_NOT_AVAILABLE (sending to owners is not open on this server; no entry) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13239,6 +13423,104 @@ export interface operations {
                 };
             };
             /** @description AGREEMENT_NOT_AWAITING_PAPER_RECORD (the version is not locked for signing or its 7 days have passed; no entry) or CONCURRENT_MODIFICATION (entry expectedDataVersion for a stale value, none for a change committed in between) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recordBrokerageAgreementPhotoConsentWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agreementId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrokerageAgreementPhotoConsentWithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded: from now each item it names is off for every version signed on or before the reported date; the agreement's status, versions and terms stay; no body (read the detail again) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description VALIDATION_FAILED (one entry: type or channel with its allowedValues, reportedOn (2000-01-01 to today in Vietnam) or source) or MALFORMED_REQUEST (the body or the date cannot be read) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description UNAUTHORIZED: authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description FORBIDDEN: the caller is not staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: the agreement does not exist, the id is malformed, its basis lead is not visible or the caller is neither the lead's assigned Sale nor a manager: one answer for all four */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description AGREEMENT_ENDED (it has ended) or CONCURRENT_MODIFICATION (no entry: the agreement's basis lead changed, or a change committed at the same time) */
             409: {
                 headers: {
                     [name: string]: unknown;

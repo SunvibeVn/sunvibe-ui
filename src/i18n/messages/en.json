@@ -2823,6 +2823,7 @@
         "notEligible": "This version cannot be locked now:",
         "notDraft": "This version is no longer a draft.",
         "stale": "This draft changed since you opened it.",
+        "feeNames": "Fee names must be written in Vietnamese. Rename fee {positions} in the draft, then lock it.",
         "sendingOff": "Locking versions for signing is switched off on this server.",
         "notAssignee": "Only the Sale assigned to this lead locks the draft.",
         "notFound": "This agreement is not available.",
@@ -2948,6 +2949,7 @@
       "allowedNoEnd": "Sunvibe may advertise this unit now.",
       "photos": {
         "interior": "Public photos: interior and common areas",
+        "exterior": "Public photos: exterior",
         "interiorAndExterior": "Public photos: interior and common areas and exterior",
         "none": "No public photos"
       },
@@ -2982,6 +2984,7 @@
         "paperRecordRequired": "This version has no recorded signed agreement. The page was reloaded.",
         "notIndependent": "You drafted or recorded this version, or are the lead's assigned Sale: another manager must decide.",
         "periodEnded": "This version's period has ended. The Sale must draft a new one.",
+        "feeNames": "This version names fee {positions} with an old English name, so it cannot be activated. Refuse the activation or let it lapse; the Sale then drafts a new version with Vietnamese names.",
         "notEligible": "This unit cannot be activated now:",
         "concurrent": "Something changed at the same time. Reload and try again.",
         "notFound": "This agreement is not available.",
@@ -3064,6 +3067,7 @@
         "CANCELLED": "Cancelled",
         "PAPER_RECORDED": "Signed agreement recorded",
         "OWNER_NOT_SIGNED": "Owner did not sign",
+        "PHOTO_CONSENT_WITHDRAWN": "Photo permission withdrawn or narrowed",
         "OTHER": "Another event"
       },
       "actors": {
@@ -3195,6 +3199,40 @@
       "notFound": "This agreement is not available.",
       "failed": "The change could not be saved.",
       "supportCode": "Support code: {code}"
+    },
+    "photoConsent": {
+      "heading": "Photo permission",
+      "intro": "When the owner says, outside the website, that 43space may no longer use the photos of this unit, or only some of them, record it here. It takes effect at once and cannot be undone.",
+      "none": "No withdrawal recorded.",
+      "item": "{scope} withdrawn (told by {channel} on {date}). Recorded on {recordedAt}.",
+      "source": "Source: {source}",
+      "more": "Older records are not shown.",
+      "scope": {
+        "INTERIOR": "Interior and common areas",
+        "EXTERIOR": "Exterior",
+        "BOTH": "All photos",
+        "OTHER": "Some photos"
+      },
+      "open": "Record a withdrawal",
+      "dialog": {
+        "title": "Record a photo withdrawal",
+        "type": "What the owner withdraws",
+        "typeOption": {
+          "INTERIOR": "Interior and common areas",
+          "EXTERIOR": "Exterior (front, entrance, street view)",
+          "BOTH": "Both: no photos at all"
+        },
+        "source": "Source (who reported it and how)",
+        "scopeNote": "The chosen photos turn off for every version whose signed agreement is dated on or before this date. Only a new version signed after it can give them back. This cannot be undone.",
+        "submit": "Record the withdrawal",
+        "cancel": "Cancel",
+        "busy": "The server could not take this request just now. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
+        "unknown": "We could not tell whether the withdrawal was recorded. Reload and check the records before you send it again."
+      },
+      "fieldErrors": {
+        "type": "Choose what the owner withdraws.",
+        "source": "Enter who reported it and how, in at most 500 characters."
+      }
     }
   },
   "ListingPublish": {
@@ -4150,6 +4188,7 @@
       "find": "Find",
       "running": "Looking up the code…",
       "failed": "The lookup failed. Press Find to try again.",
+      "phoneNumber": "This looks like a phone number. Type the listing code, or paste the listing's public link.",
       "noMatch": "No listing matches this code.",
       "ownerRequest": "This is an owner request code. Look it up in the owner lead queue.",
       "internal": "The state, the reasons and the assigned Sale are for staff only. Never tell them to a caller.",

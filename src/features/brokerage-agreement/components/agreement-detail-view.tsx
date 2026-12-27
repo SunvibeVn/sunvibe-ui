@@ -21,6 +21,7 @@ import { DraftEditForm } from "./draft-edit-form";
 import { DraftOpenNotice } from "./draft-open-notice";
 import { DraftSendDialog } from "./draft-send-dialog";
 import { PaperRecordSection } from "./paper-record-section";
+import { PhotoConsentSection } from "./photo-consent-section";
 
 const LOADING: AgreementModel = { kind: "loading" };
 
@@ -42,9 +43,9 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * the list saying why, "Open a new draft" (E05-S5, S5-D10, S6-D24) opens the next one. Every read is one opening that the
  * server logs (S2-D9): one on mount, one per "Try again", one after a save, a lock, a record of the signed agreement or of
  * "Owner did not sign", a new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a
- * termination or a cancellation, E05-S8) or a "Reload". The control pressed is gone after such a read: the sentence that says
- * why it was read takes the focus, else the page's title, or the answer of a read that failed; "Edit the draft" takes it
- * after Cancel (SV-313).
+ * termination or a cancellation, E05-S8), a record of "Photo permission" (what the owner withdrew outside the website,
+ * E05-S9b, US-7) or a "Reload". The control pressed is gone after such a read: the sentence that says why it was read takes
+ * the focus, else the page's title, or the answer of a read that failed; "Edit the draft" takes it after Cancel (SV-313).
  */
 export function AgreementDetailView({
   agreementId,
@@ -190,8 +191,8 @@ export function AgreementDetailView({
         </div>
       );
     case "ready": {
-      const { agreement, versions, canEditDraft, canOpenDraft, draft, dataVersion, advertising, activation, stop, paperRecord } =
-        model;
+      const { agreement, versions, canEditDraft, canOpenDraft, draft, dataVersion, advertising, activation } = model;
+      const { stop, photoConsent, paperRecord } = model;
       const draftEditor =
         editing && canEditDraft && draft !== null && dataVersion !== null
           ? {
@@ -258,6 +259,15 @@ export function AgreementDetailView({
               agreementId={agreementId}
               dataVersion={dataVersion}
               model={stop}
+              onDone={reread}
+              onChanged={rereadStopChanged}
+              onReload={reread}
+            />
+          )}
+          {photoConsent !== undefined && (
+            <PhotoConsentSection
+              agreementId={agreementId}
+              model={photoConsent}
               onDone={reread}
               onChanged={rereadStopChanged}
               onReload={reread}

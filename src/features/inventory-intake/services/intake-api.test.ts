@@ -159,4 +159,9 @@ describe("intake calls", () => {
     expect(result).toMatchObject({ ok: true, data: { assignedUserId: "U1", requestCode: "R-1" } });
     expect(JSON.stringify(result)).not.toContain("0901234567");
   });
+
+  it("getLeadFacts_wardOfTheLead_isKept: the inventory search starts in it", async () => {
+    const { deps } = fakeApi({ assignedUserId: "U1", requestCode: "R-1", wardCode: "20194" });
+    expect(await getLeadFacts("L1", deps)).toMatchObject({ ok: true, data: { wardCode: "20194" } });
+  });
 });

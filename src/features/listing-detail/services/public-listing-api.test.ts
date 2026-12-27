@@ -108,6 +108,50 @@ describe("readPublicListing", () => {
     expect((error as Error).message).toBe("listing read failed");
   });
 
+  // listing-detail E07-S4 (E07S4-D13, ADR-012 decision 4): the stored read draws on the key's own budget and names no
+  // visitor, because a "use cache" lookup cannot read the request. The value is plainly fake.
+  it("publicListingApi_key_keyHeaderNeverTheVisitor", async () => {
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", "test-key-0000000000000000000000000000");
+    vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", "x-real-ip");
+    const requests = answer(() => json(200, PUBLIC_LISTING));
+
+    await expect(readPublicListing(CODE)).resolves.toEqual({ kind: "found", listing: PUBLIC_LISTING });
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].headers.get("X-Sunvibe-Service-Key")).toBe("test-key-0000000000000000000000000000");
+    expect(requests[0].headers.has("X-Sunvibe-Visitor-Ip")).toBe(false);
+    expect(requests[0].headers.has("X-Forwarded-For")).toBe(false);
+    expect(requests[0].url).toBe("http://api.test:9000/api/v1/public/listings/TD-2222-2222");
+    expect(requests[0].credentials).toBe("omit");
+  });
+
+  it("publicListingApi_noKey_noKeyHeader", async () => {
+    for (const key of [undefined, ""]) {
+      vi.stubEnv("LISTING_READ_SERVICE_KEY", key);
+      vi.stubEnv("LISTING_READ_VISITOR_IP_HEADER", "x-real-ip");
+      const requests = answer(() => json(200, PUBLIC_LISTING));
+
+      await readPublicListing(CODE);
+
+      expect(requests).toHaveLength(1);
+      expect(requests[0].headers.has("X-Sunvibe-Service-Key"), String(key)).toBe(false);
+      expect(requests[0].headers.has("X-Sunvibe-Visitor-Ip"), String(key)).toBe(false);
+    }
+  });
+
+  // SV-352 item 1: a 3xx is a failed read, so the key never reaches the address it names.
+  it("publicListingApi_redirect_failedNotFollowed", async () => {
+    vi.stubEnv("LISTING_READ_SERVICE_KEY", "test-key-0000000000000000000000000000");
+    const requests = answer(
+      () => new Response(null, { status: 307, headers: { Location: "http://other.test/api/v1/public/listings/TD-2222-2222" } }),
+    );
+
+    await expect(readPublicListing(CODE)).rejects.toThrow(/^listing read failed$/);
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0].redirect).toBe("manual");
+  });
+
   it("publicListingApi_baseUrl_readAtCallTime", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("API_BASE_URL", "");
