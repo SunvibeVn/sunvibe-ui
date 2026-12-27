@@ -6,9 +6,9 @@ import { useState } from "react";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { WHOLE_AMOUNT } from "@/features/lead-shared";
+import { formatVnd, WHOLE_AMOUNT } from "@/features/lead-shared";
 
-import type { ChecklistProblem } from "../../schemas/checklist";
+import { type ChecklistProblem, MONEY_MAX } from "../../schemas/checklist";
 import { SurveyTextField } from "../survey/survey-text-field";
 
 import { checklistProblemText } from "./checklist-copy";
@@ -60,6 +60,8 @@ function NumberInput({
   thousands = false,
   error,
   disabled,
+  lineId,
+  onLeave,
 }: {
   id: string;
   label: string;
@@ -70,6 +72,9 @@ function NumberInput({
   thousands?: boolean;
   error?: string;
   disabled?: boolean;
+  /** The line under a money amount, while it says something: the box is described by it. */
+  lineId?: string;
+  onLeave?(): void;
 }) {
   const [raw, setRaw] = useState(value === null ? "" : String(value));
   const parse = (text: string): number | null => {
@@ -96,8 +101,13 @@ function NumberInput({
         value={shown}
         disabled={disabled}
         invalid={message !== undefined}
-        aria-describedby={describedBy(id, message)}
-        onBlur={() => setLeft(true)}
+        aria-describedby={[describedBy(id, message), lineId].filter(Boolean).join(" ") || undefined}
+        // On a phone the save bar covers what is under the box in use: a money amount keeps room for two lines of text.
+        className={thousands ? "max-md:scroll-mb-[calc(var(--save-bar,8rem)+2.5rem)]!" : undefined}
+        onBlur={() => {
+          setLeft(true);
+          onLeave?.();
+        }}
         onChange={(event) => {
           setLeft(false);
           setRaw(event.target.value);
@@ -109,10 +119,53 @@ function NumberInput({
   );
 }
 
-/** A whole VND amount, typed with or without thousands separators. */
-function MoneyInput(props: { id: string; label: string; value: unknown; onChange(amount: number | null): void; error?: string; disabled?: boolean }) {
+/**
+ * A whole VND amount, typed with or without thousands separators. The line under it shows the amount the save sends, as
+ * in the requirement dialog: `12,500` reads as 12500 (SV-269). The page saves by itself, so a screen reader hears a
+ * typed amount once, when the field is left; the visible line is no live region.
+ */
+function MoneyInput({
+  min = 0,
+  onChange,
+  ...props
+}: {
+  id: string;
+  label: string;
+  value: unknown;
+  onChange(amount: number | null): void;
+  /** The least amount the save takes; one it refuses is not shown as sent. */
+  min?: number;
+  error?: string;
+  disabled?: boolean;
+}) {
+  const t = useTranslations("OwnerLeads");
+  const [typed, setTyped] = useState<"no" | "now" | "left">("no");
   const amount = typeof props.value === "number" ? props.value : null;
-  return <NumberInput {...props} value={amount} decimals={false} thousands />;
+  const line = amount === null || amount < min || amount > MONEY_MAX ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) });
+  const lineId = `${props.id}-send`;
+  return (
+    <div className="space-y-1.5">
+      <NumberInput
+        {...props}
+        value={amount}
+        onChange={(next) => {
+          setTyped("now");
+          onChange(next);
+        }}
+        decimals={false}
+        thousands
+        lineId={line === "" ? undefined : lineId}
+        onLeave={() => setTyped((was) => (was === "now" ? "left" : was))}
+      />
+      {/* Its height is kept while it is empty, so nothing moves under the person who types. */}
+      <p id={lineId} className="min-h-4 break-words text-xs text-slate-600">
+        {line}
+      </p>
+      <p aria-live="polite" className="sr-only">
+        {typed === "left" ? line : ""}
+      </p>
+    </div>
+  );
 }
 
 function Choice({
@@ -337,6 +390,7 @@ export function ValueEditor({ id, label, kind, value, onChange, problems, check,
         <MoneyInput
           id={`${id}-amount`}
           label={label}
+          min={1}
           value={v.amount}
           onChange={(amount) => onChange({ amount, currency: "VND", unit: "MONTH" })}
           error={error("amount") ?? error("")}
