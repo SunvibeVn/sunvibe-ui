@@ -1,0 +1,1 @@
+[{"name": "a late 404 is shown", "file": "src/features/inventory-intake/components/case-detail.tsx", "from": "if (inThisVisit()) setView({ kind: \"gone\" });", "to": "setView({ kind: \"gone\" });", "spec": "src/features/inventory-intake/components/case-detail.test.tsx", "test": "caseDetail_commandRefusedAfterLeaving_readsNothing"}]
