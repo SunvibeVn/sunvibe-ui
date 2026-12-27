@@ -40,7 +40,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onSent: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onSent: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <DraftSendDialog agreementId={AGREEMENT_ID} versionNo={2} dataVersion={7} {...props} />
@@ -143,7 +143,7 @@ describe("DraftSendDialog (brokerage-agreement E05-S4, S4-D14, UF-3, UF-4)", () 
 
     vi.mocked(submitDraft).mockResolvedValueOnce(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }));
     await sendOnce();
-    expect(alertText()).toBe(`${s.errors.failed}Support code: c-9`);
+    expect(alertText()).toBe(`${en.BrokerageAgreement.unsure.unknown}Support code: c-9`);
 
     vi.mocked(submitDraft).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION", { fields: ["expectedDataVersion"] }));
     await sendOnce();

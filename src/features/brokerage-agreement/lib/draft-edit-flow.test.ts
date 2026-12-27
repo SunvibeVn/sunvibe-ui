@@ -83,13 +83,13 @@ describe("saveDraft (brokerage-agreement E05-S3, spec section 4, S3-D3)", () => 
   });
 
   it("saveDraft_otherFailure_failedWithCorrelation: any other failure is failed, with its support code when it has one", async () => {
-    expect(await save(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "failed", correlationId: "c-9" });
+    expect(await save(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await save(http(400, "MALFORMED_REQUEST", { correlationId: "c-8" }))).toEqual({
       kind: "failed",
       correlationId: "c-8",
     });
     expect(await save(http(409, "AGREEMENT_EXISTS"))).toStrictEqual({ kind: "failed" });
-    expect(await save({ ok: false, kind: "network" })).toStrictEqual({ kind: "failed" });
+    expect(await save({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
     expect(await save({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
     expect(await save({ ok: false, kind: "unavailable" })).toStrictEqual({ kind: "failed" });
   });

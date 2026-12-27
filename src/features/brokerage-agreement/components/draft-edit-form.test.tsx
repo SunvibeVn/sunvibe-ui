@@ -61,7 +61,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderForm(version: BrokerageAgreementVersion = BARE) {
-  const props = { onSaved: vi.fn(), onCancel: vi.fn(), onReload: vi.fn() };
+  const props = { onSaved: vi.fn(), onCancel: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <DraftEditForm agreementId={AGREEMENT_ID} dataVersion={4} version={version} {...props} />
@@ -366,7 +366,7 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
 
     vi.mocked(updateDraft).mockResolvedValueOnce(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }));
     await saveOnce();
-    expect(screen.getByText(e.errors.failed)).toBeTruthy();
+    expect(screen.getByText(en.BrokerageAgreement.unsure.unknown)).toBeTruthy();
     expect(screen.getByText("Support code: c-9")).toBeTruthy();
 
     vi.mocked(updateDraft).mockResolvedValueOnce(

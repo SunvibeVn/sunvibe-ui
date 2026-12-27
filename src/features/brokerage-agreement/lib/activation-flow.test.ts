@@ -66,10 +66,10 @@ describe("activateVersion (brokerage-agreement E05-S6, S6-D1, S6-D16, E05S6-P9)"
     expect(await activate(http(403, "FORBIDDEN"))).toEqual({ kind: "refused", reason: "notFound" });
 
     // Any other answer is failed, with its support code when it has one.
-    expect(await activate(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "failed", correlationId: "c-9" });
+    expect(await activate(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await activate(http(409, "AGREEMENT_NOT_DRAFT"))).toStrictEqual({ kind: "failed" });
     expect(await activate(http(403, "AGREEMENT_NOT_ASSIGNEE"))).toStrictEqual({ kind: "failed" });
-    expect(await activate({ ok: false, kind: "network" })).toStrictEqual({ kind: "failed" });
+    expect(await activate({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
     expect(await activate({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
   });
 

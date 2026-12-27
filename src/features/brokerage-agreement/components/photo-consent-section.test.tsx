@@ -38,7 +38,7 @@ const lineOf = (scope: "INTERIOR" | "EXTERIOR", date: string, source: string | n
 });
 
 function renderSection(model: PhotoConsentModel) {
-  const props = { onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <PhotoConsentSection agreementId="A1" model={model} {...props} />
@@ -105,8 +105,8 @@ describe("PhotoConsentSection (brokerage-agreement US-7, spec section 6, UF-4)",
     expect(within(section()).queryByText(m.intro)).toBeNull();
   });
 
-  it("photoConsentSection_reload_dialogClosedRereadOnce: Reload after an answer nobody can read closes the dialog and reads the page again once", async () => {
-    vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce({ ok: false, kind: "network" });
+  it("photoConsentSection_reload_dialogClosedRereadOnce: Reload after a change at the same time closes the dialog and reads the page again once", async () => {
+    vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce({ ok: false, kind: "http", status: 409, code: "CONCURRENT_MODIFICATION", fieldErrors: [] });
     const props = renderSection({ lines: [], more: false, mayRecord: true });
 
     fireEvent.click(recordButton() as HTMLElement);

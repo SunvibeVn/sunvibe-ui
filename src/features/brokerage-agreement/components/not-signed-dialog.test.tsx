@@ -43,7 +43,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onRecorded: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onRecorded: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <NotSignedDialog agreementId={AGREEMENT_ID} versionNo={2} dataVersion={7} {...props} />
@@ -150,7 +150,7 @@ describe("NotSignedDialog (brokerage-agreement E05-S11, US-2 AC-3, S11-D5, UF-3,
     for (const [answer, text] of [
       [http(403, "AGREEMENT_ASSIGNEE_ONLY"), n.errors.notAssignee],
       [http(404, "NOT_FOUND"), n.errors.notFound],
-      [http(500, "INTERNAL_ERROR", { correlationId: "corr-00000007" }), `${n.errors.failed}Support code: corr-00000007`],
+      [http(500, "INTERNAL_ERROR", { correlationId: "corr-00000007" }), `${en.BrokerageAgreement.unsure.unknown}Support code: corr-00000007`],
     ] as const) {
       vi.mocked(recordNotSigned).mockResolvedValueOnce(answer);
       await recordOnce();
