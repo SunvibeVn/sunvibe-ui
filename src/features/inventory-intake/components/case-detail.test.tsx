@@ -265,6 +265,8 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
     type(answer(), "SAME_PERSON");
   }
   const values = () => [outcome().value, proceeding().value, answer().value, basis().value];
+  const BASIS_HINT = "Why you decide this. No phone number and no identity number.";
+  const basisHint = () => document.getElementById(basis().getAttribute("aria-describedby") ?? "")?.textContent;
 
   it("caseDetail_questionStands_showsBothOwnersAndSendsTheAnswer", async () => {
     const api = open(() => json(200, ASKED));
@@ -385,6 +387,7 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
     const api = await refusedWith(400, { code: "VALIDATION_FAILED", errors: [{ field: "ownerAnswer", message: "x" }] }, next);
     expect(await screen.findByText("No answer about the owners is needed any more. Look at the case and save again.")).toBeTruthy();
     expect([reads(api), screen.queryByLabelText(/^Are the two owners/), basis().value]).toEqual([2, null, "The same house"]);
+    expect(basisHint()).toBe(BASIS_HINT);
     await press("Save the decision");
     await waitFor(() => expect(bodies(api)).toHaveLength(2));
     expect(bodies(api)[1]).toEqual({ outcome: "SAME_ASSET", proceedingIntakeId: "I2", basis: "The same house", expectedVersion: 5 });
@@ -402,6 +405,50 @@ describe("CaseDetailView: a ruling that needs an answer about the owners (PU-6, 
     await press("Save the decision");
     expect(await screen.findByText("This ruling needs an answer about the two owners. The case has been read again: answer below.")).toBeTruthy();
     expect([reads(api), values()]).toEqual([2, ["SAME_ASSET", "I2", "", "The same house"]]);
+  });
+
+  it("caseDetail_basisHint_staysWithTheText", async () => {
+    open(() => json(200, ASKED));
+    await shown();
+    // Today's form, until a ruling asks about two landlords.
+    expect(basis().getAttribute("aria-describedby")).toBeNull();
+    rule();
+    expect(basisHint()).toBe(BASIS_HINT);
+    type(outcome(), "DIFFERENT_ASSET");
+    expect([basisHint(), basis().value]).toEqual([BASIS_HINT, "The same house"]);
+  });
+
+  it.each([
+    ["not asked any more", { code: "VALIDATION_FAILED", errors: [{ field: "ownerAnswer", message: "x" }] }],
+    ["asked now", { code: "OWNER_ANSWER_REQUIRED", errors: [{ field: "ownerAnswer", message: "x" }] }],
+  ])("caseDetail_questionChangedAndNothingRead_saysToTryAgain (%s)", async (_name, body) => {
+    let read = json(200, ASKED);
+    const api = open(() => read);
+    api.answers[DECIDE] = () => {
+      read = json(500, {});
+      return json(400, body);
+    };
+    await shown();
+    rule();
+    await press("Save the decision");
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeTruthy();
+    expect(screen.queryByText(/read again|any more/)).toBeNull();
+    expect([reads(api), values()]).toEqual([2, ["SAME_ASSET", "I2", "SAME_PERSON", "The same house"]]);
+  });
+
+  it.each([["CASE_NOT_ALLOWED"], ["FORBIDDEN"]])("caseDetail_noRightAndNothingRead_namesNobody (%s)", async (code) => {
+    let read = json(200, ASKED);
+    const api = open(() => read);
+    api.answers[DECIDE] = () => {
+      read = json(500, {});
+      return json(403, { code });
+    };
+    await shown();
+    rule();
+    await press("Save the decision");
+    expect(await screen.findByText("This case is not available.")).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(["Bình", "Lan", "The same house"].filter((kept) => document.body.innerHTML.includes(kept))).toEqual([]);
   });
 
   it("caseDetail_anotherCaseInTheWay_linksToIt", async () => {
