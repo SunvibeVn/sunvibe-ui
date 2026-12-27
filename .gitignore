@@ -42,7 +42,7 @@ next-env.d.ts
 !.env.example
 
 # playwright
-/test-results/
+test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/

@@ -1,7 +1,8 @@
-import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 
 import { API_URL } from "../support/api";
 import { corsHeaders, expectSignedInAccount, REFRESH_PATH, TEXT } from "../support/auth";
+import { test } from "../support/failed-page-report";
 import {
   assigneeOption,
   busy,

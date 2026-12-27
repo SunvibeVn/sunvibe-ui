@@ -1,9 +1,10 @@
 import path from "node:path";
 
-import { type BrowserContext, expect, type Locator, type Page, request, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page, request } from "@playwright/test";
 
 import { API_URL } from "../support/api";
 import { CUSTOMER, expectSignedInAccount, fillSeedPassword, MOVE_ON_TIMEOUT_MS } from "../support/auth";
+import { test } from "../support/failed-page-report";
 import { forwardRequest } from "../support/forward-request";
 import {
   DESKTOP,

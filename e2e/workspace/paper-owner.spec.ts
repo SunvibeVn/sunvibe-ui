@@ -1,6 +1,7 @@
-import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Locator, type Page } from "@playwright/test";
 
 import { expectSignedInAccount, MOVE_ON_TIMEOUT_MS } from "../support/auth";
+import { test } from "../support/failed-page-report";
 import {
   type ApiCall,
   detailHeader,
