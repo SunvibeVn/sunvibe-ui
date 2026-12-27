@@ -102,7 +102,7 @@ describe("TermsPanel, the line of an amount and the save bar (survey-checklist S
     const room = () => (bar.closest("section") as HTMLElement).style.getPropertyValue("--save-bar");
     return { box, bar, scrolled, room, drawLine };
   }
-  const nextFrame = () => act(async () => new Promise((done) => requestAnimationFrame(done)));
+  const nextFrame = () => act(async () => new Promise<void>((done) => requestAnimationFrame(() => done())));
 
   it("amount_takesTheFocus_roomIsKeptForItsLineToo", () => {
     const { box, scrolled, room } = layOut(560, 572);
