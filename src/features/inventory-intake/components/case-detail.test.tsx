@@ -463,8 +463,8 @@ describe("CaseDetailView: leaving a page with names on it (P8-D8)", { timeout: 6
     await waitFor(() => expect(release).toBeDefined());
     hidePage();
     await act(async () => release?.());
-    // Nobody asked for that look at the case.
-    expect([onPage(), reads(api), screen.queryByRole("alert")]).toEqual([[], 1, null]);
+    // Nobody asked for that look at the case, and nothing is said about it.
+    expect([onPage(), reads(api), screen.queryByRole("alert"), screen.queryByText("This case is not available.")]).toEqual([[], 1, null, null]);
     showPage();
     await shown();
     // The new visit shows what the server has, and no word of the earlier one.
