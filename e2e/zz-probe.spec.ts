@@ -9,7 +9,7 @@ import { type Browser, type Page, test } from "@playwright/test";
 test.describe.configure({ mode: "serial", timeout: 900_000 });
 test.use({ trace: "off" });
 
-const BUDGET_MS = 9.5 * 60_000;
+const BUDGET_MS = 6 * 60_000;
 const TABS = 3;
 const ID = "01JG000000000000000000000L";
 const AGREEMENT = "01JF000000000000000000000A";
@@ -415,7 +415,7 @@ const USER = {
   username: null,
 };
 
-type Totals = { rounds: number; stuck: number; suspended: number; printed: number };
+type Totals = { rounds: number; stuck: number; suspended: number; printed: number; by: Record<string, [number, number]> };
 
 async function openTab(browser: Browser, base: string, production: boolean): Promise<Page> {
   const context = await browser.newContext();
@@ -446,58 +446,80 @@ async function openTab(browser: Browser, base: string, production: boolean): Pro
 
 const HEADING = `Listing ${CODE}`;
 
+/** Whether the text comes, and no loading line stays, within the time. */
+async function drawnWithin(page: Page, text: string, ms: number): Promise<boolean> {
+  return page
+    .waitForFunction(
+      (wanted) => {
+        const main = document.querySelector("main");
+        return main !== null && main.innerText.includes(wanted) && !/^Loading /m.test(main.innerText);
+      },
+      text,
+      { timeout: ms, polling: 100 },
+    )
+    .then(() => true, () => false);
+}
+
 async function tab(browser: Browser, port: number, target: number, production: boolean, until: number, label: string, totals: Totals) {
   const lateness: Lateness = { pieces: 0, messages: 0 };
   const proxy = lateProxy(port, target, lateness);
   const base = `http://localhost:${port}`;
   const page = await openTab(browser, base, production);
+  const said: string[] = [];
+  page.on("pageerror", (error) => said.push(`pageerror ${String(error).slice(0, 200)}`));
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") said.push(`${message.type()} ${message.text().slice(0, 200)}`);
+  });
+  page.on("framenavigated", (frame) => said.push(`navigated ${new URL(frame.url()).pathname}`));
   const cdp = await page.context().newCDPSession(page);
   while (Date.now() < until) {
     totals.rounds += 1;
-    lateness.pieces = pick([0, 30, 150, 600]);
+    const round = totals.rounds;
+    lateness.pieces = pick([0, 0, 150]);
     lateness.messages = pick([0, 30, 300, 1500]);
     const slow = pick([1, 1, 4]);
-    const flow = pick(["address", "address", "click", "click", "back"]);
-    const title = `${label} round ${totals.rounds} ${flow} pieces<=${lateness.pieces} messages<=${lateness.messages} cpu/${slow}`;
+    const flow = pick(["address", "click", "back"]);
+    const title = `${label} round ${round} ${flow} pieces<=${lateness.pieces} messages<=${lateness.messages} cpu/${slow}`;
+    const by = (totals.by[`messages<=${lateness.messages}`] ??= [0, 0]);
+    by[0] += 1;
+    said.length = 0;
+    const look = async (where: string, drawn: boolean) => {
+      const seen = await page.evaluate(() => {
+        const w = window as unknown as { __log: string[]; __hits: number; __tree: () => string };
+        return { log: w.__log, hits: w.__hits, tree: w.__tree(), text: document.body.innerText.slice(0, 700), at: Math.round(performance.now()) };
+      });
+      if (seen.hits > 0) totals.suspended += 1;
+      if (!drawn) {
+        totals.stuck += 1;
+        by[1] += 1;
+      }
+      if ((!drawn || seen.hits > 0) && totals.printed < 7) {
+        totals.printed += 1;
+        console.log(`\n=== ${title}, ${where}: ${drawn ? "ok" : "NOT DRAWN"} at ${seen.at} ms, drawn boundaries suspended again ${seen.hits}\n${seen.log.join("\n")}\n--- said: ${said.join("\n          ")}\n--- body: ${seen.text}\n--- tree:\n${seen.tree}\n=== end`);
+      }
+    };
     try {
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
       if (flow === "address") await page.goto(`${base}/workspace/listings/${ID}`, { timeout: 60_000 });
       else {
         await page.goto(`${base}/workspace/listings`, { timeout: 60_000 });
-        await page.getByRole("main").getByRole("link", { name: CODE }).first().click({ timeout: 60_000 });
+        if (!(await drawnWithin(page, CODE, 13_000))) {
+          await look("the list", false);
+          continue;
+        }
+        await page.getByRole("main").getByRole("link", { name: CODE }).first().click({ timeout: 10_000 });
       }
-      await page.getByRole("heading", { name: HEADING }).waitFor({ timeout: 30_000 }).catch(() => undefined);
       if (flow === "back") {
+        await page.getByRole("heading", { name: HEADING }).waitFor({ timeout: 13_000 }).catch(() => undefined);
         await sleep(Math.random() * 600);
         await page.goBack({ timeout: 30_000 });
         await sleep(Math.random() * 600);
         await page.goForward({ timeout: 30_000 });
       }
-      // Drawn when no loading line is left; the API answers within half a second.
-      const drawn = await page
-        .waitForFunction(
-          (heading) => {
-            const main = document.querySelector("main");
-            return main !== null && main.innerText.includes(heading) && !/^Loading /m.test(main.innerText);
-          },
-          HEADING,
-          { timeout: 11_000, polling: 100 },
-        )
-        .then(() => true, () => false);
+      const drawn = await drawnWithin(page, HEADING, 13_000);
       // Then left alone for a while: a drawn page must stay drawn.
       if (drawn) await sleep(Math.random() * 900);
-      const seen = await page.evaluate(() => {
-        const w = window as unknown as { __log: string[]; __hits: number; __tree: () => string };
-        const text = document.querySelector("main")?.innerText ?? "";
-        const loading = /^Loading /m.test(text);
-        return { log: w.__log, hits: w.__hits, loading, tree: loading ? w.__tree() : "", main: text.slice(0, 400) };
-      });
-      if (seen.hits > 0) totals.suspended += 1;
-      if (seen.loading) totals.stuck += 1;
-      if ((seen.loading || seen.hits > 0) && totals.printed < 8) {
-        totals.printed += 1;
-        console.log(`\n=== ${title}: ${seen.loading ? "STUCK" : "ok"}, drawn boundaries suspended again ${seen.hits}\n${seen.log.join("\n")}\n--- main: ${seen.main}\n${seen.tree}`);
-      }
+      await look("the listing", drawn && (await drawnWithin(page, HEADING, 200)));
     } catch (error) {
       console.log(`=== ${title}: failed ${String(error).slice(0, 200)}`);
     }
@@ -508,10 +530,10 @@ async function tab(browser: Browser, port: number, target: number, production: b
 }
 
 async function fuzz(browser: Browser, target: number, production: boolean, label: string): Promise<void> {
-  const totals: Totals = { rounds: 0, stuck: 0, suspended: 0, printed: 0 };
+  const totals: Totals = { rounds: 0, stuck: 0, suspended: 0, printed: 0, by: {} };
   const until = Date.now() + BUDGET_MS;
   await Promise.all(Array.from({ length: TABS }, (_, index) => tab(browser, 3200 + index, target, production, until, label, totals)));
-  console.log(`### ${label}: rounds ${totals.rounds}, stuck ${totals.stuck}, with a drawn boundary suspended again ${totals.suspended}`);
+  console.log(`### ${label}: rounds ${totals.rounds}, stuck ${totals.stuck}, with a drawn boundary suspended again ${totals.suspended}; [rounds, not drawn] ${JSON.stringify(totals.by)}`);
 }
 
 test("a build, late pieces @listing-build", async ({ browser }) => {
