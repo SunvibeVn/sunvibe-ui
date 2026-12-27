@@ -72,7 +72,7 @@ function NumberInput({
   thousands?: boolean;
   error?: string;
   disabled?: boolean;
-  /** The line under a money amount, while it says something: the box is described by it. */
+  /** The line under a money amount, when the box is described by it. */
   lineId?: string;
   onLeave?(): void;
 }) {
@@ -102,8 +102,6 @@ function NumberInput({
         disabled={disabled}
         invalid={message !== undefined}
         aria-describedby={[describedBy(id, message), lineId].filter(Boolean).join(" ") || undefined}
-        // On a phone the save bar covers what is under the box in use: a money amount keeps room for two lines of text.
-        className={thousands ? "max-md:scroll-mb-[calc(var(--save-bar,8rem)+2.5rem)]!" : undefined}
         onBlur={() => {
           setLeft(true);
           onLeave?.();
@@ -121,8 +119,9 @@ function NumberInput({
 
 /**
  * A whole VND amount, typed with or without thousands separators. The line under it shows the amount the save sends, as
- * in the requirement dialog: `12,500` reads as 12500 (SV-269). The page saves by itself, so a screen reader hears a
- * typed amount once, when the field is left; the visible line is no live region.
+ * in the requirement dialog: `12,500` reads as 12500 (SV-269). Only for an amount typed here: one that is stored is not
+ * "to send". A screen reader hears it once, when the field is left, and not at each key: until then the line is neither
+ * a live region nor the description of the field.
  */
 function MoneyInput({
   min = 0,
@@ -141,28 +140,35 @@ function MoneyInput({
   const t = useTranslations("OwnerLeads");
   const [typed, setTyped] = useState<"no" | "now" | "left">("no");
   const amount = typeof props.value === "number" ? props.value : null;
-  const line = amount === null || amount < min || amount > MONEY_MAX ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) });
+  /** What was read out when the field was left; a later change from outside is not. */
+  const [said, setSaid] = useState("");
+  const line = typed === "no" || amount === null || amount < min || amount > MONEY_MAX ? "" : t("requirement.amountToSend", { amount: formatVnd(amount) });
   const lineId = `${props.id}-send`;
   return (
-    <div className="space-y-1.5">
+    <div data-seen-whole className="space-y-1.5">
       <NumberInput
         {...props}
         value={amount}
         onChange={(next) => {
           setTyped("now");
+          setSaid("");
           onChange(next);
         }}
         decimals={false}
         thousands
-        lineId={line === "" ? undefined : lineId}
-        onLeave={() => setTyped((was) => (was === "now" ? "left" : was))}
+        lineId={line === "" || typed === "now" ? undefined : lineId}
+        onLeave={() => {
+          if (typed !== "now") return;
+          setTyped("left");
+          setSaid(line);
+        }}
       />
-      {/* Its height is kept while it is empty, so nothing moves under the person who types. */}
+      {/* The height of one line is kept while it is empty, so that a first amount moves nothing where it fits in one. */}
       <p id={lineId} className="min-h-4 text-xs wrap-anywhere text-slate-600">
         {line}
       </p>
       <p aria-live="polite" className="sr-only">
-        {typed === "left" ? line : ""}
+        {said}
       </p>
     </div>
   );

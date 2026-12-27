@@ -390,7 +390,7 @@ describe("ValueEditor, the amount to send (survey-checklist SV-269)", () => {
     expect(amount.line()).toBe("");
     amount.type("12,500");
     expect(amount.line()).toBe("Amount to send: 12.500 ₫");
-    expect(JSON.stringify(amount.value())).toContain('"amount":12500');
+    expect(JSON.stringify(amount.value())).toMatch(/"amount":12500\b/);
     // The text stays as typed.
     expect(amount.input.value).toBe("12,500");
     amount.type("12,5");
@@ -408,17 +408,32 @@ describe("ValueEditor, the amount to send (survey-checklist SV-269)", () => {
     expect(amount.line()).toBe("");
   });
 
-  it("amount_storedOrSetFromOutside_isShown", () => {
+  // "To send" would be untrue under an amount that is stored: the group beside it says "Saved".
+  it("amount_nobodyTyped_hasNoLine", () => {
     const rent = cell({ kind: "rent" }, { amount: 5000000, currency: "VND", unit: "MONTH" }, "Field");
-    expect(rent.line()).toBe("Amount to send: 5.000.000 ₫");
+    rent.leave();
+    expect(rent.line()).toBe("");
     rent.set({ amount: 14000000, currency: "VND", unit: "MONTH" });
-    expect(rent.line()).toBe("Amount to send: 14.000.000 ₫");
+    expect(rent.line()).toBe("");
   });
 
-  it("amount_describesItsField_besideTheMessage", () => {
+  it("amount_replacedFromOutsideAfterTyping_lineFollows_andIsNotReadOut", () => {
+    const rent = cell({ kind: "rent" }, null, "Field");
+    rent.type("12,500");
+    rent.leave();
+    rent.set({ amount: 14000000, currency: "VND", unit: "MONTH" });
+    expect(rent.input.value).toBe("14000000");
+    expect(rent.line()).toBe("Amount to send: 14.000.000 ₫");
+    expect(rent.readOut()).toBe("Amount to send: 12.500 ₫");
+  });
+
+  // Not while the person types: a screen reader may read out each change of the description of the field in use.
+  it("amount_describesItsFieldOnceLeft_besideTheMessage", () => {
     const rent = cell({ kind: "rent" }, null, "Field");
     expect(rent.input.getAttribute("aria-describedby")).toBeNull();
     rent.type("12,500");
+    expect(rent.input.getAttribute("aria-describedby")).toBeNull();
+    rent.leave();
     expect(rent.input.getAttribute("aria-describedby")).toBe("f-amount-send");
     rent.type("12,5");
     rent.leave();
