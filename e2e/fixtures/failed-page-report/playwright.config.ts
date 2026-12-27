@@ -7,7 +7,7 @@ export default defineConfig({
   workers: 1,
   timeout: 30_000,
   outputDir: process.env.REPORT_OUTPUT_DIR,
-  reporter: "list",
+  reporter: [["list"], ["json", { outputFile: `${process.env.REPORT_OUTPUT_DIR}.json` }]],
   captureGitInfo: { commit: false, diff: false },
   use: { trace: "off" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

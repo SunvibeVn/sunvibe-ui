@@ -2,10 +2,14 @@ import { type Browser, type Page, test as base } from "@playwright/test";
 
 import { describePage, pathOf, readPageFacts } from "./page-facts";
 
-// What a browser suite writes to its log when a test has failed (SV-532). Playwright shows the page as it was when it last
-// got an answer: a page that stopped answering looks there like a page that went on loading. So this asks three
-// layers apart: this process, the browser, and each open page, with the time each answer took. It writes no text of a
-// page (page-facts.ts), takes no screenshot and no trace, and does nothing at all when the test passed.
+// What a browser suite writes to its log when a test has failed (SV-532). The text of a failed assertion shows the page as
+// it was when it last answered: a page that stopped answering reads there like a page that went on loading. So this asks
+// three layers apart: this process, the browser, and each open page, with the time each answer took. It writes no text of
+// a page (page-facts.ts), takes no screenshot and no trace, and does nothing at all when the test passed. Playwright takes
+// its own page snapshot for error-context.md after this, so later than without it.
+//
+// Quote only the lines that start with PREFIX and the `E2E evidence:` line. The rest of the log of a signed-in run holds
+// Playwright's own errors, which can show an element with its text: treat it like test-results/.
 
 const PREFIX = "[after the failure]";
 /** A held page is waited for this long: only then can it say what held it. */
@@ -13,18 +17,28 @@ const PAGE_LIMIT_MS = 30_000;
 const BROWSER_LIMIT_MS = 5_000;
 const MOST_PAGES = 6;
 
-type Timed<T> = { ms: number; value: T | null; end: "answer" | "error" | "silence" };
+type Failure = "the page crashed" | "it was closed" | "it moved on" | "an error";
+type Timed<T> = { ms: number } & ({ end: "answer"; value: T } | { end: "error"; why: Failure } | { end: "silence" });
+
+/** Never the message itself: it can quote the page. */
+function reasonOf(error: unknown): Failure {
+  const message = error instanceof Error ? error.message : "";
+  if (/crash/i.test(message)) return "the page crashed";
+  if (/closed/i.test(message)) return "it was closed";
+  return /navigat|context was destroyed/i.test(message) ? "it moved on" : "an error";
+}
 
 /** Asks once, and never throws: a late answer or a closed page must not add an error to the failed test. */
 async function timed<T>(limitMs: number, ask: () => Promise<T>): Promise<Timed<T>> {
   const start = performance.now();
+  const ms = () => performance.now() - start;
   let timer: NodeJS.Timeout | undefined;
   const silence = new Promise<Timed<T>>((resolve) => {
-    timer = setTimeout(() => resolve({ ms: performance.now() - start, value: null, end: "silence" }), limitMs);
+    timer = setTimeout(() => resolve({ ms: ms(), end: "silence" }), limitMs);
   });
   const answer = (async () => ask())().then(
-    (value): Timed<T> => ({ ms: performance.now() - start, value, end: "answer" }),
-    (): Timed<T> => ({ ms: performance.now() - start, value: null, end: "error" }),
+    (value): Timed<T> => ({ ms: ms(), end: "answer", value }),
+    (error: unknown): Timed<T> => ({ ms: ms(), end: "error", why: reasonOf(error) }),
   );
   try {
     return await Promise.race([answer, silence]);
@@ -34,8 +48,12 @@ async function timed<T>(limitMs: number, ask: () => Promise<T>): Promise<Timed<T
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-const inTime = ({ ms, end }: Timed<unknown>) =>
-  end === "answer" ? `answered in ${seconds(ms)}` : end === "error" ? `could not be asked (${seconds(ms)})` : `gave no answer in ${seconds(ms)}`;
+const inTime = (asked: Timed<unknown>) =>
+  asked.end === "answer"
+    ? `answered in ${seconds(asked.ms)}`
+    : asked.end === "error"
+      ? `could not be asked after ${seconds(asked.ms)}: ${asked.why}`
+      : `gave no answer in ${seconds(asked.ms)}`;
 
 type Processor = Map<string, number>;
 
@@ -58,21 +76,27 @@ async function processorTime(browser: Browser): Promise<Processor> {
 /** A held page that calculates uses about one second a second; one that only waits, or gets no processor, uses none. */
 async function browserLine(browser: Browser): Promise<string> {
   const first = await timed(BROWSER_LIMIT_MS, () => processorTime(browser));
-  const pause = await timed(BROWSER_LIMIT_MS, () => new Promise<void>((resolve) => setTimeout(resolve, 1_000)));
+  const from = performance.now();
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  const late = Math.max(0, Math.round(performance.now() - from - 1_000));
   const second = await timed(BROWSER_LIMIT_MS, () => processorTime(browser));
-  const used = [...(second.value ?? [])].map(([kind, time]) => `${kind} ${(time - (first.value?.get(kind) ?? 0)).toFixed(2)} s`);
+  // One reading alone is the time since the browser started. A process that ended in between takes its time with it.
+  const used =
+    first.end === "answer" && second.end === "answer"
+      ? [...second.value].map(([kind, time]) => `${kind} ${Math.max(0, time - (first.value.get(kind) ?? 0)).toFixed(2)} s`).join(", ")
+      : "not known";
   return (
-    `browser ${inTime(first)}, then ${inTime(second)}; processor time in ${seconds(pause.ms + second.ms)}: ${used.join(", ") || "unknown"}; ` +
-    `this process was late by ${Math.max(0, Math.round(pause.ms - 1_000))} ms`
+    `browser ${inTime(first)}, then ${inTime(second)}; processor time in ${seconds(performance.now() - from)}: ${used}; ` +
+    `this process was late by ${late} ms`
   );
 }
 
 async function pageLines(page: Page, index: number, all: number): Promise<string[]> {
   const asked = await timed(PAGE_LIMIT_MS, () => page.evaluate(readPageFacts));
-  return [`page ${index + 1} of ${all}, ${pathOf(page.url())}: ${inTime(asked)}`, ...(asked.value === null ? [] : describePage(asked.value))];
+  return [`page ${index + 1} of ${all}, ${pathOf(page.url())}: ${inTime(asked)}`, ...(asked.end === "answer" ? describePage(asked.value) : [])];
 }
 
-export async function describeOpenPages(browser: Browser): Promise<string[]> {
+async function describeOpenPages(browser: Browser): Promise<string[]> {
   const pages = browser.contexts().flatMap((context) => context.pages());
   // Asked together: the browser is measured while a held page is still held.
   const [first, ...rest] = await Promise.all([
