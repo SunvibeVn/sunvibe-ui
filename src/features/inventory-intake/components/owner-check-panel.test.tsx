@@ -77,6 +77,12 @@ describe.each<[string, Partial<IntakeBlock>]>([
     expect(calls.reload).toHaveBeenCalled();
   });
 
+  it("ownerCheckPanel_noteField_hasTheAttributesOfTheOtherNoteFields", async () => {
+    renderStep(<OwnerCheckPanel />, { block: due, viewer: MANAGER });
+    await screen.findByText("o***@example.com");
+    expect(["autocomplete", "spellcheck"].map((name) => basis().getAttribute(name))).toEqual(["off", "false"]);
+  });
+
   it("ownerCheckPanel_refusal_appliesTheAnswer", async () => {
     const after: IntakeBlock = { ...due, status: "DRAFT", version: 6, ownerState: "NONE", ownerCheck: "NONE" };
     vi.mocked(refuseOwnerCheck).mockResolvedValue(answered(after));
