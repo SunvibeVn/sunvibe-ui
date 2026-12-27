@@ -54,10 +54,10 @@ test("a failed test leaves the facts of its page and none of its content behind 
 
   const linesOf = (result: JSONReportTestResult | undefined): string[] => {
     expect(result?.status).toBe("failed");
-    // Only the failure of the test itself, and only the file Playwright always writes for one.
+    // Only the failure of the test itself, and only the file Playwright writes for one (its list names that file twice).
     expect(result?.errors, "the errors").toHaveLength(1);
     expect(result?.stderr, "stderr").toEqual([]);
-    expect(result?.attachments.map(({ name }) => name)).toEqual(["error-context"]);
+    expect([...new Set(result?.attachments.map(({ name }) => name))], "the files").toEqual(["error-context"]);
     const lines = textOf(result?.stdout ?? []).trimEnd().split("\n");
     expect(lines.filter((line) => !line.startsWith(PREFIX)), "lines without the prefix").toEqual([]);
     const facts = lines.map((line) => line.slice(PREFIX.length));
