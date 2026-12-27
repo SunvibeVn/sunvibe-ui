@@ -2405,6 +2405,7 @@
       "empty": "No cases here.",
       "unavailable": "Inventory cases are not available.",
       "loadFailed": "The cases could not be read.",
+      "tooMany": "Too many reads in a short time. Wait a minute, then try again.",
       "retry": "Try again",
       "opened": "Opened {date}",
       "pageOf": "Page {page} of {total}",

@@ -65,6 +65,55 @@ describe("CaseListView (spec 7.2)", { timeout: 40_000 }, () => {
     expect(await screen.findByText("Inventory cases are not available.")).toBeTruthy();
   });
 
+  it("caseList_answerDueTab_asksTheServer", async () => {
+    let answer = page("SV-1", 1);
+    const api = open(() => json(200, answer));
+    await screen.findByRole("link", { name: /SV-1/ });
+    // The longest waiting first, as the server sends them.
+    answer = {
+      items: [
+        { caseId: "C-9", leadCode: "SV-9", createdAt: "2026-12-09T03:00:00Z", ownerAnswerDue: true },
+        { caseId: "C-2", leadCode: "SV-2", createdAt: "2026-12-02T03:00:00Z", ownerAnswerDue: true },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 2,
+    };
+    await press("Answer due");
+    await screen.findByRole("link", { name: /SV-9/ });
+    expect(asked(api)).toEqual(["?status=OPEN&page=0&size=20", "?status=ANSWER_DUE&page=0&size=20"]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/workspace/inventory-cases/C-9", "/workspace/inventory-cases/C-2"]);
+    expect(screen.getByRole("button", { name: "Answer due" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("caseList_dueItem_hasABadge", async () => {
+    const [first] = page("SV-1", 3).items ?? [];
+    open(() =>
+      json(200, {
+        items: [
+          { ...first, ownerAnswerDue: true },
+          { ...first, caseId: "C-2", leadCode: "SV-2", ownerAnswerDue: false },
+          { ...first, caseId: "C-3", leadCode: "SV-3" },
+        ],
+        page: 0,
+        size: 20,
+        totalElements: 3,
+      }),
+    );
+    await screen.findByRole("link", { name: /SV-1/ });
+    const names = screen.getAllByRole("link").map((link) => [link.textContent?.slice(0, 4), link.textContent?.includes("Answer due")]);
+    expect(names).toEqual([["SV-1", true], ["SV-2", false], ["SV-3", false]]);
+  });
+
+  it("caseList_tooManyReads_saysToWait", async () => {
+    let answer = json(429, { code: "RATE_LIMITED" });
+    open(() => answer);
+    expect((await screen.findByRole("alert")).textContent).toBe("Too many reads in a short time. Wait a minute, then try again.");
+    answer = json(200, page("SV-1", 1));
+    await press("Try again");
+    expect(await screen.findByRole("link", { name: /SV-1/ })).toBeTruthy();
+  });
+
   it("caseList_saleWithoutAManagerRole_readsNothing", async () => {
     const api = open(() => json(200, page("SV-1", 1)), { roles: ["SALE"] });
     await screen.findByRole("alert");
