@@ -215,7 +215,7 @@ async function round(strict: boolean, actions: Action[]): Promise<{ stuck: boole
     </NextIntlClientProvider>
   );
   root.render(strict ? <StrictMode>{tree}</StrictMode> : tree);
-  await wait(1);
+  while (!controls.gate) await wait(1);
   for (const action of actions) {
     await upTo(35);
     const run = action.endsWith("transition") ? startTransition : (change: () => void) => change();
