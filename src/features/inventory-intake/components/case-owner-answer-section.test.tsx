@@ -196,6 +196,42 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
     await waitFor(() => expect(bodies(api)).toMatchObject([{ proofId: "PR0", answer: "OTHER_PERSON" }]));
   });
 
+  it("caseOwnerAnswerSection_oneOfTwoOpen_saysWhomTheAnswerIsAbout", async () => {
+    // This manager gave the answer about Cường, so only the one about Bình is open to them.
+    const own = { ...SAID_SAME, proofId: "PR0", owner: CUONG };
+    const { api } = await open(caseWith([own, { ...SAID_SAME, mayAnswer: true }]));
+    api.answers[ANSWER] = () => json(200, caseWith([own, SAID_SAME], other(LAN), 9));
+    expect([which(), heading()]).toEqual([null, "Correct the answer"]);
+    const about = "This answer is about Trần Thị Bình · Sale contract, 20/05/2019.";
+    const described = (answer().getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "");
+    expect(described).toContain(about);
+    const says = section().getAllByRole("listitem").map((row) => row.textContent?.includes("Another manager has to correct this answer."));
+    expect(says).toEqual([true, false]);
+    type(answer(), "OTHER_PERSON");
+    type(basis(), "Two people");
+    await press("Save the answer");
+    await waitFor(() => expect(bodies(api)).toMatchObject([{ proofId: "PR1", answer: "OTHER_PERSON" }]));
+    await close();
+
+    // One landlord alone: there is nobody to mix them up with.
+    await open(caseWith([DUE]));
+    expect(text()).not.toContain("This answer is about");
+  });
+
+  it("caseOwnerAnswerSection_firstOfTwoGiven_saysWhoIsLeft", async () => {
+    const former = { ...DUE, proofId: "PR0", owner: CUONG };
+    const { api } = await open(caseWith([former, DUE]));
+    api.answers[ANSWER] = () => json(200, caseWith([former, SAID_SAME], other(LAN), 9));
+    expect(text()).not.toContain("This answer is about");
+    type(which()!, "PR1");
+    type(answer(), "SAME_PERSON");
+    type(basis(), "Both papers in hand");
+    await press("Save the answer");
+    expect(await screen.findByText(SAVED)).toBeTruthy();
+    expect(text()).toContain("This answer is about Nguyễn Văn Cường · Ownership certificate, 31/01/2015.");
+    expect([which(), answer().value, basis().value]).toEqual([null, "", ""]);
+  });
+
   it("caseOwnerAnswerSection_mayNotAnswer_saysWhoCan", async () => {
     // Names that this reader is not shown, and an answer is waited for.
     await open(caseWith([entry({ due: true })], other(null)));
@@ -224,6 +260,11 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
     await close();
     await open(caseWith([{ ...SAID_SAME, otherOwner: ACCOUNT, mayAnswer: true }], other(ACCOUNT, { intakeId: null, proofId: null })));
     expect(text()).toContain("Answered about an owner with an account");
+    await close();
+    // A correction speaks of the two that were stored: an account stays an account while the other side names nobody.
+    await open(caseWith([{ ...SAID_SAME, answer: "OTHER_PERSON", otherOwner: ACCOUNT, mayAnswer: true }], other(null, { proofId: null })));
+    expect(text()).toContain("because an account and a landlord on paper can't be joined yet");
+    expect(text()).not.toContain("the evidence of the side that waits may end");
   });
 
   it("caseOwnerAnswerSection_dueAgain_saysWhy", async () => {
@@ -283,6 +324,34 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
     await press("Save the answer");
     expect(await screen.findByText("Something went wrong. Please try again.")).toBeTruthy();
     expect([reads(api), answer().value, basis().value]).toEqual([2, "SAME_PERSON", "Both papers in hand"]);
+  });
+
+  it("caseOwnerAnswerSection_busyServer_isNoStoredAnswer", async () => {
+    const { api, server } = await open(caseWith([DUE]));
+    // The server says that it stored nothing; somebody else gave the same answer in that moment.
+    api.answers[ANSWER] = () => {
+      server.item = caseWith([{ ...SAID_SAME, mayAnswer: true }], other(LAN), 9);
+      return json(503, { code: "CHANGE_IN_PROGRESS" });
+    };
+    type(answer(), "SAME_PERSON");
+    type(basis(), "Both papers in hand");
+    await press("Save the answer");
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeTruthy();
+    expect([screen.queryByText(SAVED), heading(), basis().value]).toEqual([null, "Correct the answer", "Both papers in hand"]);
+  });
+
+  it("caseOwnerAnswerSection_noRightAndNothingRead_namesNobody", async () => {
+    const { api } = await open(caseWith([DUE]));
+    api.answers[ANSWER] = () => {
+      api.answers["GET /inventory-cases/C1"] = () => json(500, {});
+      return json(403, { code: "CASE_NOT_ALLOWED" });
+    };
+    type(answer(), "SAME_PERSON");
+    type(basis(), "Both papers in hand");
+    await press("Save the answer");
+    expect(await screen.findByText("This case is not available.")).toBeTruthy();
+    expect(screen.getByText(/^You can't give this answer/)).toBeTruthy();
+    expect(["Bình", "Lan", "Both papers"].filter((kept) => document.body.innerHTML.includes(kept))).toEqual([]);
   });
 
   it("caseOwnerAnswerSection_notAllowed_namesBothCauses", async () => {

@@ -82,7 +82,7 @@ function CaseList() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-navy-950">{t("cases.title")}</h1>
-      <div role="group" aria-label={t("cases.statusLabel")} className="flex gap-2">
+      <div role="group" aria-label={t("cases.statusLabel")} className="flex flex-wrap gap-2">
         {STATUSES.map((value) => (
           <Button key={value} variant={status === value ? "primary" : "secondary"} aria-pressed={status === value} onClick={() => choose(value)}>
             {t(`cases.tabs.${value}`)}

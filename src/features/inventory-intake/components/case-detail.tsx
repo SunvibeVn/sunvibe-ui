@@ -26,8 +26,9 @@ import {
   withOutcome,
   withProceeding,
 } from "../lib/case-decision-form";
+import { runCaseCommand } from "../lib/case-command-flow";
 import { answerHints, basisHidden, decisionQuestion, OWNER_ANSWERS, withAccount } from "../lib/case-owner-answer-model";
-import { commandOutcome, type IntakeMessage as Message, runCommand } from "../lib/intake-command";
+import { commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { CASES_PATH } from "../lib/intake-routes";
 import { REASON_MAX } from "../lib/intake-text";
 import { MANAGER_ROLES } from "../lib/intake-viewer";
@@ -268,7 +269,8 @@ function CaseFacts({ item }: { item: InventoryCase }) {
 
 type DecisionFormProps = {
   item: InventoryCase;
-  reload(): Promise<unknown>;
+  /** Reads the case again; null when nothing new is shown. */
+  reload(): Promise<InventoryCase | null>;
   onDecided(item: InventoryCase): void;
   onGone(): void;
   /** A message that outlives this form: the read after a refusal can show a case nobody may decide any more. */
@@ -291,17 +293,16 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
     if (Object.keys(problems).length > 0) return { ...INITIAL, problems };
     onNotice(null);
     const body = decisionBody(form, item);
-    const step = await runCommand({ send: () => decideCase(item.caseId ?? "", body), reload });
+    const { step, mustForget } = await runCaseCommand({ send: () => decideCase(item.caseId ?? "", body), reload });
     if (step.kind === "done") {
       onDecided(step.data);
       return INITIAL;
     }
-    if (step.kind === "leave") onGone();
+    if (step.kind === "leave" || mustForget) onGone();
     if (step.kind === "fields" && body.ownerAnswer !== undefined) {
       if (step.fields.includes("ownerAnswer")) {
         // The owners are no longer two people to tell apart.
-        await reload();
-        onNotice({ key: "cases.decision.answerNotNeeded" });
+        onNotice({ key: (await reload()) === null ? "errors.retry" : "cases.decision.answerNotNeeded" });
         return INITIAL;
       }
       if (step.fields.includes("basis")) return { ...INITIAL, basisRefused: true };
@@ -319,6 +320,9 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
   const basisError =
     state.problems.basis !== undefined ? t(`text.${state.problems.basis}`) : state.basisRefused ? t("cases.decision.basisRefused") : undefined;
   const asks = question.kind === "ask";
+  // Once a ruling has named landlords here, what is written can speak of them: the hint stays with the text.
+  const [named, setNamed] = useState(false);
+  if (asks && !named) setNamed(true);
   const notYours = question.kind === "notYours";
 
   return (
@@ -408,7 +412,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
             label={t("cases.decision.basis")}
             required
             error={basisError}
-            hint={asks ? t("cases.decision.basisHint") : undefined}
+            hint={named ? t("cases.decision.basisHint") : undefined}
           >
             <Textarea
               id={basisId}
@@ -419,7 +423,7 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
               value={form.basis}
               invalid={basisError !== undefined}
               aria-required
-              aria-describedby={describedBy(basisId, basisError, asks)}
+              aria-describedby={describedBy(basisId, basisError, named)}
               onChange={(event) => setForm({ ...form, basis: event.target.value })}
             />
           </FormField>

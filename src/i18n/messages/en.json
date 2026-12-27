@@ -2485,6 +2485,7 @@
         "notShown": "The owners are not shown to you.",
         "which": "Which landlord",
         "whichPlaceholder": "Choose a landlord",
+        "isAbout": "This answer is about {owner}.",
         "whoCan": "Only a sales manager or an admin with no part in either side can answer.",
         "byAnother": "Another manager has to correct this answer.",
         "give": "Give the answer",

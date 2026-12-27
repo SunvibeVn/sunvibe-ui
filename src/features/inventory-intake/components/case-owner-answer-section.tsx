@@ -10,9 +10,10 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDate, formatDateTime } from "@/lib/format/vietnam-time";
 
+import { runCaseCommand } from "../lib/case-command-flow";
 import { caseAnswerBody, type CaseAnswerForm, type CaseAnswerProblems, caseAnswerProblems, chosenRow, NEW_CASE_ANSWER } from "../lib/case-owner-answer-form";
 import { answerFor, answerHints, type AnswerRow, answerRows, NO_ANSWER, paperOf, withAccount } from "../lib/case-owner-answer-model";
-import { commandOutcome, type IntakeMessage as Message, runCommand } from "../lib/intake-command";
+import { commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { REASON_MAX } from "../lib/intake-text";
 import { answerCaseOwner } from "../services/cases-api";
 import type { CaseOwnerAnswerInput, InventoryCase, OwnerAnswer } from "../types";
@@ -51,16 +52,13 @@ export function CaseOwnerAnswerSection(props: CaseOwnerAnswerSectionProps) {
       </ul>
       {mayAnswer && <AnswerForm {...props} rows={rows} />}
       {!mayAnswer && !named && rows.some((row) => row.due) && <p className="text-sm text-slate-700">{t("cases.answer.whoCan")}</p>}
-      {!mayAnswer && rows.some((row) => row.owner !== null && row.answer !== null) && (
-        <p className="text-sm text-slate-700">{t("cases.answer.byAnother")}</p>
-      )}
     </StepCard>
   );
 }
 
 function RowText({ row }: { row: AnswerRow }) {
   const t = useTranslations("InventoryIntake");
-  const { owner, otherNow, otherOwner, answer, answeredAt, due } = row;
+  const { owner, otherNow, otherOwner, answer, answeredAt, due, choices } = row;
   return (
     <>
       {owner === null ? <p className="text-sm text-slate-700">{t("cases.answer.notShown")}</p> : <CaseOwnersList waiting={owner} other={otherNow} />}
@@ -80,6 +78,8 @@ function RowText({ row }: { row: AnswerRow }) {
         </p>
       )}
       {answer !== null && due && <p className="text-sm text-slate-700">{t("cases.answer.dueAgain")}</p>}
+      {/* At its landlord: the form below can be about another one. */}
+      {owner !== null && answer !== null && choices.length === 0 && <p className="text-sm text-slate-700">{t("cases.answer.byAnother")}</p>}
     </>
   );
 }
@@ -104,21 +104,14 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
     if (Object.keys(problems).length > 0) return { ...INITIAL, problems };
     onNotice(null);
     const body = caseAnswerBody(form, item);
-    const read: { item: InventoryCase | null } = { item: null };
-    const step = await runCommand({
-      send: () => answerCaseOwner(item.caseId ?? "", body),
-      reload: async () => {
-        read.item = await reload();
-      },
-    });
-    const lostReply = step.kind === "message" && step.message.key === "errors.retry" && isStored(read.item, body);
-    if (step.kind === "done" || lostReply) {
+    const { step, read, mustForget, mayBeStored } = await runCaseCommand({ send: () => answerCaseOwner(item.caseId ?? "", body), reload });
+    if (step.kind === "done" || (mayBeStored && isStored(read, body))) {
       if (step.kind === "done") onAnswered(step.data);
       setForm(NEW_CASE_ANSWER);
       onNotice({ key: "cases.answer.saved" }, "success");
       return INITIAL;
     }
-    if (step.kind === "leave") onGone();
+    if (step.kind === "leave" || mustForget) onGone();
     if (step.kind === "fields" && step.fields.includes("basis")) return { ...INITIAL, basisRefused: true };
     const { state: outcome, notice } = commandOutcome(step);
     // Here the refusal has two causes, and neither is the case itself.
@@ -129,6 +122,8 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
 
   const open = rows.filter((row) => row.choices.length > 0);
   const row = chosenRow(form, rows);
+  /** The select names the landlord only when there is one to pick. */
+  const saysWhom = rows.length > 1 && open.length === 1;
   const corrects = row !== null && row.answer !== null && !row.due;
   const title = corrects ? "cases.answer.correct" : row !== null && row.answer !== null ? "cases.answer.again" : "cases.answer.give";
   const required = t("cases.decision.required");
@@ -160,6 +155,11 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
       <h3 id={id("title")} className="text-sm font-semibold text-slate-900">
         {t(title)}
       </h3>
+      {row !== null && saysWhom && (
+        <p id={id("about")} className="text-sm break-words text-slate-900">
+          {t("cases.answer.isAbout", { owner: ownerText(row) })}
+        </p>
+      )}
       {corrects && <p className="text-sm text-slate-700">{t("cases.answer.correctHint")}</p>}
       {state.message !== null && <IntakeMessage value={state.message} />}
       <fieldset disabled={pending} className="min-w-0 max-w-xl space-y-3">
@@ -191,7 +191,7 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
                 value={answerFor(form.answer, row.about, row.choices)}
                 invalid={answerError !== undefined}
                 aria-required
-                aria-describedby={[describedBy(id("answer"), answerError), id("hints")].filter(Boolean).join(" ")}
+                aria-describedby={[saysWhom && id("about"), describedBy(id("answer"), answerError), id("hints")].filter(Boolean).join(" ")}
                 onChange={(event) => setForm({ ...form, answer: { value: event.target.value as OwnerAnswer | "", about: row.about } })}
               >
                 <option value="">{t("cases.answer.placeholder")}</option>
@@ -204,7 +204,7 @@ function AnswerForm({ item, rows, reload, onAnswered, onGone, onNotice }: CaseOw
             </FormField>
             {/* Beside an error too: what an answer ends has to be read before it is given. */}
             <div id={id("hints")} className="space-y-1 text-caption text-ink-muted">
-              {answerHints(row.choices, { account: withAccount(row.owner, row.otherNow), ends: row.answer === "SAME_PERSON" }).map((key) => (
+              {answerHints(row.choices, { account: withAccount(row.owner, row.otherNow ?? row.otherOwner), ends: row.answer === "SAME_PERSON" }).map((key) => (
                 <p key={key}>{t(key)}</p>
               ))}
             </div>
