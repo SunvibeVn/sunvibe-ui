@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import {
   draftBody,
@@ -23,6 +25,8 @@ import { type DraftOutcome, submitDraft } from "../lib/agreement-draft-flow";
 import { agreementPath } from "../lib/agreement-model";
 import type { EligibilityKey } from "../lib/reason-text";
 
+import { UnsureNotice } from "./unsure-notice";
+
 type DraftDialogProps = {
   leadId: string;
   unitId: string;
@@ -32,10 +36,12 @@ type DraftDialogProps = {
   onClose: () => void;
   /** A refusal: the section reads the eligibility again and keeps its list meanwhile (spec section 6). */
   onRefused: () => void;
+  /** After an outcome nobody knows: reads the eligibility again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last submit left on screen: the client checks' problems, or the answer of the server. */
-type DraftState = { problems: DraftProblems; outcome: DraftOutcome | null; round: number };
+type DraftState = { problems: DraftProblems; outcome: DraftOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: DraftState = { problems: {}, outcome: null, round: 0 };
 const EMPTY_FORM: DraftForm = { startDate: "", endDate: "" };
@@ -54,7 +60,7 @@ const REFUSAL_TEXT = {
  * nothing; nothing closes the dialog meanwhile, so the answer is always read here. A created draft moves to its page;
  * every other answer keeps the dialog open with the dates typed.
  */
-export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefused }: DraftDialogProps) {
+export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefused, onUnknown }: DraftDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const router = useRouter();
   const [form, setForm] = useState<DraftForm>(EMPTY_FORM);
@@ -69,7 +75,7 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
     try {
       const problems = draftProblems(form);
       if (Object.keys(problems).length > 0) return { problems, outcome: null, round };
-      const outcome = await submitDraft(draftBody(form, leadId, unitId));
+      const outcome = await rereadAfter(await submitDraft(draftBody(form, leadId, unitId)), onUnknown);
       if (outcome.kind === "created") router.push(agreementPath(outcome.agreementId));
       else if (outcome.kind === "refused") onRefused();
       return { problems: {}, outcome, round };
@@ -80,8 +86,10 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "created") return;
+    if (sending.current || state.outcome?.kind === "created" || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -157,7 +165,7 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("draft.cancel")}
           </Button>
-          <Button type="submit" form={formId} pending={pending} disabled={busy}>
+          <Button type="submit" form={formId} pending={pending} disabled={busy || unsure.held}>
             {t("draft.submit")}
           </Button>
         </>
@@ -169,6 +177,7 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
             {message}
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <div className="space-y-1 text-sm text-slate-800">
           <p className="break-words font-semibold">{t("draft.unit", { code: unitCode ?? t("eligibility.noCode") })}</p>
           <p>{t("draft.transactionType", { type: t("transactionType.LONG_TERM_RENT") })}</p>

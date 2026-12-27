@@ -6,11 +6,14 @@ import { useActionState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { cancel } from "../lib/cancellation-flow";
 import type { StopOutcome } from "../lib/suspension-flow";
 
 import { StopOutcomeNotice } from "./stop-outcome-notice";
+import { UnsureNotice } from "./unsure-notice";
 
 type CancellationDialogProps = {
   agreementId: string;
@@ -24,9 +27,11 @@ type CancellationDialogProps = {
   onChanged: (code: string) => void;
   /** "Reload" after a change made at the same time: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
-type CancelState = { outcome: StopOutcome | null; round: number };
+type CancelState = { outcome: StopOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: CancelState = { outcome: null, round: 0 };
 
@@ -36,7 +41,15 @@ const INITIAL: CancelState = { outcome: null, round: 0 };
  * assigned Sale may cancel, and only an agreement that never took effect: the server decides, and its refusal is read
  * by code (one that took effect is ended instead).
  */
-export function CancellationDialog({ agreementId, dataVersion, onClose, onDone, onChanged, onReload }: CancellationDialogProps) {
+export function CancellationDialog({
+  agreementId,
+  dataVersion,
+  onClose,
+  onDone,
+  onChanged,
+  onReload,
+  onUnknown,
+}: CancellationDialogProps) {
   const t = useTranslations("BrokerageAgreement");
 
   /** Set when "Cancel the agreement" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
@@ -46,7 +59,7 @@ export function CancellationDialog({ agreementId, dataVersion, onClose, onDone, 
   const [state, dispatch, pending] = useActionState(async (prev: CancelState): Promise<CancelState> => {
     const round = prev.round + 1;
     try {
-      const outcome = await cancel(agreementId, { dataVersion });
+      const outcome = await rereadAfter(await cancel(agreementId, { dataVersion }), onUnknown);
       if (outcome.kind === "done") onDone();
       if (outcome.kind === "changed") onChanged(outcome.code);
       return { outcome, round };
@@ -60,9 +73,10 @@ export function CancellationDialog({ agreementId, dataVersion, onClose, onDone, 
   const { outcome } = state;
   const handedBack = outcome?.kind === "done" || outcome?.kind === "changed";
   const busy = pending || handedBack;
+  const unsure = useUnsureAnswer(outcome, onUnknown);
 
   const submit = () => {
-    if (sending.current || handedBack) return;
+    if (sending.current || handedBack || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -81,12 +95,13 @@ export function CancellationDialog({ agreementId, dataVersion, onClose, onDone, 
       <form action={submit} noValidate className="space-y-4">
         {/* A 400 here names only the data version, which the reader cannot fix: the failure line. */}
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields onReload={onReload} />
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <p className="text-slate-800">{t("stop.cancelDialog.body")}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("stop.cancelDialog.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy}>
+          <SubmitButton fullWidth={false} disabled={busy || unsure.held}>
             {t("stop.cancelDialog.submit")}
           </SubmitButton>
         </div>

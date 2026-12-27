@@ -10,6 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import type { EligibilityKey } from "../lib/reason-text";
 import { channelChoiceText, introducedChoiceText, INTRODUCED_VALUES, terminationTypeText, WITHDRAWAL_CHANNELS } from "../lib/stop-text";
@@ -28,6 +30,7 @@ import {
 import type { TerminationType } from "../types";
 
 import { StopOutcomeNotice } from "./stop-outcome-notice";
+import { UnsureNotice } from "./unsure-notice";
 
 type TerminationDialogProps = {
   agreementId: string;
@@ -41,9 +44,11 @@ type TerminationDialogProps = {
   onChanged: (code: string) => void;
   /** "Reload" after a change made at the same time: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
-type TerminateState = { errors: Partial<Record<TerminationField, EligibilityKey>>; outcome: StopOutcome | null; round: number };
+type TerminateState = { errors: Partial<Record<TerminationField, EligibilityKey>>; outcome: StopOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: TerminateState = { errors: {}, outcome: null, round: 0 };
 
@@ -54,7 +59,7 @@ const INITIAL: TerminateState = { errors: {}, outcome: null, round: 0 };
  * Sunvibe's decision, its required reason. Every value is private (BR-17). The browser checks the chosen type's fields
  * before any request (E05S8-P5); one request per click with exactly that type's fields and no data version (S8-D8).
  */
-export function TerminationDialog({ agreementId, types, onClose, onDone, onChanged, onReload }: TerminationDialogProps) {
+export function TerminationDialog({ agreementId, types, onClose, onDone, onChanged, onReload, onUnknown }: TerminationDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const baseId = useId();
   const idOf = (name: string) => `${baseId}-${name}`;
@@ -73,7 +78,7 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
       const errors = terminationErrors(values, today);
       const { type } = values;
       if (type === "" || Object.keys(errors).length > 0) return { errors, outcome: null, round };
-      const outcome = await terminate(agreementId, terminationBody({ ...values, type }));
+      const outcome = await rereadAfter(await terminate(agreementId, terminationBody({ ...values, type })), onUnknown);
       if (outcome.kind === "done") onDone();
       if (outcome.kind === "changed") onChanged(outcome.code);
       return { errors: {}, outcome, round };
@@ -87,10 +92,11 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
   const { errors, outcome } = state;
   const handedBack = outcome?.kind === "done" || outcome?.kind === "changed";
   const busy = pending || handedBack;
+  const unsure = useUnsureAnswer(outcome, onUnknown);
   const server = outcome?.kind === "fields" ? terminationServerErrors(outcome.fields) : { errors: {}, other: false };
 
   const submit = () => {
-    if (sending.current || handedBack) return;
+    if (sending.current || handedBack || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -132,6 +138,7 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
         className="space-y-4"
       >
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <fieldset aria-labelledby={legendId} className="space-y-2">
           <legend id={legendId} className="text-sm font-medium text-slate-700">
             {t("stop.terminateDialog.type")}
@@ -237,7 +244,7 @@ export function TerminationDialog({ agreementId, types, onClose, onDone, onChang
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("stop.terminateDialog.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy}>
+          <SubmitButton fullWidth={false} disabled={busy || unsure.held}>
             {t("stop.terminateDialog.submit")}
           </SubmitButton>
         </div>

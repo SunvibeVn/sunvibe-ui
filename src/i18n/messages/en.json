@@ -3256,6 +3256,11 @@
       "failed": "The change could not be saved.",
       "supportCode": "Support code: {code}"
     },
+    "unsure": {
+      "busy": "The server could not take this request just now. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
+      "unknown": "We could not tell whether the change was saved. The page has been reloaded: check it before you try again.",
+      "unread": "We could not tell whether the change was saved, and the page could not be reloaded. Reload it before you try again."
+    },
     "photoConsent": {
       "heading": "Photo permission",
       "intro": "When the owner says, outside the website, that 43space may no longer use the photos of this unit, or only some of them, record it here. It takes effect at once and cannot be undone.",
@@ -3281,9 +3286,7 @@
         "source": "Source (who reported it and how)",
         "scopeNote": "The chosen photos turn off for every version whose signed agreement is dated on or before this date. Only a new version signed after it can give them back. This cannot be undone.",
         "submit": "Record the withdrawal",
-        "cancel": "Cancel",
-        "busy": "The server could not take this request just now. {unit, select, seconds {Wait {count, plural, one {# second} other {# seconds}}} minutes {Wait {count, plural, one {# minute} other {# minutes}}} other {Wait a moment}}, then try again.",
-        "unknown": "We could not tell whether the withdrawal was recorded. Reload and check the records before you send it again."
+        "cancel": "Cancel"
       },
       "fieldErrors": {
         "type": "Choose what the owner withdraws.",

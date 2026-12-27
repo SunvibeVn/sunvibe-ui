@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { type ActivationOutcome, activateVersion } from "../lib/activation-flow";
@@ -23,6 +25,7 @@ import type { EligibilityKey } from "../lib/reason-text";
 
 import { ActivationRefusalDialog } from "./activation-refusal-dialog";
 import { PaperRecordPanel } from "./paper-record-panel";
+import { UnsureNotice } from "./unsure-notice";
 
 type DecideModel = Extract<ActivationModel, { kind: "decide" }>;
 
@@ -44,12 +47,14 @@ type ActivationFormProps = {
   onChanged: (key?: EligibilityKey) => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last activation left on screen: the browser's checks, or the server's answer. */
 type ActivateState = {
   errors: Partial<Record<ActivationField, EligibilityKey>>;
-  outcome: ActivationOutcome | null;
+  outcome: ActivationOutcome | UnsureOutcome | null;
   round: number;
 };
 
@@ -63,6 +68,7 @@ type Press = {
   dataVersion: number;
   onDecided: () => void;
   onChanged: (key?: EligibilityKey) => void;
+  onUnknown: () => Promise<boolean>;
 };
 
 const INITIAL: ActivateState = { errors: {}, outcome: null, round: 0 };
@@ -89,7 +95,15 @@ const REFUSAL_TEXT = {
  * "Refuse activation" only. The browser checks only that the call time is there; every refusal is shown by its code. The
  * call time is private (BR-17): it lives in this form and its one request.
  */
-export function ActivationForm({ agreementId, dataVersion, model, onDecided, onChanged, onReload }: ActivationFormProps) {
+export function ActivationForm({
+  agreementId,
+  dataVersion,
+  model,
+  onDecided,
+  onChanged,
+  onReload,
+  onUnknown,
+}: ActivationFormProps) {
   const t = useTranslations("BrokerageAgreement");
   const format = useFormatter();
   const [values, setValues] = useState<ActivationValues>(EMPTY_ACTIVATION_VALUES);
@@ -114,7 +128,7 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
         dataVersion: press.dataVersion,
       });
       if (body === null) return { errors: {}, outcome: null, round };
-      const outcome = await activateVersion(agreementId, body);
+      const outcome = await rereadAfter(await activateVersion(agreementId, body), press.onUnknown);
       if (outcome.kind === "activated") press.onDecided();
       if (outcome.kind === "refused" && outcome.reason === "reload") press.onChanged();
       if (outcome.kind === "refused" && outcome.reason === "paperRecordRequired") {
@@ -130,11 +144,12 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
 
   const { errors, outcome } = state;
   const done = outcome?.kind === "activated";
+  const unsure = useUnsureAnswer(outcome, onUnknown);
 
   const submit = () => {
-    if (model.kind !== "decide" || sending.current || done || !values.statementTicked) return;
+    if (model.kind !== "decide" || sending.current || done || unsure.held || !values.statementTicked) return;
     sending.current = true;
-    dispatch({ values, model, dataVersion, onDecided, onChanged });
+    dispatch({ values, model, dataVersion, onDecided, onChanged, onUnknown });
   };
 
   // After a refusal the message takes the focus; after a field's refusal, the field in error.
@@ -241,6 +256,7 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
               {message}
             </div>
           )}
+          <UnsureNotice ref={messageRef} answer={unsure} />
           <div className="max-w-xs">
             <FormField id={calledAtId} label={t("activation.calledAt")} error={calledAtError}>
               <Input
@@ -278,7 +294,7 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
-            <SubmitButton fullWidth={false} disabled={done || !values.statementTicked}>
+            <SubmitButton fullWidth={false} disabled={done || unsure.held || !values.statementTicked}>
               {t("activation.activate")}
             </SubmitButton>
             {refuseButton}
@@ -303,6 +319,7 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
           onRefused={onDecided}
           onChanged={() => onChanged()}
           onReload={onReload}
+          onUnknown={onUnknown}
         />
       )}
     </section>
