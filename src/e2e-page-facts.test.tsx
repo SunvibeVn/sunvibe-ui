@@ -320,7 +320,7 @@ describe("what held the page", () => {
   it("does not count its own reading, nor a time after it", async () => {
     browserKeeps({
       longtask: [
-        { startTime: NOW, duration: 400 },
+        { startTime: NOW - 0.4, duration: 400 },
         { startTime: NOW - 300, duration: 301 },
       ],
       resource: [{ startTime: NOW - 50, duration: 90, responseEnd: NOW + 40 }],
@@ -365,7 +365,7 @@ describe("what stays out", () => {
     const uuid = [..."5914"].map((digit, index) => `${digit}f0c`.repeat(index === 0 ? 2 : 1)).join("-");
     const words = [PHONE, "0901-234-567", EMAIL, "Nguyễn", ...NAME.split(" "), CODE, `row-${CODE}`, TOKEN, ulid, uuid];
     // Small letters and a harmless start: only the rules for numbers, codes and long runs can refuse these.
-    words.push("row-0901-234-567", "row-0901_234_567", "row-0901/234/567", `row-${uuid}`, `row-${ulid.toLowerCase()}`, `row-${CODE.toLowerCase()}`, "td-abcd-2345");
+    words.push("row-0901-234-567", "row-0901_234_567", "row-0901/234/567", `row-${uuid}`, `row-${ulid.toLowerCase()}`, `row-${CODE.toLowerCase()}`, `row_${CODE.toLowerCase()}`, "td-abcd-2345");
     function Holder({ label }: { label: string }) {
       return (
         <div className={["p-2", ...words].join(" ")} aria-label={label}>

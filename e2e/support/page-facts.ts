@@ -313,8 +313,9 @@ export async function readPageTimes(at: ReadAt): Promise<PageTimes | null> {
   const scripts = frames.entries.flatMap((frame) => frame.scripts ?? []);
   return {
     held: tasks.entries
-      // What began later is the reading itself.
-      .filter((task) => task.duration >= HELD_MS && task.startTime < at.now)
+      // The page does one task at a time: the one that went on well after `at` is the reading itself. The margin is for
+      // rounded times, so that no real one is left out.
+      .filter((task) => task.duration >= HELD_MS && end(task) < at.now + 50)
       .sort((a, b) => b.duration - a.duration)
       .slice(0, 5)
       .map((task) => ({
@@ -342,7 +343,7 @@ const NAME = /^[A-Za-z_$][\w$.]{0,60}$/;
 const CLASS = /^[!\-@a-z][a-z0-9\-:./%#()[\],&>*=+!_]{0,80}$/;
 const NUMBER = /^[\d.]{1,6}$/;
 /** A phone number also with marks in it, the start of a UUID, or a code of a lead or a listing. */
-const NOT_A_WORD = /\d(?:[.\-_/:]?\d){5,}|[0-9a-f]{8}-[0-9a-f]{4}-|(?:^|-)(?:sv|td)-[a-z0-9]{4}-[a-z0-9]{4}/;
+const NOT_A_WORD = /\d(?:[.\-_/:]?\d){5,}|[0-9a-f]{8}-[0-9a-f]{4}-|(?:^|[^a-z0-9])(?:sv|td)-[a-z0-9]{4}-[a-z0-9]{4}/;
 /** No word of ours has as many letters and digits in a row. */
 const TOO_LONG_A_RUN = /[a-z0-9]{20,}/;
 const ROLES = new Set(

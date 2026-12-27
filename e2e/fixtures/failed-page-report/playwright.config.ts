@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Without it Playwright writes beside this file, where git does not ignore it.
+// Without it the JSON report lands beside this file, where git does not ignore it.
 const output = process.env.REPORT_OUTPUT_DIR;
 if (!output) throw new Error("REPORT_OUTPUT_DIR is missing: run e2e/failed-page-report.spec.ts, which sets it.");
 
