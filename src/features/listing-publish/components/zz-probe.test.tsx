@@ -129,6 +129,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 const upTo = (ms: number) => wait(Math.random() * ms);
 /** The reads of each listing, by the last part of the path. */
 const reads = vi.hoisted(() => new Map<string, Record<string, number>>());
+/** The reads of each listing that have no answer yet. */
+const waiting = vi.hoisted(() => new Map<string, number>());
 
 vi.mock("@/features/auth/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/auth/client")>()),
@@ -145,7 +147,9 @@ vi.mock("@/features/auth/client", async (importOriginal) => ({
     const seen = reads.get(listingId) ?? {};
     seen[what] = (seen[what] ?? 0) + 1;
     reads.set(listingId, seen);
+    waiting.set(listingId, (waiting.get(listingId) ?? 0) + 1);
     await upTo(25);
+    waiting.set(listingId, (waiting.get(listingId) ?? 1) - 1);
     const data = ANSWERS[what];
     if (!data) return { ok: false, kind: "http", status: 500, code: "INTERNAL_ERROR", fieldErrors: [] };
     return { ok: true, status: 200, replayed: false, data: { ...(data as object), listingId } };
@@ -195,12 +199,25 @@ function Harness({ first, controls }: { first: Data; controls: Controls }) {
   );
 }
 
-const ACTIONS = ["suspend", "suspend in a transition", "refresh", "refresh in a transition", "hide and show"] as const;
+/** What a person sees: the text without what React hid. */
+function visibleText(node: Node): string {
+  if (node instanceof HTMLElement && node.style.display === "none") return "";
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  return Array.from(node.childNodes, visibleText).join(" ");
+}
+
+// "nothing" is the control: a round without any action must never end as stuck.
+const ACTIONS = ["nothing", "suspend", "suspend in a transition", "refresh", "refresh in a transition", "hide and show"] as const;
 type Action = (typeof ACTIONS)[number];
 
 let next = 0;
 
-async function round(strict: boolean, actions: Action[]): Promise<{ stuck: boolean; signature: string }> {
+type Ending = "ok" | "late" | "stuck";
+
+async function round(strict: boolean, actions: Action[]): Promise<{ ending: Ending; signature: string; trace: string[] }> {
+  const began = performance.now();
+  const trace: string[] = [];
+  const say = (text: string) => trace.push(`${Math.round(performance.now() - began)} ${text}`);
   next += 1;
   const listingId = `L${next}`;
   const box = document.createElement("div");
@@ -217,7 +234,9 @@ async function round(strict: boolean, actions: Action[]): Promise<{ stuck: boole
   root.render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   while (!controls.gate) await wait(1);
   for (const action of actions) {
-    await upTo(35);
+    await upTo(action === "nothing" ? 1 : 35);
+    if (action === "nothing") continue;
+    say(`${action}; reads ${JSON.stringify(reads.get(listingId) ?? {})}`);
     const run = action.endsWith("transition") ? startTransition : (change: () => void) => change();
     if (action.startsWith("suspend")) {
       const gate = upTo(20);
@@ -234,45 +253,67 @@ async function round(strict: boolean, actions: Action[]): Promise<{ stuck: boole
       controls.mode("visible");
     }
   }
-  // Quiet: no read and no change for a while.
-  let before = "";
-  for (let quiet = 0; quiet < 3; ) {
-    await wait(35);
-    const now = `${JSON.stringify(reads.get(listingId))}${box.textContent}`;
-    quiet = now === before ? quiet + 1 : 0;
-    before = now;
+  const state = () => {
+    const text = visibleText(box);
+    const lines = (text.match(/Loading /g) ?? []).length;
+    const seen = reads.get(listingId) ?? {};
+    const page = text.includes("Loading the listing") ? "the page loading" : text.includes(LISTING.code) ? `drawn, ${lines} sections loading` : "blank";
+    const count = ["listing", "publication", "archive", "takedown-marks", "freshness", "revision", "terms-sources"].map((key) => `${key} ${seen[key] ?? 0}`);
+    return { bad: lines > 0 || page === "blank", signature: `${page} | reads: ${count.join(", ")}` };
+  };
+  /** Every answer in, and neither a read nor a change for this long. React holds a reveal back for up to 300 ms. */
+  const quiet = async (ms: number) => {
+    let before = "";
+    let since = performance.now();
+    while (performance.now() - since < ms || (waiting.get(listingId) ?? 0) > 0) {
+      await wait(50);
+      const now = state().signature;
+      if (now === before) continue;
+      say(now);
+      before = now;
+      since = performance.now();
+    }
+  };
+  await quiet(1_500);
+  const { bad, signature } = state();
+  let ending: Ending = "ok";
+  if (bad) {
+    await quiet(3_000);
+    ending = state().bad ? "stuck" : "late";
   }
-  const text = box.textContent ?? "";
-  const lines = (text.match(/Loading /g) ?? []).length;
-  const seen = reads.get(listingId) ?? {};
-  const state = text.includes("Loading the listing") ? "the page loading" : text.includes(LISTING.code) ? `drawn, ${lines} sections loading` : "blank";
-  const count = ["listing", "publication", "archive", "takedown-marks", "freshness", "revision", "terms-sources"].map((key) => `${key} ${seen[key] ?? 0}`);
   root.unmount();
   box.remove();
   reads.delete(listingId);
-  return { stuck: lines > 0 || state === "blank", signature: `${state} | reads: ${count.join(", ")}` };
+  waiting.delete(listingId);
+  return { ending, signature, trace };
 }
 
 for (const strict of [true, false]) {
   it(`random hides, strict=${strict}, react ${version}`, { timeout: 240_000 }, async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
     const until = Date.now() + (strict ? 130_000 : 60_000);
-    const totals = new Map<string, [number, number]>();
+    const totals = new Map<string, Record<Ending, number>>();
+    const traces: string[] = [];
     const signatures = new Map<string, number>();
     const lane = async () => {
       while (Date.now() < until) {
-        const actions = Array.from({ length: 1 + Math.floor(Math.random() * 3) }, () => ACTIONS[Math.floor(Math.random() * ACTIONS.length)] as Action);
-        const { stuck, signature } = await round(strict, actions);
-        const kind = [...new Set(actions)].sort().join(" + ");
-        const total = totals.get(kind) ?? [0, 0];
-        totals.set(kind, [total[0] + 1, total[1] + (stuck ? 1 : 0)]);
-        if (stuck) signatures.set(signature, (signatures.get(signature) ?? 0) + 1);
+        const pick = () => ACTIONS[Math.floor(Math.random() * ACTIONS.length)] as Action;
+        // Half of the rounds with one action, so that each stands alone in the tally.
+        const actions = Math.random() < 0.5 ? [pick()] : [pick(), pick()];
+        const { ending, signature, trace } = await round(strict, actions);
+        const kind = [...new Set(actions.filter((action) => action !== "nothing"))].sort().join(" + ") || "nothing";
+        const total = totals.get(kind) ?? { ok: 0, late: 0, stuck: 0 };
+        total[ending] += 1;
+        totals.set(kind, total);
+        if (ending !== "stuck") continue;
+        const line = `${kind} -> ${signature}`;
+        signatures.set(line, (signatures.get(line) ?? 0) + 1);
+        if (signatures.get(line) === 1 && traces.length < 14) traces.push(`  * ${kind}\n      ${trace.join("\n      ")}`);
       }
     };
-    await Promise.all(Array.from({ length: 8 }, lane));
-    const kinds = [...totals].sort().map(([kind, [runs, stuck]]) => `  ${kind}: ${stuck} of ${runs}`);
-    const top = [...signatures].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([signature, times]) => `  ${times} x ${signature}`);
-    const all = [...totals.values()].reduce((sum, [runs, stuck]) => [sum[0] + runs, sum[1] + stuck] as [number, number], [0, 0] as [number, number]);
-    console.log(`PROBE strict=${strict}: stuck ${all[1]} of ${all[0]}\n${kinds.join("\n")}\nPROBE final states of the stuck ones\n${top.join("\n")}\nPROBE end`);
+    await Promise.all(Array.from({ length: 32 }, lane));
+    const kinds = [...totals].sort().map(([kind, { ok, late, stuck }]) => `  ${kind}: stuck ${stuck}, late ${late}, ok ${ok}`);
+    const top = [...signatures].sort((x, y) => y[1] - x[1]).slice(0, 30).map(([line, times]) => `  ${times} x ${line}`);
+    console.log(`PROBE strict=${strict}\n${kinds.join("\n")}\nPROBE stuck ones\n${top.join("\n")}\nPROBE traces\n${traces.join("\n")}\nPROBE end`);
   });
 }
