@@ -1,0 +1,282 @@
+[
+{
+"name": "any side asks",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "waiting?.answerNeeded !== true",
+"to": "!waiting",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "decisionQuestion_withoutTheNewFields"
+},
+{
+"name": "the other owner may be missing",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "!waiting.owner || !other?.owner",
+"to": "!waiting.owner",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "decisionQuestion_eachRow"
+},
+{
+"name": "a changed owner is not seen",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "side?.proofId ?? null, ownerPicture(side?.owner)]",
+"to": "side?.proofId ?? null]",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "decisionQuestion_anyChangeOfTheTwo"
+},
+{
+"name": "anybody may answer",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "if (mayAnswer !== true) return [];",
+"to": "",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "answerRows_choices_eachRow"
+},
+{
+"name": "a due answer offers only the other value",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "!answer || due === true",
+"to": "!answer",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "answerRows_choices_eachRow"
+},
+{
+"name": "a row for every landlord",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "|| entry.mayAnswer === true)",
+"to": "|| true)",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_nothingAsked_isNotThere"
+},
+{
+"name": "a choice without a waiting side",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "item.waitingIntakeId ? choicesOf(entry) : []",
+"to": "choicesOf(entry)",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-model.test.ts",
+"test": "answerRows_choices_eachRow"
+},
+{
+"name": "the answer survives another side",
+"file": "src/features/inventory-intake/lib/case-decision-form.ts",
+"from": "export const withProceeding = ({ outcome, basis }: CaseDecisionForm, proceedingIntakeId: string): CaseDecisionForm => ({",
+"to": "export const withProceeding = ({ outcome, basis, ownerAnswer }: CaseDecisionForm, proceedingIntakeId: string): CaseDecisionForm => ({ ownerAnswer,",
+"spec": "src/features/inventory-intake/lib/case-decision-form.test.ts",
+"test": "decisionBody_answerOfAnotherQuestion_isNotSent"
+},
+{
+"name": "not yours is no problem",
+"file": "src/features/inventory-intake/lib/case-decision-form.ts",
+"from": "if (question.kind === \"notYours\") problems.ownerAnswer = \"notYours\";\n  else if",
+"to": "if",
+"spec": "src/features/inventory-intake/lib/case-decision-form.test.ts",
+"test": "decisionProblems_notYours_blocksOnlyThatRuling"
+},
+{
+"name": "a home without its null",
+"file": "src/features/inventory-intake/lib/case-owner-answer-form.ts",
+"from": "otherSide(item)?.proofId ?? null",
+"to": "otherSide(item)?.proofId ?? undefined",
+"spec": "src/features/inventory-intake/lib/case-owner-answer-form.test.ts",
+"test": "caseAnswerBody_sendsBothProofsAsShown"
+},
+{
+"name": "names stay when the browser leaves",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "  usePageHide(forget);\n",
+"to": "",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_pageLeft_forgetsTheNamesAndReadsAgainOnReturn"
+},
+{
+"name": "no read on return",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "      setAttempt((count) => count + 1);\n    };",
+"to": "    };",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_pageLeft_forgetsTheNamesAndReadsAgainOnReturn"
+},
+{
+"name": "a late read is shown",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "    newest.current += 1;\n    visitNow",
+"to": "    visitNow",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_answerAfterLeaving_isDropped"
+},
+{
+"name": "a late refusal reads the case",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "(inThisVisit() ? load() : null)",
+"to": "load()",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_commandRefusedAfterLeaving_readsNothing"
+},
+{
+"name": "a late answer is shown",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "    if (!inThisVisit()) return;\n",
+"to": "",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_commandRefusedAfterLeaving_readsNothing"
+},
+{
+"name": "a late message is shown",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "if (inThisVisit()) setNotice(",
+"to": "setNotice(",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_commandRefusedAfterLeaving_readsNothing"
+},
+{
+"name": "a late 404 is shown",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "if (inThisVisit()) setView({ kind: \"gone\" });",
+"to": "setView({ kind: \"gone\" });",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_commandRefusedAfterLeaving_readsNothing"
+},
+{
+"name": "the browser checks the spelling",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "              spellCheck={false}\n",
+"to": "",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_names_areInNoAddressAndNoStorage"
+},
+{
+"name": "an answer not asked is a field",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "if (step.fields.includes(\"ownerAnswer\")) {",
+"to": "if (step.fields.includes(\"nothing\")) {",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_answerNotAskedAnyMore_readsAgainAndSaysSo"
+},
+{
+"name": "Save stays on",
+"file": "src/features/inventory-intake/components/case-detail.tsx",
+"from": "pending={pending} disabled={notYours}",
+"to": "pending={pending}",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_notYours_saysWhoMayAndTurnsSaveOff"
+},
+{
+"name": "a lost reply is a failure",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "step.message.key === \"errors.retry\" && isStored(read.item, body)",
+"to": "step.message.key === \"errors.stale\"",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_lostReply_readsAgainAndAsksNothingMore"
+},
+{
+"name": "every 5xx is stored",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "&& isStored(read.item, body)",
+"to": "",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_nothingStored_saysToTryAgainAndKeepsAll"
+},
+{
+"name": "the answer follows the picked landlord",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "proofId: event.target.value, answer: NO_ANSWER }",
+"to": "proofId: event.target.value }",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_twoOwners_asksWhichOne"
+},
+{
+"name": "one cause of a 403",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "notice.key === \"errors.case-not-allowed\"",
+"to": "notice.key === \"errors.state\"",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_notAllowed_namesBothCauses"
+},
+{
+"name": "nothing ends",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "ends: row.answer === \"SAME_PERSON\"",
+"to": "ends: false",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_fromSameToDifferent_saysWhatEnds"
+},
+{
+"name": "the former other owner is shown",
+"file": "src/features/inventory-intake/components/case-owner-answer-section.tsx",
+"from": "other={otherNow}",
+"to": "other={otherOwner}",
+"spec": "src/features/inventory-intake/components/case-owner-answer-section.test.tsx",
+"test": "caseOwnerAnswerSection_firstAnswer_showsBothOwners"
+},
+{
+"name": "a hidden basis is not said",
+"file": "src/features/inventory-intake/lib/case-owner-answer-model.ts",
+"from": "item.status === \"DECIDED\" && !item.basis",
+"to": "false",
+"spec": "src/features/inventory-intake/components/case-detail.test.tsx",
+"test": "caseDetail_basisHidden_saysWhy"
+},
+{
+"name": "a badge for every case",
+"file": "src/features/inventory-intake/components/case-list-view.tsx",
+"from": "item.ownerAnswerDue === true",
+"to": "item.ownerAnswerDue !== null",
+"spec": "src/features/inventory-intake/components/case-list-view.test.tsx",
+"test": "caseList_dueItem_hasABadge"
+},
+{
+"name": "too many reads is a failure",
+"file": "src/features/inventory-intake/components/case-list-view.tsx",
+"from": "error?.kind === \"rate-limited\"",
+"to": "error?.kind === \"stale\"",
+"spec": "src/features/inventory-intake/components/case-list-view.test.tsx",
+"test": "caseList_tooManyReads_saysToWait"
+},
+{
+"name": "the typed number holds bound evidence",
+"file": "src/features/inventory-intake/lib/paper-check-model.ts",
+"from": " && !bound && !stopped",
+"to": " && !stopped",
+"spec": "src/features/inventory-intake/lib/paper-check-model.test.ts",
+"test": "canAccept_boundEvidence_theTypedNumberIsNoObstacle"
+},
+{
+"name": "two reasons on a stopped record",
+"file": "src/features/inventory-intake/lib/paper-check-model.ts",
+"from": "!context.storedPhone && !stopped && !storedPhone;",
+"to": "!context.storedPhone;",
+"spec": "src/features/inventory-intake/lib/paper-check-model.test.ts",
+"test": "checkHints_boundAndStopped_saysOnlyNotToCall"
+},
+{
+"name": "bound beside an obstacle",
+"file": "src/features/inventory-intake/lib/paper-check-model.ts",
+"from": "found.length === 0 && context.boundByAnswer",
+"to": "context.boundByAnswer",
+"spec": "src/features/inventory-intake/lib/paper-check-model.test.ts",
+"test": "canAccept_boundEvidence_theTypedNumberIsNoObstacle"
+},
+{
+"name": "bound evidence can be outdated",
+"file": "src/features/inventory-intake/lib/paper-check-form.ts",
+"from": " && context.boundByAnswer !== true)",
+"to": ")",
+"spec": "src/features/inventory-intake/lib/paper-check-form.test.ts",
+"test": "refusalReasons_boundEvidence_hasNoOutdatedPhone"
+},
+{
+"name": "the words of the press, not of the read",
+"file": "src/features/inventory-intake/components/paper-check-panel.tsx",
+"from": "(again.context ?? context)?.boundByAnswer",
+"to": "context?.boundByAnswer",
+"spec": "src/features/inventory-intake/components/paper-check-panel.test.tsx",
+"test": "paperCheckPanel_boundEvidenceLostItsPhone_saysThatItWaits"
+},
+{
+"name": "an ended state names no doubt",
+"file": "src/features/inventory-intake/components/landlord-record-section.tsx",
+"from": "new Set([\"WITHDRAWN\", \"CASE_ANSWERED\"])",
+"to": "new Set([\"WITHDRAWN\"])",
+"spec": "src/features/inventory-intake/components/landlord-record-section.test.tsx",
+"test": "landlordRecordSection_stateThatDoesNotTell_saysMaybe"
+}
+]

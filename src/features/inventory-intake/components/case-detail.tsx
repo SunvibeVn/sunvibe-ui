@@ -81,7 +81,7 @@ function CaseDetail({ caseId }: { caseId: string }) {
   const [view, setView] = useState<DetailView | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<{ message: Message; tone: "error" | "success" } | null>(null);
-  /** The page is left, in the app or by the browser: nothing is read or shown until it is back. */
+  /** The page is left, in the app or by the browser: coming back reads the case again. */
   const away = useRef(true);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
@@ -91,7 +91,6 @@ function CaseDetail({ caseId }: { caseId: string }) {
 
   /** Answers the case it shows; null for every other answer. */
   const load = useCallback((): Promise<InventoryCase | null> => {
-    if (away.current) return Promise.resolve(null);
     const mine = ++newest.current;
     return getCase(caseId).then((result) => {
       if (mine !== newest.current) return null;
