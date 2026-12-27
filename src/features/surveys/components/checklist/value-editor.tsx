@@ -158,7 +158,7 @@ function MoneyInput({
         onLeave={() => setTyped((was) => (was === "now" ? "left" : was))}
       />
       {/* Its height is kept while it is empty, so nothing moves under the person who types. */}
-      <p id={lineId} className="min-h-4 break-words text-xs text-slate-600">
+      <p id={lineId} className="min-h-4 text-xs wrap-anywhere text-slate-600">
         {line}
       </p>
       <p aria-live="polite" className="sr-only">
