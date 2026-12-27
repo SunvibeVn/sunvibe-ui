@@ -2018,6 +2018,30 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
       expect(names()).toEqual(["dimensions", "identification", "identification"]);
       expect(text()).toBeNull();
     });
+
+    it("theNetworkIsBackWhileTheDialogIsOpen_outOfSightStillOnlyOneTry (AS-D7)", async () => {
+      await openWithLateText();
+      await online();
+      server.always = "lost";
+      await outOfSight();
+      await wait(30_000);
+      expect(names()).toEqual(["dimensions", "identification"]);
+    });
+
+    it("outOfSight_theAnswerClosesTheGate_theDialogCloses", async () => {
+      await openWithLateText();
+      server.replies = ["hold"];
+      await outOfSight();
+      await inSight();
+      server.view = {
+        ...server.view,
+        readiness: { ...VIEW.readiness, submissionAvailable: false, submissionUnavailableReason: "MISSING_ITEMS" },
+      } as ChecklistView;
+      await server.sent[1].end();
+      expect(dialog()).toBeNull();
+      expect(screen.queryByRole("button", { name: submitTexts.button })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: submitTexts.title }));
+    });
   });
 
   it("sendReady_duringALeavingRun_waitsForOneMoreRound", async () => {

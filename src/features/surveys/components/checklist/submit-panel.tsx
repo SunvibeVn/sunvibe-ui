@@ -26,7 +26,7 @@ type Failure = { texts: OwnerLeadsKey[]; busy?: BusyWait; correlationId?: string
  * the server already took answers 200 and counts as a success (A-4). Every panel waits for the answer. Before it asks,
  * the page saves what is ready: what still waits is then named in the dialog, and stays out of the record because nothing
  * goes by itself while the dialog is open (survey-checklist AS-D11). A save of a leaving moment still goes: the dialog
- * waits for its answer, and closes when none comes.
+ * waits for its answer, and closes when none comes or when the answer closes the gate.
  */
 export function SubmitPanel() {
   const t = useTranslations("OwnerLeads");
@@ -36,6 +36,8 @@ export function SubmitPanel() {
   /** The page sends what is typed before the dialog asks. */
   const [preparing, setPreparing] = useState(false);
   const [pending, setPending] = useState(false);
+  /** An answer took the dialog and the button away. */
+  const [gateShut, setGateShut] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const unsaved = useUnsavedChanges({ userId, leadId, checklistId });
   const model = useMemo(() => previewModel(view, t), [view, t]);
@@ -50,14 +52,20 @@ export function SubmitPanel() {
   const unanswered = states.some((state) => state === "network" || state === "sending" || state === "session");
   const saving = states.includes("sending");
   // During a save the other groups with edits read "network" too.
-  const noAnswer = !saving && states.includes("network");
+  const noAnswer = saving ? undefined : states.find((state) => state === "network" || state === "session");
   const { hold } = autosave;
   const asking = preparing || open;
   useEffect(() => (asking ? hold() : undefined), [asking, hold]);
-  if (open && noAnswer && !pending) {
+  if (open && !pending && noAnswer !== undefined) {
     setOpen(false);
-    setFailure({ texts: ["checklist.panel.notSavedNetwork"] });
+    setFailure({ texts: [noAnswer === "session" ? "checklist.panel.notSavedSession" : "checklist.panel.notSavedNetwork"] });
+  } else if (open && !pending && !saving && state.kind !== "available") {
+    setOpen(false);
+    setGateShut(true);
   }
+  useEffect(() => {
+    if (gateShut && !document.activeElement?.matches("input, textarea, select")) titleRef.current?.focus({ preventScroll: true });
+  }, [gateShut]);
   const forgetNetwork = useEffectEvent(() => {
     if (failure?.texts.includes("checklist.panel.notSavedNetwork") !== true) return;
     // Without a scroll: nobody pressed anything (AS-4). The answer may have taken the button away.
@@ -79,6 +87,7 @@ export function SubmitPanel() {
   const prepare = () =>
     void guard.run(async () => {
       setPreparing(true);
+      setGateShut(false);
       setFailure(null);
       try {
         const ready = await autosave.sendReady();

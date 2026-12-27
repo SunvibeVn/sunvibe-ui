@@ -294,9 +294,9 @@ function createSaver() {
       hadKept = true;
       return lookAtKept(kept, commands);
     }
+    signalAt = null;
     // What is due stays due; the end of the hold looks again.
     if (holds.size > 0) return;
-    signalAt = null;
     if (hadKept) {
       hadKept = false;
       for (const group of CHECKLIST_GROUP_PATHS) if (dueAt(timingOf(group)) !== null) atOnce.add(group);
