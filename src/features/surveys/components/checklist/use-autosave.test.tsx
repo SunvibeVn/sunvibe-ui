@@ -2595,11 +2595,13 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(storedNote()).toBe("Two rooms");
   });
 
-  it("submitRefusedAsBusy_theFieldsOpenWithoutARead", async () => {
-    await open();
-    server.replies = [{ status: 429, body: { code: "RATE_LIMITED" }, retryAfter: 5 }];
-    const reads = server.reads;
+  it.each(["thePageOfThePress", "aPageOpenedMeanwhile"])("submitRefusedAsBusy_theFieldsOpenWithoutARead: %s", async (which) => {
+    const { mountAnew } = await open();
+    server.replies = ["hold"];
     await acted(() => void page().submit());
+    if (which === "aPageOpenedMeanwhile") await mountAnew();
+    const reads = server.reads;
+    await server.sent[0].end({ status: 429, body: { code: "RATE_LIMITED" }, retryAfter: 5 });
     expect(server.reads).toBe(reads);
     expect(note().matches(":disabled")).toBe(false);
   });

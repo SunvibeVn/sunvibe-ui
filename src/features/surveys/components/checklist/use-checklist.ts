@@ -919,9 +919,10 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   /**
    * Submits the revision on screen (survey-checklist submission 6.1). Drafts of a frozen revision can never be saved, so
-   * they go with the submit. A page of the checklist opened meanwhile may still show the draft: after every end it reads
-   * what is stored now, as this one does when no answer said so, and the fields open after that. A read that fails opens
-   * them too: the page would stay closed for as long as the network is away.
+   * they go with the submit. A page of the checklist opened meanwhile may still show the draft: after the end it reads
+   * what is stored now, as this one does when no answer said so, and the fields open after that. A server too busy to
+   * take the submit stored nothing, so nobody reads then. A read that fails opens the fields too: the page would stay
+   * closed for as long as the network is away.
    */
   const submit = useCallback(
     async (): Promise<CommandOutcome> => {
