@@ -199,7 +199,6 @@ function OwnerCheckBody() {
                         id={basisId}
                         rows={3}
                         autoComplete="off"
-                        spellCheck={false}
                         maxLength={REASON_MAX * 2}
                         value={basis}
                         invalid={basisError !== undefined}

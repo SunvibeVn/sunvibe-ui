@@ -176,6 +176,7 @@ export function RequirementDialog({ onClose, onSaved }: RequirementDialogProps) 
             >
               <Input
                 id={ids.amount}
+                spellCheck={false}
                 inputMode="numeric"
                 value={form.amount}
                 disabled={form.noPrice}

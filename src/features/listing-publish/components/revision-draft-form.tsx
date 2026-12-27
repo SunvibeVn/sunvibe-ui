@@ -78,6 +78,7 @@ export function RevisionDraftForm({ listingId, screen, values, valuesToken, busy
       <FormField id={titleId} label={t("revision.title")} hint={t("revision.titleCounter", { count: codePointCount(typed.title) })}>
         <Input
           id={titleId}
+          spellCheck={false}
           value={typed.title}
           readOnly={running}
           aria-describedby={`${titleId}-hint`}

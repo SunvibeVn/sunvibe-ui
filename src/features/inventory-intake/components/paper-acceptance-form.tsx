@@ -227,7 +227,6 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
             id={id("basis")}
             rows={3}
             autoComplete="off"
-            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={values.basis}
             invalid={basisError !== undefined}

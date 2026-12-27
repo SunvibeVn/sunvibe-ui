@@ -419,6 +419,7 @@ export function HistoryEntryForm({ rowNumber, message, onMessage, onSaved, onClo
               value={activity}
               disabled={locked}
               autoComplete="off"
+              spellCheck={false}
               placeholder={closing ? t("history.reasonPlaceholder") : t("history.activityPlaceholder")}
               aria-label={closing ? t("history.reasonLabel") : t("history.activityLabel")}
               aria-required={chosen === KEEP_STATUS || closing ? "true" : undefined}

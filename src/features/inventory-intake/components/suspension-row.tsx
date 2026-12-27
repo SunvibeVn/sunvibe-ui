@@ -50,6 +50,7 @@ export function SuspensionRow({ row }: { row: Row }) {
               compact
               id={reasonId}
               autoComplete="off"
+              spellCheck={false}
               maxLength={REASON_MAX * 2}
               value={reason}
               invalid={reasonError !== undefined}

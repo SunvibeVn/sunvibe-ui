@@ -72,6 +72,7 @@ export function SurveyTextField({
             max={max}
             disabled={disabled}
             autoComplete="off"
+            spellCheck={false}
             invalid={error !== undefined}
             aria-describedby={describe}
             aria-required={required || undefined}
