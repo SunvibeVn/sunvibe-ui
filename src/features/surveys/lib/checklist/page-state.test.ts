@@ -10,6 +10,7 @@ import {
   forgetLeadDrafts,
   isPanelLocked,
   lockAll,
+  lockForSubmit,
   lockGroup,
   NO_LOCKS,
   pageFailureStep,
@@ -49,6 +50,7 @@ describe("panel locks (spec 6.2: each save locks its panel, a takeover or a G1 c
       expect(isPanelLocked(locks, group)).toBe(true);
     }
     expect(isPanelLocked(unlockAll(locks), "terms")).toBe(false);
+    expect(lockForSubmit(NO_LOCKS)).toEqual({ all: true, groups: [], submitting: true });
   });
 
   it("a group save locks only its panel", () => {

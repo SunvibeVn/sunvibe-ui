@@ -918,8 +918,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   /**
    * Submits the revision on screen (survey-checklist submission 6.1). Drafts of a frozen revision can never be saved, so
-   * they go with the submit. A page of the checklist opened meanwhile may still show the draft: after every end, a lost
-   * answer included, it reads what is stored now, and its fields open only then.
+   * they go with the submit. A page of the checklist opened meanwhile may still show the draft: after every end it reads
+   * what is stored now, as this one does when no answer said so, and the fields open after that. A read that fails opens
+   * them too: the page would stay closed for as long as the network is away.
    */
   const submit = useCallback(
     async (): Promise<CommandOutcome> => {
@@ -953,10 +954,18 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
           });
         },
         notStarted,
-      ).finally(() => {
-        const others = mine.sent && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => page !== thisPage) : [];
-        void Promise.allSettled(others.map((page) => page.readAgain(false))).then(release);
-      });
+      ).then(
+        (outcome) => {
+          const unknown = outcome.kind === "failed" && endOf(outcome.error).kind === "unanswered";
+          const reading = mine.sent && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => unknown || page !== thisPage) : [];
+          void Promise.allSettled(reading.map((page) => page.readAgain(false))).then(release);
+          return outcome;
+        },
+        (error: unknown) => {
+          release();
+          throw error;
+        },
+      );
     },
     [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView, thisPage],
   );

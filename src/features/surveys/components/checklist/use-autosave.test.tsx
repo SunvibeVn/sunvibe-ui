@@ -241,9 +241,14 @@ const times = () => server.sent.map((each) => each.at);
 const noteSent = (index: number, space = 0) => (server.sent[index].body.content.spaces as Json[])[space].layoutNote;
 const region = (no: number) => within(screen.getByRole("region", { name: new RegExp(`^G${no} `) }));
 const note = (space = 0) => region(3).getAllByRole<HTMLTextAreaElement>("textbox", { name: /^Layout/ })[space];
-const typeNote = (value: string, space = 0) => act(async () => void fireEvent.change(note(space), { target: { value } }));
+/** Types as a person can: an event alone would also change a field that is closed. */
+const typeIn = (field: HTMLTextAreaElement, value: string) => {
+  expect(field.matches(":disabled")).toBe(false);
+  return act(async () => void fireEvent.change(field, { target: { value } }));
+};
+const typeNote = (value: string, space = 0) => typeIn(note(space), value);
 const generalNote = () => region(1).getAllByRole<HTMLTextAreaElement>("textbox").at(-1) as HTMLTextAreaElement;
-const typeGeneral = (value: string) => act(async () => void fireEvent.change(generalNote(), { target: { value } }));
+const typeGeneral = (value: string) => typeIn(generalNote(), value);
 const press = (no: number, name = "Save") => acted(() => void fireEvent.click(region(no).getByRole("button", { name })));
 const statusOf = (no: number) => region(no).getByRole("status").textContent;
 const conflictOf = (no: number) => region(no).queryByText("This group changed since you opened it. Compare and choose.") !== null;
@@ -2543,6 +2548,21 @@ describe("useAutosave: submit, sign-out and another page (survey-checklist AS-16
     expect(note().matches(":disabled")).toBe(true);
     await server.sent.at(-1)?.end(NOT_READY);
     expect(note().matches(":disabled")).toBe(false);
+  });
+
+  it.each(["isLeftAndShownAgain", "staysOnScreen"])("submitTaken_itsAnswerLost_nothingIsTypedBeforeThePageKnows: thePage_%s", async (then) => {
+    const { leave, back } = await open();
+    server.replies = ["hold"];
+    await acted(() => void page().submit());
+    if (then === "isLeftAndShownAgain") {
+      await leave();
+      await back();
+    }
+    server.readReply = "hold";
+    await server.sent[0].end("storedButLost");
+    expect(note().matches(":disabled")).toBe(true);
+    await releaseReads();
+    expect(page().view.status).toBe("SUBMITTED");
   });
 
   it("pressedSave_onItsWay_theNotesStayOpen", async () => {
