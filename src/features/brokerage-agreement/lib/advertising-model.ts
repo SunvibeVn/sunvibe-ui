@@ -13,15 +13,15 @@ export type AdvertisingModel = { allowed: true; line: Phrase; photos: Phrase } |
 const present = (value: string | null | undefined): value is string => typeof value === "string" && value.trim() !== "";
 
 /**
- * The photo line, interior first (brokerage-agreement BR-9, BR-12, E05S6-P9 (b)): both consents, the interior only, or
- * none. An exterior consent without the interior one, which the server never sends, never shows more than the interior
- * consent the exterior builds on.
+ * The photo line, interior first (brokerage-agreement BR-9, BR-12, S9b-D4): both items, one of them, or none. Each item is
+ * answered on its own: after the owner withdrew the interior photos, the exterior ones may still be allowed.
  */
 function photoLine(answer: BrokerageAgreementAdvertising): Phrase {
   const interior = answer.photoConsent?.interior === true;
   const exterior = answer.photoConsent?.exterior === true;
   if (interior && exterior) return { key: "advertising.photos.interiorAndExterior" };
   if (interior) return { key: "advertising.photos.interior" };
+  if (exterior) return { key: "advertising.photos.exterior" };
   return { key: "advertising.photos.none" };
 }
 

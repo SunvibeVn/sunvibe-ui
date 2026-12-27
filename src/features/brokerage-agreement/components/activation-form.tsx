@@ -165,6 +165,12 @@ export function ActivationForm({ agreementId, dataVersion, model, onDecided, onC
         ))}
       </Alert>
     );
+  } else if (outcome?.kind === "refused" && outcome.reason === "feeNames") {
+    message = (
+      <Alert tone="error">
+        <p>{t("activation.errors.feeNames", { positions: outcome.positions.join(", ") })}</p>
+      </Alert>
+    );
   } else if (outcome?.kind === "refused" && outcome.reason !== "reload" && outcome.reason !== "fields") {
     message = (
       <Alert tone="error">

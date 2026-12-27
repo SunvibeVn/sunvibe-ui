@@ -27,8 +27,12 @@ describe("advertisingModel (brokerage-agreement E05-S6, S6-D7, S6-D8, UF-3)", ()
     expect(advertisingModel({ ...ALLOWED, photoConsent: { interior: true } })).toMatchObject({
       photos: { key: "advertising.photos.interior" },
     });
-    for (const photoConsent of [{ interior: false, exterior: false }, { interior: false, exterior: true }, { exterior: true }, {}]) {
+    for (const photoConsent of [{ interior: false, exterior: false }, {}]) {
       expect(advertisingModel({ ...ALLOWED, photoConsent })).toMatchObject({ photos: { key: "advertising.photos.none" } });
+    }
+    // Each item is answered on its own: after the interior was withdrawn the exterior may stay on (BR-12, S9b-D4).
+    for (const photoConsent of [{ interior: false, exterior: true }, { exterior: true }]) {
+      expect(advertisingModel({ ...ALLOWED, photoConsent })).toMatchObject({ photos: { key: "advertising.photos.exterior" } });
     }
     expect(advertisingModel({ ...ALLOWED, photoConsent: undefined })).toMatchObject({ photos: { key: "advertising.photos.none" } });
     expect(advertisingModel({ ...ALLOWED, endDate: null })).toMatchObject({ line: { key: "advertising.allowedNoEnd" } });

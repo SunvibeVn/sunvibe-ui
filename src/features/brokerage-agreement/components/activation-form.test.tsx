@@ -275,4 +275,18 @@ describe("ActivationForm (brokerage-agreement E05-S6, S6-D1, S6-D3, S6-D22, UF-1
     expect(props.onChanged).toHaveBeenCalledWith("activation.errors.paperRecordRequired");
     expect(props.onDecided).not.toHaveBeenCalled();
   });
+
+  it("activationForm_feeNames_namesTheFees: a version with an old English fee name says which fees and what to do instead, and takes the focus; the page is not read again (D9-20)", async () => {
+    const props = renderForm();
+    fill();
+
+    await activateOnce(http(409, "AGREEMENT_FEE_NAME_NOT_ALLOWED", { fields: ["terms.mandatoryFees[1].name"] }));
+    const alert = within(section()).getByRole("alert");
+    expect(alert.textContent).toBe(
+      "This version names fee 2 with an old English name, so it cannot be activated. Refuse the activation or let it lapse; the Sale then drafts a new version with Vietnamese names.",
+    );
+    await waitFor(() => expect(document.activeElement).toBe(alert.closest('[tabindex="-1"]')));
+    expect(within(alert).queryByRole("button")).toBeNull();
+    for (const handler of [props.onDecided, props.onChanged, props.onReload]) expect(handler).not.toHaveBeenCalled();
+  });
 });

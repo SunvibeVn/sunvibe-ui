@@ -264,3 +264,26 @@ describe("agreementAfter, the owner's answer and a new draft (brokerage-agreemen
     for (const answer of refused) expect(ready(answer)).toMatchObject({ kind: "ready", canOpenDraft: false });
   });
 });
+
+describe("agreementAfter, the photo permission (brokerage-agreement US-7, spec section 6, UF-3)", () => {
+  const ready = (data: BrokerageAgreementDetail) => agreementAfter({ ok: true, status: 200, replayed: false, data });
+
+  it("agreementModel_photoConsent_onlyWhenTheModelAnswersOne: the key is there with a record or with the hint, and absent, not undefined, with neither", () => {
+    expect(ready(DETAIL)).not.toHaveProperty("photoConsent");
+    expect(ready({ ...DETAIL, photoConsentWithdrawals: [], viewerMayRecordPhotoConsentWithdrawal: false })).not.toHaveProperty("photoConsent");
+
+    expect(ready({ ...DETAIL, viewerMayRecordPhotoConsentWithdrawal: true })).toMatchObject({
+      photoConsent: { lines: [], more: false, mayRecord: true },
+    });
+    const record = {
+      type: "BOTH",
+      reportedOn: "2026-12-20",
+      channel: "IN_PERSON",
+      source: "Met at the unit.",
+      recordedAt: "2026-12-21T03:00:00Z",
+    } as const;
+    expect(ready({ ...DETAIL, photoConsentWithdrawals: [record] })).toMatchObject({
+      photoConsent: { lines: [{ source: "Met at the unit." }], more: false, mayRecord: false },
+    });
+  });
+});
