@@ -1,6 +1,7 @@
-import { type BrowserContext, type Dialog, expect, type Locator, type Page, type Request, test } from "@playwright/test";
+import { type BrowserContext, type Dialog, expect, type Locator, type Page, type Request } from "@playwright/test";
 
 import { expectSignedInAccount } from "../support/auth";
+import { test } from "../support/failed-page-report";
 import { forwardRequest } from "../support/forward-request";
 import {
   assigneeOption,

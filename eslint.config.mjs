@@ -104,6 +104,23 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["e2e/workspace/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test"],
+              message: "Import test from ../support/failed-page-report: a red run of this suite then says what its pages did (SV-532).",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
