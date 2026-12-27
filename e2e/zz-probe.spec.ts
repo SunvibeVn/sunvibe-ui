@@ -9,7 +9,7 @@ import { type Browser, type Page, test } from "@playwright/test";
 test.describe.configure({ mode: "serial", timeout: 900_000 });
 test.use({ trace: "off" });
 
-const BUDGET_MS = 6 * 60_000;
+const BUDGET_MS = 9 * 60_000;
 const TABS = 3;
 const ID = "01JG000000000000000000000L";
 const AGREEMENT = "01JF000000000000000000000A";
@@ -193,10 +193,15 @@ type Lateness = { pieces: number; messages: number };
 /** A proxy that hands on what the server sends in order, each piece at a random time up to `lateness`. */
 function lateProxy(port: number, target: number, lateness: Lateness): http.Server {
   const inOrder = (max: () => number) => {
-    let last = 0;
+    let due = 0;
+    let tail = Promise.resolve();
     return (run: () => void) => {
-      last = Math.max(last, Date.now() + Math.random() * max());
-      setTimeout(run, Math.max(0, last - Date.now()));
+      due = Math.max(due, Date.now() + Math.random() * max());
+      const at = due;
+      tail = tail.then(async () => {
+        if (at > Date.now()) await sleep(at - Date.now());
+        run();
+      });
     };
   };
   const server = http.createServer((request, response) => {
@@ -243,6 +248,31 @@ function lateProxy(port: number, target: number, lateness: Lateness): http.Serve
     up.on("error", () => socket.destroy());
     socket.on("close", () => up.destroy());
     socket.on("error", () => up.destroy());
+  });
+  server.listen(port);
+  return server;
+}
+
+function stubApi(port: number): http.Server {
+  const server = http.createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    const headers = {
+      "access-control-allow-origin": request.headers.origin ?? "*",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": String(request.headers["access-control-request-headers"] ?? "*"),
+      "access-control-max-age": "1800",
+      "content-type": "application/json",
+      "cache-control": "no-store",
+    };
+    const refresh = path.endsWith("/session/refresh");
+    const body = refresh
+      ? { accessToken: "a.b.c", expiresIn: 900, tokenType: "Bearer", user: USER }
+      : ANSWERS.find(([end]) => end.test(path))?.[1];
+    request.resume();
+    setTimeout(() => {
+      response.writeHead(request.method === "OPTIONS" || body ? 200 : 500, headers);
+      response.end(request.method === "OPTIONS" ? "" : JSON.stringify(body ?? { code: "INTERNAL_ERROR" }));
+    }, request.method === "OPTIONS" ? 1 : 30 + Math.random() * (refresh ? 60 : /publication|photos|terms/.test(path) ? 450 : 110));
   });
   server.listen(port);
   return server;
@@ -421,7 +451,7 @@ async function openTab(browser: Browser, base: string, production: boolean): Pro
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.addInitScript(observe);
-  await context.route(/\/api\/v1\//, async (route) => {
+  if (production) await context.route(/\/api\/v1\//, async (route) => {
     const path = new URL(route.request().url()).pathname;
     const headers = {
       "access-control-allow-origin": base,
@@ -478,7 +508,7 @@ async function tab(browser: Browser, port: number, target: number, production: b
     lateness.pieces = pick([0, 0, 150]);
     lateness.messages = pick([0, 30, 300, 1500]);
     const slow = pick([1, 1, 4]);
-    const flow = pick(["address", "click", "back"]);
+    const flow = pick(["address", "address", "again", "again", "click", "click", "back"]);
     const title = `${label} round ${round} ${flow} pieces<=${lateness.pieces} messages<=${lateness.messages} cpu/${slow}`;
     const by = (totals.by[`messages<=${lateness.messages}`] ??= [0, 0]);
     by[0] += 1;
@@ -500,7 +530,7 @@ async function tab(browser: Browser, port: number, target: number, production: b
     };
     try {
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: slow });
-      if (flow === "address") await page.goto(`${base}/workspace/listings/${ID}`, { timeout: 60_000 });
+      if (flow === "address" || flow === "again") await page.goto(`${base}/workspace/listings/${ID}`, { timeout: 60_000 });
       else {
         await page.goto(`${base}/workspace/listings`, { timeout: 60_000 });
         if (!(await drawnWithin(page, CODE, 13_000))) {
@@ -515,6 +545,12 @@ async function tab(browser: Browser, port: number, target: number, production: b
         await page.goBack({ timeout: 30_000 });
         await sleep(Math.random() * 600);
         await page.goForward({ timeout: 30_000 });
+      }
+      if (flow === "again") {
+        // The same address again while the page before still reads.
+        await page.getByRole("heading", { name: HEADING }).waitFor({ timeout: 13_000 }).catch(() => undefined);
+        await sleep(Math.random() * 500);
+        await page.goto(`${base}/workspace/listings/${ID}`, { timeout: 60_000 });
       }
       const drawn = await drawnWithin(page, HEADING, 13_000);
       // Then left alone for a while: a drawn page must stay drawn.
@@ -542,6 +578,7 @@ test("a build, late pieces @listing-build", async ({ browser }) => {
 
 test("next dev, late pieces and messages @production", async ({ browser }) => {
   let dev: ChildProcess | undefined;
+  const api = stubApi(8081);
   try {
     dev = spawn("node_modules/.bin/next", ["dev", "-p", "3100"], {
       detached: true,
@@ -556,5 +593,7 @@ test("next dev, late pieces and messages @production", async ({ browser }) => {
     await fuzz(browser, 3100, false, "dev");
   } finally {
     if (dev?.pid) process.kill(-dev.pid, "SIGTERM");
+    api.closeAllConnections();
+    api.close();
   }
 });
