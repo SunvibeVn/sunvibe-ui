@@ -61,6 +61,8 @@ export type IntakeUiErrorKind =
   | "check-incomplete"
   | "check-unanswered"
   | "evidence-limit"
+  | "answer-required"
+  | "other-case"
   | "retry";
 
 export type IntakeUiError = {
@@ -69,6 +71,8 @@ export type IntakeUiError = {
   gateReasons?: GateReason[];
   /** `validation`, `contact-not-accepted` and `check-incomplete`: the refused fields; their messages are never shown. */
   fields?: string[];
+  /** `other-case` only: the decided case that stands in the way. */
+  caseId?: string;
   /** Shown in small text under every message when present (ADR-010). */
   correlationId?: string;
 };
@@ -98,6 +102,8 @@ const BY_CODE: Readonly<Record<string, IntakeUiErrorKind>> = {
   LANDLORD_PHONE_DIFFERS: "phone-differs",
   LANDLORD_RECHECK_PENDING: "recheck-pending",
   LANDLORD_EVIDENCE_LIMIT: "evidence-limit",
+  // Without the field it names: the case is read again, so that the question shows.
+  OWNER_ANSWER_REQUIRED: "answer-required",
 };
 
 /** Codes whose refusal belongs to the fields the answer names; without one, the second kind says what stands in the way. */
@@ -117,6 +123,7 @@ const GATE_REASONS: ReadonlySet<string> = new Set<GateReason>([
 ]);
 
 const GATE_FIELD = "gate.";
+const CASE_FIELD = "case.";
 
 const withCorrelation = (value: IntakeUiError, correlationId: string | undefined): IntakeUiError =>
   correlationId === undefined ? value : { ...value, correlationId };
@@ -145,6 +152,10 @@ export function toIntakeUiError(result: ApiResult<unknown>): IntakeUiError | nul
       .map(({ field }) => field.slice(GATE_FIELD.length))
       .filter((reason): reason is GateReason => GATE_REASONS.has(reason));
     return withCorrelation({ kind: "gate", gateReasons }, correlationId);
+  }
+  if (code === "INTAKE_STATE") {
+    const caseId = fieldErrors.find(({ field }) => field.startsWith(CASE_FIELD))?.field.slice(CASE_FIELD.length);
+    if (caseId) return withCorrelation({ kind: "other-case", caseId }, correlationId);
   }
   if (code !== undefined && Object.hasOwn(BY_CODE, code)) return withCorrelation({ kind: BY_CODE[code] }, correlationId);
   const fields = [...new Set(fieldErrors.map(({ field }) => field))];

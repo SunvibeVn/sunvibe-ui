@@ -7,7 +7,8 @@ import type { IntakeKey } from "./labels";
 // One staff command of the intake page, with its calls injected. Every step of the page and every manager panel goes
 // through here, so a refusal means the same everywhere.
 
-export type IntakeMessage = { key: IntakeKey; correlationId?: string };
+/** `caseId`: another case that the message sends its reader to. */
+export type IntakeMessage = { key: IntakeKey; correlationId?: string; caseId?: string };
 
 export type CommandFailure =
   /** The session screens answer. */
@@ -37,10 +38,11 @@ const KEEPS_THE_PAGE: ReadonlySet<IntakeUiErrorKind> = new Set([
   "evidence-limit",
 ]);
 
-const messageOf = (error: IntakeUiError): IntakeMessage => {
-  const key = `errors.${error.kind}` as IntakeKey;
-  return error.correlationId === undefined ? { key } : { key, correlationId: error.correlationId };
-};
+const messageOf = ({ kind, correlationId, caseId }: IntakeUiError): IntakeMessage => ({
+  key: `errors.${kind}` as IntakeKey,
+  ...(correlationId === undefined ? {} : { correlationId }),
+  ...(caseId === undefined ? {} : { caseId }),
+});
 
 /**
  * What the page does with a failed command. A conflict, a refusal of the assignee, a 5xx and a lost answer read the block

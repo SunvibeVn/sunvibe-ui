@@ -1868,6 +1868,9 @@
       "check-incomplete": "This is not enough for an acceptance yet. Check the marked parts.",
       "check-unanswered": "Nothing is known about the lead's phone right now, so no check can be saved. Try again later.",
       "evidence-limit": "Too much evidence was recorded in a short time. Please wait and try again.",
+      "answer-required": "This ruling needs an answer about the two owners. The case has been read again: answer below.",
+      "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
+      "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
     },

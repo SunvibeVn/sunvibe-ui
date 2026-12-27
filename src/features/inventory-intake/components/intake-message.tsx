@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { Alert } from "@/components/ui/alert";
 
 import type { IntakeMessage as Message } from "../lib/intake-command";
+import { caseRoute } from "../lib/intake-routes";
 import type { IntakeKey } from "../lib/labels";
 
 type IntakeMessageProps = {
@@ -27,6 +29,13 @@ export function IntakeMessage({ value, tone = "error", textKey = value.key }: In
     <div ref={ref} tabIndex={-1} className="focus:outline-none">
       <Alert tone={tone}>
         <p>{t(textKey)}</p>
+        {value.caseId !== undefined && (
+          <p className="mt-1">
+            <Link href={caseRoute(value.caseId)} prefetch={false} className="font-semibold text-link underline underline-offset-2 hover:decoration-2">
+              {t("errors.openCase")}
+            </Link>
+          </p>
+        )}
         {value.correlationId !== undefined && (
           <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: value.correlationId })}</p>
         )}
