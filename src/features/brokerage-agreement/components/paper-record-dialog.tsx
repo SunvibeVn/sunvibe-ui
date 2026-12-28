@@ -9,6 +9,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type PaperRecordOutcome, submitPaperRecord } from "../lib/paper-record-flow";
 import {
@@ -33,6 +35,7 @@ import { getAgreement, listAgreements } from "../services/agreement-api";
 import type { PaperDocumentType } from "../types";
 
 import { FeePolicyPanel } from "./fee-policy-panel";
+import { UnsureNotice } from "./unsure-notice";
 import { VersionTermsPanel } from "./version-terms-panel";
 
 type PaperRecordDialogProps = {
@@ -44,6 +47,8 @@ type PaperRecordDialogProps = {
   onRecorded: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** A version picked from the candidates: being read, read and shown in full, not readable here, or another Sale's. */
@@ -67,12 +72,13 @@ type Press = {
   labels: string[];
   statementVersion: string;
   onRecorded: () => void;
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last record left on screen: the browser's checks, or the server's answer with the labels of what was sent. */
 type RecordState = {
   errors: Partial<Record<PaperDocumentField, EligibilityKey>>;
-  outcome: PaperRecordOutcome | null;
+  outcome: PaperRecordOutcome | UnsureOutcome | null;
   labels: string[];
   round: number;
 };
@@ -115,7 +121,7 @@ const itemOf = (part: PaperRecordPart): PaperRecordItem => ({
  * The browser checks each value's presence and bound; every refusal is shown by its code, never the server's text
  * (UF-8). The typed values are private (BR-17): they live in this form and its one request.
  */
-export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: PaperRecordDialogProps) {
+export function PaperRecordDialog({ part, onClose, onRecorded, onReload, onUnknown }: PaperRecordDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const baseId = useId();
   const idOf = (name: string) => `${baseId}-${name}`;
@@ -147,7 +153,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
       if (Object.keys(errors).length > 0) return { errors, outcome: null, labels, round };
       const body = paperRecordBody(press.values, press.items, press.statementVersion);
       if (body === null) return { errors: {}, outcome: null, labels, round };
-      const outcome = await submitPaperRecord(body);
+      const outcome = await rereadAfter(await submitPaperRecord(body), press.onUnknown);
       if (outcome.kind === "recorded") press.onRecorded();
       return { errors: {}, outcome, labels, round };
     } catch {
@@ -160,6 +166,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
   const { errors, outcome } = state;
   const done = outcome?.kind === "recorded";
   const busy = pending || done;
+  const unsure = useUnsureAnswer(outcome, onUnknown);
 
   const labelOf = (versionNo: number, unitCode: string | null) =>
     unitCode === null
@@ -180,7 +187,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
   // A press sends the values of the render on screen: `dispatch` runs the action React stored in a passive effect, which
   // a press right after a render would find old, while the form's `action` is the committed render's.
   const submit = () => {
-    if (sending.current || done || !ready) return;
+    if (sending.current || done || !ready || unsure.held) return;
     sending.current = true;
     dispatch({
       values,
@@ -188,6 +195,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
       labels: parts.map((shown) => labelOf(shown.versionNo, shown.unitCode)),
       statementVersion: part.statement.version,
       onRecorded,
+      onUnknown,
     });
   };
 
@@ -269,7 +277,10 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
   };
   const sentLabel = (index: number) => state.labels[index] ?? labelOf(part.versionNo, part.unitCode);
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
 
   let message: ReactNode = null;
@@ -378,6 +389,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
             {message}
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <fieldset className="min-w-0 space-y-3">
           <legend className="text-sm font-semibold text-slate-900">{t("paperRecord.document")}</legend>
           <fieldset ref={typeRef} className="space-y-2" aria-describedby={typeError === undefined ? undefined : typeErrorId}>
@@ -409,6 +421,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
                 name="number"
                 type="text"
                 autoComplete="off"
+                spellCheck={false}
                 value={values.number}
                 invalid={numberError !== undefined}
                 aria-describedby={describedBy(idOf("number"), numberError)}
@@ -437,6 +450,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
                     name={field}
                     type="text"
                     autoComplete="off"
+                    spellCheck={false}
                     value={values[field]}
                     invalid={error !== undefined}
                     aria-describedby={describedBy(id, error)}
@@ -528,7 +542,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload }: Paper
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("paperRecord.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy || !ready}>
+          <SubmitButton fullWidth={false} disabled={busy || !ready || unsure.held}>
             {t("paperRecord.submit")}
           </SubmitButton>
         </div>

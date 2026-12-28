@@ -9,10 +9,14 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type ActivationRefusalOutcome, refuseActivation } from "../lib/activation-refusal-flow";
 import type { EligibilityKey } from "../lib/reason-text";
 import type { ActivationRefusalType } from "../types";
+
+import { UnsureNotice } from "./unsure-notice";
 
 type ActivationRefusalDialogProps = {
   agreementId: string;
@@ -28,10 +32,12 @@ type ActivationRefusalDialogProps = {
   onChanged: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last refusal left on screen. */
-type RefusalState = { outcome: ActivationRefusalOutcome | null; round: number };
+type RefusalState = { outcome: ActivationRefusalOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: RefusalState = { outcome: null, round: 0 };
 
@@ -66,6 +72,7 @@ export function ActivationRefusalDialog({
   onRefused,
   onChanged,
   onReload,
+  onUnknown,
 }: ActivationRefusalDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const noteId = useId();
@@ -83,7 +90,7 @@ export function ActivationRefusalDialog({
     const round = prev.round + 1;
     try {
       if (reasonType === null) return { outcome: null, round };
-      const outcome = await refuseActivation(agreementId, { versionNo, reasonType, noteText: note, dataVersion });
+      const outcome = await rereadAfter(await refuseActivation(agreementId, { versionNo, reasonType, noteText: note, dataVersion }), onUnknown);
       if (outcome.kind === "recorded") onRefused();
       if (outcome.kind === "refused" && outcome.reason === "reload") onChanged();
       return { outcome, round };
@@ -94,8 +101,10 @@ export function ActivationRefusalDialog({
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "recorded" || reasonType === null) return;
+    if (sending.current || state.outcome?.kind === "recorded" || reasonType === null || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -111,7 +120,10 @@ export function ActivationRefusalDialog({
   const { outcome } = state;
   const busy = pending || outcome?.kind === "recorded";
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   let noteError: string | undefined;
   if (outcome?.kind === "refused" && outcome.reason === "badNote") noteError = t("activation.refusal.errors.badNote");
@@ -158,6 +170,7 @@ export function ActivationRefusalDialog({
             {message}
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <fieldset aria-labelledby={legendId} className="space-y-2">
           <legend id={legendId} className="text-sm font-medium text-slate-700">
             {t("activation.refusal.reason")}
@@ -192,7 +205,7 @@ export function ActivationRefusalDialog({
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("activation.refusal.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy || reasonType === null}>
+          <SubmitButton fullWidth={false} disabled={busy || reasonType === null || unsure.held}>
             {t("activation.refusal.submit")}
           </SubmitButton>
         </div>

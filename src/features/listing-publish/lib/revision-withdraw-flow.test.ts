@@ -34,11 +34,12 @@ describe("runRevisionWithdraw (listing-publish US-2 AC-5, spec section 6)", () =
     expect(d.reread).toHaveBeenCalledTimes(1);
   });
 
-  it("runRevisionWithdraw_serverError_failed: a 500 reads 'Something went wrong'; the panel reads again", async () => {
+  it("runRevisionWithdraw_serverError_unknown: after a 500 nobody knows; the panel reads again, told so (SV-523)", async () => {
     const d = deps({ ok: false, kind: "http", status: 500, code: "INTERNAL_ERROR", fieldErrors: [] });
 
-    expect(await runRevisionWithdraw(LISTING_ID, 1, 9, d)).toEqual({ kind: "refused", answer: "failed", problems: [] });
+    expect(await runRevisionWithdraw(LISTING_ID, 1, 9, d)).toEqual({ kind: "refused", answer: "unknown", problems: [] });
     expect(d.withdraw).toHaveBeenCalledTimes(1);
     expect(d.reread).toHaveBeenCalledTimes(1);
+    expect(d.reread).toHaveBeenCalledWith({ kind: "refused", answer: "unknown", problems: [] });
   });
 });

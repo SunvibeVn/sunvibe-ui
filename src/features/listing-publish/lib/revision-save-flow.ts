@@ -7,7 +7,8 @@ import { commandOutcome, type RevisionCommandOutcome } from "./revision-model";
 
 export type RevisionSaveFlowDeps = {
   save(listingId: string, revisionNo: number, body: ListingRevisionContentBody): Promise<ApiResult<ListingRevisionChange>>;
-  reread(): void;
+  /** With the outcome: after one nobody knows the panel keeps what is typed (SV-523). */
+  reread(outcome: RevisionCommandOutcome): void;
 };
 
 /**
@@ -23,6 +24,6 @@ export async function runRevisionSave(
   deps: RevisionSaveFlowDeps,
 ): Promise<RevisionCommandOutcome> {
   const outcome = commandOutcome(await deps.save(listingId, revisionNo, contentBody(values, dataVersion)), "save");
-  if (outcome.kind !== "silent") deps.reread();
+  if (outcome.kind !== "silent") deps.reread(outcome);
   return outcome;
 }

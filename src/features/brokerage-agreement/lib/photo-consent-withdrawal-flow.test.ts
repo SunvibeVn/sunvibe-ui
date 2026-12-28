@@ -61,12 +61,12 @@ describe("sendPhotoConsentWithdrawal (brokerage-agreement E05-S9b, S9b-D13, S9b-
   });
 
   it("photoConsentWithdrawalFlow_noAnswerThrowOrOther5xx_unknown: with no answer, a call that throws or any other server error nobody can tell whether the record was stored", async () => {
-    expect(await run({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown" });
-    expect(await run(new Error("The owner called the office line."))).toStrictEqual({ kind: "unknown" });
-    expect(await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toStrictEqual({ kind: "unknown", correlationId: "c-9" });
-    expect(await run(http(504))).toStrictEqual({ kind: "unknown" });
-    expect(await run(http(503, "SERVICE_UNAVAILABLE"))).toStrictEqual({ kind: "unknown" });
-    expect(await run(http(503))).toStrictEqual({ kind: "unknown" });
+    expect(await run({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
+    expect(await run(new Error("The owner called the office line."))).toStrictEqual({ kind: "unknown", read: false });
+    expect(await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toStrictEqual({ kind: "unknown", read: false, correlationId: "c-9" });
+    expect(await run(http(504))).toStrictEqual({ kind: "unknown", read: false });
+    expect(await run(http(503, "SERVICE_UNAVAILABLE"))).toStrictEqual({ kind: "unknown", read: false });
+    expect(await run(http(503))).toStrictEqual({ kind: "unknown", read: false });
   });
 
   it("photoConsentWithdrawalFlow_refusedWithoutOwnText_failed: a 400 without entries, a 413 and a call the session could not authorize were refused, so nothing is unknown", async () => {

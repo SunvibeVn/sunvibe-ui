@@ -46,9 +46,10 @@ describe("photo texts (listing-publish E06-S11, spec section 6, E06S11-D17, E06S
       [http(409, "CONCURRENT_MODIFICATION"), "Someone changed this listing. It has been reloaded."],
       [http(409, "REVISION_NOT_DRAFT"), "This revision is no longer a draft."],
       [http(409, "MEDIA_UPLOAD_IN_PROGRESS"), "Something went wrong. Try again."],
-      [http(429, "RATE_LIMITED", ["records"]), "Something went wrong. Try again."],
-      [http(503, "MEDIA_SERVER_BUSY"), "Something went wrong. Try again."],
-      [{ ok: false, kind: "network" }, "Something went wrong. Try again."],
+      [http(429, "RATE_LIMITED", ["records"]), "The server could not take this request just now. Wait a moment, then try again."],
+      [http(503, "MEDIA_SERVER_BUSY"), "The server could not take this request just now. Wait a moment, then try again."],
+      [http(500, "INTERNAL_ERROR"), "We could not tell whether the change was saved. Check the page before you try again."],
+      [{ ok: false, kind: "network" }, "We could not tell whether the change was saved. Check the page before you try again."],
     ];
     expect(refusals.map(([answer]) => sentences(answer))).toEqual(refusals.map(([, sentence]) => [sentence]));
     // The session screens answer a session that ended or cannot be reached.

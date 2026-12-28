@@ -57,8 +57,10 @@ describe("suspend (brokerage-agreement E05-S8, S8-D6, S8-D12, E05S8-P13)", () =>
     expect((await run(http(404, "NOT_FOUND"))).outcome).toEqual({ kind: "notFound" });
 
     expect((await run(http(400, "MALFORMED_REQUEST", { correlationId: "c-4" }))).outcome).toEqual({ kind: "failed", correlationId: "c-4" });
-    expect((await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).outcome).toEqual({ kind: "failed", correlationId: "c-9" });
-    expect((await run(http(500, "INTERNAL_ERROR"))).outcome).toStrictEqual({ kind: "failed" });
-    expect((await run({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "failed" });
+    expect((await run({ ok: false, kind: "signed-out" })).outcome).toStrictEqual({ kind: "failed" });
+    // Nobody knows whether it was stored (SV-523).
+    expect((await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).outcome).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
+    expect((await run(http(500, "INTERNAL_ERROR"))).outcome).toStrictEqual({ kind: "unknown", read: false });
+    expect((await run({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "unknown", read: false });
   });
 });

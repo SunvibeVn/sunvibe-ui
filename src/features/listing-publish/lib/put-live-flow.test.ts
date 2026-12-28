@@ -94,14 +94,19 @@ describe("put-live flow (listing-publish E06-S6, spec sections 4.1 and 6, E06S6-
       [http(404, "NOT_FOUND"), "This listing does not exist, or you cannot open it."],
       [http(400, "VALIDATION_FAILED", ["dataVersion"]), "Something went wrong. Try again."],
       [http(409, "SOMETHING_NEW", ["reasons.FRESHNESS"]), "Something went wrong. Try again."],
-      [http(500, "INTERNAL_ERROR"), "Something went wrong. Try again."],
-      [{ ok: false, kind: "network" }, "Something went wrong. Try again."],
     ];
     for (const [result, sentence] of rows) {
       const { outcome } = await outcomeOf(result);
       if (outcome.kind !== "sentence") throw new Error(`expected sentence, got ${outcome.kind}`);
       expect(t(outcome.sentence)).toBe(sentence);
       expect(outcome.reread).toBe(false);
+    }
+  });
+
+  it("putLiveFlow_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingRevisionChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
     }
   });
 

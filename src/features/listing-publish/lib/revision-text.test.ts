@@ -113,12 +113,13 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
         answer: "notSubmittable",
         sentence: "This revision cannot be submitted yet:",
       },
-      { result: refused(500, "INTERNAL_ERROR"), command: "other", answer: "failed", sentence: "Something went wrong. Try again." },
-      { result: { ok: false, kind: "network" }, command: "save", answer: "failed", sentence: "Something went wrong. Try again." },
+      { result: refused(500, "INTERNAL_ERROR"), command: "other", answer: "unknown", sentence: "We could not tell whether the change was saved. Check the page before you try again." },
+      { result: { ok: false, kind: "network" }, command: "save", answer: "unknown", sentence: "We could not tell whether the change was saved. Check the page before you try again." },
       { result: refused(409, "LISTING_EXISTS"), command: "other", answer: "failed", sentence: "Something went wrong. Try again." },
       { result: refused(409, null), command: "other", answer: "failed", sentence: "Something went wrong. Try again." },
       { result: refused(422, "VALIDATION_FAILED"), command: "other", answer: "failed", sentence: "Something went wrong. Try again." },
-      { result: refused(429, "RATE_LIMITED"), command: "other", answer: "failed", sentence: "Something went wrong. Try again." },
+      { result: refused(429, "RATE_LIMITED"), command: "other", answer: "busy", sentence: "The server could not take this request just now. Wait a moment, then try again." },
+      { result: refused(503, "CHANGE_IN_PROGRESS"), command: "save", answer: "busy", sentence: "The server could not take this request just now. Wait a moment, then try again." },
     ];
 
     for (const { result, command, answer, sentence } of rows) {
@@ -333,7 +334,7 @@ describe("revision texts (listing-publish E06-S2, spec section 6)", () => {
       ...["IN_EFFECT", "PENDING_START", ...unknown].map(sourceKey),
     ];
     expect(keys.filter((key) => typeof textAt(key) !== "string")).toEqual([]);
-    expect(REVISION_ANSWERS).toHaveLength(13);
+    expect(REVISION_ANSWERS).toHaveLength(15);
 
     expect(FEATURE_NAMES.map((name) => t(featureLabelKey(name)))).toEqual([
       "Furniture",

@@ -88,6 +88,7 @@ export function FeePolicySection({ values, onChange, errors, rejected }: FeePoli
           type="text"
           inputMode="numeric"
           autoComplete="off"
+          spellCheck={false}
           value={value}
           readOnly={readOnly}
           className={readOnly ? "bg-slate-50 text-slate-500" : ""}
@@ -185,6 +186,7 @@ export function FeePolicySection({ values, onChange, errors, rejected }: FeePoli
               id={reasonId}
               type="text"
               autoComplete="off"
+              spellCheck={false}
               value={formula.freeReason}
               invalid={reasonError !== undefined}
               aria-describedby={describedBy(reasonId, reasonError)}

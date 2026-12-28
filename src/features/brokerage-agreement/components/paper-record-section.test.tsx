@@ -55,7 +55,7 @@ const DETAIL: BrokerageAgreementDetail = {
 };
 
 function renderSection(part: PaperRecordPart | null, viewerIsAssignedSale: boolean) {
-  const props = { onRecorded: vi.fn(), onReload: vi.fn() };
+  const props = { onRecorded: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <PaperRecordSection part={part} viewerIsAssignedSale={viewerIsAssignedSale} {...props} />

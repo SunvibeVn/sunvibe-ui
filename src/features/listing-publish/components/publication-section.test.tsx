@@ -355,7 +355,7 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
       [http(409, "REVISION_NOT_APPROVED"), p.answers.notApproved, 1],
       [http(409, "LISTING_ARCHIVED"), p.answers.archived, 0],
       [http(403, "FORBIDDEN"), p.answers.forbidden, 0],
-      [http(500, "INTERNAL_ERROR"), d.answers.failed, 0],
+      [http(409, "SOMETHING_NEW"), d.answers.failed, 0],
     ];
     for (const [result, sentence, rereads] of rows) {
       vi.mocked(putListingRevisionLive).mockResolvedValueOnce(result);

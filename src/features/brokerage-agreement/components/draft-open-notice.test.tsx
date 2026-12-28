@@ -28,7 +28,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderNotice() {
-  const props = { onOpened: vi.fn(), onNotAllowed: vi.fn(), onReload: vi.fn() };
+  const props = { onOpened: vi.fn(), onNotAllowed: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <DraftOpenNotice agreementId={AGREEMENT_ID} dataVersion={4} {...props} />
@@ -90,7 +90,7 @@ describe("DraftOpenNotice (brokerage-agreement E05-S5, S5-D10, UF-1)", () => {
     for (const [answer, text] of [
       [http(403, "AGREEMENT_NOT_ASSIGNEE"), n.errors.notAssignee],
       [http(404, "NOT_FOUND"), n.errors.notFound],
-      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${n.errors.failed}Support code: c-9`],
+      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${en.BrokerageAgreement.unsure.unknown}Support code: c-9`],
     ] as const) {
       await openOnce(answer);
       expect(alertText()).toBe(text);

@@ -61,8 +61,9 @@ describe("review decision flow (listing-publish E06-S4, spec section 6, E06S4-D5
       [http(409, "REVISION_NOT_PENDING"), "reread", ["This revision was decided or withdrawn meanwhile; it can no longer be decided."]],
       [http(409, "LISTING_ARCHIVED"), "reread", ["The listing is archived; nothing can be decided on it."]],
       [http(409, "SOMETHING_NEW"), "reread", ["Something went wrong. Try again."]],
-      [http(500, "INTERNAL_ERROR"), "refused", ["Something went wrong. Try again."]],
-      [{ ok: false, kind: "network" }, "refused", ["Something went wrong. Try again."]],
+      [http(503, "CHANGE_IN_PROGRESS"), "refused", ["The server could not take this request just now. Wait a moment, then try again."]],
+      [http(500, "INTERNAL_ERROR"), "reread", ["We could not tell whether the change was saved. Check the page before you try again."]],
+      [{ ok: false, kind: "network" }, "reread", ["We could not tell whether the change was saved. Check the page before you try again."]],
     ];
     for (const [result, kind, sentences] of rows) {
       const { outcome } = await outcomeOf(result);

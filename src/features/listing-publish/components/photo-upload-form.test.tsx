@@ -42,6 +42,7 @@ const PHOTO_ID = "01JP000000000000000000000P";
 const CALLER: ListingPhotographer = { userId: "01JS000000000000000000000S", displayName: "Nguyễn Văn A" };
 const OTHER: ListingPhotographer = { userId: "01JS000000000000000000000T", displayName: "Trần Thị B" };
 const FAILED = en.ListingPublish.revision.answers.failed;
+const { busy: BUSY, unknown: UNKNOWN } = en.ListingPublish.unsure;
 const TODAY = captureWindow().latest;
 
 const fileNamed = (name: string) => new File([new Uint8Array([1, 2, 3, 4])], name, { type: "image/jpeg" });
@@ -269,7 +270,7 @@ describe("PhotoUploadForm (listing-publish E06-S11, spec section 6, S11-AC-14, E
       [refused(409, "PHOTO_LIMIT_REACHED"), [p.refusals.PHOTO_LIMIT_REACHED]],
       [refused(409, "MEDIA_UPLOAD_DISABLED"), [p.refusals.MEDIA_UPLOAD_DISABLED]],
       [refused(422, "PHOTO_DETAILS_REFUSED", ["capturedOn.TOO_EARLY", "caption.LINK"]), [p.refusals.capturedOn.TOO_EARLY, p.refusals.caption.LINK]],
-      [refused(429, "RATE_LIMITED", ["records"]), [FAILED]],
+      [refused(429, "RATE_LIMITED", ["records"]), [BUSY]],
     ];
     const { onReceived, onEnded } = await renderForm();
     complete();
@@ -384,7 +385,7 @@ describe("PhotoUploadForm (listing-publish E06-S11, spec section 6, S11-AC-14, E
     type(p.form.caption, "Phòng khách");
     send();
     await settle();
-    expect(screen.getByRole("alert").textContent).toBe(FAILED);
+    expect(screen.getByRole("alert").textContent).toBe(UNKNOWN);
     expect([onEnded.mock.calls.length, onReceived.mock.calls.length]).toEqual([1, 0]);
     expect([field(p.form.caption).value, select(p.form.photographer).value, statement(p.form.unitUnoccupied).checked]).toEqual([
       "Phòng khách",

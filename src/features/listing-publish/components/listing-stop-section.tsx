@@ -5,15 +5,20 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import type { StopOutcome } from "../lib/pause-flow";
 import { runResumption } from "../lib/resumption-flow";
 import type { ListingKey } from "../lib/revision-text";
-import { type StopModel, stopModel } from "../lib/stop-model";
+import { dialogStands, type StopModel, stopModel } from "../lib/stop-model";
+import { pageRead } from "../lib/unsure-state";
 import { getListingStops, resumeListing } from "../services/stop-api";
 
 import { ReinstatementDialog } from "./reinstatement-dialog";
 import { StopReasonDialog } from "./stop-reason-dialog";
+import { UnsureNotice } from "./unsure-notice";
+import { useAwaitedRead } from "./use-awaited-read";
 
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
 const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
@@ -54,8 +59,9 @@ function StopRecord({ sentence, note }: { sentence: string; note: string }) {
  * "Urgently unpublish", and "Reinstate" or the reasons the viewer may not. It reads on mount, on "Try again" and on each
  * re-read of the page (`refresh`), keeping what it shows until the answer, and holds its commands meanwhile, since the
  * read's data version is the one they send. After a 200 it says so and the page reads again (header, "Publication" and
- * this section). No text is a bare state label: E2E tests find the header's state by its exact text. The hints are hints:
- * the server decides every command.
+ * this section). After an outcome nobody knows the page reads again before a command may be sent again, and a dialog whose
+ * command is no longer offered then goes with a sentence (SV-523). No text is a bare state label: E2E tests find the
+ * header's state by its exact text. The hints are hints: the server decides every command.
  */
 export function ListingStopSection({
   listingId,
@@ -80,6 +86,14 @@ export function ListingStopSection({
   /** "Resume this listing? …" is asked. */
   const [confirming, setConfirming] = useState(false);
   const [resuming, setResuming] = useState(false);
+  /**
+   * The last resume ended with a busy server or with an outcome nobody knows, or a dialog whose outcome nobody knows was
+   * closed while the page could not be read: the section says it and holds its commands until "Reload" has read.
+   */
+  const [unsureOutcome, setUnsureOutcome] = useState<UnsureOutcome | null>(null);
+  /** The dialog whose command ended so, until the page was read. */
+  const unsureDialog = useRef<{ command: "pause" | "takedown" | "reinstate"; sentOn: StopModel } | null>(null);
+  const reads = useAwaitedRead();
   /** Set while the resume runs: a second press meanwhile sends nothing. */
   const sending = useRef(false);
   /** Set when this section asked for the next read, whose answer then keeps the command's answer on screen. */
@@ -88,6 +102,11 @@ export function ListingStopSection({
   const keepAnswer = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
+  const askListing = () => {
+    asked.current = true;
+    onListingChanged();
+  };
+  const unsure = useUnsureAnswer(unsureOutcome, () => reads.ask(askListing));
 
   // A layout effect, in the commit that draws the re-read: a later one could run after a command's answer arrived and
   // take `asked` for this re-read, and the section's own re-read would then drop that answer.
@@ -96,6 +115,7 @@ export function ListingStopSection({
     keepAnswer.current = asked.current;
     asked.current = false;
     const read = `${refresh}:${attempt}`;
+    const heard = reads.begin();
     void getListingStops(listingId).then((result) => {
       if (dropped) return;
       const next = stopModel(result);
@@ -105,35 +125,45 @@ export function ListingStopSection({
           ? { model: current.model, read }
           : { model: next, read },
       );
-      if (!keepAnswer.current) setAnswer(null);
+      const unread = next.kind === "error";
+      if (!keepAnswer.current) {
+        setAnswer(null);
+        if (!unread) setUnsureOutcome(null);
+      } else if (!unread) setUnsureOutcome(pageRead);
       if (next.kind === "none" || next.kind === "archived") {
         setDialog(null);
         setConfirming(false);
       }
+      if (!unread && unsureDialog.current !== null) {
+        if (!dialogStands(unsureDialog.current.sentOn, next, unsureDialog.current.command)) {
+          setDialog(null);
+          keepAnswer.current = true;
+          setAnswer({ kind: "refused", sentenceKey: "unsure.unknown" });
+        }
+        unsureDialog.current = null;
+      }
+      heard(!unread);
     });
     return () => {
       dropped = true;
     };
-  }, [listingId, refresh, attempt]);
+  }, [listingId, refresh, attempt, reads]);
 
   // An answer takes the focus, so a screen reader hears it: after the dialog's own clean-up gives it back to its opener.
   useEffect(() => {
-    if (answer !== null) answerRef.current?.focus();
-  }, [answer]);
+    if (answer !== null || unsureOutcome !== null) answerRef.current?.focus();
+  }, [answer, unsureOutcome]);
 
   const model: StopModel = shown?.model ?? { kind: "loading" };
   if (model.kind === "none") return null;
 
   const rereading = shown === null || shown.read !== requested;
-  const held = rereading || resuming;
+  const held = rereading || resuming || unsure.held;
 
-  const askListing = () => {
-    asked.current = true;
-    onListingChanged();
-  };
   /** Says a command's answer: a re-read drawn before it does not take it away. */
   const say = (next: Answer) => {
     keepAnswer.current = true;
+    setUnsureOutcome(null);
     setAnswer(next);
   };
   const retry = () => {
@@ -171,16 +201,33 @@ export function ListingStopSection({
         break;
     }
   };
-  const resume = (dataVersion: number) => {
+  const rereadForDialog = (command: "pause" | "takedown" | "reinstate") => {
+    unsureDialog.current ??= { command, sentOn: model };
+    return reads.ask(askListing);
+  };
+  const closeDialog = () => {
+    setDialog(null);
+    if (unsureDialog.current === null) return;
+    unsureDialog.current = null;
+    setAnswer(null);
+    setUnsureOutcome({ kind: "unknown", read: false });
+  };
+  const resume = async (dataVersion: number) => {
     if (sending.current) return;
     sending.current = true;
     setResuming(true);
     setAnswer(null);
-    void runResumption({ resume: resumeListing }, { listingId, dataVersion }).then((outcome) => {
-      sending.current = false;
-      setResuming(false);
+    setUnsureOutcome(null);
+    const outcome = await rereadAfter(await runResumption({ resume: resumeListing }, { listingId, dataVersion }), () => reads.ask(askListing));
+    sending.current = false;
+    setResuming(false);
+    if (outcome.kind === "busy" || outcome.kind === "unknown") {
+      setConfirming(false);
+      keepAnswer.current = true;
+      setUnsureOutcome(outcome);
+    } else {
       answered("resume", outcome);
-    });
+    }
   };
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
@@ -206,7 +253,20 @@ export function ListingStopSection({
       );
       break;
     case "archived":
-      body = <p className="text-sm text-slate-700">{t("stops.archived")}</p>;
+      body = (
+        <div className="space-y-4 text-sm text-slate-700">
+          {answer?.kind === "refused" && answer.sentenceKey === "unsure.unknown" ? (
+            <div ref={answerRef} tabIndex={-1} className="focus:outline-none">
+              <Alert tone="error">
+                <p>{t(answer.sentenceKey)}</p>
+              </Alert>
+            </div>
+          ) : (
+            <UnsureNotice ref={answerRef} answer={unsure} />
+          )}
+          <p>{t("stops.archived")}</p>
+        </div>
+      );
       break;
     case "ready": {
       const { pause, takedown, dataVersion } = model;
@@ -232,6 +292,7 @@ export function ListingStopSection({
               {notice}
             </div>
           )}
+          {notice === null && <UnsureNotice ref={answerRef} answer={unsure} />}
           {model.sentenceKey !== null && <p>{t(model.sentenceKey)}</p>}
           {takedown !== null && (
             <StopRecord sentence={t("stops.takenDownSince", { time: time(takedown.takenDownAt), reason: t(takedown.reasonKey) })} note={takedown.note} />
@@ -252,7 +313,7 @@ export function ListingStopSection({
             <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p>{t("stops.resumeConfirm")}</p>
               <div className="flex flex-wrap gap-2">
-                <Button className="px-4 py-2" pending={resuming} disabled={held} onClick={() => resume(dataVersion)}>
+                <Button className="px-4 py-2" pending={resuming} disabled={held} onClick={() => void resume(dataVersion)}>
                   {t("stops.actions.resume")}
                 </Button>
                 <Button variant="secondary" className="px-4 py-2" disabled={resuming} onClick={() => setConfirming(false)}>
@@ -294,8 +355,9 @@ export function ListingStopSection({
               dataVersion={dataVersion}
               held={rereading}
               open
-              onClose={() => setDialog(null)}
+              onClose={closeDialog}
               onDone={(outcome) => answered(dialog, outcome)}
+              onUnknown={() => rereadForDialog(dialog)}
             />
           )}
           {dialog === "reinstate" && takedown !== null && (
@@ -309,8 +371,9 @@ export function ListingStopSection({
               approvedRevisionNo={model.approvedRevisionNo}
               held={rereading}
               open
-              onClose={() => setDialog(null)}
+              onClose={closeDialog}
               onDone={(outcome) => answered("reinstate", outcome)}
+              onUnknown={() => rereadForDialog("reinstate")}
             />
           )}
         </div>

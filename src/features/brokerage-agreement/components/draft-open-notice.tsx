@@ -6,9 +6,13 @@ import { type ReactNode, useActionState, useEffect, useRef } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type DraftOpenOutcome, openDraft } from "../lib/draft-open-flow";
 import type { EligibilityKey } from "../lib/reason-text";
+
+import { UnsureNotice } from "./unsure-notice";
 
 type DraftOpenNoticeProps = {
   agreementId: string;
@@ -20,10 +24,12 @@ type DraftOpenNoticeProps = {
   onNotAllowed: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last request left on screen. */
-type OpenState = { outcome: DraftOpenOutcome | null; round: number };
+type OpenState = { outcome: DraftOpenOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: OpenState = { outcome: null, round: 0 };
 
@@ -40,7 +46,14 @@ const REFUSAL_TEXT = {
  * click. A refusal stays here, read by its code as the send dialog reads its own (S4-D11); a pending version hands back
  * so the page reloads.
  */
-export function DraftOpenNotice({ agreementId, dataVersion, onOpened, onNotAllowed, onReload }: DraftOpenNoticeProps) {
+export function DraftOpenNotice({
+  agreementId,
+  dataVersion,
+  onOpened,
+  onNotAllowed,
+  onReload,
+  onUnknown,
+}: DraftOpenNoticeProps) {
   const t = useTranslations("BrokerageAgreement");
 
   /** Set when the button is pressed, cleared when its action ends: a click meanwhile is not even queued. */
@@ -50,7 +63,7 @@ export function DraftOpenNotice({ agreementId, dataVersion, onOpened, onNotAllow
   const [state, dispatch] = useActionState(async (prev: OpenState): Promise<OpenState> => {
     const round = prev.round + 1;
     try {
-      const outcome = await openDraft(agreementId, dataVersion);
+      const outcome = await rereadAfter(await openDraft(agreementId, dataVersion), onUnknown);
       if (outcome.kind === "opened") onOpened();
       if (outcome.kind === "refused" && outcome.reason === "notAllowed") onNotAllowed();
       return { outcome, round };
@@ -61,8 +74,10 @@ export function DraftOpenNotice({ agreementId, dataVersion, onOpened, onNotAllow
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "opened") return;
+    if (sending.current || state.outcome?.kind === "opened" || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -117,8 +132,9 @@ export function DraftOpenNotice({ agreementId, dataVersion, onOpened, onNotAllow
           {message}
         </div>
       )}
+      <UnsureNotice ref={messageRef} answer={unsure} />
       <p className="text-sm text-slate-800">{t("newDraft.notice")}</p>
-      <SubmitButton fullWidth={false} disabled={outcome?.kind === "opened"}>
+      <SubmitButton fullWidth={false} disabled={outcome?.kind === "opened" || unsure.held}>
         {t("newDraft.open")}
       </SubmitButton>
     </form>

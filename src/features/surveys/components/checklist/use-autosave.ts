@@ -86,6 +86,8 @@ function createSaver() {
   let judged = "";
   let run: Promise<NoAnswer | null> | null = null;
   let onceMore = false;
+  /** Who asked that nothing goes for its time alone: the submit dialog says what is not part of the record (AS-D11). */
+  const holds = new Set<object>();
   let shown = NOTHING_SHOWN;
   const listeners = new Set<() => void>();
 
@@ -293,6 +295,8 @@ function createSaver() {
       return lookAtKept(kept, commands);
     }
     signalAt = null;
+    // What is due stays due; the end of the hold looks again.
+    if (holds.size > 0) return;
     if (hadKept) {
       hadKept = false;
       for (const group of CHECKLIST_GROUP_PATHS) if (dueAt(timingOf(group)) !== null) atOnce.add(group);
@@ -526,6 +530,14 @@ function createSaver() {
       const reason = await leave();
       return reason === null ? { kind: "sent", view: page?.commands.view() ?? null } : { kind: "no-answer", reason };
     },
+
+    hold(): () => void {
+      const hold = {};
+      holds.add(hold);
+      return () => {
+        if (holds.delete(hold)) look();
+      };
+    },
   };
 }
 
@@ -550,5 +562,5 @@ export function useAutosave({ key, view, tab, commands }: AutosaveInput): Autosa
   useLayoutEffect(() => saver.onScreen(), [saver]);
   useEffect(() => saver.open(), [saver]);
 
-  return useMemo(() => ({ ...shown, leaving: saver.leaving, sendReady: saver.sendReady }), [shown, saver]);
+  return useMemo(() => ({ ...shown, leaving: saver.leaving, sendReady: saver.sendReady, hold: saver.hold }), [shown, saver]);
 }

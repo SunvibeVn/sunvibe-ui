@@ -56,6 +56,7 @@ function formElement(listingRereading: boolean, spies: Spies) {
         onDone={spies.onDone}
         onCancel={spies.onCancel}
         onListingChanged={spies.onListingChanged}
+        onUnknown={async () => true}
       />
     </NextIntlClientProvider>
   );
@@ -151,7 +152,7 @@ describe("FreshnessRecordForm (listing-publish US-6 AC-1, AC-6, spec section 6, 
       refused(404, "NOT_FOUND"),
       refused(409, "LISTING_ARCHIVED"),
       refused(409, "CONCURRENT_MODIFICATION"),
-      refused(500, "INTERNAL_ERROR"),
+      refused(409, "SOMETHING_NEW"),
       RECORDED,
     ];
     const sentences: (string | null)[] = [];

@@ -280,6 +280,7 @@ export function RevisionPhotosSection({
             initial={{ photoIds: model.tiles.map((tile) => tile.photoId), coverPhotoId: model.tiles.find((tile) => tile.cover)?.photoId ?? null }}
             onSaved={() => arranged([])}
             onListChanged={() => arranged(["photos.refusals.PHOTO_LIST_CHANGED"])}
+            onUnknown={readAgain}
             onCancel={() => cancelForm("arrange")}
           />
         )}

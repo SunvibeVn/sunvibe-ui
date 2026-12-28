@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { updateDraft } from "../services/agreement-api";
 import type { BrokerageAgreementDraftRequest } from "../types";
@@ -28,15 +29,20 @@ const GROUP_PREFIX = "reasonGroups.";
  * Saves the whole draft once and reads the answer by kind, status and `code`, never by message (spec section 4): 204 →
  * `saved`; 400 `VALIDATION_FAILED` → `invalid` with the fields; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the
  * group texts; 409 `AGREEMENT_NOT_DRAFT` → `notDraft`; 409 `CONCURRENT_MODIFICATION`, a stale data version or a lost
- * race alike → `stale`; 403 `AGREEMENT_NOT_ASSIGNEE` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; any other
- * answer (400 `MALFORMED_REQUEST`, 500, no answer, no session) → `failed` with its support code.
+ * race alike → `stale`; 403 `AGREEMENT_NOT_ASSIGNEE` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; a busy
+ * server or an unknown outcome as `runWrite` reads it; any other answer (400 `MALFORMED_REQUEST`, no session) → `failed`
+ * with its support code.
  */
 export async function saveDraft(
   agreementId: string,
   body: BrokerageAgreementDraftRequest,
   deps: DraftEditFlowDeps = DEFAULT_DEPS,
-): Promise<DraftEditOutcome> {
-  const result = await deps.updateDraft(agreementId, body);
+): Promise<DraftEditOutcome | UnsureOutcome> {
+  return runWrite(() => deps.updateDraft(agreementId, body), editOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function editOutcomeOf(result: ApiResult<undefined>): DraftEditOutcome {
   if (result.ok) return { kind: "saved" };
   if (result.kind !== "http") return { kind: "failed" };
 

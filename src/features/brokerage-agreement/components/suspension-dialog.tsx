@@ -9,6 +9,8 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import type { EligibilityKey } from "../lib/reason-text";
 import { type StopOutcome, suspend } from "../lib/suspension-flow";
@@ -22,6 +24,7 @@ import {
 import { SUSPENSION_REASONS, suspensionReasonChoiceText } from "../lib/stop-text";
 
 import { StopOutcomeNotice } from "./stop-outcome-notice";
+import { UnsureNotice } from "./unsure-notice";
 
 type SuspensionDialogProps = {
   agreementId: string;
@@ -33,10 +36,12 @@ type SuspensionDialogProps = {
   onChanged: (code: string) => void;
   /** "Reload" after a change made at the same time: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last attempt left on screen: the browser's checks, or the server's answer. */
-type SuspendState = { errors: Partial<Record<SuspensionField, EligibilityKey>>; outcome: StopOutcome | null; round: number };
+type SuspendState = { errors: Partial<Record<SuspensionField, EligibilityKey>>; outcome: StopOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: SuspendState = { errors: {}, outcome: null, round: 0 };
 
@@ -46,7 +51,7 @@ const INITIAL: SuspendState = { errors: {}, outcome: null, round: 0 };
  * sends it (E05S8-P5) before any request; it sends one request per click and no data version (S8-D8). The server
  * decides who may suspend and on which state: its refusal is read by code.
  */
-export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onReload }: SuspensionDialogProps) {
+export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onReload, onUnknown }: SuspensionDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const reasonId = useId();
   const noteId = useId();
@@ -62,7 +67,7 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
     try {
       const errors = suspensionErrors(values);
       if (values.reasonType === "" || Object.keys(errors).length > 0) return { errors, outcome: null, round };
-      const outcome = await suspend(agreementId, { reasonType: values.reasonType, noteText: values.note });
+      const outcome = await rereadAfter(await suspend(agreementId, { reasonType: values.reasonType, noteText: values.note }), onUnknown);
       if (outcome.kind === "done") onDone();
       if (outcome.kind === "changed") onChanged(outcome.code);
       return { errors: {}, outcome, round };
@@ -76,10 +81,11 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
   const { errors, outcome } = state;
   const handedBack = outcome?.kind === "done" || outcome?.kind === "changed";
   const busy = pending || handedBack;
+  const unsure = useUnsureAnswer(outcome, onUnknown);
   const server = outcome?.kind === "fields" ? suspensionServerErrors(outcome.fields) : { errors: {}, other: false };
 
   const submit = () => {
-    if (sending.current || handedBack) return;
+    if (sending.current || handedBack || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -92,7 +98,10 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
   }, [state]);
 
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   const errorOf = (field: SuspensionField): string | undefined => {
     const key = errors[field] ?? server.errors[field];
@@ -112,6 +121,7 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
         className="space-y-4"
       >
         <StopOutcomeNotice ref={messageRef} outcome={outcome} otherFields={server.other} onReload={onReload} />
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <FormField id={reasonId} label={t("stop.suspendDialog.reason")} error={reasonError}>
           <Select
             id={reasonId}
@@ -152,7 +162,7 @@ export function SuspensionDialog({ agreementId, onClose, onDone, onChanged, onRe
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("stop.suspendDialog.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy}>
+          <SubmitButton fullWidth={false} disabled={busy || unsure.held}>
             {t("stop.suspendDialog.submit")}
           </SubmitButton>
         </div>

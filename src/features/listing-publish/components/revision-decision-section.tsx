@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { runRevisionCopy } from "../lib/revision-copy-flow";
 import { type RevisionDecisionInput, revisionDecisionModel } from "../lib/revision-decision-model";
@@ -14,6 +16,7 @@ import { copyListingRevision, getListingRevisionDecision } from "../services/rev
 import type { ListingRevisionDecision } from "../types";
 
 import { NamedPhotoList } from "./named-photo-list";
+import { UnsureNotice } from "./unsure-notice";
 import { useRevisionPhotos } from "./use-revision-photos";
 
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
@@ -39,11 +42,14 @@ export function RevisionDecisionSection({
   listingId,
   input,
   onListingChanged,
+  onUnknown,
 }: {
   listingId: string;
   input: RevisionDecisionInput;
   /** The page reads the listing again after the copy's answer (`reread("revision")`). */
   onListingChanged: () => void;
+  /** After an outcome nobody knows: the page reads again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 }) {
   const t = useTranslations("ListingPublish");
   const format = useFormatter();
@@ -51,7 +57,11 @@ export function RevisionDecisionSection({
   const [read, setRead] = useState<DecisionRead | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [copy, setCopy] = useState<CopyState>({ kind: "idle" });
+  /** The last copy ended with a busy server, or with an outcome nobody knows (SV-523). */
+  const [copyUnsure, setCopyUnsure] = useState<UnsureOutcome | null>(null);
+  const unsure = useUnsureAnswer(copyUnsure, onUnknown);
   const sending = useRef(false);
+  const unsureRef = useRef<HTMLDivElement>(null);
   const { revisionNo } = input;
 
   useEffect(() => {
@@ -64,6 +74,10 @@ export function RevisionDecisionSection({
     };
   }, [listingId, revisionNo, attempt]);
 
+  useEffect(() => {
+    if (copyUnsure !== null) unsureRef.current?.focus();
+  }, [copyUnsure]);
+
   const current = read !== null && read.revisionNo === revisionNo && read.attempt === attempt ? read.result : null;
   const model = revisionDecisionModel(current, input);
   // The decided revision's photos, for the named ones alone.
@@ -71,19 +85,21 @@ export function RevisionDecisionSection({
   if (model.kind === "none") return null;
 
   const retry = () => setAttempt((count) => count + 1);
-  const copyIt = () => {
-    if (sending.current) return;
+  const copyIt = async () => {
+    if (sending.current || unsure.held) return;
     sending.current = true;
     setCopy({ kind: "copying" });
-    void runRevisionCopy(
+    setCopyUnsure(null);
+    const sent = await runRevisionCopy(
       { listingId, revisionNo, dataVersion: input.dataVersion },
       { copy: (id, number, version) => copyListingRevision(id, number, version), reread: onListingChanged },
-    ).then((outcome) => {
-      sending.current = false;
-      if (outcome.kind === "copied") setCopy({ kind: "copied" });
-      else if (outcome.kind === "refused") setCopy({ kind: "refused", sentence: outcome.sentence });
-      else setCopy({ kind: "idle" });
-    });
+    );
+    const outcome = await rereadAfter(sent, onUnknown);
+    sending.current = false;
+    if (outcome.kind === "copied") setCopy({ kind: "copied" });
+    else if (outcome.kind === "refused") setCopy({ kind: "refused", sentence: outcome.sentence });
+    else setCopy({ kind: "idle" });
+    if (outcome.kind === "busy" || outcome.kind === "unknown") setCopyUnsure(outcome);
   };
 
   let body;
@@ -140,8 +156,9 @@ export function RevisionDecisionSection({
             <p>{t(copy.sentence)}</p>
           </Alert>
         )}
+        <UnsureNotice ref={unsureRef} answer={unsure} />
         {model.mayCopy && copy.kind !== "copied" && (
-          <Button className="px-4 py-2" pending={copying} disabled={copying} onClick={copyIt}>
+          <Button className="px-4 py-2" pending={copying} disabled={copying || unsure.held} onClick={() => void copyIt()}>
             {copying ? t("decision.copying") : t("decision.copy")}
           </Button>
         )}

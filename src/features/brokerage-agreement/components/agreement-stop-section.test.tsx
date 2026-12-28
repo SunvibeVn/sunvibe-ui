@@ -49,7 +49,7 @@ const ALL_ACTIONS: StopModel["actions"] = {
 const NO_ACTIONS: StopModel["actions"] = { suspend: false, release: false, cancel: false, terminateTypes: [] };
 
 function renderSection(model: StopModel, dataVersion: number | null = 7) {
-  const props = { onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <AgreementStopSection agreementId="A1" dataVersion={dataVersion} model={model} {...props} />
@@ -191,7 +191,7 @@ describe("AgreementStopSection (brokerage-agreement E05-S8, spec section 6, UF-1
     }
   });
 
-  it("stopDialogs_notFound_unavailableLine: a 404 keeps each dialog open with This agreement is not available; a 500 shows the failure with its support code", async () => {
+  it("stopDialogs_notFound_unavailableLine: a 404 keeps each dialog open with This agreement is not available; a 500 says that nobody can tell, with its support code", async () => {
     for (const entry of DIALOGS) {
       const props = renderSection({ lines: [], earlier: false, actions: ALL_ACTIONS });
       await submitThrough(entry, http(404, "NOT_FOUND"));
@@ -204,7 +204,8 @@ describe("AgreementStopSection (brokerage-agreement E05-S8, spec section 6, UF-1
 
     const props = renderSection({ lines: [], earlier: false, actions: ALL_ACTIONS });
     await submitThrough(DIALOGS[0], http(500, "INTERNAL_ERROR", { correlationId: "c-9" }));
-    expect((await within(dialog()).findByRole("alert")).textContent).toBe("The change could not be saved.Support code: c-9");
+    expect((await within(dialog()).findByRole("alert")).textContent).toBe(`${en.BrokerageAgreement.unsure.unknown}Support code: c-9`);
+    expect(props.onUnknown).toHaveBeenCalledExactlyOnceWith("suspend");
     props.view.unmount();
   });
 });

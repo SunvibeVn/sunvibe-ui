@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { createAgreement } from "../services/agreement-api";
 import type { BrokerageAgreementCreated, BrokerageAgreementCreateRequest } from "../types";
@@ -28,17 +29,22 @@ const GROUP_PREFIX = "reasonGroups.";
 /**
  * Sends one draft and reads the answer by kind, status and `code`, never by message: 201 → `created`; 400
  * `VALIDATION_FAILED` → `invalid`; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts; 409
- * `AGREEMENT_EXISTS`, 403 `AGREEMENT_NOT_ASSIGNEE`, 404 and 409 `CONCURRENT_MODIFICATION` → `refused`; any other answer
- * (400 `MALFORMED_REQUEST`, 403 `FORBIDDEN`, 500, no answer, no session, a 201 without an id) → `failed`.
+ * `AGREEMENT_EXISTS`, 403 `AGREEMENT_NOT_ASSIGNEE`, 404 and 409 `CONCURRENT_MODIFICATION` → `refused`; a busy server
+ * or an unknown outcome as `runWrite` reads it, and a 201 without an id as `unknown` too, since the draft exists; any
+ * other answer (400 `MALFORMED_REQUEST`, 403 `FORBIDDEN`, no session) → `failed`.
  */
 export async function submitDraft(
   body: BrokerageAgreementCreateRequest,
   deps: DraftFlowDeps = DEFAULT_DEPS,
-): Promise<DraftOutcome> {
-  const result = await deps.createAgreement(body);
+): Promise<DraftOutcome | UnsureOutcome> {
+  return runWrite(() => deps.createAgreement(body), draftOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function draftOutcomeOf(result: ApiResult<BrokerageAgreementCreated>): DraftOutcome | UnsureOutcome {
   if (result.ok) {
     const { agreementId } = result.data;
-    return agreementId === undefined || agreementId === "" ? { kind: "failed" } : { kind: "created", agreementId };
+    return agreementId === undefined || agreementId === "" ? { kind: "unknown", read: false } : { kind: "created", agreementId };
   }
   if (result.kind !== "http") return { kind: "failed" };
 

@@ -19,6 +19,18 @@ describe("Textarea (pins)", () => {
     expect(screen.getByRole("textbox", { name: "Good" }).hasAttribute("aria-invalid")).toBe(false);
   });
 
+  it("textarea_spellCheck_isOffUnlessTheCallerSetsIt", () => {
+    render(
+      <>
+        <Textarea aria-label="Note" />
+        <Textarea aria-label="Checked" spellCheck />
+      </>,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Note" }).getAttribute("spellcheck")).toBe("false");
+    expect(screen.getByRole("textbox", { name: "Checked" }).getAttribute("spellcheck")).toBe("true");
+  });
+
   it("textarea_passesPropsAndClassName", () => {
     const onChange = vi.fn();
     render(

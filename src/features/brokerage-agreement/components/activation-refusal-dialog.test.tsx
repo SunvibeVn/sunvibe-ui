@@ -40,7 +40,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onRefused: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onRefused: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <ActivationRefusalDialog agreementId="A1" versionNo={2} dataVersion={7} {...props} />
@@ -163,7 +163,7 @@ describe("ActivationRefusalDialog (brokerage-agreement E05-S6, S6-D4, UF-2)", ()
       [http(403, "AGREEMENT_ACTIVATOR_NOT_INDEPENDENT"), act_.errors.notIndependent],
       [http(404, "NOT_FOUND"), act_.errors.notFound],
       [http(403, "FORBIDDEN"), act_.errors.notFound],
-      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${r.errors.failed}Support code: c-9`],
+      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${en.BrokerageAgreement.unsure.unknown}Support code: c-9`],
     ] as const) {
       await refuseOnce(answer);
       expect(alertText()).toBe(text);
