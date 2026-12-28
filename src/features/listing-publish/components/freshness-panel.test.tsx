@@ -84,6 +84,7 @@ function renderPanel({ viewerMayRecord = true } = {}) {
         agreementHref={AGREEMENT_HREF}
         listingRereading={false}
         onListingChanged={onListingChanged}
+        onUnknown={async () => true}
       />
     </NextIntlClientProvider>,
   );

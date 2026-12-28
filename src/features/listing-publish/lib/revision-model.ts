@@ -51,6 +51,9 @@ export function commandOutcome(result: ApiResult<unknown>, command: "save" | "ot
   return { kind: "refused", answer, problems };
 }
 
+/** What a save or a submission leaves in the store: read again after an outcome nobody knows, it is the panel's own change. */
+export type SentRevision = { status: "DRAFT" | "PENDING_REVIEW"; values: RevisionFormValues };
+
 /**
  * What the "Current revision" panel takes from the listing read (spec section 6, E06S2-D20): the open revision's
  * number or null, the listing's data version every command sends back, and whether the viewer drafts, a hint: the

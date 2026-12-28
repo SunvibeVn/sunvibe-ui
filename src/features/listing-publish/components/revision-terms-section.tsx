@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 
-import { type RevisionCommand, type RevisionRun, type RevisionTermsScreen, termsLines } from "../lib/revision-model";
+import { type RevisionCommand, type RevisionCommandOutcome, type RevisionRun, type RevisionTermsScreen, termsLines } from "../lib/revision-model";
 import { type Phrase, phraseText, sourceKey } from "../lib/revision-text";
 import { runTermsCapture, type TermsSource } from "../lib/terms-capture-flow";
 import { captureListingRevisionTerms, getListingTermsSources } from "../services/revision-api";
@@ -27,7 +27,7 @@ type EditableProps = {
   dataVersion: number;
   busy: RevisionCommand | null;
   run: RevisionRun;
-  reread: () => void;
+  reread: (outcome: RevisionCommandOutcome) => void;
 };
 
 /** One source a snapshot can be taken from now, with its terms as lines. */

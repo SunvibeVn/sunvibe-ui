@@ -23,6 +23,7 @@ import { RevisionDecisionSection } from "./revision-decision-section";
 import { RevisionPanel } from "./revision-panel";
 import { RevisionPhotosSection } from "./revision-photos-section";
 import { TakedownMarkSection } from "./takedown-mark-section";
+import { useAwaitedRead } from "./use-awaited-read";
 
 const LOADING: ListingPageModel = { kind: "loading" };
 
@@ -51,6 +52,7 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * again in place, keeping what it shows until the answer, so the panel and its alert stay (E06S2-P11 (2)): a 404 shows
  * the not-found state, and a failed re-read keeps the page as it is. Until that answer the panel's commands wait, since
  * the page still holds the old data version.
+ * After a command whose outcome nobody knows, each panel asks for the same read and waits for its answer (SV-523).
  */
 export function ListingDetailView({ listingId }: { listingId: string }) {
   const t = useTranslations("ListingPublish");
@@ -71,21 +73,29 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const [outsideChange, setOutsideChange] = useState(0);
   /** Moves when the check of a photo ended: the revision panel reads the problems again, disabling nothing (E06S13-D15). */
   const [photosChecked, setPhotosChecked] = useState(0);
+  /**
+   * A contact was sent from this page, also when the panel that sent it is gone (SV-523): the contacts shown may be behind
+   * the store. It was stored, or nobody knows, or it was refused for its data version, which an earlier one may have moved.
+   */
+  const [contactUnsure, setContactUnsure] = useState(false);
   const revisionsId = useId();
+  const reads = useAwaitedRead();
 
   useEffect(() => {
     let dropped = false;
+    const heard = reads.begin();
     void getListing(listingId).then((result) => {
       if (dropped) return;
       const next = listingModel(result);
       setModel((current) => (current.kind === "ready" && next.kind === "error" ? current : next));
       if (result.ok) setDecisionInput(revisionDecisionInput(result.data));
       setAnswered(refresh);
+      heard(next.kind !== "error");
     });
     return () => {
       dropped = true;
     };
-  }, [listingId, attempt, refresh]);
+  }, [listingId, attempt, refresh, reads]);
 
   // Next keeps this route hidden (Activity): nothing of the listing stays in it, and the next read starts as the first.
   useLayoutEffect(
@@ -114,6 +124,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
       return;
     }
     reread("record");
+    setContactUnsure(true);
     if (change === "recorded") setOutsideChange((count) => count + 1);
   };
   // A photo was received or removed, or the photos' order and cover were set: the same two re-reads. The revision's
@@ -121,6 +132,12 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const photosChanged = () => {
     reread("record");
     setOutsideChange((count) => count + 1);
+  };
+  // Nobody knows whether a command was stored: the same re-reads, and the answer says whether the listing could be read.
+  const rereadUnknown = () => reads.ask(() => reread("revision"));
+  const rereadUnknownRecord = () => {
+    setContactUnsure(true);
+    return reads.ask(photosChanged);
   };
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
@@ -185,6 +202,8 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             agreementHref={model.agreementHref}
             listingRereading={answered !== refresh}
             onListingChanged={freshnessChanged}
+            onUnknown={rereadUnknownRecord}
+            contactUnsure={contactUnsure}
           />
           <PublicationSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
           <ListingStopSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
@@ -194,12 +213,14 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             listingRereading={answered !== refresh}
             refresh={refresh}
             onListingChanged={() => reread("revision")}
+            onUnknown={rereadUnknown}
           />
           <RevisionPanel
             listingId={listingId}
             panel={model.revisionPanel}
             listingRereading={answered < rereads.revision}
             onListingChanged={() => reread("revision")}
+            onUnknown={rereadUnknown}
             outsideChange={outsideChange}
             outsideRereading={answered < rereads.record}
             photosChecked={photosChecked}
@@ -232,6 +253,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
               listingId={listingId}
               input={decisionInput}
               onListingChanged={() => reread("revision")}
+              onUnknown={rereadUnknown}
             />
           )}
           <section

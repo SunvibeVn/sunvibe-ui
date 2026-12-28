@@ -3300,6 +3300,12 @@
     }
   },
   "ListingPublish": {
+    "unsure": {
+      "busy": "The server could not take this request just now. Wait a moment, then try again.",
+      "unknown": "We could not tell whether the change was saved. Check the page before you try again.",
+      "unread": "We could not tell whether the change was saved, and the page could not be reloaded. Reload it before you try again.",
+      "reload": "Reload"
+    },
     "section": {
       "title": "Listing",
       "loading": "Loading the listing…",
@@ -3707,6 +3713,7 @@
       "prompt": "If the unit has been let, record the termination \"The unit is let\" on the agreement.",
       "goToAgreement": "Go to the agreement",
       "record": "Record a contact",
+      "recordedMeanwhile": "A contact was recorded meanwhile. Check it before you record another.",
       "channels": {
         "CALL": "Phone call",
         "MESSAGE": "Message",

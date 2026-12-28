@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import type { ListingRevisionChange } from "../types";
 
@@ -31,15 +32,20 @@ function sentenceOf(result: Exclude<ApiResult<ListingRevisionChange>, { ok: true
 
 /**
  * Copies a Needs changes revision into a new Draft once (listing-publish US-2 AC-6, E06S4-D14), with the listing's data
- * version, and reads the answer by status and `code`, never by message. Every outcome but a session answer reads the
- * listing again once: the server decides whether a revision is open now.
+ * version, and reads the answer by status and `code`, never by message. Every answer that says what became of the copy,
+ * but a session answer, reads the listing again once: the server decides whether a revision is open now. A busy server
+ * stored nothing; after an outcome nobody knows (SV-523) the section reads again and waits for it.
  */
 export async function runRevisionCopy(
   input: { listingId: string; revisionNo: number; dataVersion: number },
   deps: RevisionCopyFlowDeps,
-): Promise<RevisionCopyOutcome> {
-  const result = await deps.copy(input.listingId, input.revisionNo, input.dataVersion);
-  if (!result.ok && (result.kind === "signed-out" || result.kind === "unavailable")) return { kind: "silent" };
-  deps.reread();
-  return result.ok ? { kind: "copied" } : { kind: "refused", sentence: sentenceOf(result) };
+): Promise<RevisionCopyOutcome | UnsureOutcome> {
+  return runWrite<ListingRevisionChange, RevisionCopyOutcome>(
+    () => deps.copy(input.listingId, input.revisionNo, input.dataVersion),
+    (result) => {
+      if (!result.ok && (result.kind === "signed-out" || result.kind === "unavailable")) return { kind: "silent" };
+      deps.reread();
+      return result.ok ? { kind: "copied" } : { kind: "refused", sentence: sentenceOf(result) };
+    },
+  );
 }

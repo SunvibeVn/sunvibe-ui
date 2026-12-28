@@ -48,7 +48,12 @@ describe("freshness record flow (listing-publish E06-S3, spec section 6, E06S3-P
       { kind: "refused", answer: "archived" },
       { kind: "refused", answer: "concurrent" },
     ]);
-    expect(await outcomeOf(refused(500, "INTERNAL_ERROR"))).toEqual({ kind: "refused", answer: "failed" });
+    expect(await outcomeOf(refused(409, "SOMETHING_NEW"))).toEqual({ kind: "refused", answer: "failed" });
+    // A busy server stored nothing; any other 5xx leaves the outcome unknown (SV-523).
+    expect(await outcomeOf(refused(503, "CHANGE_IN_PROGRESS"))).toMatchObject({ kind: "busy" });
+    for (const code of ["INTERNAL_ERROR", "SERVICE_UNAVAILABLE"]) {
+      expect(await outcomeOf(refused(code === "INTERNAL_ERROR" ? 500 : 503, code))).toEqual({ kind: "unknown", read: false });
+    }
   });
 
   it("freshnessRecordFlow_change_byOutcome: a record, a 409 CONCURRENT_MODIFICATION and a 404 ask the page to read the listing again; nothing else does", () => {
