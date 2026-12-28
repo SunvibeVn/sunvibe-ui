@@ -647,6 +647,14 @@ describe("AgreementDetailView, what a read after an unknown outcome changes (SV-
     // The save is lost too: its read overtakes the one of the withdrawal, and the page shows the record behind the dialog.
     await act(async () => save.resolve(NETWORK));
     await act(async () => overtaken.resolve(answered(stored)));
+    // A read that fails again says so in the dialog only: the page behind it claims nothing.
+    vi.mocked(api.getAgreement).mockResolvedValueOnce(NETWORK);
+    fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Reload" }));
+    await waitFor(() => expect(api.getAgreement).toHaveBeenCalledTimes(4));
+    await act(async () => undefined);
+    expect(within(screen.getByRole("dialog")).getByText(UNREAD)).toBeTruthy();
+    // The one sentence is the edit form's own.
+    expect(screen.getAllByText(UNKNOWN)).toHaveLength(1);
     fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Reload" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
