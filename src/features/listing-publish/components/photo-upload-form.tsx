@@ -288,6 +288,7 @@ export function PhotoUploadForm({ listingId, revisionNo, exteriorAllowed, onRece
             type="text"
             compact
             autoComplete="off"
+            spellCheck={false}
             value={values.caption}
             disabled={pending}
             invalid={captionError !== undefined}

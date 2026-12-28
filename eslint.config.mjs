@@ -55,6 +55,12 @@ const TYPED_SEED_CREDENTIAL =
   "[callee.property.value=/^(fill|type|pressSequentially|insertText)$/])" +
   `:has(${SEED_CREDENTIAL}.arguments, .arguments ${SEED_CREDENTIAL})`;
 
+// A one-line text field without `spellCheck={false}`. A date, a number or a choice holds no words.
+const FIELD_WITHOUT_SPELL_CHECK =
+  "JSXOpeningElement[name.name=/^[Ii]nput$/]" +
+  ':not(:has(> JSXAttribute[name.name="spellCheck"]))' +
+  ':not(:has(> JSXAttribute[name.name="type"][value.value=/^(date|datetime-local|time|month|number|radio|checkbox|file|hidden)$/]))';
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -81,6 +87,28 @@ const eslintConfig = defineConfig([
     files: ["src/features/lead-shared/**/*.{ts,tsx}"],
     rules: {
       "no-restricted-imports": ["error", { patterns: [FEATURE_PUBLIC_API, NOT_OWNER_LEADS, NOT_SURVEYS] }],
+    },
+  },
+  {
+    // The text fields use the same attributes.
+    files: ["src/features/**/*.tsx", "src/app/**/*.tsx"],
+    ignores: ["src/features/auth/**", "src/features/listing-search/**", "src/**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: FIELD_WITHOUT_SPELL_CHECK,
+          message: "Give a text field spellCheck={false}, as the other fields of these pages have (Textarea has it by itself).",
+        },
+        {
+          selector: 'JSXAttribute[name.name="spellCheck"]:not([value.expression.value=false])',
+          message: "Write spellCheck={false}, as the other fields of these pages have.",
+        },
+        {
+          selector: 'JSXOpeningElement[name.name="textarea"]',
+          message: "Use Textarea of @/components/ui/textarea: it has the attributes the text fields share.",
+        },
+      ],
     },
   },
   {

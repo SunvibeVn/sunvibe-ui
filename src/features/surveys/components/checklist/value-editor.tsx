@@ -97,6 +97,7 @@ function NumberInput({
     <FormField id={id} label={label} error={message}>
       <Input
         id={id}
+        spellCheck={false}
         inputMode={decimals ? "decimal" : "numeric"}
         value={shown}
         disabled={disabled}

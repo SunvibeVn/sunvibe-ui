@@ -86,10 +86,11 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
       >
         {t("skipToContent")}
       </a>
-      {/* White bar of the mockup (A-9): logo, "Workspace", the user's name and "Sign Out"; no link to the workspace itself. */}
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white">
-        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+      {/* White bar of the mockup (A-9): logo, "Workspace", the user's name and "Sign Out"; no link to the workspace itself. In a
+          bar narrower than 16rem (a phone with the text at 200 %) "Sign Out" goes under the logo, in the same height, and the name takes what is left beside it. */}
+      <header className="@container sticky top-0 z-50 border-b border-slate-200 bg-white">
+        <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 @max-[16rem]:grid @max-[16rem]:grid-cols-[auto_minmax(0,1fr)] @max-[16rem]:content-center @max-[16rem]:gap-x-2 @max-[16rem]:gap-y-0">
+          <div className="flex min-w-0 items-center gap-3 @max-[16rem]:contents">
             <button
               ref={menuButton}
               type="button"
@@ -97,7 +98,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
               aria-expanded={drawerOpen}
               aria-controls="workspace-drawer"
               aria-label={drawerOpen ? t("menu.close") : t("menu.open")}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 md:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 @max-[16rem]:row-span-2 md:hidden"
             >
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 {drawerOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
@@ -106,7 +107,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
             <Link
               href="/"
               aria-label={t("header.home")}
-              className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+              className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600 @max-[16rem]:justify-self-start"
             >
               <Logo compactBelowSm />
             </Link>
@@ -114,7 +115,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
               {t("title")}
             </span>
           </div>
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4 @max-[16rem]:justify-between @max-[16rem]:gap-2">
             {/* The full name stays readable when a long one is cut on a phone (C-43). */}
             <span title={user?.fullName} className="min-w-0 max-w-40 truncate text-sm font-semibold text-slate-900 sm:max-w-xs">
               {user?.fullName}
@@ -122,7 +123,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={signOutHere}
-              className="shrink-0 whitespace-nowrap rounded-lg px-2 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+              className="shrink-0 whitespace-nowrap rounded-lg px-2 py-2 @max-[16rem]:py-1 text-sm font-semibold text-violet-700 hover:bg-violet-50 hover:text-violet-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
             >
               {t("header.signOut")}
             </button>

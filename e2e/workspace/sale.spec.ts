@@ -123,6 +123,23 @@ test.describe("SALE in the workspace", () => {
     await expect(bar.getByText(fixture.sale.name, { exact: true })).toBeVisible();
     await expect(bar.getByRole("button", { name: T.signOut, exact: true })).toBeVisible();
     await expect(workspaceHeaderLink(page)).toHaveCount(0);
+    // SV-550: on the narrowest phone with the text at 200 % the bar stays inside the screen, and its parts beside each other.
+    await page.setViewportSize({ width: 320, height: 800 });
+    const narrow = await bar.evaluate((element) => {
+      document.documentElement.style.fontSize = "200%";
+      const [menuButton, signOut] = [...element.querySelectorAll("button")].map((each) => each.getBoundingClientRect());
+      const logo = (element.querySelector("a") as HTMLElement).getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const apart = (a: DOMRect, b: DOMRect) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+      const result = {
+        inside: signOut.right <= window.innerWidth && signOut.bottom <= box.bottom && logo.top >= box.top,
+        apart: apart(logo, signOut) && apart(menuButton, logo) && apart(menuButton, signOut),
+      };
+      document.documentElement.style.fontSize = "";
+      return result;
+    });
+    expect(narrow).toEqual({ inside: true, apart: true });
+    await page.setViewportSize(DESKTOP);
     // C-42: the menu item; a SALE has no territories item.
     const menu = page.getByRole("navigation", { name: T.menuLabel });
     await expect(menu.getByRole("link")).toHaveText([

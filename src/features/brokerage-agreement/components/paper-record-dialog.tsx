@@ -421,6 +421,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload, onUnkno
                 name="number"
                 type="text"
                 autoComplete="off"
+                spellCheck={false}
                 value={values.number}
                 invalid={numberError !== undefined}
                 aria-describedby={describedBy(idOf("number"), numberError)}
@@ -449,6 +450,7 @@ export function PaperRecordDialog({ part, onClose, onRecorded, onReload, onUnkno
                     name={field}
                     type="text"
                     autoComplete="off"
+                    spellCheck={false}
                     value={values[field]}
                     invalid={error !== undefined}
                     aria-describedby={describedBy(id, error)}

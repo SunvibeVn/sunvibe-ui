@@ -188,6 +188,7 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
             type="text"
             inputMode="numeric"
             autoComplete="off"
+            spellCheck={false}
             value={form[key]}
             invalid={invalid(key)}
             aria-describedby={describedBy(id, error)}
@@ -223,6 +224,7 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
                 id={ids.name}
                 type="text"
                 autoComplete="off"
+                spellCheck={false}
                 value={row.name}
                 invalid={invalid(field("name"))}
                 aria-describedby={describedBy(ids.name, errors.name)}
@@ -251,6 +253,7 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
+                    spellCheck={false}
                     value={row.amount}
                     invalid={invalid(field("amount"))}
                     aria-describedby={describedBy(ids.amount, errors.amount)}
@@ -449,6 +452,7 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
                         type="text"
                         inputMode="numeric"
                         autoComplete="off"
+                        spellCheck={false}
                         value={form[depositKey]}
                         invalid={invalid(depositKey)}
                         aria-describedby={describedBy(ids.depositValue, depositError)}
