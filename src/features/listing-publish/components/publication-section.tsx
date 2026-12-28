@@ -5,6 +5,8 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import type { ReasonGroupKey } from "../lib/listing-text";
 import { type DisplayLines, type PublicationModel, publicationModel } from "../lib/publication-model";
@@ -14,6 +16,9 @@ import { runRevisionCopy } from "../lib/revision-copy-flow";
 import type { ListingKey } from "../lib/revision-text";
 import { getListingPublication, putListingRevisionLive } from "../services/publication-api";
 import { copyListingRevision } from "../services/review-api";
+
+import { UnsureNotice } from "./unsure-notice";
+import { useAwaitedRead } from "./use-awaited-read";
 
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
 const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
@@ -79,8 +84,9 @@ function CopyButton({ copying, held, describedBy, onCopy }: { copying: boolean; 
  * "Put live" for the waiting revision and "Copy into a new draft" beside each, when the read permits them. It reads on
  * mount and again on every re-read of the page (`refresh`), keeping what it shows until the answer, and holds its
  * commands meanwhile, since the read's data version is the one they send. After a put live's 200 it says so and asks
- * the page to read again; a refusal lists its reasons, takes the focus and the section reads again. The UI computes
- * no condition: the server decides every command. Nothing here is public.
+ * the page to read again; a refusal lists its reasons, takes the focus and the section reads again. After an outcome
+ * nobody knows the page reads again before a command may be sent again (SV-523). The UI computes no condition: the
+ * server decides every command. Nothing here is public.
  */
 export function PublicationSection({
   listingId,
@@ -103,6 +109,9 @@ export function PublicationSection({
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [busy, setBusy] = useState<Busy>({ kind: "idle" });
+  /** The last command ended with a busy server, or with an outcome nobody knows. */
+  const [lastUnsure, setLastUnsure] = useState<UnsureOutcome | null>(null);
+  const reads = useAwaitedRead();
   /** Set while a command runs: a second press meanwhile sends nothing. */
   const sending = useRef(false);
   /** Set when this section asked for the next read, whose answer then keeps the command's answer on screen. */
@@ -111,6 +120,12 @@ export function PublicationSection({
   const keepAnswer = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
+  const askListing = () => {
+    asked.current = true;
+    onListingChanged();
+  };
+  const rereadUnknown = () => reads.ask(askListing);
+  const unsure = useUnsureAnswer(lastUnsure, rereadUnknown);
 
   // A layout effect, in the commit that draws the re-read: a later one could run after a command's answer arrived and
   // take `asked` for this re-read, and the section's own re-read would then drop that answer.
@@ -119,6 +134,7 @@ export function PublicationSection({
     keepAnswer.current = asked.current;
     asked.current = false;
     const read = `${refresh}:${attempt}`;
+    const heard = reads.begin();
     void getListingPublication(listingId).then((result) => {
       if (dropped) return;
       const next = publicationModel(result);
@@ -128,80 +144,93 @@ export function PublicationSection({
           ? { model: current.model, read }
           : { model: next, read },
       );
-      if (!keepAnswer.current) setAnswer(null);
+      const unread = next.kind === "error";
+      if (!keepAnswer.current) {
+        setAnswer(null);
+        if (!unread) setLastUnsure(null);
+      }
+      heard(!unread);
     });
     return () => {
       dropped = true;
     };
-  }, [listingId, refresh, attempt]);
+  }, [listingId, refresh, attempt, reads]);
 
   // An answer takes the focus, so a screen reader hears it at once.
   useLayoutEffect(() => {
-    if (answer !== null) answerRef.current?.focus();
-  }, [answer]);
+    if (answer !== null || lastUnsure !== null) answerRef.current?.focus();
+  }, [answer, lastUnsure]);
 
   const model: PublicationModel = shown?.model ?? { kind: "loading" };
   if (model.kind === "none") return null;
 
   const rereading = shown === null || shown.read !== requested;
-  const held = rereading || busy.kind !== "idle";
+  const held = rereading || busy.kind !== "idle" || unsure.held;
 
-  const askListing = () => {
-    asked.current = true;
-    onListingChanged();
-  };
   /** Says a command's answer: a re-read drawn before it does not take it away. */
   const say = (next: Answer) => {
     keepAnswer.current = true;
     setAnswer(next);
   };
+  /** Says an outcome that does not tell what became of the command, as `say` does. */
+  const sayUnsure = (next: UnsureOutcome) => {
+    keepAnswer.current = true;
+    setLastUnsure(next);
+  };
   const retry = () => {
     setShown(null);
     setAttempt((count) => count + 1);
   };
-  const putLive = (revisionNo: number, dataVersion: number) => {
+  const putLive = async (revisionNo: number, dataVersion: number) => {
     if (sending.current) return;
     sending.current = true;
     setBusy({ kind: "putting" });
     setAnswer(null);
-    void runPutLive(
+    setLastUnsure(null);
+    const sent = await runPutLive(
       { putLive: (id, number, version) => putListingRevisionLive(id, number, version) },
       { listingId, revisionNo, dataVersion },
-    ).then((outcome) => {
-      sending.current = false;
-      setBusy({ kind: "idle" });
-      switch (outcome.kind) {
-        case "live":
-          say({ kind: "live", revisionNo });
-          askListing();
-          break;
-        case "refused":
-          say({ kind: "refused", revisionNo, reasonKeys: outcome.reasonKeys, groupKeys: outcome.groupKeys });
-          asked.current = true;
-          setAttempt((count) => count + 1);
-          break;
-        case "sentence":
-          say({ kind: "sentence", sentence: outcome.sentence });
-          if (outcome.reread) askListing();
-          break;
-        case "silent":
-          break;
-      }
-    });
+    );
+    const outcome = await rereadAfter(sent, rereadUnknown);
+    sending.current = false;
+    setBusy({ kind: "idle" });
+    switch (outcome.kind) {
+      case "live":
+        say({ kind: "live", revisionNo });
+        askListing();
+        break;
+      case "refused":
+        say({ kind: "refused", revisionNo, reasonKeys: outcome.reasonKeys, groupKeys: outcome.groupKeys });
+        asked.current = true;
+        setAttempt((count) => count + 1);
+        break;
+      case "sentence":
+        say({ kind: "sentence", sentence: outcome.sentence });
+        if (outcome.reread) askListing();
+        break;
+      case "busy":
+      case "unknown":
+        sayUnsure(outcome);
+        break;
+      case "silent":
+        break;
+    }
   };
-  const copyIt = (revisionNo: number, dataVersion: number) => {
+  const copyIt = async (revisionNo: number, dataVersion: number) => {
     if (sending.current) return;
     sending.current = true;
     setBusy({ kind: "copying", revisionNo });
     setAnswer(null);
-    void runRevisionCopy(
+    setLastUnsure(null);
+    const sent = await runRevisionCopy(
       { listingId, revisionNo, dataVersion },
       { copy: (id, number, version) => copyListingRevision(id, number, version), reread: askListing },
-    ).then((outcome) => {
-      sending.current = false;
-      setBusy({ kind: "idle" });
-      if (outcome.kind === "refused") say({ kind: "sentence", sentence: outcome.sentence });
-    });
+    );
+    const outcome = await rereadAfter(sent, rereadUnknown);
+    sending.current = false;
+    setBusy({ kind: "idle" });
+    if (outcome.kind === "refused") say({ kind: "sentence", sentence: outcome.sentence });
+    else if (outcome.kind === "busy" || outcome.kind === "unknown") sayUnsure(outcome);
   };
   const copying = (revisionNo: number) => busy.kind === "copying" && busy.revisionNo === revisionNo;
 
@@ -261,6 +290,7 @@ export function PublicationSection({
               {notice}
             </div>
           )}
+          {notice === null && <UnsureNotice ref={answerRef} answer={unsure} />}
           {live === null ? (
             <p>{t("publication.noLive")}</p>
           ) : (
@@ -274,7 +304,7 @@ export function PublicationSection({
                   copying={copying(live.revisionNo)}
                   held={held}
                   describedBy={liveLineId}
-                  onCopy={() => copyIt(live.revisionNo, dataVersion)}
+                  onCopy={() => void copyIt(live.revisionNo, dataVersion)}
                 />
               )}
             </div>
@@ -292,7 +322,7 @@ export function PublicationSection({
                       className="px-4 py-2"
                       pending={busy.kind === "putting"}
                       disabled={held}
-                      onClick={() => putLive(approved.revisionNo, dataVersion)}
+                      onClick={() => void putLive(approved.revisionNo, dataVersion)}
                     >
                       {t("publication.putLive")}
                     </Button>
@@ -302,7 +332,7 @@ export function PublicationSection({
                       copying={copying(approved.revisionNo)}
                       held={held}
                       describedBy={approvedLineId}
-                      onCopy={() => copyIt(approved.revisionNo, dataVersion)}
+                      onCopy={() => void copyIt(approved.revisionNo, dataVersion)}
                     />
                   )}
                 </div>

@@ -10,6 +10,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { runPause, type StopOutcome } from "../lib/pause-flow";
 import type { ListingKey } from "../lib/revision-text";
@@ -19,6 +21,7 @@ import { runTakedown } from "../lib/takedown-flow";
 import { PAUSE_REASON_GROUPS, pauseReasonSchema, TAKEDOWN_REASON_GROUPS, takedownReasonSchema } from "../schemas/stop-reason.schema";
 import { pauseListing, takeDownListing } from "../services/stop-api";
 
+import { UnsureNotice } from "./unsure-notice";
 import { useFieldErrors } from "./use-field-errors";
 
 type Kind = "pause" | "takedown";
@@ -42,14 +45,19 @@ const KINDS: Record<Kind, { title: ListingKey; submit: ListingKey; groups: reado
 };
 
 /** What one press of the submit hands its action: the request's input and where its answer goes. */
-type Press = { kind: Kind; input: { listingId: string; values: StopReasonValues; dataVersion: number }; onDone: (outcome: StopOutcome) => void };
+type Press = {
+  kind: Kind;
+  input: { listingId: string; values: StopReasonValues; dataVersion: number };
+  onDone: (outcome: StopOutcome) => void;
+  onUnknown: () => Promise<boolean>;
+};
 
 const FAILED: StopOutcome = { kind: "sentence", sentenceKey: "stops.answers.failed", reread: false, keepValues: true };
 
 const CHOICE_CLASS = "mt-0.5 h-4 w-4 shrink-0 accent-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
 
 /** The command of one press, with the call of its kind. */
-function send(press: Press): Promise<StopOutcome> {
+function send(press: Press): Promise<StopOutcome | UnsureOutcome> {
   return press.kind === "pause" ? runPause({ pause: pauseListing }, press.input) : runTakedown({ takeDown: takeDownListing }, press.input);
 }
 
@@ -59,7 +67,8 @@ function send(press: Press): Promise<StopOutcome> {
  * "Cancel". A native form whose action checks both fields with the command's schema before any request, then sends one
  * request with the data version of the render on screen; the submit is held while it runs and while the section reads
  * again (`held`). Every answer but a field's problem reaches the section (`onDone`), which closes the dialog or keeps it:
- * on 409 `CONCURRENT_MODIFICATION` the values stay with the sentence, and the next send carries the re-read's version.
+ * on 409 `CONCURRENT_MODIFICATION` the values stay with the sentence, and the next send carries the re-read's version. A
+ * busy server and an outcome nobody knows stay in the dialog with the values, the second until the page was read (SV-523).
  */
 export function StopReasonDialog({
   kind,
@@ -69,6 +78,7 @@ export function StopReasonDialog({
   open,
   onClose,
   onDone,
+  onUnknown,
 }: {
   kind: Kind;
   listingId: string;
@@ -81,6 +91,8 @@ export function StopReasonDialog({
   onClose: () => void;
   /** Every answer that is not a field's problem or a session answer. */
   onDone: (outcome: StopOutcome) => void;
+  /** After an outcome nobody knows: the page reads again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 }) {
   const t = useTranslations("ListingPublish");
   const config = KINDS[kind];
@@ -94,10 +106,10 @@ export function StopReasonDialog({
   const messageRef = useRef<HTMLDivElement>(null);
 
   // The action reads nothing of a render: what it sends comes with the press (see `submit`).
-  const [outcome, dispatch, pending] = useActionState<StopOutcome | null, Press>(async (_previous, press) => {
+  const [outcome, dispatch, pending] = useActionState<StopOutcome | UnsureOutcome | null, Press>(async (_previous, press) => {
     try {
-      const answer = await send(press);
-      if (answer.kind !== "fields" && answer.kind !== "silent") press.onDone(answer);
+      const answer = await rereadAfter(await send(press), press.onUnknown);
+      if (answer.kind !== "fields" && answer.kind !== "silent" && answer.kind !== "busy" && answer.kind !== "unknown") press.onDone(answer);
       return answer;
     } catch {
       return FAILED;
@@ -106,12 +118,13 @@ export function StopReasonDialog({
     }
   }, null);
 
+  const unsure = useUnsureAnswer(outcome, onUnknown);
   const fields = useFieldErrors(config.schema, values, outcome?.kind === "fields" ? outcome.fieldErrors : undefined);
 
   // An answer's sentence takes the focus, else the first field in error, so a screen reader hears it (a radio of the
   // reason carries `data-invalid`, since a radio takes no `aria-invalid`).
   useEffect(() => {
-    if (outcome?.kind === "sentence") messageRef.current?.focus();
+    if (outcome?.kind === "sentence" || outcome?.kind === "busy" || outcome?.kind === "unknown") messageRef.current?.focus();
     else if (outcome?.kind === "fields") {
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')?.focus();
     }
@@ -121,9 +134,9 @@ export function StopReasonDialog({
   // a passive effect, which a press right after a re-read would find old, while the form's `action` is the committed
   // render's (as review-decision-form.tsx does).
   const submit = () => {
-    if (sending.current) return;
+    if (sending.current || unsure.held) return;
     sending.current = true;
-    dispatch({ kind, input: { listingId, values, dataVersion }, onDone });
+    dispatch({ kind, input: { listingId, values, dataVersion }, onDone, onUnknown });
   };
   const set = (field: keyof StopReasonValues, patch: Partial<StopReasonValues>) => {
     fields.changed(field);
@@ -138,7 +151,7 @@ export function StopReasonDialog({
   };
   const reasonError = errorOf("reasonGroup");
   const noteError = errorOf("note");
-  const busy = pending || held;
+  const busy = pending || held || unsure.held;
 
   return (
     <Dialog open={open} onClose={close} title={t(config.title)} closeLabel={t("stops.actions.close")}>
@@ -157,6 +170,7 @@ export function StopReasonDialog({
             </Alert>
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <fieldset className="min-w-0 space-y-1.5" aria-describedby={reasonError === undefined ? undefined : reasonErrorId}>
           <legend className="text-sm font-medium text-slate-700">{t("stops.dialog.reason")}</legend>
           <div className="space-y-1">

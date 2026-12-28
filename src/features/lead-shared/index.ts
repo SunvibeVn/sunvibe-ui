@@ -17,4 +17,4 @@ export {
 export { busyOf, type BusyWait } from "./lib/busy-text";
 export { formatDate, formatDateTime, formatPrice, formatVnd, localInputToInstant, WHOLE_AMOUNT } from "./lib/format";
 export { mapDirectionsUrl } from "./lib/map-link";
-export { rereadAfter, runWrite, type UnsureOutcome } from "./lib/write-flow";
+export { rereadAfter, runWrite, type UnsureOutcome, unsureOf } from "./lib/write-flow";

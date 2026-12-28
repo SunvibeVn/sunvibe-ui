@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { codePointCount, type RevisionFormValues, sameValues } from "../lib/revision-form";
-import type { RevisionCommand, RevisionRun, RevisionScreen } from "../lib/revision-model";
+import type { RevisionCommand, RevisionCommandOutcome, RevisionRun, RevisionScreen } from "../lib/revision-model";
 import { runRevisionSave } from "../lib/revision-save-flow";
 import { runRevisionSubmit } from "../lib/revision-submit-flow";
 import { saveListingRevisionContent, submitListingRevision } from "../services/revision-api";
@@ -27,7 +27,7 @@ type DraftFormProps = {
   valuesToken: number;
   busy: RevisionCommand | null;
   run: RevisionRun;
-  reread: () => void;
+  reread: (outcome: RevisionCommandOutcome) => void;
 };
 
 /**

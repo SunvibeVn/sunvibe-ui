@@ -3295,6 +3295,12 @@
     }
   },
   "ListingPublish": {
+    "unsure": {
+      "busy": "The server could not take this request just now. Wait a moment, then try again.",
+      "unknown": "We could not tell whether the change was saved. Check the page before you try again.",
+      "unread": "We could not tell whether the change was saved, and the page could not be reloaded. Reload it before you try again.",
+      "reload": "Reload"
+    },
     "section": {
       "title": "Listing",
       "loading": "Loading the listing…",

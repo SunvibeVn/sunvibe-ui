@@ -10,7 +10,7 @@ import { busyOf, type BusyWait } from "./busy-text";
 export type UnsureOutcome = { kind: "busy"; wait: BusyWait } | { kind: "unknown"; read: boolean; correlationId?: string };
 
 /** The outcome above that `result` stands for, or null for an answer that says what became of the write. */
-function unsureOf(result: ApiResult<unknown>): UnsureOutcome | null {
+export function unsureOf(result: ApiResult<unknown>): UnsureOutcome | null {
   const { busy } = busyOf(result);
   if (busy !== undefined) return { kind: "busy", wait: busy };
   if (result.ok) return null;

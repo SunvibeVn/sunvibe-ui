@@ -9,7 +9,7 @@ import type { ApiResult } from "@/features/auth/client";
 
 import { asksForReady, withNewProblems } from "../lib/problem-refresh-model";
 import { formValues, sameValues } from "../lib/revision-form";
-import { type RevisionPanelInput, revisionPanelModel, type RevisionRun } from "../lib/revision-model";
+import { type RevisionCommandOutcome, type RevisionPanelInput, revisionPanelModel, type RevisionRun } from "../lib/revision-model";
 import { runRevisionStart } from "../lib/revision-start-flow";
 import { answerKey, problemSentence } from "../lib/revision-text";
 import { runRevisionWithdraw } from "../lib/revision-withdraw-flow";
@@ -49,6 +49,8 @@ function RefusalAlert({ refusal }: { refusal: RevisionRefusal }) {
  * new empty Draft. One command runs at a time; after each the listing and the revision read again without returning to
  * "loading", every command waiting until both answered (the new data version), and the answer's sentence shows in one
  * alert. The commands are a hint: the server decides each. The panel repeats none of the page's texts.
+ * After an outcome nobody knows (SV-523) both read again as after a record made elsewhere: what is typed stays unless the
+ * stored revision changed, and no command goes until both answered with the data.
  * When the check of a photo ended (listing-publish E06-S13, E06S13-D15) and the problems shown ask for ready photos, it
  * reads them again beside all that: nothing waits, nothing typed changes, and only the problems are taken over.
  */
@@ -57,6 +59,7 @@ export function RevisionPanel({
   panel,
   listingRereading,
   onListingChanged,
+  onUnknown,
   outsideChange = 0,
   outsideRereading = false,
   photosChecked = 0,
@@ -66,6 +69,8 @@ export function RevisionPanel({
   /** The page's read of the listing asked for by `onListingChanged` has not answered yet. */
   listingRereading: boolean;
   onListingChanged: () => void;
+  /** After an outcome nobody knows: the page reads again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
   /** Moves when a record moved the listing's data version (E06S3-D12): the open revision is read again. */
   outsideChange?: number;
   /** The page's read of the listing asked for by a record has not answered yet: the body waits for it. */
@@ -83,6 +88,10 @@ export function RevisionPanel({
   const adoptNextRead = useRef(false);
   /** The last `outsideChange` seen, the read attempt it started (none with no open revision) and whether it failed. */
   const [outside, setOutside] = useState<OutsideRead>({ seen: outsideChange, attempt: null, failed: false });
+  /** The panel's commands whose outcome nobody knows: each reads the revision again as `outsideChange` does (SV-523). */
+  const [unknowns, setUnknowns] = useState(0);
+  /** The listing could not be read after such a command: the page may hold the old data version. */
+  const [listingUnread, setListingUnread] = useState(false);
   /** An outside read found the stored revision changed and replaced what was shown (E06S3-D12 (ii)). */
   const [changedMeanwhile, setChangedMeanwhile] = useState(false);
   /** The last `photosChecked` the panel decided on: another one waits while a read of the panel runs. */
@@ -95,17 +104,19 @@ export function RevisionPanel({
   // A new `outsideChange` (a record moved the data version) reads the open revision again, in the render-time form the
   // draft form uses for `valuesToken`. It does not set `adoptNextRead`: its read compares what it finds (E06S3-D12). A
   // pending adoption of the panel's own command stays set, so that read adopts as the superseded one would (E06S3-P16).
-  if (outside.seen !== outsideChange) {
+  const change = outsideChange + unknowns;
+  if (outside.seen !== change) {
     const next = revisionNo === null ? null : attempt + 1;
-    setOutside({ seen: outsideChange, attempt: next ?? outside.attempt, failed: false });
+    setOutside({ seen: change, attempt: next ?? outside.attempt, failed: false });
     if (next !== null) {
       setAttempt(next);
       setChangedMeanwhile(false);
     }
   }
   /** The outside read has not answered, or failed: the body is held until it answers (E06S3-D12 (iii)). */
-  const outsidePending = outside.attempt !== null && outside.attempt === attempt && (read === null || read.attempt !== attempt);
-  const held = outsideRereading || outsidePending;
+  const outsidePending = revisionNo !== null && outside.attempt !== null && outside.attempt === attempt && (read === null || read.attempt !== attempt);
+  const outsideFailed = revisionNo !== null && outside.failed;
+  const held = outsideRereading || outsidePending || listingUnread;
 
   // A read that `reread` asked for has not answered: the listing's, or the shown revision's (read for an older attempt).
   // An outside read is not one: no command's pending label shows for a record (E06S3-D12 (d)); the body is held instead.
@@ -207,7 +218,13 @@ export function RevisionPanel({
     if (confirming) document.getElementById(keepId)?.focus();
   }, [confirming, keepId]);
 
-  const reread = () => {
+  const rereadListing = async () => setListingUnread(!(await onUnknown()));
+  const reread = (outcome: RevisionCommandOutcome) => {
+    if (outcome.kind === "refused" && outcome.answer === "unknown") {
+      setUnknowns((count) => count + 1);
+      void rereadListing();
+      return;
+    }
     setAttempt((count) => count + 1);
     onListingChanged();
   };
@@ -217,6 +234,8 @@ export function RevisionPanel({
   };
   // "Try again" after a failed outside read: another outside attempt with the same comparison, what is shown kept.
   const retryOutside = () => {
+    if (listingUnread) void rereadListing();
+    if (!outsideFailed) return;
     setOutside((current) => ({ ...current, attempt: attempt + 1, failed: false }));
     setAttempt(attempt + 1);
     setChangedMeanwhile(false);
@@ -329,7 +348,7 @@ export function RevisionPanel({
       <fieldset disabled={held} className="contents">
         {body}
       </fieldset>
-      {outside.failed && (
+      {(outsideFailed || listingUnread) && (
         <div className="space-y-2">
           <Alert tone="error">
             <p>{t("revision.rereadFailed")}</p>
