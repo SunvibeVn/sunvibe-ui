@@ -98,11 +98,9 @@ export function AgreementDetailView({
   const unread = useRef(false);
   /** Counts the reads in place that brought the page: an older read that answers after one does not take it back. */
   const readsInPlace = useRef(0);
-  /** What the page shows now, for a command that was sent on an earlier one. */
-  const shown = useRef(model);
-  useLayoutEffect(() => {
-    shown.current = model;
-  }, [model]);
+  /** Counts how often Next hid the route: a command that was sent before has no form left on the page. */
+  const [visit, setVisit] = useState(0);
+  const visits = useRef(0);
 
   useEffect(() => {
     let dropped = false;
@@ -132,6 +130,8 @@ export function AgreementDetailView({
     hidden.current = false;
     return () => {
       hidden.current = true;
+      visits.current += 1;
+      setVisit((count) => count + 1);
       reads.current += 1;
       unread.current = false;
       landing.current = null;
@@ -201,7 +201,7 @@ export function AgreementDetailView({
     if (read !== reads.current || model.kind !== "ready") return false;
     if (after.kind !== "ready" && after.kind !== "not-found") {
       // The person left the page and came back while the command ran: its form is gone, so the page says it.
-      if (shown.current !== model) setUnsure(true);
+      if (visit !== visits.current) setUnsure(true);
       return false;
     }
     unread.current = false;
