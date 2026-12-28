@@ -67,6 +67,8 @@ describe("Moving an open account intake to paper (BR-31, PU-10)", { timeout: 60_
     await open();
     expect(titles()).toEqual(["Parts", "Owner confirmation", "Move to paper"]);
     expect([has(OFFER), has(SUBMIT), screen.queryByText(ENDS)]).toEqual([true, false, null]);
+    // It also stands beside a confirmation and an open case, where no form asks the account again.
+    expect(screen.getByText("If the landlord signs on paper, record here what the paper says.")).toBeTruthy();
     await press(OFFER);
     const ends = screen.getByText(ENDS);
     expect(ends.compareDocumentPosition(name()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

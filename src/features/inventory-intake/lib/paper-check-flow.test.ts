@@ -119,7 +119,7 @@ describe("runPaperCheck (paper owner PU-8)", () => {
     expect(await run(refused(404, "OWNER_LEAD_NOT_FOUND"))).toEqual({ answer: { kind: "leave" }, order: ["send"] });
   });
 
-  it("runPaperCheck_chosenEvidenceGone_readsAgainAndSaysSo", async () => {
+  it("runPaperCheck_chosenEvidenceGone_readsTheBlockAloneAndSaysSo", async () => {
     // It was refused or cancelled meanwhile: the block alone tells whether the lead is gone.
     const order: string[] = [];
     const answer = await runPaperCheck({
@@ -130,7 +130,8 @@ describe("runPaperCheck (paper owner PU-8)", () => {
     });
     expect([answer, order]).toEqual([
       { kind: "message", message: { key: "errors.stale", correlationId: "c-1" }, reload: true },
-      ["block", "forgotten", "context"],
+      // The evidence that the server picks can be another landlord's: a person asks for that look.
+      ["block", "forgotten"],
     ]);
   });
 });

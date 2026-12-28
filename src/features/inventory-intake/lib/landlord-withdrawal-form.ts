@@ -10,8 +10,8 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const EARLIEST = "1900-01-01";
 
 export type WithdrawalValues = {
-  /** Every property of the landlord, or this one alone. */
-  everything: boolean;
+  /** Every property of the landlord, or this one alone; absent until somebody chooses, and then it is this one. */
+  everything?: boolean;
   /** `yyyy-MM-dd`, Vietnam. */
   toldOn: string;
   channel: WithdrawalChannel | "";
@@ -22,7 +22,7 @@ export type WithdrawalProblems = Partial<Record<"toldOn" | "channel" | "informan
 
 /** A form nobody has touched; `today` is the day in Vietnam. */
 export function newWithdrawal(today: string): WithdrawalValues {
-  return { everything: false, toldOn: today, channel: "", informant: "" };
+  return { toldOn: today, channel: "", informant: "" };
 }
 
 function dayProblem(value: string, today: string): WithdrawalProblem | undefined {
@@ -42,9 +42,17 @@ export function withdrawalProblems(values: WithdrawalValues, today: string): Wit
   };
 }
 
-/** What the next press stops beside this property: a newer read can take "everything" away after it was chosen. */
+/** What the next press stops beside this property; null for this property alone. */
 export function chosenTarget(values: WithdrawalValues, offer: WithdrawalOffer): WithdrawalOffer["everything"] {
-  return values.everything || !offer.property ? offer.everything : null;
+  return values.everything === true || !offer.property ? offer.everything : null;
+}
+
+/**
+ * A newer read took "everything" away after it was chosen. Nothing is sent until the person chooses again: a narrower stop
+ * is another choice, and nobody can take it back.
+ */
+export function everythingGone(values: WithdrawalValues, offer: WithdrawalOffer): boolean {
+  return values.everything === true && offer.everything === null;
 }
 
 /** The body of checked values. The record's fields are refused for one property, so they are left out there. */

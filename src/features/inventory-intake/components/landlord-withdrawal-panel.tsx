@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useId, useLayoutEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,13 @@ import { todayInVietnam } from "@/lib/format/vietnam-time";
 
 import type { IntakeMessage as Message } from "../lib/intake-command";
 import { newWithdrawal, type WithdrawalProblems, type WithdrawalValues } from "../lib/landlord-withdrawal-form";
-import { type StoppedLine, stoppedLines, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
+import { stoppedLines, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
 import { recordLandlordWithdrawal } from "../services/landlord-api";
 import type { LandlordWithdrawalInput } from "../types";
 
 import { useIntakeAround } from "./intake-context";
-import { IntakeMessage } from "./intake-message";
 import { LandlordWithdrawalForm } from "./landlord-withdrawal-form";
+import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
 import { LandlordWithdrawalsList } from "./landlord-withdrawals-list";
 import { StepCard } from "./step-card";
 import type { LandlordWithdrawalsState } from "./use-landlord-withdrawals";
@@ -28,9 +28,6 @@ type LandlordWithdrawalPanelProps = {
   reload(): unknown;
 };
 
-/** What became of the last press. */
-type Said = { kind: "stopped"; lines: StoppedLine[] } | { kind: "refused"; message: Message };
-
 /**
  * Staff record that a landlord withdraws (BR-30, PU-5), on the intake page and in the lead's section, also while the intake
  * is off. It is not there for whoever may record nothing; after a refusal it still says what became of the press.
@@ -38,42 +35,36 @@ type Said = { kind: "stopped"; lines: StoppedLine[] } | { kind: "refused"; messa
 export function LandlordWithdrawalPanel({ leadId, withdrawals, reload }: LandlordWithdrawalPanelProps) {
   const t = useTranslations("InventoryIntake");
   const busy = useIntakeAround()?.busy === true;
-  const { offer, failed, read } = withdrawals;
+  const { offer, failed, read, said, say, visit } = withdrawals;
   /** Null while the form is closed. */
   const [values, setValues] = useState<WithdrawalValues | null>(null);
-  const [said, setSaid] = useState<Said | null>(null);
-  /** How often the page was left: a command that answers after that shows nothing. */
-  const left = useRef(0);
 
-  const forget = useCallback(() => {
-    left.current += 1;
-    setValues(null);
-    setSaid(null);
-  }, []);
+  const forget = useCallback(() => setValues(null), []);
   usePageHide(forget);
   // Next keeps a route hidden (Activity) after navigating away.
   useLayoutEffect(() => forget, [forget]);
 
   const send = async (input: LandlordWithdrawalInput): Promise<WithdrawalProblems> => {
-    const visit = left.current;
+    const mine = visit();
     const everything = input.scope === "LANDLORD";
-    setSaid(null);
+    say(null);
     const result = await recordLandlordWithdrawal(leadId, input);
+    // The page was left: each look at a lead is logged, and nobody asks for one now.
+    if (mine !== visit()) return {};
     if (result.ok) {
-      if (visit === left.current) {
-        setValues(null);
-        setSaid({ kind: "stopped", lines: stoppedLines(result.data, everything) });
-        void read();
-      }
+      setValues(null);
+      say({ kind: "stopped", lines: stoppedLines(result.data, everything) });
+      void read();
       reload();
       return {};
     }
     const refusal = withdrawalRefusal(result, everything);
     if (refusal.kind === "day") return { toldOn: "invalid" };
-    if (refusal.kind === "session" || visit !== left.current) return {};
+    if (refusal.kind === "session") return {};
     // First what can be recorded now: the button names it, and the next press sends it.
     await read();
-    if (visit === left.current) setSaid({ kind: "refused", message: refusal.message });
+    if (mine !== visit()) return {};
+    say({ kind: "refused", message: refusal.message });
     reload();
     return {};
   };
@@ -81,8 +72,7 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload }: Landlor
   if (offer === null && failed === null && said === null) return null;
   return (
     <PanelFrame title={t("withdrawal.title")}>
-      {said?.kind === "stopped" && <StoppedNotice lines={said.lines} />}
-      {said?.kind === "refused" && <IntakeMessage value={said.message} />}
+      {said !== null && <LandlordWithdrawalNotice said={said} />}
       {failed !== null && (
         <div className="space-y-3">
           <FailedRead value={failed} />
@@ -97,7 +87,7 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload }: Landlor
             variant="secondary"
             disabled={busy}
             onClick={() => {
-              setSaid(null);
+              say(null);
               setValues(newWithdrawal(todayInVietnam()));
             }}
           >
@@ -127,26 +117,6 @@ function PanelFrame({ title, children }: { title: string; children: ReactNode })
       </h3>
       {children}
     </section>
-  );
-}
-
-/** What stopped, line by line. It takes the focus of the form that is gone, so it is seen and read out. */
-function StoppedNotice({ lines }: { lines: StoppedLine[] }) {
-  const t = useTranslations("InventoryIntake");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest" });
-    ref.current?.focus({ preventScroll: true });
-  }, [lines]);
-  return (
-    <div ref={ref} tabIndex={-1} className="focus:outline-none">
-      <Alert tone="success">
-        <p>{t("withdrawal.stopped.recorded")}</p>
-        {lines.map(({ key, count }) => (
-          <p key={key}>{t(key, { count: count ?? 0 })}</p>
-        ))}
-      </Alert>
-    </div>
   );
 }
 

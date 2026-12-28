@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { newWithdrawal, withdrawalBody, withdrawalProblems, type WithdrawalValues } from "./landlord-withdrawal-form";
+import { everythingGone, newWithdrawal, withdrawalBody, withdrawalProblems, type WithdrawalValues } from "./landlord-withdrawal-form";
 import type { WithdrawalOffer } from "./landlord-withdrawal-model";
 
 const TODAY = "2026-12-28";
@@ -30,7 +30,7 @@ describe("what staff write about a withdrawal (paper owner 4.7, 7.1, BR-30)", ()
   });
 
   it("withdrawalProblems_nothingChosen_namesEachPart", () => {
-    expect(newWithdrawal(TODAY)).toEqual({ everything: false, toldOn: TODAY, channel: "", informant: "" });
+    expect(newWithdrawal(TODAY)).toEqual({ toldOn: TODAY, channel: "", informant: "" });
     expect(withdrawalProblems(newWithdrawal(TODAY), TODAY)).toEqual({ channel: "required", informant: "required" });
     expect(withdrawalProblems(VALUES, TODAY)).toEqual({});
   });
@@ -39,8 +39,17 @@ describe("what staff write about a withdrawal (paper owner 4.7, 7.1, BR-30)", ()
     const body = { scope: "PROPERTY", toldOn: "2026-12-27", channel: "PHONE_CALL", informant: "LANDLORD", expectedVersion: 5 };
     // The server refuses the record's fields on this scope, so they are not there at all.
     expect(Object.entries(withdrawalBody(VALUES, OFFER)).sort()).toEqual(Object.entries(body).sort());
-    // Chosen before a newer read, which offers this property alone.
-    expect(withdrawalBody({ ...VALUES, everything: true }, { ...OFFER, everything: null })).toEqual(body);
+  });
+
+  it("everythingGone_chosenBeforeANewerRead_isNotAnotherChoice", () => {
+    const gone = { ...OFFER, everything: null };
+    const rows: [boolean | undefined, WithdrawalOffer, boolean][] = [
+      [true, gone, true],
+      [true, OFFER, false],
+      [false, gone, false],
+      [undefined, gone, false],
+    ];
+    for (const [everything, offer, wanted] of rows) expect([everything, everythingGone({ ...VALUES, everything }, offer)]).toEqual([everything, wanted]);
   });
 
   it("withdrawalBody_everything_carriesWhatWasShown", () => {

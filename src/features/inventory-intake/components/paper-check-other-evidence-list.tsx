@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import type { PaperCheckContext } from "../types";
 
-type PaperCheckOtherEvidenceProps = {
+type PaperCheckOtherEvidenceListProps = {
   others: NonNullable<PaperCheckContext["otherEvidence"]>;
   disabled: boolean;
   /** Reads the evidence with this id in place of the one on screen; the server logs each look. */
@@ -18,7 +18,7 @@ type PaperCheckOtherEvidenceProps = {
  * The lead's evidence beside the one on screen: what waits, and acceptances that were not cancelled. It names nobody, because
  * nobody has looked at it yet.
  */
-export function PaperCheckOtherEvidence({ others, disabled, onRead }: PaperCheckOtherEvidenceProps) {
+export function PaperCheckOtherEvidenceList({ others, disabled, onRead }: PaperCheckOtherEvidenceListProps) {
   const t = useTranslations("InventoryIntake");
   const id = useId();
   if (others.length === 0) return null;

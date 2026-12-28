@@ -26,6 +26,7 @@ import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordStep } from "./landlord-step";
+import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
 import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
 import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
@@ -188,6 +189,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         <Alert>{t("page.gone")}</Alert>
+        {withdrawals.said !== null && <LandlordWithdrawalNotice said={withdrawals.said} />}
         <Link href={WORKSPACE_HOME} prefetch={false} className={backClass}>
           <ArrowLeftIcon size={16} />
           {t("page.leads")}

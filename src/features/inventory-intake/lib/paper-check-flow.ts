@@ -52,7 +52,7 @@ type PaperCheckDeps = {
   reread(): Promise<void>;
   /**
    * Given when the evidence on screen was chosen by its id: a 404 then speaks of that evidence, and the read of the block tells
-   * whether the lead is gone. It forgets the choice, before the evidence is read again.
+   * whether the lead is gone. It takes that evidence off the screen, and a person asks for the next look.
    */
   evidenceGone?(): void;
 };
@@ -72,7 +72,6 @@ export async function runPaperCheck({ send, reload, reread, evidenceGone }: Pape
   if (failure.kind === "leave" && evidenceGone !== undefined) {
     await reload();
     evidenceGone();
-    await reread();
     return { kind: "message", message: evidenceGoneMessage(result), reload: true };
   }
   if (failure.kind === "leave" || failure.kind === "session" || failure.message === undefined) return failure;

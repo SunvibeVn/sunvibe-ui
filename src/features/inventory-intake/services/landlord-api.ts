@@ -16,7 +16,7 @@ import type {
 import type { IntakeDeps } from "./intake-api";
 
 // The landlord who signs on paper only (property-create paper owner 7.1, 7.2). A name, a phone and a file reference travel in
-// bodies alone: an address holds the lead's id and nothing else.
+// bodies alone: an address holds the lead's id and, for one evidence of it, the id of that evidence.
 
 const DEFAULT_DEPS: IntakeDeps = { callApi };
 

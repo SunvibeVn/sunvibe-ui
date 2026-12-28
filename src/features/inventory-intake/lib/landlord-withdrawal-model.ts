@@ -78,14 +78,23 @@ export function stoppedLines(result: LandlordWithdrawalResult, everything: boole
 /** What a refused withdrawal means: the session screens answer, the day is not accepted, or words above the form. */
 export type WithdrawalRefusal = { kind: "session" } | { kind: "day" } | { kind: "message"; message: IntakeMessage };
 
-/** Words of this panel in place of the general ones, which speak of the intake or of an owner check. */
+/** What became of a press, to be shown. */
+export type WithdrawalSaid = { kind: "stopped"; lines: StoppedLine[] } | { kind: "refused"; message: IntakeMessage };
+
+/**
+ * Words of this panel in place of the general ones, which speak of the intake or of an owner check. Whoever lost the lead
+ * while the landlord was on the phone reads that nothing was stored.
+ */
 const WORDS: Partial<Record<IntakeUiErrorKind, IntakeKey>> = {
   validation: "withdrawal.failed.changed",
   stale: "withdrawal.failed.changed",
   state: "withdrawal.failed.changed",
   // Lost, or not taken: the server never refuses the same one again (4.7).
   retry: "withdrawal.failed.unsure",
-  "check-not-allowed": "errors.forbidden",
+  "not-found": "withdrawal.failed.noRight",
+  forbidden: "withdrawal.failed.noRight",
+  "not-assignee": "withdrawal.failed.noRight",
+  "check-not-allowed": "withdrawal.failed.noRight",
 };
 
 export function withdrawalRefusal(result: ApiResult<unknown>, everything: boolean): WithdrawalRefusal {

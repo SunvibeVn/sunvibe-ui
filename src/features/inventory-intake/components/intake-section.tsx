@@ -55,7 +55,8 @@ export function IntakeSection({ leadId, refreshKey }: SectionProps) {
   // Next keeps this route hidden (Activity): what it showed is forgotten, as on the lead itself (BR-1).
   useLayoutEffect(() => () => setRead(NOTHING_READ), []);
 
-  if (view.kind === "hidden" && withdrawals.offer === null && withdrawals.failed === null) return null;
+  // A press that was refused for good takes the offer away; the section stays to say that nothing was stored.
+  if (view.kind === "hidden" && withdrawals.offer === null && withdrawals.failed === null && withdrawals.said === null) return null;
   const propertyCode = view.kind === "ready" ? (view.block.result?.propertyCode ?? view.block.earlierResult?.propertyCode) : null;
   const readiness = view.kind === "ready" ? view.block.readiness?.state : undefined;
 

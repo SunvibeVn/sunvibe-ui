@@ -115,6 +115,38 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     expect(screen.getByText("The withdrawal is recorded.")).toBeTruthy();
   });
 
+  it("intakeSection_withdrawalRefusedForGood_saysThatNothingWasStored", async () => {
+    // The lead got another assignee while the landlord was on the phone: every later read is refused as well.
+    const SAID = "You can't record this on this lead any more, so nothing was stored.";
+    const none = () => json(404, { code: "NOT_FOUND" });
+    const notMine = () => json(403, { code: "INTAKE_NOT_ASSIGNEE" });
+    for (const [name, before, after] of [["intake off", off, none], ["intake off, still seen", off, notMine], ["intake on", null, none]] as const) {
+      const { api, unmount } = show({ ...(before === null ? {} : { [READ_BLOCK]: before }), [READ_OFFER]: () => json(200, OFFER) });
+      await screen.findByRole("button", { name: OPEN });
+      api.answers[RECORD] = after;
+      api.answers[READ_OFFER] = after;
+      api.answers[READ_BLOCK] = none;
+      await record();
+      expect([name, (await screen.findByRole("alert")).textContent]).toEqual([name, expect.stringContaining(SAID)]);
+      await waitFor(() => expect(asked(api).filter((address) => address === READ_BLOCK).length).toBeGreaterThan(1));
+      await settle();
+      expect([name, (await section()).textContent?.includes(SAID), screen.queryByRole("button")]).toEqual([name, true, null]);
+      await signOut();
+      unmount();
+    }
+  });
+
+  it("intakePage_withdrawalRefusedForGood_saysItOnThePageThatIsLeft", async () => {
+    const api = fakeApi({ ...BLOCK, suspensions: [] }, { answers: { [READ_OFFER]: () => json(200, OFFER) } });
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("button", { name: OPEN });
+    for (const address of [RECORD, READ_OFFER, READ_BLOCK]) api.answers[address] = () => json(404, { code: "NOT_FOUND" });
+    await record();
+    expect(await screen.findByText("Inventory intake is not available for this lead.")).toBeTruthy();
+    expect(screen.getByText("You can't record this on this lead any more, so nothing was stored.")).toBeTruthy();
+  });
+
   it("intakeSection_failedBlock_asksNothingMore", async () => {
     const { api } = show({ [READ_BLOCK]: () => json(500, { code: "INTERNAL_ERROR" }), [READ_OFFER]: () => json(200, OFFER) });
     expect(await screen.findByText("The intake could not be read.")).toBeTruthy();

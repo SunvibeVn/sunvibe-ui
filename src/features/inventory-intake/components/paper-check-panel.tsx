@@ -19,7 +19,7 @@ import { PaperAcceptanceForm } from "./paper-acceptance-form";
 import { PaperCancellationForm } from "./paper-cancellation-form";
 import { PaperCheckEvidenceSection } from "./paper-check-evidence-section";
 import { PaperCheckNotice } from "./paper-check-notice";
-import { PaperCheckOtherEvidence } from "./paper-check-other-evidence";
+import { PaperCheckOtherEvidenceList } from "./paper-check-other-evidence-list";
 import { PaperCheckScriptSection } from "./paper-check-script-section";
 import { PaperRefusalForm } from "./paper-refusal-form";
 import { StepCard } from "./step-card";
@@ -40,6 +40,11 @@ const NOTHING_READ: Read = { context: null, problem: null, nothing: false };
 type Look = { context: PaperCheckContext | null; gone?: Message };
 
 const NOT_SHOWN: Look = { context: null };
+
+/** What is on screen stays when other evidence turns out to be over; that one is not offered again. */
+function withoutOther(context: PaperCheckContext | null, proofId: string | null): PaperCheckContext | null {
+  return context && { ...context, otherEvidence: (context.otherEvidence ?? []).filter((other) => other.proofId !== proofId) };
+}
 
 /** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
 const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
@@ -127,7 +132,8 @@ function PaperCheckBody() {
 
   /**
    * Reads evidence, and answers what it shows. Chosen evidence that is over answers 404, as a lead that is gone does: the
-   * block tells the two apart, and what the lead has now is read in its place.
+   * block tells the two apart. Nothing is read in its place: what the server picks can be another landlord's, and a person
+   * asks for that look (P7-D5).
    */
   const lookAt = async (proofId: string | null): Promise<PaperCheckContext | null> => {
     const { context, gone } = await look(proofId);
@@ -136,10 +142,10 @@ function PaperCheckBody() {
     await reload();
     // The page was left, or somebody pressed again.
     if (mine !== newest.current) return null;
-    choose(null);
-    const present = await look(null);
+    if (proofId === chosen.current) choose(null);
+    else setRead((prev) => ({ ...prev, context: withoutOther(prev.context, proofId) }));
     notify(gone);
-    return present.context;
+    return null;
   };
 
   useEffect(() => {
@@ -205,7 +211,7 @@ function PaperCheckBody() {
             <PaperCheckNotice hints={checkHints(context, block, keptProofId)} />
             <PaperCheckEvidenceSection context={context} />
           </div>
-          <PaperCheckOtherEvidence others={context.otherEvidence ?? []} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
+          <PaperCheckOtherEvidenceList others={context.otherEvidence ?? []} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
           <Fragment key={choices}>
             {canAccept(context) && (
               <>
@@ -223,7 +229,7 @@ function PaperCheckBody() {
               </>
             )}
             {context.accepted === true ? (
-              canCancel(context, block, keptProofId) && <PaperCancellationForm context={context} send={send} />
+              canCancel(context, block, keptProofId) && <PaperCancellationForm key={context.proofId} context={context} send={send} />
             ) : (
               <PaperRefusalForm
                 context={context}

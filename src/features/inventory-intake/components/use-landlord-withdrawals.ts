@@ -2,12 +2,19 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter } from "../lib/landlord-withdrawal-model";
+import { NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, type WithdrawalSaid } from "../lib/landlord-withdrawal-model";
 import { getLandlordWithdrawals } from "../services/landlord-api";
+
+import { usePageHide } from "./use-page-hide";
 
 export type LandlordWithdrawalsState = WithdrawalsAnswer & {
   /** Reads again; what is on screen stays until the answer. */
   read(): Promise<void>;
+  /** What became of the last press. It outlives the offer: a lead that went to somebody else still answers the press. */
+  said: WithdrawalSaid | null;
+  say(said: WithdrawalSaid | null): void;
+  /** How often the page was left: a command that answers after that shows and reads nothing. */
+  visit(): number;
 };
 
 /**
@@ -18,12 +25,23 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
   const [answer, setAnswer] = useState<WithdrawalsAnswer>(NO_WITHDRAWALS);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
+  const [said, say] = useState<WithdrawalSaid | null>(null);
+  const left = useRef(0);
+  const visit = useCallback(() => left.current, []);
+
+  const forget = useCallback(() => {
+    left.current += 1;
+    say(null);
+  }, []);
+  usePageHide(forget);
 
   const read = useCallback(async (): Promise<void> => {
     const mine = ++newest.current;
     const result = await getLandlordWithdrawals(leadId);
     if (mine === newest.current) setAnswer((before) => withdrawalsAfter(result, before));
   }, [leadId]);
+  // Another lead, or a route that Next keeps hidden (Activity) after navigating away: nobody finds what was said there.
+  useLayoutEffect(() => forget, [forget, read]);
 
   useEffect(() => {
     if (active) void read();
@@ -38,5 +56,5 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
     [active, read],
   );
 
-  return { ...answer, read };
+  return { ...answer, read, said, say, visit };
 }

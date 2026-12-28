@@ -11,6 +11,7 @@ import { todayInVietnam } from "@/lib/format/vietnam-time";
 
 import {
   chosenTarget,
+  everythingGone,
   withdrawalBody,
   type WithdrawalProblems,
   withdrawalProblems,
@@ -35,7 +36,7 @@ type LandlordWithdrawalFormProps = {
 
 /**
  * What the landlord said (BR-30, 4.7). It takes effect at once, so the button names what stops, with the number of homes
- * (P8-D14). A read that comes meanwhile can change that; what was chosen stays.
+ * (P8-D14). A read that comes meanwhile can change that number; what was chosen stays.
  */
 export function LandlordWithdrawalForm({ offer, values, onChange, send }: LandlordWithdrawalFormProps) {
   const t = useTranslations("InventoryIntake");
@@ -43,8 +44,10 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
   const prefix = useId();
   const id = (name: string) => `${prefix}-${name}`;
   const target = chosenTarget(values, offer);
+  const gone = everythingGone(values, offer);
 
   const [problems, dispatch, pending] = useActionState(async (): Promise<WithdrawalProblems> => {
+    if (gone) return {};
     const found = withdrawalProblems(values, todayInVietnam());
     return Object.keys(found).length > 0 ? found : send(withdrawalBody(values, offer));
   }, {});
@@ -70,7 +73,8 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
   return (
     <form ref={formRef} action={dispatch} noValidate className="space-y-3">
       <fieldset disabled={pending} className="min-w-0 max-w-xl space-y-3">
-        {offer.property && offer.everything !== null && (
+        {/* What was chosen stays in sight when a newer read no longer offers it. */}
+        {offer.property && (offer.everything !== null || values.everything !== undefined) && (
           <fieldset className="space-y-1.5">
             <legend className="text-small font-medium text-ink">{t("withdrawal.form.what")}</legend>
             {[false, true].map((everything) => (
@@ -79,7 +83,8 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
                   type="radio"
                   name={id("what")}
                   className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                  checked={values.everything === everything}
+                  checked={(values.everything ?? false) === everything}
+                  disabled={everything && offer.everything === null}
                   onChange={() => onChange({ everything })}
                 />
                 <span className="min-w-0 break-words">{t(everything ? "withdrawal.form.everything" : "withdrawal.form.property")}</span>
@@ -125,15 +130,16 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
         {offer.everything === null && (
           <p>{t(offer.recorded === null ? "withdrawal.form.everythingAsSale" : "withdrawal.form.everythingAsManager")}</p>
         )}
-        {target === null && <p>{t("withdrawal.form.accountTold")}</p>}
+        {target === null && !gone && <p>{t("withdrawal.form.accountTold")}</p>}
         <p className="font-medium text-slate-900">{t("withdrawal.form.atOnce")}</p>
+        {gone && <p id={id("gone")}>{t("withdrawal.form.everythingGone")}</p>}
       </div>
-      <Button type="submit" pending={pending} disabled={busy}>
+      <Button type="submit" pending={pending} disabled={busy || gone} aria-describedby={gone ? id("gone") : undefined}>
         {pending
           ? t("withdrawal.form.saving")
-          : target === null
+          : target === null && !gone
             ? t("withdrawal.form.submitProperty")
-            : t("withdrawal.form.submitEverything", { count: target.homes })}
+            : t("withdrawal.form.submitEverything", { count: target?.homes ?? 0 })}
       </Button>
     </form>
   );

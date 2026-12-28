@@ -381,7 +381,7 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     await expect(section.getByText("Suspended", { exact: true })).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
 
     await sale.reload();
-    const entry = historySection(sale).locator("tbody tr").filter({ hasText: "Inventory intake suspended" });
+    const entry = historySection(sale).locator("tbody tr").filter({ hasText: /Intake #\d+ suspended/ });
     await expect(entry).toHaveCount(1, { timeout: 20_000 });
     await expect(entry).toContainText(fixture.sale.name);
     await expect(entry).toContainText(vietnamTime(Date.now()).slice(0, 10).split("-").reverse().join("/"));

@@ -2017,7 +2017,7 @@
       },
       "offer": {
         "title": "Move to paper",
-        "choice": "You can ask the owner's account again, or record what the landlord's paper says.",
+        "choice": "If the landlord signs on paper, record here what the paper says.",
         "open": "The landlord signs on paper instead",
         "ends": "The request to the owner's account ends, and so does a confirmation. Target and availability are cleared, and a duplicate check that waits is closed. This intake can't go back to the account."
       },
@@ -2275,7 +2275,7 @@
         "paper": "Open the paper in the company file. Compare the name, the property, the kind of paper, the date and the file reference.",
         "earliest": "Only a call or a meeting after {time} counts.",
         "stoppedBefore": "This landlord stopped everything before. Ask what they want now.",
-        "laterStop": "Another property of this landlord was stopped later. If this lead goes to that property, only a call after {time} counts there.",
+        "laterStop": "Another property of this landlord was stopped. If this lead goes to that property, only a call after {time} counts there.",
         "call": "Call a number that no staff member filled in: the lead's phone when the landlord sent the lead, or a number you read yourself on the original paper. Then call the number in the landlord's record, if it is another one.",
         "leadLink": "Open the lead for its phone (new tab)",
         "meeting": "Or meet the landlord yourself, see the original paper and look at their identity paper. Write down no number of it.",
@@ -2462,6 +2462,7 @@
         "onlyAdvertising": "Does the landlord only want the advertising to stop? End the agreement instead, and record nothing here.",
         "everythingAsSale": "Does the landlord stop everything? Record this property now and tell a manager.",
         "everythingAsManager": "Does the landlord stop everything? Record it from a lead where their evidence was accepted; if there is none, on each of their leads.",
+        "everythingGone": "Everything of this landlord can't be stopped from this lead any more. Choose again.",
         "accountTold": "If an account had confirmed this property, 43space tells that account once.",
         "atOnce": "This takes effect at once. Nobody can edit or remove it.",
         "submitProperty": "Withdraw this property",
@@ -2476,7 +2477,8 @@
       "failed": {
         "changed": "Something changed on this lead, so nothing was stored. Check the form, then send it again.",
         "unsure": "It is not certain that this was stored. You can send it again: a second one does no harm.",
-        "evidenceGone": "That can't be stopped from this lead any more, so nothing was stored."
+        "evidenceGone": "That can't be stopped from this lead any more, so nothing was stored.",
+        "noRight": "You can't record this on this lead any more, so nothing was stored."
       },
       "stopped": {
         "recorded": "The withdrawal is recorded.",

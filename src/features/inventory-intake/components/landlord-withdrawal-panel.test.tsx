@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -293,8 +293,17 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     fill();
     await press("Stop 3 properties");
     expect((await screen.findByRole("alert")).textContent).toContain("That can't be stopped from this lead any more, so nothing was stored.");
-    // What the button says now is what the next press does.
-    expect([typed(), screen.queryAllByRole("radio"), has(THIS)]).toEqual([FILLED, [], true]);
+    // A narrower stop is another choice, and nobody can take it back: the person makes it, not the page.
+    const all = radio("Everything of this landlord");
+    expect([typed(), all.checked, all.disabled, has(THIS)]).toEqual([FILLED, true, true, false]);
+    const off = screen.getByRole<HTMLButtonElement>("button", { name: "Stop everything of this landlord" });
+    const why = "Everything of this landlord can't be stopped from this lead any more. Choose again.";
+    expect([off.disabled, document.getElementById(off.getAttribute("aria-describedby") ?? "")?.textContent]).toEqual([true, why]);
+    fireEvent.click(radio("This property"));
+    expect([typed(), radio("This property").checked, screen.queryByText(why)]).toEqual([FILLED, true, null]);
+    records.mockResolvedValue(answered(STOPPED));
+    await press(THIS);
+    expect(records.mock.calls.map(([, body]) => body.scope)).toEqual(["LANDLORD", "PROPERTY"]);
   });
 
   it("withdrawalPanel_noRightAnyMore_saysSoAndOffersNothing", async () => {
@@ -303,7 +312,7 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     await open();
     fill();
     await press(THIS);
-    expect((await screen.findByRole("alert")).textContent).toContain("Only the lead's assignee can do this.");
+    expect((await screen.findByRole("alert")).textContent).toContain("You can't record this on this lead any more, so nothing was stored.");
     expect([has(THIS), has(OPEN)]).toEqual([false, false]);
   });
 
@@ -323,18 +332,40 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
   });
 
   it("withdrawalPanel_answerAfterThePageWasLeft_showsNothing", async () => {
-    let answer: (result: ApiResult<LandlordWithdrawalResult>) => void = () => undefined;
-    records.mockReturnValue(new Promise((resolve) => void (answer = resolve)));
-    show(SALE);
-    await open();
-    fill();
-    await press(THIS);
-    hidePage();
-    answer(refused(409, "CONCURRENT_MODIFICATION"));
-    await waitFor(() => expect(has(OPEN)).toBe(true));
-    await leaveOrReturn();
-    await leaveOrReturn();
-    await screen.findByRole("button", { name: OPEN });
-    expect(screen.queryByRole("alert")).toBeNull();
+    for (const result of [refused(409, "CONCURRENT_MODIFICATION"), answered(STOPPED)]) {
+      reads.mockReset();
+      let answer: (result: ApiResult<LandlordWithdrawalResult>) => void = () => undefined;
+      records.mockReturnValue(new Promise((resolve) => void (answer = resolve)));
+      const { unmount } = show(SALE);
+      await open();
+      fill();
+      await press(THIS);
+      hidePage();
+      await act(async () => answer(result));
+      await waitFor(() => expect(has(OPEN)).toBe(true));
+      // A read of the lead is logged, and nobody is there to ask for one; a page that comes back reads by itself.
+      expect([reads.mock.calls.length, reload.mock.calls.length]).toEqual([1, 0]);
+      await leaveOrReturn();
+      await leaveOrReturn();
+      await screen.findByRole("button", { name: OPEN });
+      expect([screen.queryByRole("alert"), screen.queryByText(LAST)]).toEqual([null, null]);
+      unmount();
+    }
+  });
+
+  it("withdrawalPanel_leftThePage_forgetsWhatWasSaid", async () => {
+    for (const leave of [async () => hidePage(), async () => (await leaveOrReturn(), await leaveOrReturn())]) {
+      reads.mockReset();
+      records.mockResolvedValue(answered(STOPPED));
+      const { unmount } = show(SALE);
+      await open();
+      fill();
+      await press(THIS);
+      expect(await screen.findByText(LAST)).toBeTruthy();
+      await leave();
+      await screen.findByRole("button", { name: OPEN });
+      expect(screen.queryByText(LAST)).toBeNull();
+      unmount();
+    }
   });
 });

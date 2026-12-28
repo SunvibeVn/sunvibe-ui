@@ -283,7 +283,7 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
                   name={id("stillWanted")}
                   className={boxClass}
                   checked={values.stillWanted === answer}
-                  aria-invalid={wantedError !== undefined || undefined}
+                  data-invalid={wantedError !== undefined || undefined}
                   onChange={() => onChange({ stillWanted: answer })}
                 />
                 <span className="min-w-0 break-words">{t(answer ? "paperCheck.accept.yes" : "paperCheck.accept.no")}</span>
