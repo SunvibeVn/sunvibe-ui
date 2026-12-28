@@ -45,11 +45,14 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
   const id = (name: string) => `${prefix}-${name}`;
   const target = chosenTarget(values, offer);
   const gone = everythingGone(values, offer);
+  /** The evidence that "everything" goes by now; undefined when it is not offered. */
+  const evidence = offer.everything?.proofId;
 
   const [problems, dispatch, pending] = useActionState(async (): Promise<WithdrawalProblems> => {
-    if (gone) return {};
+    const body = withdrawalBody(values, offer);
+    if (body === null) return {};
     const found = withdrawalProblems(values, todayInVietnam());
-    return Object.keys(found).length > 0 ? found : send(withdrawalBody(values, offer));
+    return Object.keys(found).length > 0 ? found : send(body);
   }, {});
   useIntakeLock("withdrawal", pending);
   const formRef = useErrorFocus(problems);
@@ -77,17 +80,21 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
         {offer.property && (offer.everything !== null || values.everything !== undefined) && (
           <fieldset className="space-y-1.5">
             <legend className="text-small font-medium text-ink">{t("withdrawal.form.what")}</legend>
-            {[false, true].map((everything) => (
-              <label key={String(everything)} className="flex items-start gap-2 text-sm text-slate-800">
+            {[
+              { scope: "property", checked: typeof values.everything !== "string", disabled: false, chosen: null } as const,
+              // Chosen for evidence that another one replaced, it is not chosen any more.
+              { scope: "everything", checked: typeof values.everything === "string" && !(gone && evidence), disabled: !evidence, chosen: evidence } as const,
+            ].map(({ scope, checked, disabled, chosen }) => (
+              <label key={scope} className="flex items-start gap-2 text-sm text-slate-800">
                 <input
                   type="radio"
                   name={id("what")}
                   className="mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                  checked={(values.everything ?? false) === everything}
-                  disabled={everything && offer.everything === null}
-                  onChange={() => onChange({ everything })}
+                  checked={checked}
+                  disabled={disabled}
+                  onChange={() => onChange({ everything: chosen })}
                 />
-                <span className="min-w-0 break-words">{t(everything ? "withdrawal.form.everything" : "withdrawal.form.property")}</span>
+                <span className="min-w-0 break-words">{t(`withdrawal.form.${scope}`)}</span>
               </label>
             ))}
           </fieldset>
@@ -132,7 +139,7 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
         )}
         {target === null && !gone && <p>{t("withdrawal.form.accountTold")}</p>}
         <p className="font-medium text-slate-900">{t("withdrawal.form.atOnce")}</p>
-        {gone && <p id={id("gone")}>{t("withdrawal.form.everythingGone")}</p>}
+        {gone && <p id={id("gone")}>{t(evidence ? "withdrawal.form.everythingMoved" : "withdrawal.form.everythingGone")}</p>}
       </div>
       <Button type="submit" pending={pending} disabled={busy || gone} aria-describedby={gone ? id("gone") : undefined}>
         {pending

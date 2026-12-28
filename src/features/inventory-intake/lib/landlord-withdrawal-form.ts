@@ -10,8 +10,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const EARLIEST = "1900-01-01";
 
 export type WithdrawalValues = {
-  /** Every property of the landlord, or this one alone; absent until somebody chooses, and then it is this one. */
-  everything?: boolean;
+  /**
+   * Every property of the landlord: the id of the evidence that named them when it was chosen. Null for this property alone,
+   * which it also is until somebody chooses.
+   */
+  everything?: string | null;
   /** `yyyy-MM-dd`, Vietnam. */
   toldOn: string;
   channel: WithdrawalChannel | "";
@@ -42,21 +45,29 @@ export function withdrawalProblems(values: WithdrawalValues, today: string): Wit
   };
 }
 
-/** What the next press stops beside this property; null for this property alone. */
+/** "Everything" was chosen, whether or not it still stands. */
+const choseEverything = ({ everything }: WithdrawalValues): boolean => typeof everything === "string";
+
+/**
+ * After "everything" was chosen, a newer read no longer offers it, or offers it for other evidence, which can name another
+ * landlord. Nothing is sent until the person chooses again: it would be another stop, and nobody can take one back.
+ */
+export function everythingGone(values: WithdrawalValues, offer: WithdrawalOffer): boolean {
+  return choseEverything(values) && offer.everything?.proofId !== values.everything;
+}
+
+/** What the next press stops beside this property; null for this property alone, and for a choice that no longer stands. */
 export function chosenTarget(values: WithdrawalValues, offer: WithdrawalOffer): WithdrawalOffer["everything"] {
-  return values.everything === true || !offer.property ? offer.everything : null;
+  if (everythingGone(values, offer)) return null;
+  return choseEverything(values) || !offer.property ? offer.everything : null;
 }
 
 /**
- * A newer read took "everything" away after it was chosen. Nothing is sent until the person chooses again: a narrower stop
- * is another choice, and nobody can take it back.
+ * The body of checked values; null when what was chosen is no longer offered. The record's fields are refused for one
+ * property, so they are left out there.
  */
-export function everythingGone(values: WithdrawalValues, offer: WithdrawalOffer): boolean {
-  return values.everything === true && offer.everything === null;
-}
-
-/** The body of checked values. The record's fields are refused for one property, so they are left out there. */
-export function withdrawalBody(values: WithdrawalValues, offer: WithdrawalOffer): LandlordWithdrawalInput {
+export function withdrawalBody(values: WithdrawalValues, offer: WithdrawalOffer): LandlordWithdrawalInput | null {
+  if (everythingGone(values, offer)) return null;
   const said = {
     toldOn: values.toldOn,
     channel: values.channel as WithdrawalChannel,

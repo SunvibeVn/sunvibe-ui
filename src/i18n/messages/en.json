@@ -2463,6 +2463,7 @@
         "everythingAsSale": "Does the landlord stop everything? Record this property now and tell a manager.",
         "everythingAsManager": "Does the landlord stop everything? Record it from a lead where their evidence was accepted; if there is none, on each of their leads.",
         "everythingGone": "Everything of this landlord can't be stopped from this lead any more. Choose again.",
+        "everythingMoved": "The accepted evidence of this lead has changed and may name another landlord. Choose again.",
         "accountTold": "If an account had confirmed this property, 43space tells that account once.",
         "atOnce": "This takes effect at once. Nobody can edit or remove it.",
         "submitProperty": "Withdraw this property",

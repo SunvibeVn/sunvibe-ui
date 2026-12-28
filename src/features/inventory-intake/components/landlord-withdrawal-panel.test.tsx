@@ -306,6 +306,25 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     expect(records.mock.calls.map(([, body]) => body.scope)).toEqual(["LANDLORD", "PROPERTY"]);
   });
 
+  it("withdrawalPanel_everythingOfAnotherLandlord_isChosenAgainFirst", async () => {
+    // Evidence of another landlord was accepted on this lead while the form was open.
+    records.mockResolvedValueOnce(refused(409, "CONCURRENT_MODIFICATION")).mockResolvedValue(answered({ ...STOPPED, properties: 5 }));
+    show(MANAGER, { ...MANAGER, version: 6, landlord: { affectedProperties: 5, landlordVersion: 2, proofId: "PR9" } });
+    await open();
+    fireEvent.click(radio("Everything of this landlord"));
+    fill();
+    await press("Stop 3 properties");
+    await screen.findByRole("alert");
+    const why = "The accepted evidence of this lead has changed and may name another landlord. Choose again.";
+    const off = screen.getByRole<HTMLButtonElement>("button", { name: "Stop everything of this landlord" });
+    expect([off.disabled, document.getElementById(off.getAttribute("aria-describedby") ?? "")?.textContent]).toEqual([true, why]);
+    expect([typed(), radio("This property").checked, radio("Everything of this landlord").checked]).toEqual([FILLED, false, false]);
+    fireEvent.click(radio("Everything of this landlord"));
+    expect(screen.queryByText(why)).toBeNull();
+    await press("Stop 5 properties");
+    expect(records.mock.calls.map(([, body]) => [body.proofId, body.affectedProperties])).toEqual([["PR1", 3], ["PR9", 5]]);
+  });
+
   it("withdrawalPanel_noRightAnyMore_saysSoAndOffersNothing", async () => {
     records.mockResolvedValue(refused(403, "INTAKE_NOT_ASSIGNEE"));
     show(SALE, refused(403, "INTAKE_NOT_ASSIGNEE"));
@@ -343,7 +362,7 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
       hidePage();
       await act(async () => answer(result));
       await waitFor(() => expect(has(OPEN)).toBe(true));
-      // A read of the lead is logged, and nobody is there to ask for one; a page that comes back reads by itself.
+      // Each look at a lead is logged, and nobody is there to ask for one.
       expect([reads.mock.calls.length, reload.mock.calls.length]).toEqual([1, 0]);
       await leaveOrReturn();
       await leaveOrReturn();

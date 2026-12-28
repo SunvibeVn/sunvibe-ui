@@ -9,7 +9,7 @@ import { type RefObject, useEffect, useRef } from "react";
 export function useErrorFocus(state: object): RefObject<HTMLFormElement | null> {
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>(':is([aria-invalid="true"], [data-invalid="true"]):not(:disabled)')?.focus();
+    ref.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not(:disabled), [data-invalid="true"]:not(:disabled)')?.focus();
   }, [state]);
   return ref;
 }
