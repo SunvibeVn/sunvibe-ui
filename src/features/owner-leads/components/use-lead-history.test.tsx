@@ -54,6 +54,28 @@ describe("useLeadHistory", () => {
     expect((await older)?.kind).toBe(status === 403 ? "forbidden" : "not-found");
   });
 
+  it("a 405 is a failed read, and the next read brings the entries", async () => {
+    vi.mocked(getLeadHistory).mockResolvedValue(refused(405));
+    vi.mocked(readHistoryPage).mockResolvedValue(answer("read again"));
+    const { result } = renderHook(() => useLeadHistory("U1", "L1"));
+    await act(async () => expect((await result.current.open())?.kind).toBe("retry"));
+    expect(result.current.history).toMatchObject({ held: null, failed: { kind: "retry" } });
+    await act(async () => expect(await result.current.refresh()).toBeNull());
+    expect(result.current.history).toMatchObject({ held: { read: [{ note: "read again" }] }, failed: null });
+  });
+
+  it.each([403, 404])("a %s of an older read counts after a 405 of the newer one", async (status) => {
+    let answerOlder = (value: ReturnType<typeof refused>): void => void value;
+    vi.mocked(getLeadHistory).mockReturnValue(new Promise((resolve) => (answerOlder = resolve)));
+    vi.mocked(readHistoryPage).mockResolvedValue(refused(405));
+    const { result } = renderHook(() => useLeadHistory("U1", "L1"));
+    let older: ReturnType<typeof result.current.open> = Promise.resolve(null);
+    act(() => void (older = result.current.open()));
+    await act(async () => void (await result.current.refresh()));
+    await act(async () => answerOlder(refused(status)));
+    expect((await older)?.kind).toBe(status === 403 ? "forbidden" : "not-found");
+  });
+
   it("a late 404 of the lead before says nothing about the one opened since (SV-158)", async () => {
     let answerFirst = (value: ReturnType<typeof refused>): void => void value;
     vi.mocked(getLeadHistory).mockReturnValue(new Promise((resolve) => (answerFirst = resolve)));

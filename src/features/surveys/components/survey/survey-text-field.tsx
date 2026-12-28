@@ -25,6 +25,7 @@ type SurveyTextFieldProps = {
   type?: "text" | "datetime-local" | "date";
   /** For date inputs: the last day that can be picked (`yyyy-MM-dd`). */
   max?: string;
+  disabled?: boolean;
 };
 
 /**
@@ -46,6 +47,7 @@ export function SurveyTextField({
   rows,
   type = "text",
   max,
+  disabled,
 }: SurveyTextFieldProps) {
   const t = useTranslations("OwnerLeads");
   const [raw, setRaw] = useState(value);
@@ -68,6 +70,7 @@ export function SurveyTextField({
             type={type}
             value={inBox}
             max={max}
+            disabled={disabled}
             autoComplete="off"
             invalid={error !== undefined}
             aria-describedby={describe}
@@ -84,6 +87,7 @@ export function SurveyTextField({
         <Textarea
           id={id}
           rows={rows}
+          disabled={disabled}
           autoComplete="off"
           value={inBox}
           invalid={error !== undefined}

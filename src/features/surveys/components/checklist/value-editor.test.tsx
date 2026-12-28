@@ -341,3 +341,127 @@ describe("ValueEditor, the note of a choice (survey-checklist SV-448)", () => {
     expect(editor.value()).toMatchObject({ note: text });
   });
 });
+
+describe("ValueEditor, the amount to send (survey-checklist SV-269)", () => {
+  const F = en.OwnerLeads.checklist.fields;
+  const DEPOSIT = { basis: "AMOUNT", months: null, amount: null };
+  const CHARGE = { basis: "AMOUNT", amount: null, chargeUnit: null, note: null };
+  const CELLS: [name: string, kind: ValueKind, start: unknown, label: string][] = [
+    ["rent", { kind: "rent" }, null, "Field"],
+    ["deposit", { kind: "deposit" }, DEPOSIT, F.depositAmount],
+    ["charge", { kind: "charge" }, CHARGE, F.chargeAmount],
+    ["fee", { kind: "fees" }, [{ name: "Lift", amount: null, chargeUnit: null }], F.feeAmount],
+  ];
+
+  /** The money cell over `start`, holding what it reports, as the field control does. */
+  function cell(kind: ValueKind, start: unknown, label: string) {
+    let held = start;
+    const ui = () => (
+      <Outside
+        kind={kind}
+        value={held}
+        onChange={(next) => {
+          held = next;
+          rerender(ui());
+        }}
+      />
+    );
+    const { rerender } = render(ui());
+    const input = screen.getByLabelText<HTMLInputElement>(label);
+    const plain = (element: Element | null) => element?.textContent?.replace(/\s/g, " ");
+    return {
+      input,
+      type: (text: string) => fireEvent.change(input, { target: { value: text } }),
+      leave: () => fireEvent.blur(input),
+      set: (value: unknown) => {
+        held = value;
+        rerender(ui());
+      },
+      value: () => held,
+      /** The line under the input, "" while it is empty. */
+      line: () => plain(document.getElementById(`${input.id}-send`)),
+      /** What a screen reader reads out by itself. */
+      readOut: () => plain(document.querySelector("[aria-live=polite]")),
+    };
+  }
+
+  it.each(CELLS)("%s_typedAmount_showsWhatTheBodyCarries", (_, kind, start, label) => {
+    const amount = cell(kind, start, label);
+    expect(amount.line()).toBe("");
+    amount.type("12,500");
+    expect(amount.line()).toBe("Amount to send: 12.500 ₫");
+    expect(JSON.stringify(amount.value())).toMatch(/"amount":12500\b/);
+    // The text stays as typed.
+    expect(amount.input.value).toBe("12,500");
+    amount.type("12,5");
+    expect(amount.line()).toBe("");
+  });
+
+  // 0 is a confirmed "free" or "no deposit" for every amount but the rent (BR-5), and 15 digits are the most.
+  it.each(CELLS)("%s_amountTheSaveRefuses_isNotShownAsSent", (name, kind, start, label) => {
+    const amount = cell(kind, start, label);
+    amount.type("0");
+    expect(amount.line()).toBe(name === "rent" ? "" : "Amount to send: 0 ₫");
+    amount.type("9".repeat(15));
+    expect(amount.line()).toBe("Amount to send: 999.999.999.999.999 ₫");
+    amount.type("1".repeat(16));
+    expect(amount.line()).toBe("");
+  });
+
+  // "To send" would be untrue under an amount that is stored: the group beside it says "Saved".
+  it("amount_nobodyTyped_hasNoLine", () => {
+    const rent = cell({ kind: "rent" }, { amount: 5000000, currency: "VND", unit: "MONTH" }, "Field");
+    rent.leave();
+    expect(rent.line()).toBe("");
+    rent.set({ amount: 14000000, currency: "VND", unit: "MONTH" });
+    expect(rent.line()).toBe("");
+  });
+
+  it("amount_replacedFromOutsideAfterTyping_takesItsLineAway", () => {
+    const rent = cell({ kind: "rent" }, null, "Field");
+    rent.type("12,500");
+    rent.leave();
+    rent.set({ amount: 14000000, currency: "VND", unit: "MONTH" });
+    expect(rent.input.value).toBe("14000000");
+    expect(rent.line()).toBe("");
+    expect(rent.readOut()).toBe("");
+  });
+
+  // Not while the person types: a screen reader may read out each change of the description of the field in use.
+  it("amount_describesItsFieldOnceLeft_besideTheMessage", () => {
+    const rent = cell({ kind: "rent" }, null, "Field");
+    expect(rent.input.getAttribute("aria-describedby")).toBeNull();
+    rent.type("12,500");
+    expect(rent.input.getAttribute("aria-describedby")).toBeNull();
+    rent.leave();
+    expect(rent.input.getAttribute("aria-describedby")).toBe("f-amount-send");
+    rent.type("12,5");
+    rent.leave();
+    expect(rent.input.getAttribute("aria-describedby")).toBe("f-amount-error");
+  });
+
+  // The page saves by itself while the person types: a new amount is read out once, when they leave the field.
+  it("amount_isReadOutOnceTheFieldIsLeft_notAtEachKey", () => {
+    const rent = cell({ kind: "rent" }, { amount: 5000000, currency: "VND", unit: "MONTH" }, "Field");
+    rent.leave();
+    expect(rent.readOut()).toBe("");
+    for (const text of ["1", "12", "12,", "12,500"]) {
+      rent.type(text);
+      expect(rent.readOut()).toBe("");
+    }
+    rent.leave();
+    expect(rent.readOut()).toBe("Amount to send: 12.500 ₫");
+    rent.type("12,5000");
+    expect(rent.readOut()).toBe("");
+  });
+
+  it.each([
+    ["area", { kind: "area" }],
+    ["integer", { kind: "integer", min: 0, max: 50 }],
+  ] as [string, ValueKind][])("%s_isNoAmount_andHasNoLine", (_, kind) => {
+    render(<Held kind={kind} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "12" } });
+    expect(document.body.textContent).not.toContain("Amount to send");
+    expect(document.querySelector("[aria-live]")).toBeNull();
+  });
+});

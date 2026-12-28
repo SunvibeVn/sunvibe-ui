@@ -13,6 +13,16 @@ type Versions = { ui: Checkout | null; server: Checkout | "not needed" | null };
 /** `uiServerReused`: a UI server answered before Playwright started one, so it may run the code of another worktree. */
 export type RunVersions = Versions & { uiServerReused: boolean };
 
+/**
+ * E2E_PAPER_PATH=true: a run of the paper path of an owner, against an API that has it on (property-create paper-owner P8-D12).
+ * The same values as sunvibe-server scripts/dev/run-e2e-media-api takes.
+ */
+export function isPaperPathRun(): boolean {
+  const value = process.env.E2E_PAPER_PATH || "false";
+  if (value !== "true" && value !== "false") throw new Error("E2E_PAPER_PATH is true or false");
+  return value === "true";
+}
+
 const UI_DIR = path.resolve(__dirname, "../..");
 /** `next dev` writes its block into this file of the UI again. */
 const WRITTEN_BY_NEXT = "AGENTS.md";
@@ -82,6 +92,7 @@ export function describeVersions({ ui, server, uiServerReused }: RunVersions): s
   const uiText = uiServerReused
     ? `UI server was already running, its code is unknown (this checkout: ${checkout})`
     : `UI ${checkout}`;
-  if (server === "not needed") return `${uiText} | no API (production build)`;
-  return `${uiText} | server checkout ${server ? describeCheckout(server) : "unknown: set E2E_SERVER_DIR"}`;
+  const mode = isPaperPathRun() ? " | paper path on" : "";
+  if (server === "not needed") return `${uiText} | no API (production build)${mode}`;
+  return `${uiText} | server checkout ${server ? describeCheckout(server) : "unknown: set E2E_SERVER_DIR"}${mode}`;
 }

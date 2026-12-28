@@ -572,6 +572,17 @@ test.describe("Survey checklists (survey-checklist W16b)", () => {
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "G3 Size and layout" })).toBeVisible();
     expect(await leader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+
+    // SV-527: on the narrowest phone with the text at 200 % the fields of G1 to G6 and G8 stay inside their group.
+    await leader.setViewportSize({ width: 320, height: 800 });
+    const tooWide = await leader.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      const groups = [...document.querySelectorAll('section[id^="cl-group-"]:not(#cl-group-evidence)')];
+      const wide = groups.filter((each) => each.scrollWidth > each.clientWidth + 1).map((each) => each.id);
+      document.documentElement.style.fontSize = "";
+      return { groups: groups.length, wide };
+    });
+    expect(tooWide).toEqual({ groups: 7, wide: [] });
     await leader.setViewportSize(DESKTOP);
 
     // SV-089 (a): the draft and its preview at phone width, with the keyboard.

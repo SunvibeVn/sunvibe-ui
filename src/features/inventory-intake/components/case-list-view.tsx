@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RequireRole } from "@/features/auth/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
@@ -16,9 +17,10 @@ import { type CaseListQuery, listCases } from "../services/cases-api";
 import { toIntakeUiError } from "../services/intake-api";
 import type { InventoryCasePage } from "../types";
 
-const STATUSES: readonly CaseListQuery["status"][] = ["OPEN", "DECIDED"];
+const STATUSES: readonly CaseListQuery["status"][] = ["OPEN", "DECIDED", "ANSWER_DUE"];
 
-type ListView = { kind: "ready"; page: InventoryCasePage } | { kind: "error"; correlationId?: string } | { kind: "gone" };
+/** `tooMany`: the reads of a minute are used up, so waiting helps and trying again at once does not. */
+type ListView = { kind: "ready"; page: InventoryCasePage } | { kind: "error"; tooMany: boolean; correlationId?: string } | { kind: "gone" };
 
 /** One answer, for one status and page. */
 type ListRead = { key: string; view: ListView };
@@ -53,11 +55,12 @@ function CaseList() {
       const error = toIntakeUiError(result);
       if (error?.kind === "signed-out" || error?.kind === "unavailable") return;
       const gone = error?.kind === "not-found" || error?.kind === "forbidden";
+      const failed = { kind: "error", tooMany: error?.kind === "rate-limited" } as const;
       const view: ListView = gone
         ? { kind: "gone" }
         : error?.correlationId === undefined
-          ? { kind: "error" }
-          : { kind: "error", correlationId: error.correlationId };
+          ? failed
+          : { ...failed, correlationId: error.correlationId };
       setRead({ key, view });
     });
     return () => {
@@ -79,7 +82,7 @@ function CaseList() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-navy-950">{t("cases.title")}</h1>
-      <div role="group" aria-label={t("cases.statusLabel")} className="flex gap-2">
+      <div role="group" aria-label={t("cases.statusLabel")} className="flex flex-wrap gap-2">
         {STATUSES.map((value) => (
           <Button key={value} variant={status === value ? "primary" : "secondary"} aria-pressed={status === value} onClick={() => choose(value)}>
             {t(`cases.tabs.${value}`)}
@@ -96,7 +99,7 @@ function CaseList() {
       {view?.kind === "error" && (
         <div className="space-y-3">
           <Alert tone="error">
-            <p>{t("cases.loadFailed")}</p>
+            <p>{t(view.tooMany ? "cases.tooMany" : "cases.loadFailed")}</p>
             {view.correlationId !== undefined && <p className="mt-1 text-xs">{t("errors.supportCode", { correlationId: view.correlationId })}</p>}
           </Alert>
           <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
@@ -118,6 +121,11 @@ function CaseList() {
                   {[item.leadCode, item.wardName].filter(Boolean).join(" · ")}
                 </span>
                 {item.createdAt && <span className="block text-xs text-slate-500">{t("cases.opened", { date: formatDateTime(item.createdAt) })}</span>}
+                {item.ownerAnswerDue === true && (
+                  <span className="mt-1 block">
+                    <Badge tone="warning">{t("cases.answerDue")}</Badge>
+                  </span>
+                )}
               </Link>
             </li>
           ))}

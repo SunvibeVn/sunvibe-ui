@@ -63,6 +63,12 @@ const SAVE_BAR =
 const FOCUS_MARGIN =
   "max-md:[&_:is(a,button,input,select,textarea,[tabindex]):not([data-save-bar]_*)]:scroll-mb-[var(--save-bar,8rem)]";
 
+/**
+ * With large text on a narrow screen the fields stay inside the group (SV-527): a fieldset is by default never narrower
+ * than its content, and a long word may break where it would make its line wider than the screen.
+ */
+const STAYS_INSIDE = "[&_fieldset]:min-w-0 wrap-anywhere";
+
 type GroupPanelProps = {
   panel: Panel;
   /** G-number of the group (1..8). */
@@ -231,7 +237,7 @@ export function GroupPanel({ panel, groupNumber, children }: GroupPanelProps) {
       id={`cl-group-${panel.group}`}
       aria-labelledby={`cl-group-${panel.group}-title`}
       {...aboveSaveBar}
-      className={`space-y-4 max-md:-scroll-mt-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${FOCUS_MARGIN}`}
+      className={`space-y-4 max-md:-scroll-mt-4 md:scroll-mt-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${STAYS_INSIDE} ${FOCUS_MARGIN}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2

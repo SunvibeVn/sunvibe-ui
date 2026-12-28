@@ -11,7 +11,7 @@ import { COMMAND_IDLE, useIntake, useIntakeCommand, useIntakeLock } from "./inta
 import { IntakeMessage } from "./intake-message";
 import { StepCard } from "./step-card";
 
-/** Brings back a result whose owner has confirmed again, with its owner check done (spec 4.11). */
+/** Brings back a result whose owner has confirmed again, or whose landlord's new paper is checked (spec 4.11). */
 export function RestorationStep() {
   const t = useTranslations("InventoryIntake");
   const { leadId, block, apply, busy } = useIntake();
@@ -27,7 +27,7 @@ export function RestorationStep() {
     <StepCard title={t("restoration.title")}>
       <form action={dispatch} className="space-y-3">
         {state.message !== null && <IntakeMessage value={state.message} />}
-        <p className="text-sm text-slate-700">{t("restoration.intro")}</p>
+        <p className="text-sm text-slate-700">{t(block.ownerPath === "PAPER" ? "restoration.introPaper" : "restoration.intro")}</p>
         <Button type="submit" pending={pending} disabled={busy}>
           {pending ? t("restoration.saving") : t("restoration.submit")}
         </Button>

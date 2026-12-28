@@ -106,7 +106,7 @@ function SelectionForm({ mode }: { mode: StepMode }) {
         {acting && (
           <>
             <p className="text-xs text-slate-500">{t("selection.separate")}</p>
-            {replaces && changed && <Alert>{t("selection.changeWarning")}</Alert>}
+            {replaces && changed && <Alert>{t(block.ownerPath === "PAPER" ? "selection.changeWarningPaper" : "selection.changeWarning")}</Alert>}
             {!changed && (
               <p id={unchangedId} className="text-xs text-slate-500">
                 {t("selection.unchanged")}

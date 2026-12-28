@@ -4,14 +4,14 @@ import { Activity } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RequireSession, englishSessionTexts } from "@/features/auth/client";
-import { type DraftKey, tabDrafts } from "@/features/lead-shared/client";
+import { type DraftKey, listFlash, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 import { instantToLocalInput } from "@/lib/format/vietnam-time";
 import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 // Only the network, the router and the parts of other features are fakes: the session, the API client, the drafts, the
 // lead page, its survey section and the dialog are the real ones.
-const router = vi.hoisted(() => ({ replace: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useRouter: () => router,
@@ -66,7 +66,7 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
     await server.leadGate;
-    return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", activities: [], duplicateCandidates: [] });
+    return json(server.lead, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", duplicateCandidates: [] });
   }
   return json(200, { items: [] });
 }
@@ -122,7 +122,9 @@ beforeAll(() => {
 beforeEach(() => {
   Object.assign(server, { mark: { status: 200 }, survey: 200, lead: 200, allowed: true, older: null, leadGate: null, block: {}, override: null });
   router.replace.mockClear();
+  router.push.mockClear();
   tabDrafts.resetFor(null);
+  listFlash.resetFor(null);
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -376,7 +378,7 @@ describe("LeadDetailView, \"Owner confirmed\" of a booking (survey-schedule US-1
   /** Opens the dialog on `block`, ticks the box and saves: refused as stale, after `meanwhile`. */
   async function saveAgainstAConflict(meanwhile: () => void, block: Record<string, unknown> = FIRST) {
     const json = async (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", activities: [], duplicateCandidates: [] };
+    const lead = { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", addressDetail: "1 Le Loi", wardCode: "W1", duplicateCandidates: [] };
     server.override = (method, path) => {
       if (path.endsWith("/wards")) return json(200, []);
       if (method === "POST" && path.endsWith("/survey-appointments")) {
@@ -680,6 +682,61 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
     expect(page()).toEqual(after);
   });
 
+  // A start that the server answers with success after the person went on to another page (SV-491).
+  describe("ofAStart", () => {
+    const visited = { currentVisitId: "V1", appointments: [{ id: "V1", appointmentNo: 1, status: "VISITED", checklists: [{ id: "C1", checklistNo: 1 }] }] };
+    const STARTS = [
+      [
+        "aChecklist",
+        "/survey-appointments/V1/checklists",
+        { ...visited, checklistStart: { allowed: true, visitAppointmentId: "V1", intakeDeclarationRequired: false, blockedBy: null } },
+        "Start checklist (survey #1)",
+      ],
+      [
+        "aRevision",
+        "/survey-checklists/C1/revisions",
+        { ...visited, revisionStart: { allowed: true, checklistId: "C1", intakeRequired: false, blockedBy: null } },
+        "Start revision #2",
+      ],
+    ] as const;
+
+    async function openAndStart(path: string, block: Record<string, unknown>, button: string) {
+      server.block = block;
+      await open(() => null);
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(path) ? hold() : null);
+      await press(document.body, button);
+      await waitFor(() => expect(held).toHaveLength(1));
+    }
+
+    it.each(STARTS)("%s_answeredWhileThePageIsHidden_movesNobody_andThePageShowsItLater", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await show("hidden");
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      server.block = {
+        currentVisitId: "V1",
+        appointments: [{ ...visited.appointments[0], checklists: [{ id: "C2", checklistNo: 2 }] }],
+        checklistStart: { allowed: false, intakeDeclarationRequired: false, blockedBy: null },
+      };
+      await show("visible");
+      expect(await screen.findAllByRole("link", { name: "Open checklist #2" })).not.toHaveLength(0);
+      expect(router.push).not.toHaveBeenCalled();
+    });
+
+    it.each(STARTS)("%s_answeredOnThePageShownAgain_opensIt", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await show("hidden");
+      await show("visible");
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      expect(router.push).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(STARTS)("%s_startedOnScreen_opensIt", async (_name, path, block, button) => {
+      await openAndStart(path, block, button);
+      await answerRead(0, 201, { checklist: { id: "C2" } });
+      expect(router.push.mock.calls).toEqual([[`/workspace/owner-leads/${LEAD}/survey-checklists/C2`]]);
+    });
+  });
+
   describe("ofTheHistory", () => {
     /** The page opens while its first read of the History is held, and a refused note asks for the newest entries again. */
     async function openWithTwoReads() {
@@ -701,6 +758,13 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect(page()).toEqual(NOTICE);
       await answerRead(1, 200, ENTRIES);
       expect([page(), shown("called twice")]).toEqual([NOTICE, false]);
+    });
+
+    it("theOlderForbidden_theNewerGone_whatWasTypedGoes_andTheNoticeStays", async () => {
+      await openWithTwoReads();
+      await answerRead(0, 403);
+      await answerRead(1, 404);
+      expect([page(), tabDrafts.get(ACTIVITY)]).toEqual([NOTICE, undefined]);
     });
 
     it("theOlderGone_leavesOnce_andWhatWasTypedGoes", async () => {
@@ -748,6 +812,56 @@ describe("LeadDetailView, a read asked for while an older one is on its way (SV-
       expect(page()).toEqual(STAYS);
       await answerRead(0, 200, ENTRIES);
       expect(shown("called twice")).toBe(true);
+    });
+  });
+
+  // A command that was sent before the page was left, and that the server answers with 404 after it (SV-491).
+  describe("ofACommand", () => {
+    const sendNote = () => saveNote();
+    const sendMark = async () => {
+      await fillRequalify();
+      await send();
+    };
+    /** Opens the page and sends the command, whose answer is held. */
+    async function openAndSend(path: string, command: () => Promise<void>) {
+      await open(() => null);
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(path) ? hold() : null);
+      await command();
+      await waitFor(() => expect(held).toHaveLength(1));
+    }
+
+    it.each([
+      ["aNote", HISTORY, sendNote],
+      ["aMark", "/requalification", sendMark],
+    ])("%s_goneWhileThePageIsHidden_onlyDropsTheTypedText", async (_name, path, command) => {
+      await openAndSend(path, command);
+      await show("hidden");
+      await answerRead(0, 404);
+      // Whoever went on to another page stays there, and the list has nothing to say when it is opened later.
+      expect([page().left, listFlash.take(USER)]).toEqual([0, null]);
+      // Also out of sight, nothing of the lead is left on the page.
+      expect(page().lead).toBe(false);
+      expect([tabDrafts.get(DRAFT), tabDrafts.get(ACTIVITY)]).toEqual([undefined, undefined]);
+    });
+
+    it("aNote_goneWhileTheForbiddenNoticeShows_onlyDropsTheTypedText", async () => {
+      await open((asked) => (asked.endsWith(HISTORY) ? hold() : null));
+      server.override = (method, asked) => (method === "POST" && asked.endsWith(HISTORY) ? hold() : null);
+      await sendNote();
+      await waitFor(() => expect(held).toHaveLength(2));
+      await answerRead(0, 403);
+      expect(page()).toEqual(NOTICE);
+      await answerRead(1, 404);
+      expect([page(), listFlash.take(USER), tabDrafts.get(ACTIVITY)]).toEqual([NOTICE, null, undefined]);
+    });
+
+    it("aNote_goneOnceThePageIsShownAgain_leavesForTheList", async () => {
+      await openAndSend(HISTORY, sendNote);
+      await show("hidden");
+      await show("visible");
+      await waitFor(() => expect(page().lead).toBe(true));
+      await answerRead(0, 404);
+      expect([page().left, listFlash.take(USER), tabDrafts.get(ACTIVITY)]).toEqual([1, "leadNotFound", undefined]);
     });
   });
 });
@@ -844,7 +958,7 @@ describe("LeadDetailView, the call-back in the Lead block (acquisition-owner-lea
   const leadWith = (nextActionAt: string | null, version = 1) => ({ id: LEAD, version, status: "CONTACTED", assignedUserId: USER, nextActionAt });
   const answerWith = (nextActionAt: string | null) => {
     server.override = (method, path) => {
-      if (path.endsWith(`/owner-leads/${LEAD}`)) return json(200, { ...leadWith(nextActionAt), requestCode: "SV-E2EA-AA2N", activities: [] });
+      if (path.endsWith(`/owner-leads/${LEAD}`)) return json(200, { ...leadWith(nextActionAt), requestCode: "SV-E2EA-AA2N" });
       if (method !== "POST" || !path.endsWith("/activities")) return null;
       const activity = { type: "NOTE_ADDED", occurredAt: "2026-12-24T01:00:00Z", note: "called", actorUserId: USER, nextActionAt: "2099-01-01T03:00:00Z" };
       return json(201, { activity, lead: leadWith("2099-01-01T03:00:00Z", 2) });

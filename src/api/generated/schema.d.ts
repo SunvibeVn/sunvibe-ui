@@ -999,6 +999,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/inventory-cases/{caseId}/owner-answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say whether the two owners of a case decided SAME_ASSET are one person, or correct another manager's answer; it can end the evidence of the intake that waits */
+        post: operations["answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/listings": {
         parameters: {
             query?: never;
@@ -4079,7 +4096,30 @@ export interface components {
             /** Format: int64 */
             expectedVersion?: number;
             outcome?: string;
+            /**
+             * @description Whether the two owners are one person; only where the decision needs it
+             * @enum {string}
+             */
+            ownerAnswer?: "SAME_PERSON" | "OTHER_PERSON";
             proceedingIntakeId?: string;
+        };
+        CaseOwnerAnswerRequest: {
+            /**
+             * @description Whether the two owners are one person
+             * @enum {string}
+             */
+            answer: "SAME_PERSON" | "OTHER_PERSON";
+            /** @description Why, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: int64
+             * @description The version of the case
+             */
+            expectedVersion: number;
+            /** @description The proof of the other side; null where the case shows none */
+            otherProofId?: string | null;
+            /** @description The accepted proof of the waiting intake whose owner the answer is about */
+            proofId: string;
         };
         /** @description Change a scheduled survey appointment; every key is required, optional values may be null */
         ChangeAppointmentRequest: {
@@ -6804,7 +6844,40 @@ export interface components {
             /** Format: date-time */
             createdAt?: string;
             leadCode?: string;
+            /** @description A manager has to say whether the two owners are one person; never on an open case */
+            ownerAnswerDue?: boolean;
             wardName?: string;
+        };
+        InventoryCaseOwner: {
+            /** Format: date */
+            documentDate?: string | null;
+            /** @enum {string|null} */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION" | null;
+            fullName?: string | null;
+            /** @enum {string} */
+            kind?: "ACCOUNT" | "PAPER";
+        };
+        InventoryCaseOwnerAnswer: {
+            /** @enum {string|null} */
+            answer?: "SAME_PERSON" | "OTHER_PERSON" | null;
+            /** Format: date-time */
+            answeredAt?: string | null;
+            due?: boolean;
+            mayAnswer?: boolean;
+            /** @description Null without an answer, and where the owner is null */
+            otherOwner?: components["schemas"]["InventoryCaseOwner"] | null;
+            /** @description Null while no answer about the owners is possible, and for a caller who is not independent of both sides */
+            owner?: components["schemas"]["InventoryCaseOwner"] | null;
+            proofId?: string;
+        };
+        InventoryCaseOwnerSide: {
+            answerNeeded?: boolean;
+            /** @description Null for a home */
+            intakeId?: string | null;
+            /** @description Null while nobody knows them, while no answer about the owners is possible, and for a caller who is not independent of both sides */
+            owner?: components["schemas"]["InventoryCaseOwner"] | null;
+            /** @description Null for a home, and while the owner of an open intake is not known */
+            proofId?: string | null;
         };
         InventoryCasePage: {
             items?: components["schemas"]["InventoryCaseItem"][];
@@ -6816,6 +6889,7 @@ export interface components {
             totalElements?: number;
         };
         InventoryCaseView: {
+            /** @description Null until a decision. Once an answer about the owners is stored, null whenever the owners are not shown: people write names there */
             basis?: string | null;
             candidate?: components["schemas"]["InventoryCaseCandidate"];
             caseId?: string;
@@ -6824,12 +6898,20 @@ export interface components {
             intake?: components["schemas"]["InventoryCaseIntake"];
             /** @enum {string|null} */
             outcome?: "DIFFERENT_ASSET" | "SAME_ASSET" | null;
+            /** @description A manager has to say whether two owners are one person */
+            ownerAnswerDue?: boolean;
+            /** @description One entry per owner of the waiting intake that counts for the case; empty unless both sides were ruled to be one home */
+            ownerAnswers?: components["schemas"]["InventoryCaseOwnerAnswer"][];
+            /** @description The case's intake, then the other side */
+            ownerSides?: components["schemas"]["InventoryCaseOwnerSide"][];
             /** @enum {string} */
             signal?: "ADDRESS" | "PIN" | "INTAKE" | "LINK_PLACE";
             /** @enum {string} */
             status?: "OPEN" | "DECIDED" | "CLOSED";
             /** Format: int64 */
             version?: number;
+            /** @description The intake that waits for the other side; only when both sides were ruled to be one home */
+            waitingIntakeId?: string | null;
         };
         InventorySearchItem: {
             assetType?: string | null;
@@ -8702,6 +8784,8 @@ export interface components {
         PaperCheckContext: {
             /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
             accepted?: boolean;
+            /** @description True: a manager said that the lead's landlord is the person of this record, so a typed number that differs does not hold the acceptance; a call has to reach the stored phone */
+            boundByAnswer?: boolean;
             /** @description A hint: this caller has used their one counting refusal on this lead */
             countingRefusalUsed?: boolean;
             /** Format: date */
@@ -13924,6 +14008,7 @@ export interface operations {
     list_3: {
         parameters: {
             query?: {
+                /** @description OPEN (also when it is left out), DECIDED, or ANSWER_DUE: the decided cases that wait for an answer about their owners, the longest waiting first */
                 status?: string;
                 page?: number;
                 size?: number;
@@ -13973,6 +14058,17 @@ export interface operations {
             /** @description NOT_FOUND: the intake switch is off */
             404: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RATE_LIMITED: too many requests from this address */
+            429: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -14054,7 +14150,7 @@ export interface operations {
                     "*/*": components["schemas"]["InventoryCaseView"];
                 };
             };
-            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
+            /** @description VALIDATION_FAILED, MALFORMED_REQUEST; OWNER_ANSWER_REQUIRED at ownerAnswer: two different owners meet, one of them a landlord on paper */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14090,7 +14186,98 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description INTAKE_STATE or CONCURRENT_MODIFICATION */
+            /** @description CONCURRENT_MODIFICATION; INTAKE_STATE, with an entry case.<id> when that case ties the intake to another home */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseOwnerAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The case */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InventoryCaseView"];
+                };
+            };
+            /** @description VALIDATION_FAILED or MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CASE_NOT_ALLOWED: the caller had a part in a side or its evidence, or gave the answer that they would correct; or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: no such case, or the waiting intake never had this proof accepted */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION: the case or a proof is not what the caller read; INTAKE_STATE: nothing is asked about these owners, or the same answer stands and would end nothing */
             409: {
                 headers: {
                     [name: string]: unknown;

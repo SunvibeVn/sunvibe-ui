@@ -49,6 +49,34 @@ function view(block: IntakeBlock) {
   );
 }
 
+describe("ResultPanel of a landlord's paper", () => {
+  const LOST = { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED", "OWNER_NOT_ELIGIBLE", "LEAD_ON_HOLD"] } as const;
+  const reasons = () => screen.getAllByRole("listitem").map((item) => item.textContent);
+  const readiness = { ...LOST, reasons: [...LOST.reasons] };
+  const onPaper = ["The landlord's evidence no longer stands.", "The landlord can't be used as the owner now."];
+
+  it("resultPanel_paperReasons_wordsOfPaper", () => {
+    render(view({ status: "COMPLETED", ownerPath: "PAPER", paperOwner: { state: "WITHDRAWN" }, result: { propertyCode: "SV-HOU-001" }, readiness }));
+    expect(reasons().slice(0, 2)).toEqual(onPaper);
+    expect(reasons()[2]).toBe(en.InventoryIntake.readiness.reasons.LEAD_ON_HOLD);
+  });
+
+  it("resultPanel_paperEarlierResult_wordsOfPaper", () => {
+    render(view({ status: "DRAFT", ownerPath: "PAPER", paperOwner: { state: "NONE" }, earlierResult: { propertyCode: "SV-HOU-001" }, readiness }));
+    expect(screen.getByText("SV-HOU-001")).toBeTruthy();
+    expect(reasons().slice(0, 2)).toEqual(onPaper);
+  });
+
+  it("resultPanel_accountReasons_wordsOfToday", () => {
+    const { OWNER_NOT_CONFIRMED, OWNER_NOT_ELIGIBLE, LEAD_ON_HOLD } = en.InventoryIntake.readiness.reasons;
+    for (const path of [{}, { ownerPath: "ACCOUNT" }, { ownerPath: null }] as const) {
+      const { unmount } = render(view({ status: "COMPLETED", result: { propertyCode: "SV-HOU-001" }, readiness, ...path }));
+      expect(reasons()).toEqual([OWNER_NOT_CONFIRMED, OWNER_NOT_ELIGIBLE, LEAD_ON_HOLD]);
+      unmount();
+    }
+  });
+});
+
 describe("ResultPanel unit stops (property-create SV-301)", () => {
   it("resultPanel_propertyAndUnitStops_showTheirLabels: each stopped unit reads its stop as words", () => {
     render(view(stopped));

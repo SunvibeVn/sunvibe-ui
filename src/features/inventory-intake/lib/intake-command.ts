@@ -7,15 +7,16 @@ import type { IntakeKey } from "./labels";
 // One staff command of the intake page, with its calls injected. Every step of the page and every manager panel goes
 // through here, so a refusal means the same everywhere.
 
-export type IntakeMessage = { key: IntakeKey; correlationId?: string };
+/** `caseId`: another case that the message sends its reader to. */
+export type IntakeMessage = { key: IntakeKey; correlationId?: string; caseId?: string };
 
 export type CommandFailure =
   /** The session screens answer. */
   | { kind: "session" }
   /** 404: the lead or the intake is gone for this user. */
   | { kind: "leave" }
-  /** The server refused these fields; the form stays. */
-  | { kind: "fields"; fields: readonly string[] }
+  /** The server refused these fields; the form stays. `message` when the code says more than "not accepted". */
+  | { kind: "fields"; fields: readonly string[]; message?: IntakeMessage }
   | { kind: "message"; message: IntakeMessage; reload: boolean };
 
 export type CommandStep<T> = { kind: "done"; data: T } | CommandFailure;
@@ -26,12 +27,22 @@ export type CommandState = { message: IntakeMessage | null; fields: readonly str
 export const COMMAND_IDLE: CommandState = { message: null, fields: [] };
 
 /** Refusals with nothing new to read: the form stays as it is, for the user to correct or wait. */
-const KEEPS_THE_PAGE: ReadonlySet<IntakeUiErrorKind> = new Set(["validation", "link-invalid", "request-limit", "rate-limited"]);
+const KEEPS_THE_PAGE: ReadonlySet<IntakeUiErrorKind> = new Set([
+  "validation",
+  "link-invalid",
+  "request-limit",
+  "rate-limited",
+  "contact-not-accepted",
+  "check-incomplete",
+  "check-unanswered",
+  "evidence-limit",
+]);
 
-const messageOf = (error: IntakeUiError): IntakeMessage => {
-  const key = `errors.${error.kind}` as IntakeKey;
-  return error.correlationId === undefined ? { key } : { key, correlationId: error.correlationId };
-};
+const messageOf = ({ kind, correlationId, caseId }: IntakeUiError): IntakeMessage => ({
+  key: `errors.${kind}` as IntakeKey,
+  ...(correlationId === undefined ? {} : { correlationId }),
+  ...(caseId === undefined ? {} : { caseId }),
+});
 
 /**
  * What the page does with a failed command. A conflict, a refusal of the assignee, a 5xx and a lost answer read the block
@@ -41,7 +52,10 @@ export function commandFailure(result: ApiResult<unknown>): CommandFailure {
   const error = toIntakeUiError(result) ?? { kind: "retry" as const };
   if (error.kind === "signed-out" || error.kind === "unavailable") return { kind: "session" };
   if (error.kind === "not-found") return { kind: "leave" };
-  if (error.kind === "validation" && (error.fields ?? []).length > 0) return { kind: "fields", fields: error.fields ?? [] };
+  if (error.fields !== undefined && error.fields.length > 0) {
+    const { fields } = error;
+    return error.kind === "validation" ? { kind: "fields", fields } : { kind: "fields", fields, message: messageOf(error) };
+  }
   return { kind: "message", message: messageOf(error), reload: !KEEPS_THE_PAGE.has(error.kind) };
 }
 
@@ -65,7 +79,7 @@ export async function runCommand<T>({ send, reload }: CommandDeps<T>): Promise<C
  * asked away, and with it anything the step would have said. Any other refusal stays in its form.
  */
 export function commandOutcome<T>(step: CommandStep<T>): { state: CommandState; notice: IntakeMessage | null } {
-  if (step.kind === "fields") return { state: { message: { key: "errors.validation" }, fields: step.fields }, notice: null };
+  if (step.kind === "fields") return { state: { message: step.message ?? { key: "errors.validation" }, fields: step.fields }, notice: null };
   if (step.kind !== "message") return { state: COMMAND_IDLE, notice: null };
   return step.reload ? { state: COMMAND_IDLE, notice: step.message } : { state: { message: step.message, fields: [] }, notice: null };
 }

@@ -24,4 +24,12 @@ describe("intakeViewer", () => {
     }
     expect(intakeViewer({ userId: "U1", roles: ["SALE"], assignedUserId: null }).manager).toBe(false);
   });
+
+  it("intakeViewer_checker_leavesTheSaleLeaderOut", () => {
+    const checks = (roles: string[], assignedUserId: string | null = "U2") => intakeViewer({ userId: "U1", roles, assignedUserId }).checker;
+    expect([["SALES_MANAGER"], ["ADMIN"], ["SUPER_ADMIN"], ["SALE_LEADER", "SALES_MANAGER"]].map((roles) => checks(roles))).toEqual([true, true, true, true]);
+    expect([["SALE"], ["SALE_LEADER"], []].map((roles) => checks(roles))).toEqual([false, false, false]);
+    // Whoever works the lead checks nothing on it, whatever else they are.
+    expect(checks(["SALES_MANAGER"], "U1")).toBe(false);
+  });
 });

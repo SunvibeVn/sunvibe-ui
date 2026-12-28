@@ -11,6 +11,11 @@ export type IntakeStatus = NonNullable<IntakeBlock["status"]>;
 export type IntakeOwnerState = NonNullable<IntakeBlock["ownerState"]>;
 export type IntakeOwnerCheck = NonNullable<IntakeBlock["ownerCheck"]>;
 export type IntakeCaseState = NonNullable<IntakeBlock["caseState"]>;
+/** Who says that the home is theirs: an account of the website, or a landlord who signs on paper only (BR-31). */
+export type PaperOwner = Schemas["IntakePaperOwner"];
+export type PaperOwnerState = NonNullable<PaperOwner["state"]>;
+export type PaperDocumentType = NonNullable<PaperOwner["documentType"]>;
+export type PaperRefusalReason = NonNullable<PaperOwner["refusalReason"]>;
 export type IntakeSource = Schemas["IntakeBlockSource"];
 export type IntakeSpace = Schemas["IntakeBlockSpace"];
 export type IntakeTerm = Schemas["IntakeBlockTerm"];
@@ -57,6 +62,18 @@ export type OwnerCheckContext = Schemas["OwnerCheckContext"];
 export type OwnerCheckSignals = Schemas["OwnerCheckSignals"];
 export type OwnerCheckInput = Schemas["OwnerCheckRequest"];
 export type OwnerCheckStarted = Schemas["OwnerCheckStarted"];
+export type LandlordEvidenceInput = Schemas["LandlordEvidenceRequest"];
+export type IntakeLandlord = Schemas["IntakeLandlord"];
+export type PaperCheckContext = Schemas["PaperCheckContext"];
+export type PaperCheckSignals = Schemas["PaperCheckSignals"];
+export type PaperCheckInput = Schemas["PaperCheckRequest"];
+export type CheckMethod = PaperCheckInput["method"];
+export type CheckNumber = NonNullable<PaperCheckInput["numbersUsed"]>[number];
+export type LeadSender = PaperCheckInput["leadSentBy"];
+export type PaperRefusalInput = Schemas["PaperCheckRefusalRequest"];
+export type RefusalLeadSender = PaperRefusalInput["leadSentBy"];
+export type PaperCancellationInput = Schemas["PaperCheckCancellationRequest"];
+
 export type IntakeSuspensionInput = Schemas["IntakeSuspensionRequest"];
 export type IntakeReleaseInput = Schemas["IntakeReleaseRequest"];
 
@@ -67,6 +84,13 @@ export type CaseSignal = NonNullable<InventoryCase["signal"]>;
 export type CaseStatus = NonNullable<InventoryCase["status"]>;
 export type CaseOutcome = NonNullable<InventoryCase["outcome"]>;
 export type CaseDecisionInput = Schemas["CaseDecisionRequest"];
+/** One side of a case; `owner` is null for a reader who had a part in either side, and where nobody is asked (PU-6). */
+export type CaseOwnerSide = Schemas["InventoryCaseOwnerSide"];
+export type CaseOwnerAnswer = Schemas["InventoryCaseOwnerAnswer"];
+export type CaseOwner = Schemas["InventoryCaseOwner"];
+/** Whether the owners of both sides are one person. */
+export type OwnerAnswer = NonNullable<CaseOwnerAnswer["answer"]>;
+export type CaseOwnerAnswerInput = Schemas["CaseOwnerAnswerRequest"];
 
 export type OwnerConfirmationList = Schemas["OwnerConfirmationList"];
 export type OwnerConfirmationItem = Schemas["OwnerConfirmationItem"];

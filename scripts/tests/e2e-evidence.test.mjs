@@ -129,6 +129,11 @@ test("an uncommitted AGENTS.md of the server is named: next dev writes only the 
   }
 });
 
+test("a run of the paper path says so, and any other run does not", () => {
+  assert.match(run({ E2E_PAPER_PATH: "true" }).line, /\| paper path on \| PASSED: /);
+  for (const extra of [{}, { E2E_PAPER_PATH: "false" }, { E2E_PAPER_PATH: "" }]) assert.doesNotMatch(run(extra).line, /paper path/);
+});
+
 test("no server checkout, and a production build that needs none, are said as such", () => {
   assert.match(run({ E2E_SERVER_DIR: join(temp, "none") }).line, /server checkout unknown: set E2E_SERVER_DIR/);
   assert.match(run({ E2E_SERVER: "production" }).line, /no API \(production build\)/);
