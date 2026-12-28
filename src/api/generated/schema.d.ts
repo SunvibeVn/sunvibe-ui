@@ -1756,7 +1756,7 @@ export interface paths {
         };
         /**
          * Open an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description Contact data, consent, possible duplicates and history. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         * @description Contact data, consent and possible duplicates; the history is read in pages with getOwnerLeadHistory. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
          */
         get: operations["get"];
         put?: never;
@@ -1835,7 +1835,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the older requirement changes of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
+         * @description 20 changes a page, newest first; the 20 newest of all are in the detail of the lead. Changes recorded while the caller pages on do not move these. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         */
+        get: operations["getOwnerLeadIntentChanges"];
         put?: never;
         /**
          * Change the requirement (rental intent and price) of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
@@ -1944,6 +1948,24 @@ export interface paths {
         /** Record what the paper of a landlord without an account says; it waits for a check and ends what stood on the row before */
         put: operations["recordLandlordEvidence"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a withdrawal on this lead needs, and for managers what staff recorded there; it names no landlord and answers while the intake is off */
+        get: operations["readWithdrawals"];
+        put?: never;
+        /** Record that the landlord withdrew the home of this lead, or stopped all of their homes; it is stored while the intake or the paper path is off, and as often as it is said */
+        post: operations["recordWithdrawal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3012,13 +3034,6 @@ export interface components {
         AssignTerritoryRequest: {
             /** @description User id (ULID) of the person who looks after the ward */
             userId: string;
-        };
-        BaseErrorModel: {
-            /** Format: int32 */
-            code?: number;
-            /** Format: date-time */
-            errorTime?: string;
-            message?: string;
         };
         /** @description The basis of a proxy visit record or a resumption */
         BasisRequest: {
@@ -6620,6 +6635,8 @@ export interface components {
             status?: "DRAFT" | "AWAITING_OWNER" | "OWNER_CONFIRMED" | "CASE_OPEN" | "COMPLETED" | null;
             /** @description Only for manager roles */
             suspensions?: components["schemas"]["IntakeBlockSuspension"][];
+            /** @description True: evidence on paper can be recorded now, as far as the path and the evidence there is decide; a selection and a ready gate are needed besides */
+            takesEvidence?: boolean;
             target?: components["schemas"]["IntakeBlockTarget"] | null;
             /**
              * Format: int64
@@ -6708,7 +6725,7 @@ export interface components {
             documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT";
             fullName?: string;
             /** @enum {string} */
-            state?: "CHECKED";
+            state?: "CHECKED" | "PROPERTY_PAUSED";
         };
         IntakePreviewOwner: {
             accountAddressMasked?: string;
@@ -6961,6 +6978,11 @@ export interface components {
             phone: string;
         };
         LandlordManaged: {
+            /**
+             * Format: int32
+             * @description How many homes of the landlord there are; a command about all of them sends it back
+             */
+            affectedProperties?: number;
             /** Format: int64 */
             landlordVersion?: number;
             pendingName?: string | null;
@@ -6973,12 +6995,107 @@ export interface components {
             recheckSince?: string | null;
             /** @enum {string} */
             recordState?: "ACTIVE" | "STOPPED";
+            /** @description When the landlord stopped everything, on whatever lead it was recorded */
+            stops?: components["schemas"]["LandlordStopEntries"];
+            /** @description The withdrawals that staff recorded on this lead */
+            withdrawals?: components["schemas"]["LandlordStopEntries"];
+        };
+        LandlordStopEntries: {
+            /** @description The latest 50 of them, the latest first */
+            newest: components["schemas"]["LandlordStopEntry"][];
+            /**
+             * Format: int64
+             * @description How many there are
+             */
+            total: number;
+        };
+        LandlordStopEntry: {
+            /** @enum {string} */
+            channel: "PHONE_CALL" | "IN_PERSON" | "MESSAGE" | "EMAIL" | "OTHER";
+            /** @enum {string} */
+            informant: "LANDLORD" | "OTHER_PERSON";
+            /** Format: date-time */
+            recordedAt: string;
+            /** @description The staff member; null when the account is not known any more */
+            recordedByName?: string | null;
+            /** Format: date */
+            toldOn: string;
+        };
+        LandlordStopTarget: {
+            /**
+             * Format: int32
+             * @description How many homes of the landlord would stop
+             */
+            affectedProperties: number;
+            /** Format: int64 */
+            landlordVersion: number;
+            /** @description The accepted evidence that names the landlord */
+            proofId: string;
+        };
+        LandlordWithdrawalRequest: {
+            /**
+             * Format: int32
+             * @description LANDLORD only: the number of homes that stop, as it was read
+             */
+            affectedProperties?: number | null;
+            /** @enum {string} */
+            channel: "PHONE_CALL" | "IN_PERSON" | "MESSAGE" | "EMAIL" | "OTHER";
+            /**
+             * Format: int64
+             * @description The version of the block; null while the lead has no current intake
+             */
+            expectedVersion?: number | null;
+            /** @enum {string} */
+            informant: "LANDLORD" | "OTHER_PERSON";
+            /**
+             * Format: int64
+             * @description LANDLORD only: the version of the landlord's record as it was read
+             */
+            landlordVersion?: number | null;
+            /** @description LANDLORD only: accepted evidence of this lead that names the landlord */
+            proofId?: string | null;
+            /**
+             * @description PROPERTY: the home of this lead; LANDLORD: every home of the landlord, for managers only
+             * @enum {string}
+             */
+            scope: "PROPERTY" | "LANDLORD";
+            /**
+             * Format: date
+             * @description The day the landlord said it, today at the latest
+             */
+            toldOn: string;
+        };
+        LandlordWithdrawalResult: {
+            /**
+             * Format: int32
+             * @description How many homes stopped
+             */
+            properties: number;
+            /** @description Whether a home stopped for whatever other lead there may be on it; it does not say that there is one */
+            propertyStoppedForOtherLeads: boolean;
+            /** @description The result of this lead rested until now on what ended */
+            resultStopped: boolean;
+            /** @description Work on this lead ran until now, as its block showed it */
+            workStopped: boolean;
+        };
+        LandlordWithdrawalsView: {
+            /** @description What a stop of every home sends back; null without the scope LANDLORD */
+            landlord?: components["schemas"]["LandlordStopTarget"] | null;
+            /** @description What this caller may record now; LANDLORD for managers only, and only while accepted evidence of this lead names a landlord */
+            scopes: ("PROPERTY" | "LANDLORD")[];
+            /**
+             * Format: int64
+             * @description The version of the lead's current intake; null without one, and a command then sends null
+             */
+            version?: number | null;
+            /** @description The withdrawals that staff recorded on this lead, for managers only */
+            withdrawals?: components["schemas"]["LandlordStopEntries"] | null;
         };
         /** @description One page of the history of an owner lead, newest first */
         LeadActivityPageResponse: {
             /** @description Whether older entries exist */
             hasMore: boolean;
-            /** @description At most 50 entries, newest first; the detail lists the same entries oldest first */
+            /** @description At most 50 entries, newest first */
             items: components["schemas"]["LeadActivityResponse"][];
             /** @description Send it as cursor to get the next, older page; null on the last page. Its content has no meaning for a client */
             nextCursor: string | null;
@@ -7083,6 +7200,13 @@ export interface components {
             confirmedOn: string;
             /** @description No phone number */
             text: string;
+        };
+        /** @description One page of the older requirement changes of an owner lead, newest first */
+        LeadIntentChangePageResponse: {
+            /** @description Whether changes older than the last item exist; send its newIntentCycle as beforeCycle to get them */
+            hasMore: boolean;
+            /** @description At most 20 changes, newest first */
+            items: components["schemas"]["LeadIntentChange"][];
         };
         /** @description The new history entry and the lead after the note */
         LeadNoteResponse: {
@@ -8632,10 +8756,8 @@ export interface components {
              */
             requestCode?: string;
         };
-        /** @description Owner lead with contact data, consent, possible duplicates and history */
+        /** @description Owner lead with contact data, consent and possible duplicates; the history has a read of its own */
         OwnerLeadDetailResponse: {
-            /** @description History, oldest first */
-            activities?: components["schemas"]["LeadActivityResponse"][];
             addressDetail?: string;
             /** @description Null when the owner gave no price */
             askingPrice?: components["schemas"]["AskingPriceResponse"] | null;
@@ -8658,8 +8780,13 @@ export interface components {
             id?: string;
             /** @enum {string} */
             intent?: "SHORT_TERM_RENT" | "LONG_TERM_RENT" | "SALE";
-            /** @description Requirement changes recorded by staff, oldest first (survey-schedule US-5) */
+            /** @description Requirement changes recorded by staff (survey-schedule US-5): at most the 20 newest, oldest first */
             intentChanges?: components["schemas"]["LeadIntentChange"][];
+            /**
+             * Format: int64
+             * @description Requirement changes of the lead in all, those not in intentChanges included
+             */
+            intentChangesTotal?: number;
             /** @description Null when the owner gave no position */
             latitude?: number | null;
             /** @description Null when the owner gave no position */
@@ -8784,6 +8911,11 @@ export interface components {
         PaperCheckContext: {
             /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
             accepted?: boolean;
+            /**
+             * Format: date-time
+             * @description When an account last withdrew its own confirmation on this lead
+             */
+            accountWithdrawnAt?: string | null;
             /** @description True: a manager said that the lead's landlord is the person of this record, so a typed number that differs does not hold the acceptance; a call has to reach the stored phone */
             boundByAnswer?: boolean;
             /** @description A hint: this caller has used their one counting refusal on this lead */
@@ -8792,10 +8924,22 @@ export interface components {
             documentDate?: string;
             /** @enum {string} */
             documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
+            /**
+             * Format: date-time
+             * @description A call or a meeting counts only when it came after this time, the last stop of the lead's home, of the lead or of everything the landlord has; null when nothing ever stopped
+             */
+            earliestContactAfter?: string | null;
             fileReference?: string;
             gateReady?: boolean;
+            /** @description True: the landlord has stopped everything at least once */
+            landlordStoppedBefore?: boolean;
             /** Format: int64 */
             landlordVersion?: number;
+            /**
+             * Format: date-time
+             * @description The last stop on any home of the landlord, for a lead without a result: linked to such a home, it needs a call or a meeting after that stop too. Null with a result or without such a stop
+             */
+            latestStopOnAnyHome?: string | null;
             /**
              * @description Only when the lead's phone never counts
              * @enum {string|null}
@@ -8808,6 +8952,8 @@ export interface components {
             nameDiffers?: boolean;
             /** @description False: the evidence stands on an earlier intake of the lead and can only be refused or cancelled */
             onCurrentIntake?: boolean;
+            /** @description The lead's other evidence that waits or was accepted and not cancelled; proofId of the query shows it */
+            otherEvidence?: components["schemas"]["PaperCheckEvidence"][];
             pendingName?: string | null;
             pendingPhone?: string | null;
             phoneDiffers?: boolean;
@@ -8816,13 +8962,17 @@ export interface components {
             questionVersion?: string;
             /** @description True: the landlord's contact waits for a check of its own, which comes first */
             recheckDue?: boolean;
+            /** @description True: the landlord's record was accepted before, so its name stands and is not taken from the paper */
+            recordInUse?: boolean;
             /** Format: date-time */
             recordedAt?: string;
             refusals?: components["schemas"]["PaperCheckRefusal"][];
+            /** @description The stopped homes that an acceptance has to speak of */
+            returnAfterWithdrawal?: components["schemas"]["PaperCheckReturn"];
             /** @description The landlord's stored phone is the lead's phone */
             sameAsLeadPhone?: boolean;
             signals?: components["schemas"]["PaperCheckSignals"];
-            /** @description True: a withdrawal stands in the way, and an acceptance answers INTAKE_STATE */
+            /** @description True: the landlord stopped everything after this evidence was recorded, so it can only be refused or cancelled, and the landlord's paper is recorded again */
             stopped?: boolean;
             storedName?: string | null;
             /** @description Null after the landlord's record gave up its phone */
@@ -8835,6 +8985,14 @@ export interface components {
             typedPhone?: string | null;
             /** Format: int64 */
             version?: number;
+            /** @description The withdrawals that staff recorded on this lead */
+            withdrawals?: components["schemas"]["LandlordStopEntries"];
+        };
+        PaperCheckEvidence: {
+            /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
+            accepted?: boolean;
+            onCurrentIntake?: boolean;
+            proofId?: string;
         };
         PaperCheckRefusal: {
             basis?: string;
@@ -8902,9 +9060,19 @@ export interface components {
             proofId: string;
             /**
              * @description The version of the questions that were asked, as the context gives it
-             * @example landlord-check-2026-12
+             * @example landlord-check-2027-01
              */
             questionVersion: string;
+            /** @description Whether the landlord still wants the stopped home let; exactly when such a home is meant: the lead's own one, or the one of stoppedPropertyCode. It is not stored */
+            stillWantsAdvertising?: boolean | null;
+            /** @description Only on a lead without a result, when the paper is for one of the stopped homes that the context lists */
+            stoppedPropertyCode?: string | null;
+        };
+        PaperCheckReturn: {
+            /** @description True: the home of this lead's result is stopped, and an acceptance needs stillWantsAdvertising */
+            ownHome?: boolean;
+            /** @description On a lead without a result: the landlord's stopped homes, by code; an acceptance names the one that the paper is for, with stillWantsAdvertising, or none */
+            stoppedPropertyCodes?: string[];
         };
         PaperCheckSignals: {
             /** Format: int64 */
@@ -10778,9 +10946,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -10885,9 +11055,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11352,9 +11524,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11459,9 +11633,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11557,9 +11733,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11648,9 +11826,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11719,7 +11899,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description No live confirmation of this request for this account */
+            /** @description This account has no confirmation of this request that it can withdraw */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11755,9 +11935,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Too many requests */
+            /** @description RATE_LIMITED: too many requests from this address */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12024,7 +12206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["ErrorResponse"] | components["schemas"]["BaseErrorModel"];
+                    "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Authentication required */
@@ -12117,6 +12299,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reports from this address; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12198,6 +12382,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12268,6 +12454,8 @@ export interface operations {
             /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -12290,7 +12478,10 @@ export interface operations {
     getPublicListing: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The web server's key for the read of one listing; a caller without it is limited per address */
+                "X-Sunvibe-Service-Key"?: string;
+            };
             path: {
                 code: string;
             };
@@ -12320,9 +12511,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description RATE_LIMITED: too many reads from this address; the Retry-After header gives the seconds to wait */
+            /** @description RATE_LIMITED: too many reads from this address or with this key; the Retry-After header gives the seconds to wait */
             429: {
                 headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -18143,6 +18336,67 @@ export interface operations {
             };
         };
     };
+    getOwnerLeadIntentChanges: {
+        parameters: {
+            query: {
+                /** @description Only changes whose newIntentCycle is smaller: the newIntentCycle of the oldest change the caller has */
+                beforeCycle: number;
+            };
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of older changes; empty when there is none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LeadIntentChangePageResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED on beforeCycle; MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is not sale staff or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: no such lead, or the caller may not see it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changeIntent: {
         parameters: {
             query?: never;
@@ -18698,6 +18952,167 @@ export interface operations {
             };
         };
     };
+    readWithdrawals: {
+        parameters: {
+            query?: {
+                /** @description Managers only: another accepted evidence of this lead than the latest; ignored for the lead's assignee */
+                proofId?: string;
+            };
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scopes of this caller, with what each command sends back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LandlordWithdrawalsView"];
+                };
+            };
+            /** @description MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTAKE_NOT_ASSIGNEE, or the caller is not staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or the evidence does not exist or is not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOTHING_TO_WITHDRAW: no landlord was ever named on this lead */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recordWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordWithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description What stopped */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LandlordWithdrawalResult"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, or MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTAKE_NOT_ASSIGNEE, OWNER_CHECK_NOT_ALLOWED for a stop of every home by a SALE, or the caller is not staff */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or the evidence does not exist or is not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOTHING_TO_WITHDRAW: no landlord was ever named on this lead; CONCURRENT_MODIFICATION; or AFFECTED_PROPERTIES_CHANGED: another number of homes would stop */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     ownerCheckContext: {
         parameters: {
             query?: never;
@@ -19016,9 +19431,11 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_REQUEST_LIMIT, or too many requests from this address */
+            /** @description OWNER_REQUEST_LIMIT, without a Retry-After; or RATE_LIMITED: too many requests from this address, with a Retry-After */
             429: {
                 headers: {
+                    /** @description Seconds to wait; sent with RATE_LIMITED only */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -19098,7 +19515,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_PATH_CLOSED, INTAKE_STATE, INTAKE_GATE_FAILED, LANDLORD_PHONE_DIFFERS, LANDLORD_RECHECK_PENDING or CONCURRENT_MODIFICATION */
+            /** @description OWNER_PATH_CLOSED, INTAKE_STATE, INTAKE_GATE_FAILED, LANDLORD_PHONE_DIFFERS, LANDLORD_RECHECK_PENDING, CONCURRENT_MODIFICATION, or LANDLORD_AGREEMENT_OPEN: the landlord no longer wants the stopped home let while a unit of it has an unfinished agreement */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19131,7 +19548,10 @@ export interface operations {
     };
     readPaperCheckContext: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Other evidence of this lead to read about: evidence that waits, or that was accepted and not cancelled */
+                proofId?: string;
+            };
             header?: never;
             path: {
                 leadId: string;
@@ -19147,6 +19567,15 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PaperCheckContext"];
+                };
+            };
+            /** @description MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Authentication required */
@@ -19167,7 +19596,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The lead does not exist or is not visible, or the intake is off */
+            /** @description The lead does not exist or is not visible, the intake is off, or proofId names no evidence of this lead that waits or was accepted and not cancelled */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -23407,7 +23836,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
@@ -23465,7 +23894,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
@@ -23541,7 +23970,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BaseErrorModel"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
