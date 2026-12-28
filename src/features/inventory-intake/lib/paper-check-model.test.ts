@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { IntakeBlock, PaperCheckContext } from "../types";
 
 import { SCRIPT_VERSION } from "./paper-check-form";
-import { canAccept, canCancel, checkHints, readsPaperCheck, signalRows, wrongNameHint } from "./paper-check-model";
+import { canAccept, canCancel, checkHints, laterStop, readsPaperCheck, signalRows, wrongNameHint } from "./paper-check-model";
 
 const OPEN: PaperCheckContext = {
   proofId: "PR1",
@@ -61,6 +61,23 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     for (const field of ["accepted", "onCurrentIntake", "stopped", "storedPhoneNotAccepted", "recheckDue", "gateReady", "documentType", "phoneDiffers", "storedPhone", "questionVersion"] as const) {
       expect([field, canAccept({ ...OPEN, [field]: undefined })]).toEqual([field, false]);
     }
+  });
+
+  it("canAccept_newScriptVersion_opens", () => {
+    expect([SCRIPT_VERSION, canAccept({ ...OPEN, questionVersion: "landlord-check-2027-01" })]).toEqual(["landlord-check-2027-01", true]);
+  });
+
+  it("canAccept_olderServerVersion_waits", () => {
+    const older = { ...OPEN, questionVersion: "landlord-check-2026-12" };
+    expect([canAccept(older), checkHints(older, row())]).toEqual([false, ["scriptChanged"]]);
+  });
+
+  it("laterStop_onAnotherHome_isSaidWhereItMatters", () => {
+    const stop = (earliestContactAfter: string | null, latestStopOnAnyHome: string | null) => laterStop({ ...OPEN, earliestContactAfter, latestStopOnAnyHome });
+    const [first, second] = ["2026-12-20T02:00:00Z", "2026-12-21T02:00:00Z"];
+    expect([stop(null, second), stop(first, second)]).toEqual([second, second]);
+    // A call after the first time is after the other one too.
+    expect([stop(second, first), stop(first, first), stop(first, null), laterStop(OPEN)]).toEqual([null, null, null, null]);
   });
 
   it("checkHints_oneReasonToRefuse_isNamed", () => {

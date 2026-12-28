@@ -72,6 +72,7 @@ describe("toIntakeUiError", () => {
       [409, "LANDLORD_RECHECK_PENDING", "recheck-pending"],
       [429, "LANDLORD_EVIDENCE_LIMIT", "evidence-limit"],
       [400, "PAPER_CHECK_INCOMPLETE", "check-unanswered"],
+      [409, "LANDLORD_AGREEMENT_OPEN", "agreement-open"],
     ];
     for (const [status, code, kind] of table) {
       expect(toIntakeUiError(http(status, code))).toEqual({ kind, correlationId: "c-1" });

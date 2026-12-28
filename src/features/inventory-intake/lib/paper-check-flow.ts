@@ -17,7 +17,14 @@ export type ContextAnswer =
   | { kind: "session" }
   | { kind: "failed"; message: IntakeMessage };
 
-const withKey = (message: IntakeMessage, key: IntakeKey): IntakeMessage => ({ ...message, key });
+/** Refusals that say something else to a checker than to the Sale, or than on the page of a duplicate case. */
+const CHECKER_WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
+  "errors.check-not-allowed": "errors.check-not-allowed-paper",
+  "errors.contact-not-accepted": "paperCheck.contactNotAccepted",
+  "errors.case-not-allowed": "paperCheck.cancelNotAllowed",
+};
+
+const inCheckerWords = (message: IntakeMessage): IntakeMessage => ({ ...message, key: CHECKER_WORDS[message.key] ?? message.key });
 
 export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnswer {
   if (result.ok) return { kind: "open", context: result.data };
@@ -25,8 +32,7 @@ export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnsw
   if (kind === "state" || kind === "path-closed") return { kind: "nothing" };
   const failure = commandFailure(result);
   if (failure.kind === "leave" || failure.kind === "session") return failure;
-  const message = failure.message ?? { key: "errors.retry" };
-  return { kind: "failed", message: kind === "check-not-allowed" ? withKey(message, "errors.check-not-allowed-paper") : message };
+  return { kind: "failed", message: inCheckerWords(failure.message ?? { key: "errors.retry" }) };
 }
 
 /** Sends one command of the panel's forms, and says `done` above the steps when it went through. */
@@ -40,27 +46,24 @@ type PaperCheckDeps = {
   reread(): Promise<void>;
 };
 
-/** Refusals that say something else to a checker than to the Sale. */
-const CHECKER_WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
-  "errors.check-not-allowed": "errors.check-not-allowed-paper",
-  "errors.contact-not-accepted": "paperCheck.contactNotAccepted",
-  "errors.case-not-allowed": "paperCheck.cancelNotAllowed",
-};
+/** Parts of an acceptance that a stop on another lead can make wrong: it moves no version here, so no conflict tells (4.7). */
+const MOVED_BY_A_STOP: ReadonlySet<string> = new Set(["contactedAt", "stillWantsAdvertising", "stoppedPropertyCode"]);
 
 /**
  * Sends one command of a checker. A refusal that may rest on something new reads the block, then the evidence, before it
  * answers; so does a refused number of the landlord's record, because the evidence then names the reason to refuse with.
+ * A refused time or answer about a stopped home reads them too, and stays at its field: the words go by what was read.
  */
 export async function runPaperCheck({ send, reload, reread }: PaperCheckDeps): Promise<CommandStep<IntakeBlock>> {
   const result = await send();
   if (result.ok) return { kind: "done", data: result.data };
   const failure = commandFailure(result);
   if (failure.kind === "leave" || failure.kind === "session" || failure.message === undefined) return failure;
-  const words = CHECKER_WORDS[failure.message.key];
-  const message = words === undefined ? failure.message : withKey(failure.message, words);
-  const readsAgain = failure.kind === "message" ? failure.reload : failure.message.key === "errors.contact-not-accepted";
-  if (!readsAgain) return failure;
+  const contact = failure.message.key === "errors.contact-not-accepted";
+  const maybeStopped =
+    failure.kind === "fields" && failure.message.key === "errors.check-incomplete" && failure.fields.some((field) => MOVED_BY_A_STOP.has(field));
+  if (failure.kind === "message" ? !failure.reload : !contact && !maybeStopped) return failure;
   await reload();
   await reread();
-  return { kind: "message", message, reload: true };
+  return maybeStopped ? failure : { kind: "message", message: inCheckerWords(failure.message), reload: true };
 }

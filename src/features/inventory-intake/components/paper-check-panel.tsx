@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { contextAnswer, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
+import { asksAboutAdvertising } from "../lib/paper-check-form";
 import { canAccept, canCancel, checkHints, readsPaperCheck } from "../lib/paper-check-model";
 import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
@@ -35,7 +36,7 @@ type Read = { context: PaperCheckContext | null; problem: Message | null; nothin
 const NOTHING_READ: Read = { context: null, problem: null, nothing: false };
 
 /** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
-const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden"]);
+const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
 
 /**
  * The evidence is read by a press alone, because each look is logged (P7-D5). It lives in memory, goes when the page is left,
@@ -165,7 +166,11 @@ function PaperCheckBody() {
           </div>
           {canAccept(context) && (
             <>
-              <PaperCheckScriptSection leadId={leadId} />
+              <PaperCheckScriptSection
+                leadId={leadId}
+                context={context}
+                asksAdvertising={asksAboutAdvertising(entries.acceptance, context, Boolean(block.result ?? block.earlierResult))}
+              />
               <PaperAcceptanceForm
                 context={context}
                 values={entries.acceptance}

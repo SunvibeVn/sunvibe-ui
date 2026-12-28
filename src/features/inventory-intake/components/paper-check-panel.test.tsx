@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
+import en from "@/i18n/messages/en.json";
 
 import type { IntakeViewer } from "../lib/intake-viewer";
 import { SCRIPT_VERSION } from "../lib/paper-check-form";
@@ -444,6 +445,214 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
     await press(ACCEPT);
     expect((await screen.findByRole("alert")).textContent).toContain("Nothing is known about the lead's phone right now");
     expect(field("Accept", "What you heard").value).toBe("Said the flat is hers");
+  });
+});
+
+describe("PaperCheckPanel: after a withdrawal (BR-26 (e), PL-31)", () => {
+  const ASK = "Do you still want this property advertised?";
+  const WANTED = "Does the landlord still want this property advertised?";
+  const WHICH = "Is this paper for one of these stopped properties?";
+  const STOP = "2026-12-26T02:10:30Z";
+  const own: Partial<PaperCheckContext> = { earliestContactAfter: STOP, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } };
+  const homes: Partial<PaperCheckContext> = { returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes: ["SV-1", "SV-2"] } };
+  const completed: IntakeBlock = { ...block, status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED" } };
+  const accepted: ApiResult<IntakeBlock> = answered({ ...block, version: 5, paperOwner: { state: "CHECKED" } });
+  const questions = () => within(screen.getByRole("list", { name: "Ask the landlord:" })).getAllByRole("listitem").map((item) => item.textContent);
+  const wanted = (answer: "Yes" | "No") => within(screen.getByRole("group", { name: new RegExp(`^${WANTED.replace("?", "\\?")}`) })).getByRole<HTMLInputElement>("radio", { name: answer });
+  const asked = () => screen.queryByRole("group", { name: new RegExp(`^${WANTED.replace("?", "\\?")}`) }) !== null;
+  const which = () => screen.queryByLabelText<HTMLSelectElement>(new RegExp(`^${WHICH.replace("?", "\\?")}`));
+  const sent = () => {
+    const { stillWantsAdvertising, stoppedPropertyCode } = vi.mocked(acceptPaper).mock.calls[0][1];
+    return [stillWantsAdvertising, stoppedPropertyCode];
+  };
+
+  it("paperCheckPanel_afterAWithdrawal_asksAboutThisHome", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(accepted);
+    await open({ ...CONTEXT, ...own }, { block: completed });
+    const time = screen.getByText("Only a call or a meeting after 26/12/2026 09:10 counts.");
+    expect(time.compareDocumentPosition(screen.getByRole("list", { name: "Ask the landlord:" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It says when, and not why: it can be a correction as well as a stop.
+    expect(time.closest('[role="status"]')?.textContent).toBe(time.textContent);
+    expect([questions().length, questions().includes(ASK), which()]).toEqual([7, true, null]);
+    fillCall();
+    expect(missing()).toBe("Still needed: whether the landlord wants it advertised.");
+    fireEvent.click(wanted("Yes"));
+    expect(missing()).toBeUndefined();
+    for (const [at, passes] of [["2026-12-26T09:05", false], ["2026-12-26T09:10", false], ["2026-12-26T09:11", true]] as const) {
+      type(field("Accept", "Time of the call"), at);
+      await press(ACCEPT);
+      if (!passes) expect(await screen.findByText("The time has to be after 26/12/2026 09:10.")).toBeTruthy();
+      await waitFor(() => expect([at, vi.mocked(acceptPaper).mock.calls.length]).toEqual([at, passes ? 1 : 0]));
+    }
+    expect(sent()).toEqual([true, undefined]);
+  });
+
+  it("paperCheckPanel_stoppedHomesOfTheRecord_asksWhichOneFirst", async () => {
+    for (const [choice, codeSent] of [["SV-2", "SV-2"], ["None of them", undefined]] as const) {
+      vi.mocked(acceptPaper).mockReset().mockResolvedValue(accepted);
+      const { unmount } = await open({ ...CONTEXT, ...homes });
+      fillCall();
+      expect([missing(), asked()]).toEqual(["Still needed: which property the paper is for.", false]);
+      const select = which()!;
+      expect([...select.options].map((option) => option.textContent)).toEqual(["Choose one", "SV-1", "SV-2", "None of them"]);
+      type(select, [...select.options].find((option) => option.textContent === choice)!.value);
+      expect([choice, asked(), questions().includes(ASK)]).toEqual([choice, codeSent !== undefined, codeSent !== undefined]);
+      if (codeSent !== undefined) fireEvent.click(wanted("No"));
+      expect(missing()).toBeUndefined();
+      await press(ACCEPT);
+      await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+      expect(sent()).toEqual([codeSent === undefined ? undefined : false, codeSent]);
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_accountWithdrew_saysWhenAndSendsNoAnswer", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(accepted);
+    const { unmount } = await open({ ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" });
+    expect(screen.getByText("The owner's account withdrew on this lead: 20/12/2026 09:00.")).toBeTruthy();
+    expect([questions().includes(ASK), asked()]).toEqual([true, false]);
+    fillCall();
+    expect(missing()).toBeUndefined();
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual([undefined, undefined]);
+    unmount();
+    // It stays in the context for good: with a result, the server says when the home is asked about.
+    await open({ ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" }, { block: completed });
+    expect(questions().includes(ASK)).toBe(false);
+  });
+
+  it("paperCheckPanel_staffRecordedOnALeadWithoutAResult_asksWithoutAField", async () => {
+    await open({
+      ...CONTEXT,
+      withdrawals: { total: 1, newest: [{ toldOn: "2026-12-19", channel: "IN_PERSON", informant: "OTHER_PERSON", recordedAt: "2026-12-20T02:00:00Z", recordedByName: "Test Sale" }] },
+    });
+    const list = within(screen.getByRole("list", { name: "Withdrawals of this property on this lead" })).getAllByRole("listitem");
+    expect(list.map((row) => row.textContent)).toEqual(["Told on 19/12/2026 by somebody else. In person. Recorded 20/12/2026 09:00 by Test Sale."]);
+    expect([questions().includes(ASK), asked(), which()]).toEqual([true, false, null]);
+  });
+
+  it("paperCheckPanel_landlordStoppedBefore_saysToAskWhatTheyWantNow", async () => {
+    await open({ ...CONTEXT, landlordStoppedBefore: true });
+    expect(screen.getByText("This landlord stopped everything before. Ask what they want now.")).toBeTruthy();
+    // By itself it asks nothing that has to be answered.
+    fillCall();
+    expect([missing(), asked(), which()]).toEqual([undefined, false, null]);
+  });
+
+  it("paperCheckPanel_laterStopOnAnotherHome_namesTheTimeForALink", async () => {
+    await open({ ...CONTEXT, earliestContactAfter: STOP, latestStopOnAnyHome: "2026-12-26T02:40:00Z" });
+    expect(
+      screen.getByText("Another property of this landlord was stopped later. If this lead goes to that property, only a call after 26/12/2026 09:40 counts there."),
+    ).toBeTruthy();
+  });
+
+  it("paperCheckPanel_stopRecordedAfterTheRead_namesBothCauses", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, earliestContactAfter: STOP }));
+    await press(ACCEPT);
+    expect(await screen.findByText("The time has to be after 26/12/2026 09:10 and can't be in the future.")).toBeTruthy();
+    expect(getPaperCheckContext).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Only a call or a meeting after 26/12/2026 09:10 counts.")).toBeTruthy();
+    expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+  });
+
+  it("paperCheckPanel_questionCameUpMeanwhile_isAskedBeforeTheWords", async () => {
+    vi.mocked(acceptPaper).mockResolvedValueOnce(refused(400, "PAPER_CHECK_INCOMPLETE", "stillWantsAdvertising")).mockResolvedValue(accepted);
+    await open(CONTEXT, { block: completed });
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } }));
+    await press(ACCEPT);
+    expect(await screen.findByText("This has to be asked now. Ask the landlord, then answer.")).toBeTruthy();
+    expect(screen.queryByText(/Check the marked parts/)).toBeNull();
+    fireEvent.click(wanted("Yes"));
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(acceptPaper).mock.calls[1][1]).toMatchObject({ stillWantsAdvertising: true });
+  });
+
+  it("paperCheckPanel_homeNoLongerStopped_dropsTheAnswerAndSaysSo", async () => {
+    vi.mocked(acceptPaper).mockResolvedValueOnce(refused(400, "PAPER_CHECK_INCOMPLETE", "stoppedPropertyCode")).mockResolvedValue(accepted);
+    await open({ ...CONTEXT, ...homes });
+    fillCall();
+    type(which()!, "SV-2");
+    fireEvent.click(wanted("Yes"));
+    // Another lead's check brought the home back.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered(CONTEXT));
+    await press(ACCEPT);
+    expect((await screen.findByRole("alert")).textContent).toContain("What is asked about stopped properties has changed. Check the form, then accept again.");
+    expect([which(), asked(), missing()]).toEqual([null, false, undefined]);
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(acceptPaper).mock.calls[1][1]).not.toHaveProperty("stoppedPropertyCode");
+  });
+
+  it("paperCheckPanel_agreementOpen_keepsEverythingTyped", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(409, "LANDLORD_AGREEMENT_OPEN"));
+    const { calls } = await open({ ...CONTEXT, returnAfterWithdrawal: own.returnAfterWithdrawal }, { block: completed });
+    fillCall();
+    fireEvent.click(wanted("No"));
+    await press(ACCEPT);
+    expect((await screen.findByRole("alert")).textContent).toContain("A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.");
+    expect([...kept(), wanted("No").checked]).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD", true]);
+    expect([calls.reload.mock.calls.length, vi.mocked(getPaperCheckContext).mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("paperCheckPanel_recheckDue_stillWaits", async () => {
+    // This page shows no question of a recheck yet, so it accepts nothing while one is due (P8-D19).
+    await open({ ...CONTEXT, ...own, recheckDue: true });
+    expect(screen.getByText("The landlord's contact has to be checked again first. The evidence waits.")).toBeTruthy();
+    expect([button(ACCEPT), screen.queryByRole("list", { name: "Ask the landlord:" })]).toEqual([null, null]);
+  });
+
+  it("paperCheckPanel_stoppedAfterTheEvidence_saysToRecordThePaperAgain", async () => {
+    await open({ ...CONTEXT, stopped: true, landlordStoppedBefore: true, earliestContactAfter: STOP });
+    expect(
+      screen.getByText(
+        'The landlord stopped everything after this evidence was recorded, so nobody can accept it. Don\'t call. Refuse it with "Out of scope"; if the landlord comes back, the Sale records the paper again.',
+      ),
+    ).toBeTruthy();
+    // "Don't call" stands alone: no time to call after, and no question.
+    expect([screen.queryByText(/^Only a call/), screen.queryByText(/^This landlord stopped everything before/), button(ACCEPT)]).toEqual([null, null, null]);
+  });
+
+  it("paperCheckPanel_partInEitherSide_forgetsAndSaysWho", async () => {
+    const WHO = "A decided case names this intake. Somebody who had no part in either side has to do this.";
+    const notAllowed = refused(403, "CASE_NOT_ALLOWED");
+    const message = { key: "paperCheck.cancelNotAllowed", correlationId: "c-1" };
+    expect(en.InventoryIntake.paperCheck.cancelNotAllowed).toBe(WHO);
+
+    // At the read.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(notAllowed);
+    const first = renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    await press(READ);
+    expect((await screen.findByRole("alert")).textContent).toContain(WHO);
+    expect(screen.queryByRole("form")).toBeNull();
+    first.unmount();
+
+    // At an acceptance, whose next read is refused as well.
+    vi.mocked(acceptPaper).mockResolvedValue(notAllowed);
+    const second = await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(notAllowed);
+    await press(ACCEPT);
+    await waitFor(() => expect(second.calls.notify).toHaveBeenLastCalledWith(message));
+    expect([document.body.textContent?.includes("Bình"), screen.queryByRole("form")]).toEqual([false, null]);
+    second.unmount();
+
+    // A cancellation asks about more pairs than the read does (PL-17), so the read alone says what stays.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(notAllowed);
+    for (const [answer, stays] of [[notAllowed, false], [answered({ ...CONTEXT, accepted: true }), true]] as const) {
+      const { calls, unmount } = await open({ ...CONTEXT, accepted: true });
+      type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+      vi.mocked(getPaperCheckContext).mockResolvedValue(answer);
+      await press("Cancel the acceptance");
+      await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith(message));
+      expect([stays, document.body.textContent?.includes("Bình"), screen.queryByRole("form") !== null]).toEqual([stays, stays, stays]);
+      unmount();
+    }
   });
 });
 

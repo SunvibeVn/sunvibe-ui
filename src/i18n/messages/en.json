@@ -1872,6 +1872,7 @@
       "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
       "nothing-to-withdraw": "No owner was ever named on this lead, so there is nothing to withdraw.",
       "homes-changed": "The number of this landlord's properties has changed, so nothing was stored. Check the new number, then send it again.",
+      "agreement-open": "A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.",
       "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
@@ -2206,7 +2207,7 @@
       "reading": "Reading the evidence",
       "nothing": "There is no evidence to check on this lead.",
       "contactNotAccepted": "The number in the landlord's record can't be used now, so this evidence can't be accepted. Refuse it with \"Out of scope\".",
-      "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to cancel.",
+      "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to do this.",
       "accepted": "The evidence is accepted.",
       "refused": "The evidence is refused.",
       "cancelled": "The acceptance is cancelled.",
@@ -2214,7 +2215,7 @@
         "accepted": "This evidence is accepted. It can only be cancelled.",
         "acceptedForGood": "This evidence is accepted on a completed intake, so it can't be cancelled.",
         "earlierIntake": "This evidence belongs to an earlier intake of the lead, so it can't be accepted.",
-        "stopped": "A withdrawal stands in the way, so nobody can accept this evidence. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records it again.",
+        "stopped": "The landlord stopped everything after this evidence was recorded, so nobody can accept it. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records the paper again.",
         "storedPhone": "The number in the landlord's record can't be used now, so this can't be accepted. Don't call. Refuse it with \"Out of scope\"; the landlord's present number has to be recorded next.",
         "recheck": "The landlord's contact has to be checked again first. The evidence waits.",
         "gate": "The lead is not ready for inventory now. The evidence waits, or is refused.",
@@ -2237,7 +2238,8 @@
         "phone": "Phone",
         "differs": "Differs",
         "pending": "Waiting for a check",
-        "none": "Not kept"
+        "none": "Not kept",
+        "accountWithdrew": "The owner's account withdrew on this lead: {time}."
       },
       "signalsTitle": "Signals",
       "signals": {
@@ -2258,6 +2260,9 @@
       "script": {
         "title": "Before you accept",
         "paper": "Open the paper in the company file. Compare the name, the property, the kind of paper, the date and the file reference.",
+        "earliest": "Only a call or a meeting after {time} counts.",
+        "stoppedBefore": "This landlord stopped everything before. Ask what they want now.",
+        "laterStop": "Another property of this landlord was stopped later. If this lead goes to that property, only a call after {time} counts there.",
         "call": "Call a number that no staff member filled in: the lead's phone when the landlord sent the lead, or a number you read yourself on the original paper. Then call the number in the landlord's record, if it is another one.",
         "leadLink": "Open the lead for its phone (new tab)",
         "meeting": "Or meet the landlord yourself, see the original paper and look at their identity paper. Write down no number of it.",
@@ -2268,7 +2273,8 @@
           "holder": "Are you the only person named on the paper now?",
           "property": "Is it this property, and are these the parts we take?",
           "consent": "Do you agree that 43space keeps this record?",
-          "sender": "Who sent us this property?"
+          "sender": "Who sent us this property?",
+          "advertising": "Do you still want this property advertised?"
         },
         "withdrawal": "Tell the landlord how to withdraw.",
         "note": "Say this in Vietnamese, from the call script that managers hold. Version {version}."
@@ -2298,6 +2304,13 @@
           "DROPPED": "The lead's phone no longer belongs to this landlord, so it does not count."
         },
         "name": "The name on the paper is {name}",
+        "stoppedHome": "Is this paper for one of these stopped properties?",
+        "choose": "Choose one",
+        "noneOfThem": "None of them",
+        "stillWanted": "Does the landlord still want this property advertised?",
+        "yes": "Yes",
+        "no": "No",
+        "stopsChanged": "What is asked about stopped properties has changed. Check the form, then accept again.",
         "basis": "What you heard",
         "basisHint": "Short, for the next checker. No phone, no identity number, nothing private.",
         "missing": "Still needed: {parts}.",
@@ -2308,6 +2321,8 @@
           "independentNumber": "a number that no staff member filled in",
           "landlordNumber": "the number in the landlord's record",
           "nameMatchesPaper": "the name on the paper",
+          "stoppedHome": "which property the paper is for",
+          "stillWanted": "whether the landlord wants it advertised",
           "basis": "what you heard"
         },
         "submit": "Accept the evidence",
@@ -2316,6 +2331,9 @@
           "required": "This is required.",
           "invalid": "Enter a date and a time.",
           "future": "The time can't be in the future.",
+          "notAfter": "The time has to be after {time}.",
+          "notAfterOrFuture": "The time has to be after {time} and can't be in the future.",
+          "askNow": "This has to be asked now. Ask the landlord, then answer.",
           "numbers": "These numbers are not enough.",
           "name": "The name has to be the one on the paper.",
           "basis": "This can't be saved. Leave out phone and identity numbers."

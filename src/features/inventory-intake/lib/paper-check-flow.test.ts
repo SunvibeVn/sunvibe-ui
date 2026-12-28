@@ -30,6 +30,14 @@ describe("contextAnswer (paper owner 7.2)", () => {
     expect(contextAnswer(refused(500, "INTERNAL_ERROR"))).toMatchObject({ kind: "failed", message: { key: "errors.retry" } });
     expect(contextAnswer({ ok: false, kind: "network" })).toMatchObject({ kind: "failed" });
   });
+
+  it("contextAnswer_partInEitherSide_hasThePanelsWords", () => {
+    // The words of today are those of the case page.
+    expect(contextAnswer(refused(403, "CASE_NOT_ALLOWED"))).toEqual({
+      kind: "failed",
+      message: { key: "paperCheck.cancelNotAllowed", correlationId: "c-1" },
+    });
+  });
 });
 
 describe("runPaperCheck (paper owner PU-8)", () => {
@@ -61,6 +69,32 @@ describe("runPaperCheck (paper owner PU-8)", () => {
       { kind: "fields", fields: ["numbersUsed"], message: { key: "errors.check-incomplete", correlationId: "c-1" } },
       ["send"],
     ]);
+  });
+
+  it("runPaperCheck_refusedTime_readsTheEvidenceAgain", async () => {
+    // A stop recorded after the read is not on screen yet (P8-D18).
+    const { answer, order } = await run(refused(400, "PAPER_CHECK_INCOMPLETE", "numbersUsed", "contactedAt"));
+    expect([answer, order]).toEqual([
+      { kind: "fields", fields: ["numbersUsed", "contactedAt"], message: { key: "errors.check-incomplete", correlationId: "c-1" } },
+      ["send", "block", "context"],
+    ]);
+    // An unreadable time has nothing to do with a stop.
+    expect((await run(refused(400, "VALIDATION_FAILED", "contactedAt"))).order).toEqual(["send"]);
+  });
+
+  it("runPaperCheck_refusedAnswerAboutAStoppedHome_readsTheEvidenceAgain", async () => {
+    // A stop on another lead moves no version here: the server can ask for an answer that the form never showed.
+    for (const field of ["stillWantsAdvertising", "stoppedPropertyCode"]) {
+      const { answer, order } = await run(refused(400, "PAPER_CHECK_INCOMPLETE", field));
+      expect([field, answer.kind, order]).toEqual([field, "fields", ["send", "block", "context"]]);
+    }
+  });
+
+  it("runPaperCheck_agreementOpen_keepsTheForm", async () => {
+    expect(await run(refused(409, "LANDLORD_AGREEMENT_OPEN"))).toEqual({
+      answer: { kind: "message", message: { key: "errors.agreement-open", correlationId: "c-1" }, reload: false },
+      order: ["send"],
+    });
   });
 
   it("runPaperCheck_contactNotAccepted_readsAgainAndSaysWhatToDo", async () => {

@@ -55,6 +55,15 @@ function obstacles(context: PaperCheckContext): CheckHint[] {
   return (Object.keys(found) as CheckHint[]).filter((hint) => found[hint] === true);
 }
 
+/**
+ * The last stop on any property of the landlord, where it is later than the time that counts for this lead: a lead without a
+ * result may still link to that property, and then needs a call after that stop too (7.2). Null where it says nothing new.
+ */
+export function laterStop({ earliestContactAfter, latestStopOnAnyHome }: PaperCheckContext): string | null {
+  if (!latestStopOnAnyHome) return null;
+  return earliestContactAfter && Date.parse(latestStopOnAnyHome) <= Date.parse(earliestContactAfter) ? null : latestStopOnAnyHome;
+}
+
 export function canAccept(context: PaperCheckContext): boolean {
   return context.accepted === false && obstacles(context).length === 0;
 }
