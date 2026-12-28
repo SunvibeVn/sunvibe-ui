@@ -100,6 +100,8 @@ export function StopReasonDialog({
   const noteId = `${baseId}-note`;
   const reasonErrorId = `${baseId}-reason-error`;
   const [values, setValues] = useState<StopReasonValues>(EMPTY_STOP_REASON);
+  /** The data version of the last send: another one after an outcome nobody knows is somebody else's change. */
+  const [sentVersion, setSentVersion] = useState(dataVersion);
   /** Set when the submit is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -136,6 +138,7 @@ export function StopReasonDialog({
   const submit = () => {
     if (sending.current || unsure.held) return;
     sending.current = true;
+    setSentVersion(dataVersion);
     dispatch({ kind, input: { listingId, values, dataVersion }, onDone, onUnknown });
   };
   const set = (field: keyof StopReasonValues, patch: Partial<StopReasonValues>) => {
@@ -170,7 +173,7 @@ export function StopReasonDialog({
             </Alert>
           </div>
         )}
-        <UnsureNotice ref={messageRef} answer={unsure} />
+        <UnsureNotice ref={messageRef} answer={unsure} changedKey={dataVersion === sentVersion ? null : "stops.answers.concurrent"} />
         <fieldset className="min-w-0 space-y-1.5" aria-describedby={reasonError === undefined ? undefined : reasonErrorId}>
           <legend className="text-sm font-medium text-slate-700">{t("stops.dialog.reason")}</legend>
           <div className="space-y-1">

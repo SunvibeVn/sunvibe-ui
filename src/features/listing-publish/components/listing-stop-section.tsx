@@ -12,6 +12,7 @@ import type { StopOutcome } from "../lib/pause-flow";
 import { runResumption } from "../lib/resumption-flow";
 import type { ListingKey } from "../lib/revision-text";
 import { dialogStands, type StopModel, stopModel } from "../lib/stop-model";
+import { pageRead } from "../lib/unsure-state";
 import { getListingStops, resumeListing } from "../services/stop-api";
 
 import { ReinstatementDialog } from "./reinstatement-dialog";
@@ -91,7 +92,7 @@ export function ListingStopSection({
    */
   const [unsureOutcome, setUnsureOutcome] = useState<UnsureOutcome | null>(null);
   /** The dialog whose command ended so, until the page was read. */
-  const unsureDialog = useRef<"pause" | "takedown" | "reinstate" | null>(null);
+  const unsureDialog = useRef<{ command: "pause" | "takedown" | "reinstate"; sentOn: StopModel } | null>(null);
   const reads = useAwaitedRead();
   /** Set while the resume runs: a second press meanwhile sends nothing. */
   const sending = useRef(false);
@@ -128,13 +129,13 @@ export function ListingStopSection({
       if (!keepAnswer.current) {
         setAnswer(null);
         if (!unread) setUnsureOutcome(null);
-      }
+      } else if (!unread) setUnsureOutcome(pageRead);
       if (next.kind === "none" || next.kind === "archived") {
         setDialog(null);
         setConfirming(false);
       }
       if (!unread && unsureDialog.current !== null) {
-        if (!dialogStands(next, unsureDialog.current)) {
+        if (!dialogStands(unsureDialog.current.sentOn, next, unsureDialog.current.command)) {
           setDialog(null);
           keepAnswer.current = true;
           setAnswer({ kind: "refused", sentenceKey: "unsure.unknown" });
@@ -201,7 +202,7 @@ export function ListingStopSection({
     }
   };
   const rereadForDialog = (command: "pause" | "takedown" | "reinstate") => {
-    unsureDialog.current = command;
+    unsureDialog.current ??= { command, sentOn: model };
     return reads.ask(askListing);
   };
   const closeDialog = () => {
@@ -252,7 +253,20 @@ export function ListingStopSection({
       );
       break;
     case "archived":
-      body = <p className="text-sm text-slate-700">{t("stops.archived")}</p>;
+      body = (
+        <div className="space-y-4 text-sm text-slate-700">
+          {answer?.kind === "refused" && answer.sentenceKey === "unsure.unknown" ? (
+            <div ref={answerRef} tabIndex={-1} className="focus:outline-none">
+              <Alert tone="error">
+                <p>{t(answer.sentenceKey)}</p>
+              </Alert>
+            </div>
+          ) : (
+            <UnsureNotice ref={answerRef} answer={unsure} />
+          )}
+          <p>{t("stops.archived")}</p>
+        </div>
+      );
       break;
     case "ready": {
       const { pause, takedown, dataVersion } = model;

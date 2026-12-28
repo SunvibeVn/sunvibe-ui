@@ -77,6 +77,8 @@ export function ArchiveDialog({
   const noteId = `${baseId}-note`;
   const reasonErrorId = `${baseId}-reason-error`;
   const [values, setValues] = useState<ArchiveValues>(EMPTY_ARCHIVE);
+  /** The data version of the last send: another one after an outcome nobody knows is somebody else's change. */
+  const [sentVersion, setSentVersion] = useState(dataVersion);
   /** Set when "Archive" is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
   const messageRef = useRef<HTMLDivElement>(null);
@@ -109,6 +111,7 @@ export function ArchiveDialog({
   const submit = () => {
     if (sending.current || unsure.held) return;
     sending.current = true;
+    setSentVersion(dataVersion);
     dispatch({ input: { listingId, values, dataVersion }, onDone, onUnknown });
   };
   const set = (field: keyof ArchiveValues, patch: Partial<ArchiveValues>) => {
@@ -142,7 +145,7 @@ export function ArchiveDialog({
             </Alert>
           </div>
         )}
-        <UnsureNotice ref={messageRef} answer={unsure} />
+        <UnsureNotice ref={messageRef} answer={unsure} changedKey={dataVersion === sentVersion ? null : "archive.answers.concurrent"} />
         <fieldset className="min-w-0 space-y-1.5" aria-describedby={reasonError === undefined ? undefined : reasonErrorId}>
           <legend className="text-sm font-medium text-slate-700">{t("archive.dialog.reason")}</legend>
           <div className="space-y-1">

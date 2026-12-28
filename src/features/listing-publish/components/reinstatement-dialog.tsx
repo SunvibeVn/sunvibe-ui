@@ -86,6 +86,8 @@ export function ReinstatementDialog({
   const format = useFormatter();
   const noteId = `${useId()}-note`;
   const [values, setValues] = useState<ReinstatementValues>(EMPTY_REINSTATEMENT);
+  /** The data version of the last send: another one after an outcome nobody knows is somebody else's change. */
+  const [sentVersion, setSentVersion] = useState(dataVersion);
   /** Set when "Reinstate" is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
@@ -121,6 +123,7 @@ export function ReinstatementDialog({
   const submit = () => {
     if (sending.current || !mayReinstate || unsure.held) return;
     sending.current = true;
+    setSentVersion(dataVersion);
     dispatch({ input: { listingId, values, dataVersion }, onDone, onUnknown });
   };
   const close = () => {
@@ -152,7 +155,7 @@ export function ReinstatementDialog({
             </Alert>
           </div>
         )}
-        {message === null && <UnsureNotice ref={messageRef} answer={unsure} />}
+        {message === null && <UnsureNotice ref={messageRef} answer={unsure} changedKey={dataVersion === sentVersion ? null : "stops.answers.concurrent"} />}
         <div className="space-y-2 text-sm text-slate-700">
           <p className="font-medium text-slate-900">
             {t("stops.takenDownSince", { time: format.dateTime(new Date(takedown.takenDownAt), TIME_FORMAT), reason: t(takedown.reasonKey) })}

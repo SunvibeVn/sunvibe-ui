@@ -73,6 +73,8 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const [outsideChange, setOutsideChange] = useState(0);
   /** Moves when the check of a photo ended: the revision panel reads the problems again, disabling nothing (E06S13-D15). */
   const [photosChecked, setPhotosChecked] = useState(0);
+  /** Nobody knows the outcome of the last contact sent, also after the panel that sent it is gone (SV-523). */
+  const [contactUnsure, setContactUnsure] = useState(false);
   const revisionsId = useId();
   const reads = useAwaitedRead();
 
@@ -119,7 +121,10 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
       return;
     }
     reread("record");
-    if (change === "recorded") setOutsideChange((count) => count + 1);
+    if (change === "recorded") {
+      setContactUnsure(false);
+      setOutsideChange((count) => count + 1);
+    }
   };
   // A photo was received or removed, or the photos' order and cover were set: the same two re-reads. The revision's
   // problems name its photos, and reading only the listing would leave them as they were (E06S11-P14).
@@ -129,7 +134,10 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   };
   // Nobody knows whether a command was stored: the same re-reads, and the answer says whether the listing could be read.
   const rereadUnknown = () => reads.ask(() => reread("revision"));
-  const rereadUnknownRecord = () => reads.ask(photosChanged);
+  const rereadUnknownRecord = () => {
+    setContactUnsure(true);
+    return reads.ask(photosChanged);
+  };
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
   switch (model.kind) {
@@ -194,6 +202,7 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
             listingRereading={answered !== refresh}
             onListingChanged={freshnessChanged}
             onUnknown={rereadUnknownRecord}
+            contactUnsure={contactUnsure}
           />
           <PublicationSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />
           <ListingStopSection listingId={listingId} refresh={refresh} onListingChanged={() => reread("revision")} />

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { codePointCount, type RevisionFormValues, sameValues } from "../lib/revision-form";
-import type { RevisionCommand, RevisionCommandOutcome, RevisionRun, RevisionScreen } from "../lib/revision-model";
+import type { RevisionCommand, RevisionCommandOutcome, RevisionRun, RevisionScreen, SentRevision } from "../lib/revision-model";
 import { runRevisionSave } from "../lib/revision-save-flow";
 import { runRevisionSubmit } from "../lib/revision-submit-flow";
 import { saveListingRevisionContent, submitListingRevision } from "../services/revision-api";
@@ -27,7 +27,8 @@ type DraftFormProps = {
   valuesToken: number;
   busy: RevisionCommand | null;
   run: RevisionRun;
-  reread: (outcome: RevisionCommandOutcome) => void;
+  /** With what a save or a submission would leave in the store: the panel knows its own change again (SV-523). */
+  reread: (outcome: RevisionCommandOutcome, sent?: SentRevision) => void;
 };
 
 /**
@@ -55,14 +56,14 @@ export function RevisionDraftForm({ listingId, screen, values, valuesToken, busy
     void run("save", () =>
       runRevisionSave(listingId, screen.revisionNo, typed, screen.dataVersion, {
         save: (id, number, body) => saveListingRevisionContent(id, number, body),
-        reread,
+        reread: (outcome) => reread(outcome, { status: "DRAFT", values: typed }),
       }),
     );
   const submit = () =>
     void run("submit", () =>
       runRevisionSubmit(listingId, screen.revisionNo, screen.dataVersion, {
         submit: (id, number, version) => submitListingRevision(id, number, version),
-        reread,
+        reread: (outcome) => reread(outcome, { status: "PENDING_REVIEW", values }),
       }),
     );
 

@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity, startTransition, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -250,7 +251,18 @@ const never = () => new Promise<never>(() => undefined);
 let server: Server = BASE;
 let version = 7;
 let away = false;
-const reads = (of: () => unknown) => async () => (away ? ({ ok: false, kind: "network" } as const) : ok(of()));
+/** Set to hold every read until it is let go. */
+let gate: Promise<void> | null = null;
+const reads = (of: () => unknown) => async () => {
+  await gate;
+  return away ? ({ ok: false, kind: "network" } as const) : ok(of());
+};
+/** A promise with its resolver, to hold an answer until the test lets it go. */
+function deferred<T = void>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
 
 const region = (name: string) => within(screen.getByRole("region", { name }));
 const dialog = () => within(screen.getByRole("dialog"));
@@ -440,16 +452,27 @@ const isHeld = (element: HTMLButtonElement | null) => element === null || elemen
 /** Lets every answer already given reach the screen. */
 const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
 
+/** Something outside the page that moves in a transition, as every link of the app does. */
+function Elsewhere() {
+  const [moved, setMoved] = useState(false);
+  return <button onClick={() => startTransition(() => setMoved(true))}>{moved ? "Elsewhere" : "Go elsewhere"}</button>;
+}
+const page = (mode: "visible" | "hidden" = "visible") => (
+  <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+    <Elsewhere />
+    <Activity mode={mode}>
+      <ListingDetailView listingId={LISTING_ID} />
+    </Activity>
+  </NextIntlClientProvider>
+);
 async function renderPage(before: Server) {
   server = before;
-  render(
-    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <ListingDetailView listingId={LISTING_ID} />
-    </NextIntlClientProvider>,
-  );
+  const view = render(page());
   await screen.findByRole("heading", { level: 1 });
   await settle();
+  return { show: (mode: "visible" | "hidden") => view.rerender(page(mode)), leave: () => view.rerender(<Elsewhere />) };
 }
+const named = (name: string) => COMMANDS.find((command) => command.name === name) as Command;
 async function sendOnce(command: Command) {
   await waitFor(() => expect(isHeld(command.send())).toBe(false));
   fireEvent.click(command.send() as HTMLButtonElement);
@@ -467,6 +490,7 @@ describe("ListingDetailView, an answer that does not say what became of the comm
   beforeEach(() => {
     version = 7;
     away = false;
+    gate = null;
     for (const { call } of COMMANDS) call.mockReset();
     mock(getListing).mockImplementation(reads(() => ({ ...server.listing, dataVersion: version })));
     mock(getListingStops).mockImplementation(reads(() => ({ ...server.stops, dataVersion: version })));
@@ -601,7 +625,7 @@ describe("ListingDetailView, an answer that does not say what became of the comm
   });
 
   it("unsure_leftWhileUnread_storedContactShown: a contact that was stored shows after Reload, before another one may be recorded", async () => {
-    const contact = COMMANDS.find(({ name }) => name === "record a contact") as Command;
+    const contact = named("record a contact");
     await renderPage(contact.before);
     contact.fill();
     contact.call.mockImplementationOnce(async () => {
@@ -618,6 +642,232 @@ describe("ListingDetailView, an answer that does not say what became of the comm
     fireEvent.click(await screen.findByRole("button", { name: m.unsure.reload }));
     expect(await screen.findByText("Called twice.")).toBeTruthy();
     expect(screen.getAllByText(UNKNOWN)).toHaveLength(1);
+  });
+
+  it("unsure_submissionLostButStored_ownChange: a submission that was stored is not read as somebody else's change", async () => {
+    await renderPage(DRAFTING);
+    mock(submitListingRevision).mockImplementationOnce(async () => {
+      server = { ...SUBMITTED, revision: { ...DRAFT, status: "PENDING_REVIEW", submittedAt: "2026-11-21T03:00:00Z" } };
+      version = 8;
+      return { ok: false, kind: "network" };
+    });
+    press(region(r.heading), r.submit);
+
+    expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+    await waitFor(() => expect(button(region(r.heading), r.submit)).toBeNull());
+    expect(screen.queryByText(r.changedMeanwhile)).toBeNull();
+  });
+
+  it.each(COMMANDS.filter(({ leave }) => leave !== undefined))("unsure_leftDuringReload_saysWhatWasRead: $name closed while Reload runs: once it has read, the section no longer asks for it", async (command) => {
+    await renderPage(command.before);
+    command.fill();
+    command.call.mockImplementationOnce(async () => {
+      away = true;
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(command);
+    await screen.findByText(UNREAD);
+
+    away = false;
+    const reading = deferred();
+    gate = reading.promise;
+    press(screen, m.unsure.reload);
+    command.leave?.press();
+    expect(isHeld(command.leave?.opener() ?? null)).toBe(true);
+    await act(async () => reading.resolve());
+    await settle();
+
+    expect(screen.queryByText(UNREAD)).toBeNull();
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    await waitFor(() => expect(isHeld(command.leave?.opener() ?? null)).toBe(false));
+  });
+
+  it.each(["pause", "urgent unpublish", "reinstate", "archive", "record a contact"])("unsure_pageGoneMeanwhile_tabStillMoves: %s waits for a read when the page goes, and links go on working", async (name) => {
+    const command = named(name);
+    const { leave } = await renderPage(command.before);
+    command.fill();
+    command.call.mockImplementationOnce(async () => {
+      gate = new Promise(() => undefined);
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(command);
+    leave();
+
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    expect(await screen.findByRole("button", { name: "Elsewhere" })).toBeTruthy();
+  });
+
+  it("unsure_listingGoneMeanwhile_tabStillMoves: the listing is gone before the controls were read, and links go on working", async () => {
+    const pause = named("pause");
+    await renderPage(pause.before);
+    pause.fill();
+    pause.call.mockImplementationOnce(async () => {
+      mock(getListingStops).mockImplementation(never);
+      mock(getListing).mockResolvedValue(http(404, "NOT_FOUND"));
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(pause);
+
+    expect(await screen.findByText(m.page.notFound)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Go elsewhere" }));
+    expect(await screen.findByRole("button", { name: "Elsewhere" })).toBeTruthy();
+  });
+
+  it.each([
+    ["pause", m.stops.answers.concurrent],
+    ["urgent unpublish", m.stops.answers.concurrent],
+    ["reinstate", m.stops.answers.concurrent],
+    ["archive", m.archive.answers.concurrent],
+  ])("unsure_listingChangedMeanwhile_saysSo: %s stays, and says that the listing changed since", async (name, sentence) => {
+    const command = named(name);
+    await renderPage(command.before);
+    command.fill();
+    command.call.mockImplementationOnce(async () => {
+      version = 8;
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(command);
+
+    expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+    expect(screen.getByText(sentence)).toBeTruthy();
+    command.kept?.();
+  });
+
+  it("unsure_anotherTakedownMeanwhile_reinstateGoes: a reason typed for one takedown is not sent for another", async () => {
+    const reinstate = named("reinstate");
+    await renderPage(reinstate.before);
+    reinstate.fill();
+    reinstate.call.mockImplementationOnce(async () => {
+      server = { ...TAKEN_DOWN, stops: { ...TAKEN_DOWN.stops, takedown: { ...TAKEDOWN, takenDownAt: "2026-12-02T03:00:00Z" } } };
+      version = 9;
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(reinstate);
+
+    expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it.each([
+    ["pause", m.stops.title],
+    ["put live", m.publication.title],
+  ])("unsure_archivedMeanwhile_sectionSaysIt: %s is gone with the listing archived, and its section says why", async (name, title) => {
+    const command = named(name);
+    await renderPage(command.before);
+    command.fill();
+    command.call.mockImplementationOnce(async () => {
+      server = { ...ARCHIVED, stops: { ...BASE.stops, state: "ARCHIVED" }, publication: { ...BASE.publication, state: "ARCHIVED" } };
+      version = 8;
+      return { ok: false, kind: "network" };
+    });
+    await sendOnce(command);
+
+    expect(await region(title).findByText(UNKNOWN)).toBeTruthy();
+    expect(command.send()).toBeNull();
+  });
+
+  describe("a contact that was stored late", () => {
+    const contact = named("record a contact");
+    const lost = async () => ({ ok: false, kind: "network" });
+    const contactsRead = () => mock(getListingFreshness).mock.calls.length;
+
+    it("unsure_storedAfterTheRead_notSavedTwice: the 409 of the second press reads the contacts, and the form goes", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      contact.call.mockImplementationOnce(lost).mockImplementationOnce(async () => {
+        server = RECORDED;
+        version = 8;
+        return http(409, "CONCURRENT_MODIFICATION");
+      });
+      await sendOnce(contact);
+      await screen.findByText(UNKNOWN);
+      await waitFor(() => expect(isHeld(contact.send())).toBe(false));
+      fireEvent.click(contact.send() as HTMLButtonElement);
+
+      await waitFor(() => expect(contact.send()).toBeNull());
+      expect(screen.getByText("Called twice.")).toBeTruthy();
+      expect(screen.getByText(UNKNOWN)).toBeTruthy();
+      expect(contact.call).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ["with the form open", false],
+      ["with the form closed and opened again", true],
+    ])("unsure_versionFromAnotherSection_contactsReadFirst: %s, nothing is saved on a newer listing before its contacts were read", async (_row, reopened) => {
+      await renderPage(contact.before);
+      contact.fill();
+      contact.call.mockImplementationOnce(lost);
+      await sendOnce(contact);
+      await screen.findByText(UNKNOWN);
+      if (reopened) {
+        contact.leave?.press();
+        contact.fill();
+      }
+
+      // The contact lands now, and a copy that is refused has the page read the listing again.
+      server = RECORDED;
+      version = 8;
+      const before = contactsRead();
+      mock(copyListingRevision).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+      press(region(m.decision.heading), m.decision.copy);
+
+      await waitFor(() => expect(contact.send()).toBeNull());
+      expect(screen.getByText("Called twice.")).toBeTruthy();
+      expect(contactsRead()).toBe(before + 1);
+      expect(contact.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("unsure_backBeforeTheAnswer_contactsReadAgain: the panel of a page shown again reads the contacts of the newer listing", async () => {
+      const { show } = await renderPage(contact.before);
+      contact.fill();
+      const answer = deferred<unknown>();
+      contact.call.mockReturnValueOnce(answer.promise);
+      await sendOnce(contact);
+      show("hidden");
+      show("visible");
+      await screen.findByRole("heading", { level: 1 });
+      await settle();
+
+      server = RECORDED;
+      version = 8;
+      await act(async () => answer.resolve({ ok: false, kind: "network" }));
+      expect(await screen.findByText("Called twice.")).toBeTruthy();
+    });
+
+    it("unsure_mayNoLongerRecord_panelSaysWhy: the form goes with the right to record", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      contact.call.mockImplementationOnce(async () => {
+        server = { ...BASE, listing: { ...BASE.listing, viewerIsAssignedSale: false } };
+        return { ok: false, kind: "network" };
+      });
+      await sendOnce(contact);
+
+      expect(await region(m.freshness.heading).findByText(UNKNOWN)).toBeTruthy();
+      expect(contact.send()).toBeNull();
+    });
+  });
+
+  it("unsure_newerListingContactsNotRead_typedStays: after a lost contact, a read for a newer listing that fails holds the save, keeps what is typed and offers to try again", async () => {
+    const contact = named("record a contact");
+    await renderPage(contact.before);
+    contact.fill();
+    contact.call.mockResolvedValueOnce({ ok: false, kind: "network" });
+    await sendOnce(contact);
+    await screen.findByText(UNKNOWN);
+    version = 8;
+    mock(getListingFreshness).mockResolvedValueOnce({ ok: false, kind: "network" });
+    mock(copyListingRevision).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+    press(region(m.decision.heading), m.decision.copy);
+
+    const panel = () => region(m.freshness.heading);
+    expect(await panel().findByText(m.freshness.loadFailed)).toBeTruthy();
+    contact.kept?.();
+    expect(isHeld(contact.send())).toBe(true);
+    press(panel(), m.freshness.retry);
+    await waitFor(() => expect(isHeld(contact.send())).toBe(false));
+    expect(panel().queryByText(m.freshness.loadFailed)).toBeNull();
+    contact.kept?.();
   });
 
   it("unsure_removalLost_photosReadAgain: a photo removal nobody knows about says so, and the list read again shows whether the photo is there", async () => {
@@ -662,6 +912,8 @@ describe("ListingDetailView, an answer that does not say what became of the comm
     expect(await screen.findByText(UNKNOWN)).toBeTruthy();
     await waitFor(() => expect(isHeld(button(region(r.heading), r.saveDraft))).toBe(false));
     expect(titleField().value).toBe("A room near the school");
+    // It is the person's own save: nobody changed the revision, and nothing typed was replaced.
+    expect(screen.queryByText(r.changedMeanwhile)).toBeNull();
   });
 
   it("unsure_draftChangedMeanwhile_saysSo: when the draft read again is another one, the page shows it and says that what was typed was replaced", async () => {

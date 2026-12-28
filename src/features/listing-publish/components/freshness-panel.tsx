@@ -13,11 +13,13 @@ import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { freshnessPanelModel } from "../lib/freshness-model";
 import type { ListingChange } from "../lib/freshness-record-flow";
+import { pageRead } from "../lib/unsure-state";
 import { getListingFreshness } from "../services/freshness-api";
 import type { ListingFreshness } from "../types";
 
 import { FreshnessRecordForm } from "./freshness-record-form";
 import { UnsureNotice } from "./unsure-notice";
+import { useAwaitedRead } from "./use-awaited-read";
 
 type FreshnessPanelProps = {
   listingId: string;
@@ -33,6 +35,8 @@ type FreshnessPanelProps = {
   onListingChanged: (change: ListingChange) => void;
   /** After a record whose outcome nobody knows: the page reads the listing again, and answers whether it could (SV-523). */
   onUnknown: () => Promise<boolean>;
+  /** Nobody knows the outcome of a contact sent from this page: it may be stored at any later data version (SV-523). */
+  contactUnsure?: boolean;
 };
 
 const LINK_CLASS =
@@ -56,6 +60,7 @@ export function FreshnessPanel({
   listingRereading,
   onListingChanged,
   onUnknown,
+  contactUnsure = false,
 }: FreshnessPanelProps) {
   const t = useTranslations("ListingPublish");
   const headingId = useId();
@@ -65,25 +70,66 @@ export function FreshnessPanel({
   /** A record nobody knows the outcome of closed its form: the panel says to check it. */
   const [unsure, setUnsure] = useState(false);
   const unsureRef = useRef<HTMLDivElement>(null);
+  /**
+   * The newest contact before a record nobody knows the outcome of. It may be stored after the read that followed it, so
+   * every later read is compared too: a contact read since closes the form.
+   */
+  const [before, setBefore] = useState<{ recordedAt: string | undefined } | null>(null);
+  /** The listing's data version the contacts on screen were read for. */
+  const [readFor, setReadFor] = useState<number | null>(null);
+  /** That read failed: what is shown and typed stays, with "Try again". */
+  const [rereadFailed, setRereadFailed] = useState(false);
+  const reads = useAwaitedRead();
   /** Nobody knows the outcome of the last record, and this panel has not been read since. */
   const unread = useRef(false);
+  /** The read under way is the one the record asked for, after the listing's. */
+  const forRecord = useRef(false);
   /** The form was closed while that was so: no contact may be recorded until "Reload" has read. */
   const [leftUnread, setLeftUnread] = useState<UnsureOutcome | null>(null);
 
-  const listingGone = useEffectEvent(() => onListingChanged("gone"));
+  const answered = useEffectEvent((result: ApiResult<ListingFreshness>, version: number) => {
+    const gone = !result.ok && result.kind === "http" && result.status === 404;
+    // The one 404 of an unknown or out-of-scope listing: the page reads the listing again (E06S3-D12).
+    if (gone) onListingChanged("gone");
+    // A read made for the form, or for a new data version, that fails keeps what is shown and typed.
+    if (!result.ok && !gone && read?.ok === true && (unread.current || readFor !== version)) {
+      setRereadFailed(!unread.current);
+      return;
+    }
+    setRead(result);
+    setReadFor(version);
+    setRereadFailed(false);
+    if (!result.ok) return;
+    if (forRecord.current) {
+      forRecord.current = false;
+      unread.current = false;
+      setLeftUnread(pageRead);
+    }
+    if (before !== null && result.data.latest?.recordedAt !== before.recordedAt) {
+      unread.current = false;
+      setBefore(null);
+      setRecording(false);
+      setLeftUnread(null);
+      setUnsure(true);
+    }
+  });
 
+  // While a record may still land, the contacts are read again for each new data version of the listing: one stored late
+  // shows before another is saved.
+  const version = contactUnsure ? dataVersion : (readFor ?? dataVersion);
+  const behind = read?.ok === true && readFor !== version;
   useEffect(() => {
     let dropped = false;
+    const heard = reads.begin();
     void getListingFreshness(listingId).then((result) => {
       if (dropped) return;
-      setRead(result);
-      // The one 404 of an unknown or out-of-scope listing: the page reads the listing again (E06S3-D12).
-      if (!result.ok && result.kind === "http" && result.status === 404) listingGone();
+      answered(result, version);
+      heard(result.ok);
     });
     return () => {
       dropped = true;
     };
-  }, [listingId, attempt]);
+  }, [listingId, attempt, version, reads]);
 
   useEffect(() => {
     if (unsure || leftUnread !== null) unsureRef.current?.focus();
@@ -95,6 +141,7 @@ export function FreshnessPanel({
   };
   // A record answered: the form closes and the panel reads again, keeping what it shows until the answer.
   const recorded = () => {
+    setBefore(null);
     setRecording(false);
     setAttempt((count) => count + 1);
   };
@@ -102,17 +149,11 @@ export function FreshnessPanel({
   // The listing first: a record that lands after it is refused by the data version, one that landed before shows here.
   const rereadUnknown = async () => {
     unread.current = true;
+    setBefore((current) => current ?? { recordedAt: read?.ok === true ? read.data.latest?.recordedAt : undefined });
+    forRecord.current = false;
     if (!(await onUnknown())) return false;
-    const result = await getListingFreshness(listingId);
-    if (!result.ok) return false;
-    unread.current = false;
-    setRead(result);
-    if (read?.ok === true && result.data.latest?.recordedAt !== read.data.latest?.recordedAt) {
-      setRecording(false);
-      setLeftUnread(null);
-      setUnsure(true);
-    }
-    return true;
+    forRecord.current = true;
+    return reads.ask(() => setAttempt((count) => count + 1));
   };
 
   const left = useUnsureAnswer(leftUnread, rereadUnknown);
@@ -124,6 +165,9 @@ export function FreshnessPanel({
   const model = read === null ? null : freshnessPanelModel(read);
   if (model?.kind === "hidden" || model?.kind === "not-found") return null;
 
+  // The form goes with the right to record; after an outcome nobody knows the panel says why.
+  const unsureShown = unsure || (before !== null && recording && !viewerMayRecord);
+
   const record =
     viewerMayRecord &&
     (recording ? (
@@ -131,7 +175,7 @@ export function FreshnessPanel({
         listingId={listingId}
         dataVersion={dataVersion}
         agreementHref={agreementHref}
-        listingRereading={listingRereading}
+        listingRereading={listingRereading || behind}
         onDone={recorded}
         onCancel={closeForm}
         onListingChanged={onListingChanged}
@@ -231,7 +275,7 @@ export function FreshnessPanel({
       <h2 id={headingId} className="text-base font-semibold text-slate-900">
         {t("freshness.heading")}
       </h2>
-      {unsure && (
+      {unsureShown && (
         <div ref={unsureRef} tabIndex={-1} className="focus:outline-none">
           <Alert tone="info">
             <p>{t("unsure.unknown")}</p>
@@ -239,6 +283,16 @@ export function FreshnessPanel({
         </div>
       )}
       <UnsureNotice ref={unsureRef} answer={left} />
+      {rereadFailed && (
+        <div className="space-y-2">
+          <Alert tone="error">
+            <p>{t("freshness.loadFailed")}</p>
+          </Alert>
+          <Button variant="secondary" className="px-4 py-2" onClick={() => setAttempt((count) => count + 1)}>
+            {t("freshness.retry")}
+          </Button>
+        </div>
+      )}
       {body}
     </section>
   );

@@ -11,6 +11,7 @@ import { useUnsureAnswer } from "@/features/lead-shared/client";
 import type { ArchiveOutcome } from "../lib/archive-flow";
 import { type ArchiveModel, archiveModel } from "../lib/archive-model";
 import type { ListingKey } from "../lib/revision-text";
+import { pageRead } from "../lib/unsure-state";
 import { getListingArchive } from "../services/archive-api";
 
 import { ArchiveDialog } from "./archive-dialog";
@@ -91,7 +92,7 @@ export function ListingArchiveSection({
       );
       if (!keepAnswer.current) setAnswerKey(null);
       if (next.kind === "error") return;
-      if (!keepAnswer.current) setLeftUnread(null);
+      setLeftUnread(keepAnswer.current ? pageRead : null);
       if (next.kind === "none" || next.kind === "archived" || (next.kind === "unarchived" && !next.mayArchive)) {
         setDialogOpen(false);
         if (unsureArchive.current) {
@@ -221,10 +222,15 @@ export function ListingArchiveSection({
     case "unarchived":
       body = model.mayArchive && (
         <div>
-          <Button variant="secondary" className="px-4 py-2" disabled={held} onClick={() => {
+          <Button
+            variant="secondary"
+            className="px-4 py-2"
+            disabled={held}
+            onClick={() => {
               setLeftUnread(null);
               setDialogOpen(true);
-            }}>
+            }}
+          >
             {t("archive.open")}
           </Button>
           {dialogOpen && (

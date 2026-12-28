@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import type { ApiResult } from "@/features/auth/client";
 
 import { asksForReady, withNewProblems } from "../lib/problem-refresh-model";
-import { formValues, sameValues } from "../lib/revision-form";
-import { type RevisionCommandOutcome, type RevisionPanelInput, revisionPanelModel, type RevisionRun } from "../lib/revision-model";
+import { formValues, sameValues, storedAs } from "../lib/revision-form";
+import { type RevisionCommandOutcome, type RevisionPanelInput, revisionPanelModel, type RevisionRun, type SentRevision } from "../lib/revision-model";
 import { runRevisionStart } from "../lib/revision-start-flow";
 import { answerKey, problemSentence } from "../lib/revision-text";
 import { runRevisionWithdraw } from "../lib/revision-withdraw-flow";
@@ -94,6 +94,8 @@ export function RevisionPanel({
   const [listingUnread, setListingUnread] = useState(false);
   /** An outside read found the stored revision changed and replaced what was shown (E06S3-D12 (ii)). */
   const [changedMeanwhile, setChangedMeanwhile] = useState(false);
+  /** What the panel's last command would leave in the store, while nobody knows whether it did (SV-523). */
+  const sentRevision = useRef<SentRevision | null>(null);
   /** The last `photosChecked` the panel decided on: another one waits while a read of the panel runs. */
   const decidedCheck = useRef(photosChecked);
   /** The number of the last quiet read of the problems: the answer of any other is dropped. */
@@ -137,6 +139,7 @@ export function RevisionPanel({
    */
   const runCommand: RevisionRun = (command, send) => {
     quietRead.current += 1;
+    sentRevision.current = null;
     setChangedMeanwhile(false);
     return run(command, send);
   };
@@ -157,8 +160,10 @@ export function RevisionPanel({
       const shown = read !== null && read.revisionNo === number && read.result.ok ? read.result.data : null;
       const same = shown !== null && shown.status === result.data.status && sameValues(formValues(shown), formValues(result.data));
       if (shown !== null && !same) {
+        const sent = sentRevision.current;
+        const own = sent !== null && sent.status === result.data.status && storedAs(sent.values, formValues(result.data));
         setValuesToken((token) => token + 1);
-        setChangedMeanwhile(true);
+        setChangedMeanwhile(!own);
       }
       setOutside((current) => ({ ...current, failed: false }));
       setRead({ revisionNo: number, attempt: forAttempt, result });
@@ -219,8 +224,9 @@ export function RevisionPanel({
   }, [confirming, keepId]);
 
   const rereadListing = async () => setListingUnread(!(await onUnknown()));
-  const reread = (outcome: RevisionCommandOutcome) => {
+  const reread = (outcome: RevisionCommandOutcome, sent: SentRevision | null = null) => {
     if (outcome.kind === "refused" && outcome.answer === "unknown") {
+      sentRevision.current = sent;
       setUnknowns((count) => count + 1);
       void rereadListing();
       return;

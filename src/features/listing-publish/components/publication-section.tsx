@@ -256,7 +256,12 @@ export function PublicationSection({
       );
       break;
     case "archived":
-      body = <p className="text-sm text-slate-700">{t("publication.archived")}</p>;
+      body = (
+        <div className="space-y-4 text-sm text-slate-700">
+          <UnsureNotice ref={answerRef} answer={unsure} />
+          <p>{t("publication.archived")}</p>
+        </div>
+      );
       break;
     case "ready": {
       const { live, approved, mayPutLive, mayCopy, dataVersion } = model;

@@ -7,8 +7,12 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { UnsureAnswer } from "@/features/lead-shared/client";
 
+import type { ListingKey } from "../lib/revision-text";
+
 type UnsureNoticeProps = {
   answer: UnsureAnswer;
+  /** Said beside an outcome nobody knows once the page was read: the listing changed since the command was sent. */
+  changedKey?: ListingKey | null;
   /** The message, to take the focus after an answer. */
   ref?: Ref<HTMLDivElement>;
 };
@@ -18,7 +22,7 @@ type UnsureNoticeProps = {
  * busy and stored nothing, or nobody can tell whether the change was saved, with "Reload" while the page could not be
  * read again since, said again after each read that fails. Nothing for any other answer.
  */
-export function UnsureNotice({ answer, ref }: UnsureNoticeProps) {
+export function UnsureNotice({ answer, changedKey = null, ref }: UnsureNoticeProps) {
   const t = useTranslations("ListingPublish");
   const { outcome, reload, reloading, failures } = answer;
   if (outcome === null) return null;
@@ -29,6 +33,7 @@ export function UnsureNotice({ answer, ref }: UnsureNoticeProps) {
       {/* A new alert after a "Reload" that failed: an unchanged one would not be read out again. */}
       <Alert key={failures} tone="error">
         {outcome.kind === "busy" ? <p>{t("unsure.busy")}</p> : <p>{t(unread ? "unsure.unread" : "unsure.unknown")}</p>}
+        {outcome.kind === "unknown" && !unread && changedKey !== null && <p className="mt-1">{t(changedKey)}</p>}
         {unread && (
           <Button
             variant="secondary"
