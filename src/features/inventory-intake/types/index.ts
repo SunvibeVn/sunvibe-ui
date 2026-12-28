@@ -73,6 +73,14 @@ export type LeadSender = PaperCheckInput["leadSentBy"];
 export type PaperRefusalInput = Schemas["PaperCheckRefusalRequest"];
 export type RefusalLeadSender = PaperRefusalInput["leadSentBy"];
 export type PaperCancellationInput = Schemas["PaperCheckCancellationRequest"];
+/** What this person may record about a landlord who withdraws, and for managers what was recorded before (BR-30). */
+export type LandlordWithdrawals = Schemas["LandlordWithdrawalsView"];
+export type LandlordStopEntries = Schemas["LandlordStopEntries"];
+export type LandlordStopEntry = Schemas["LandlordStopEntry"];
+export type LandlordWithdrawalInput = Schemas["LandlordWithdrawalRequest"];
+export type WithdrawalChannel = LandlordWithdrawalInput["channel"];
+export type WithdrawalInformant = LandlordWithdrawalInput["informant"];
+export type LandlordWithdrawalResult = Schemas["LandlordWithdrawalResult"];
 
 export type IntakeSuspensionInput = Schemas["IntakeSuspensionRequest"];
 export type IntakeReleaseInput = Schemas["IntakeReleaseRequest"];

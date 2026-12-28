@@ -1,4 +1,4 @@
-import { act, configure, screen, waitFor } from "@testing-library/react";
+import { act, configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { IntakeBlock } from "../types";
@@ -9,13 +9,30 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
-import { type FakeApi, fakeApi, json, renderSignedIn, serve, signOut } from "./intake-page.test-support";
+import { IntakePage } from "./intake-page";
+import { type FakeApi, fakeApi, json, press, renderSignedIn, serve, signOut, titles, type } from "./intake-page.test-support";
 import { IntakeSection } from "./intake-section";
 
 configure({ asyncUtilTimeout: 10_000 });
 
 const BLOCK: IntakeBlock = { status: "DRAFT", version: 3, gate: { ready: true, reasons: [] } };
 const READ_BLOCK = "GET /inventory-intake";
+const READ_OFFER = "GET /landlord-withdrawals";
+const RECORD = "POST /landlord-withdrawals";
+const OPEN = "Record that the landlord withdraws";
+const THIS = "Withdraw this property";
+const OFFER = { scopes: ["PROPERTY"], version: 3, landlord: null, withdrawals: null };
+const STOPPED = { workStopped: true, resultStopped: false, propertyStoppedForOtherLeads: false, properties: 0 };
+const off = () => json(404, { code: "NOT_FOUND" });
+const section = () => screen.findByRole("region", { name: "Inventory intake" });
+/** What was asked, in the words of an address's end. */
+const asked = (api: FakeApi) => api.sent.map(({ method, path }) => `${method} /${path.split("/").pop()}`);
+async function record(): Promise<void> {
+  await press(OPEN);
+  type(screen.getByLabelText(/^How 43space was told/), "PHONE_CALL");
+  type(screen.getByLabelText(/^Who said so/), "LANDLORD");
+  await press(THIS);
+}
 
 function show(answers: FakeApi["answers"] = {}, change: Partial<FakeApi> = {}) {
   const api = fakeApi(BLOCK, { answers, ...change });
@@ -53,5 +70,116 @@ describe("IntakeSection and what it asks the server", { timeout: 60_000 }, () =>
       ["forbidden", once, false],
       ["signed out", once, false],
     ]);
+  });
+});
+
+describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-8)", { timeout: 60_000 }, () => {
+  it("intakeSection_intakeOff_offersTheWithdrawalAlone", async () => {
+    const { api } = show({ [READ_BLOCK]: off, [READ_OFFER]: () => json(200, OFFER), [RECORD]: () => json(200, STOPPED) });
+    const drawn = await section();
+    expect(titles()).toEqual(["Inventory intake"]);
+    expect(drawn.querySelectorAll("dl, a")).toHaveLength(0);
+    expect(drawn.textContent).not.toMatch(/could not be read|Not ready|Status/);
+    expect(asked(api)).toEqual([READ_BLOCK, READ_OFFER]);
+
+    await record();
+    expect(await screen.findByText("The withdrawal is recorded.")).toBeTruthy();
+    expect(api.sent.find(({ method }) => method === "POST")?.body).toMatchObject({ scope: "PROPERTY", channel: "PHONE_CALL", informant: "LANDLORD", expectedVersion: 3 });
+    await settle();
+    // Nothing of the intake appears with it.
+    expect([titles(), (await section()).querySelectorAll("dl, a").length]).toEqual([["Inventory intake"], 0]);
+  });
+
+  it("intakeSection_intakeOffAndNothingToWithdraw_showsNothing", async () => {
+    for (const [status, code] of [[409, "NOTHING_TO_WITHDRAW"], [404, "NOT_FOUND"], [403, "INTAKE_NOT_ASSIGNEE"]] as const) {
+      const { api, unmount } = show({ [READ_BLOCK]: off, [READ_OFFER]: () => json(status, { code }) });
+      await waitFor(() => expect(asked(api)).toEqual([READ_BLOCK, READ_OFFER]));
+      await settle();
+      expect([code, document.body.textContent]).toEqual([code, ""]);
+      await signOut();
+      unmount();
+    }
+  });
+
+  it("intakeSection_ready_hasThePanel", async () => {
+    const { api } = show({ [READ_OFFER]: () => json(200, OFFER), [RECORD]: () => json(200, STOPPED) });
+    expect(await screen.findByRole("button", { name: OPEN })).toBeTruthy();
+    // Inside the section of today, below its link.
+    expect((await section()).contains(screen.getByRole("button", { name: OPEN }))).toBe(true);
+    expect(screen.getByRole("link", { name: "Open the intake" }).compareDocumentPosition(screen.getByRole("button", { name: OPEN }))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    api.block = { ...BLOCK, version: 4, status: "OWNER_CONFIRMED" };
+    await record();
+    expect(await screen.findByText("Owner confirmed")).toBeTruthy();
+    expect(screen.getByText("The withdrawal is recorded.")).toBeTruthy();
+  });
+
+  it("intakeSection_failedBlock_asksNothingMore", async () => {
+    const { api } = show({ [READ_BLOCK]: () => json(500, { code: "INTERNAL_ERROR" }), [READ_OFFER]: () => json(200, OFFER) });
+    expect(await screen.findByText("The intake could not be read.")).toBeTruthy();
+    await settle();
+    expect([asked(api), screen.queryByRole("button", { name: OPEN })]).toEqual([[READ_BLOCK], null]);
+  });
+
+  it("intakePage_withdrawnOnThePage_theStepsFollow", async () => {
+    const waiting: IntakeBlock = {
+      ...BLOCK,
+      status: "AWAITING_OWNER",
+      ownerPath: "PAPER",
+      paperOwner: { state: "CHECK_REQUIRED", documentType: "SALE_CONTRACT", documentDate: "2019-05-20" },
+      takesEvidence: true,
+      selection: { spaceIds: ["S1"] },
+      source: { rentalScope: "PARTS", spaces: [{ spaceId: "S1", code: "P101" }] },
+      suspensions: [],
+    };
+    const api: FakeApi = fakeApi(waiting, { answers: { [READ_OFFER]: () => json(200, { ...OFFER, version: api.block.version }) } });
+    api.answers[RECORD] = () => {
+      api.block = { ...waiting, status: "DRAFT", version: 4, paperOwner: { state: "WITHDRAWN" } };
+      return json(200, STOPPED);
+    };
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("button", { name: OPEN });
+    expect(titles()).toEqual(["Parts", "Landlord's paper", "The landlord withdraws"]);
+    expect(screen.queryByText("The landlord withdrew this property")).toBeNull();
+
+    await record();
+    expect(await screen.findByText("The landlord withdrew this property")).toBeTruthy();
+    expect(screen.getByText("The open work on this lead has stopped.")).toBeTruthy();
+    expect(titles()).toEqual(["Parts", "Landlord's paper", "The landlord withdraws"]);
+    // The block moved, so what can be recorded was read with it.
+    await waitFor(() => expect(asked(api).filter((address) => address === READ_OFFER).length).toBeGreaterThan(1));
+    await record();
+    expect(api.sent.filter(({ method }) => method === "POST").map(({ body }) => (body as { expectedVersion: number }).expectedVersion)).toEqual([3, 4]);
+  });
+
+  it("intakePage_evidenceRecordedFirst_theWithdrawalAppears", async () => {
+    // A lead whose owner nobody ever named has nothing to withdraw; the first evidence names one.
+    const nothing: IntakeBlock = { ...BLOCK, ownerPath: "PAPER", paperOwner: { state: "NONE" }, takesEvidence: true, selection: { spaceIds: ["S1"] }, suspensions: [] };
+    const api: FakeApi = fakeApi(nothing, {
+      answers: { [READ_OFFER]: () => (api.block === nothing ? json(409, { code: "NOTHING_TO_WITHDRAW" }) : json(200, OFFER)) },
+    });
+    api.answers["PUT /landlord-evidence"] = () => {
+      api.block = { ...nothing, version: 4, status: "AWAITING_OWNER", paperOwner: { state: "CHECK_REQUIRED" } };
+      return json(200, api.block);
+    };
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("button", { name: "Record the evidence" });
+    await waitFor(() => expect(asked(api)).toContain(READ_OFFER));
+    await settle();
+    expect(titles()).not.toContain("The landlord withdraws");
+    for (const [label, value] of [
+      [/^Landlord's name/, "Trần Thị Bình"],
+      [/^Landlord's phone/, "0905123456"],
+      [/^Kind of paper/, "SALE_CONTRACT"],
+      [/^Date on the paper/, "2019-05-20"],
+      [/^File reference/, "HS-2026-00012"],
+    ] as const) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    await press("Record the evidence");
+    expect(await screen.findByRole("button", { name: OPEN })).toBeTruthy();
   });
 });

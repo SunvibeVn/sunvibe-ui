@@ -4,6 +4,9 @@ import type {
   IntakeBlock,
   IntakeLandlord,
   LandlordEvidenceInput,
+  LandlordWithdrawalInput,
+  LandlordWithdrawalResult,
+  LandlordWithdrawals,
   PaperCancellationInput,
   PaperCheckContext,
   PaperCheckInput,
@@ -35,6 +38,27 @@ export function putLandlordEvidence(
 export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
   return deps.callApi((client) =>
     client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId } } }),
+  );
+}
+
+/** GET what this person may record about a landlord who withdraws; it names nobody and is not logged (spec 5.1, 7.1). */
+export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<LandlordWithdrawals>> {
+  return deps.callApi((client) =>
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId } } }),
+  );
+}
+
+/** POST a withdrawal: it takes effect at once, and the same one again is never refused for being a repeat (spec 4.7). */
+export function recordLandlordWithdrawal(
+  leadId: string,
+  input: LandlordWithdrawalInput,
+  deps: IntakeDeps = DEFAULT_DEPS,
+): Promise<ApiResult<LandlordWithdrawalResult>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", {
+      params: { path: { leadId } },
+      body: input,
+    }),
   );
 }
 

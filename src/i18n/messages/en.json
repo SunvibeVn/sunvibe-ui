@@ -1870,6 +1870,8 @@
       "evidence-limit": "Too much evidence was recorded in a short time. Please wait and try again.",
       "answer-required": "This ruling needs an answer about the two owners. The case has been read again: answer below.",
       "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
+      "nothing-to-withdraw": "No owner was ever named on this lead, so there is nothing to withdraw.",
+      "homes-changed": "The number of this landlord's properties has changed, so nothing was stored. Check the new number, then send it again.",
       "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
@@ -2400,6 +2402,70 @@
       "release": "Release",
       "releaseReason": "Why it ends",
       "releasing": "Releasing…"
+    },
+    "withdrawal": {
+      "title": "The landlord withdraws",
+      "open": "Record that the landlord withdraws",
+      "loadFailed": "Whether a withdrawal can be recorded could not be read.",
+      "retry": "Try again",
+      "channel": {
+        "PHONE_CALL": "Phone call",
+        "IN_PERSON": "In person",
+        "MESSAGE": "Message",
+        "EMAIL": "Email",
+        "OTHER": "Another way"
+      },
+      "informant": {
+        "LANDLORD": "The landlord",
+        "OTHER_PERSON": "Somebody else"
+      },
+      "form": {
+        "what": "What stops",
+        "property": "This property",
+        "everything": "Everything of this landlord",
+        "toldOn": "Day 43space was told",
+        "channel": "How 43space was told",
+        "informant": "Who said so",
+        "choose": "Choose one",
+        "askForMore": "Ask whether the landlord has another phone number or another property with 43space: one person can have two records.",
+        "onlyAdvertising": "Does the landlord only want the advertising to stop? End the agreement instead, and record nothing here.",
+        "everythingAsSale": "Does the landlord stop everything? Record this property now and tell a manager.",
+        "everythingAsManager": "Does the landlord stop everything? Record it from a lead where their evidence was accepted; if there is none, on each of their leads.",
+        "accountTold": "If an account had confirmed this property, 43space tells that account once.",
+        "atOnce": "This takes effect at once. Nobody can edit or remove it.",
+        "submitProperty": "Withdraw this property",
+        "submitEverything": "{count, plural, =0 {Stop everything of this landlord} one {Stop # property} other {Stop # properties}}",
+        "saving": "Saving…",
+        "problems": {
+          "required": "This is required.",
+          "tooLate": "The day can't be after today.",
+          "invalid": "This day can't be saved. Check it."
+        }
+      },
+      "failed": {
+        "changed": "Something changed on this lead, so nothing was stored. Check the form, then send it again.",
+        "unsure": "It is not certain that this was stored. You can send it again: a second one does no harm.",
+        "evidenceGone": "That can't be stopped from this lead any more, so nothing was stored."
+      },
+      "stopped": {
+        "recorded": "The withdrawal is recorded.",
+        "work": "The open work on this lead has stopped.",
+        "result": "The result of this lead is suspended.",
+        "nothing": "Nothing was running on this lead. The withdrawal counts all the same: a call from before it no longer does.",
+        "otherLeads": "The property is paused for other leads too, if there are any.",
+        "properties": "{count, plural, one {# property of this landlord is stopped, for other leads too, if there are any.} other {# properties of this landlord are stopped, for other leads too, if there are any.}}"
+      },
+      "recorded": {
+        "title": "Withdrawals of this property on this lead",
+        "told": {
+          "LANDLORD": "Told on {day} by the landlord.",
+          "OTHER_PERSON": "Told on {day} by somebody else."
+        },
+        "by": "Recorded {time} by {staff}.",
+        "at": "Recorded {time}.",
+        "newest": "The newest {shown} of {count}.",
+        "notEverything": "A stop of everything is not in this list."
+      }
     },
     "cases": {
       "title": "Inventory cases",

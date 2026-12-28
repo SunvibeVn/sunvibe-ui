@@ -26,6 +26,7 @@ import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordStep } from "./landlord-step";
+import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
 import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
@@ -37,6 +38,7 @@ import { ResultPanel } from "./result-panel";
 import { SelectionStep } from "./selection-step";
 import { SuspensionsPanel } from "./suspensions-panel";
 import { TargetStep } from "./target-step";
+import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
 
 /** A read of the page, for one user and one lead. */
 type Loaded = { userId: string; leadId: string; block: IntakeBlock; facts: LeadFacts };
@@ -173,6 +175,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
+  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block);
   const assignedUserId = current?.facts.assignedUserId ?? null;
   const viewer = useMemo(
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
@@ -265,6 +268,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
+        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>
