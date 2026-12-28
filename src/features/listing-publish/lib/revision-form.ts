@@ -43,6 +43,16 @@ export function sameValues(a: RevisionFormValues, b: RevisionFormValues): boolea
   return (Object.keys(first) as (keyof ListingFeatures)[]).every((name) => first[name] === second[name]);
 }
 
+/** Whether the store holds what was sent: the server composes the letters of a text and drops the blanks around it. */
+export function storedAs(sent: RevisionFormValues, stored: RevisionFormValues): boolean {
+  const plain = (values: RevisionFormValues) => ({
+    ...values,
+    title: values.title.normalize("NFC").trim(),
+    description: values.description.normalize("NFC").trim(),
+  });
+  return sameValues(plain(sent), plain(stored));
+}
+
 /** Null for an empty or blank text, which the server stores as empty; any other text as typed. */
 function textOrNull(text: string): string | null {
   return text.trim() === "" ? null : text;

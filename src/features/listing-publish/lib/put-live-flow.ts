@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import type { ListingRevisionChange } from "../types";
 
@@ -43,13 +44,18 @@ function sentenceOf(result: Exclude<ApiResult<ListingRevisionChange>, { ok: true
 /**
  * Puts an Approved revision live once (listing-publish US-5 AC-1, AC-3, E06S6-D5) with the publication read's data
  * version, and reads the answer by status, `code` and the entries' fields, never by message. A refusal lists its
- * reasons in the answer's order (E06S6-D19); a refusal without a reason entry still says that a condition stops it.
+ * reasons in the answer's order (E06S6-D19); a refusal without a reason entry still says that a condition stops it. A busy
+ * server and an outcome nobody knows are read by `runWrite` (SV-523).
  */
 export async function runPutLive(
   deps: PutLiveFlowDeps,
   input: { listingId: string; revisionNo: number; dataVersion: number },
-): Promise<PutLiveOutcome> {
-  const result = await deps.putLive(input.listingId, input.revisionNo, input.dataVersion);
+): Promise<PutLiveOutcome | UnsureOutcome> {
+  return runWrite(() => deps.putLive(input.listingId, input.revisionNo, input.dataVersion), putLiveOutcomeOf);
+}
+
+/** Reads an answer that says what became of the put live. */
+function putLiveOutcomeOf(result: ApiResult<ListingRevisionChange>): PutLiveOutcome {
   if (result.ok) return { kind: "live" };
   if (result.kind === "signed-out" || result.kind === "unavailable") return { kind: "silent" };
   if (result.kind === "http" && result.status === 409 && result.code === "PUT_LIVE_REFUSED") {

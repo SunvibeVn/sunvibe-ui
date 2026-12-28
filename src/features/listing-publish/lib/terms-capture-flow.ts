@@ -8,7 +8,8 @@ export type TermsSource = "IN_EFFECT" | "PENDING_START";
 
 export type TermsCaptureFlowDeps = {
   capture(listingId: string, revisionNo: number, dataVersion: number, source: TermsSource): Promise<ApiResult<ListingRevisionChange>>;
-  reread(): void;
+  /** With the outcome: after one nobody knows the panel keeps what is typed (SV-523). */
+  reread(outcome: RevisionCommandOutcome): void;
   rereadSources(): void;
 };
 
@@ -26,7 +27,7 @@ export async function runTermsCapture(
 ): Promise<RevisionCommandOutcome> {
   const outcome = commandOutcome(await deps.capture(listingId, revisionNo, dataVersion, source), "other");
   if (outcome.kind === "silent") return outcome;
-  deps.reread();
+  deps.reread(outcome);
   if (outcome.kind === "refused" && outcome.answer === "termsAbsent") deps.rereadSources();
   return outcome;
 }

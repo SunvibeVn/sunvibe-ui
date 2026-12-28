@@ -1,5 +1,8 @@
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
+
 import { freshnessRecordSchema } from "../schemas/freshness-record.schema";
 import type { recordListingFreshness } from "../services/freshness-api";
+import type { ListingFreshnessRecorded } from "../types";
 
 import { type FieldErrors, type FormState, fieldErrorsOf, invalidState, messageState, successState } from "./form-state";
 import { type FreshnessFormValues, requestBody } from "./freshness-record-form";
@@ -37,20 +40,24 @@ function answerOf(status: number, code: string | undefined): FreshnessRecordAnsw
 /**
  * Records one contact (listing-publish US-6 AC-1, E06S3-P13 (3)): the values are checked with the form's schema first
  * and nothing is sent when it refuses them; else one POST with the listing's data version the page read. The server
- * decides the record; its answer is mapped by status and code, never by its text.
+ * decides the record; its answer is mapped by status and code, never by its text. A busy server and an outcome nobody
+ * knows are read by `runWrite` (SV-523).
  */
 export async function runFreshnessRecord(
   listingId: string,
   values: FreshnessFormValues,
   dataVersion: number,
   deps: FreshnessRecordFlowDeps,
-): Promise<FreshnessRecordOutcome> {
+): Promise<FreshnessRecordOutcome | UnsureOutcome> {
   const parsed = freshnessRecordSchema.safeParse(values);
   if (!parsed.success) return { kind: "invalid", fieldErrors: fieldErrorsOf(parsed.error) };
-  const result = await deps.record(listingId, requestBody(parsed.data, dataVersion));
-  if (result.ok) return { kind: "done", valid: result.data.valid };
-  if (result.kind === "http") return { kind: "refused", answer: answerOf(result.status, result.code) };
-  return { kind: "refused", answer: "failed" };
+  return runWrite<ListingFreshnessRecorded, FreshnessRecordOutcome>(
+    () => deps.record(listingId, requestBody(parsed.data, dataVersion)),
+    (result) => {
+      if (result.ok) return { kind: "done", valid: result.data.valid };
+      return { kind: "refused", answer: result.kind === "http" ? answerOf(result.status, result.code) : "failed" };
+    },
+  );
 }
 
 /**

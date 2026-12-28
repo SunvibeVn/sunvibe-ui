@@ -58,7 +58,7 @@ type Props = { dataVersion: number; held: boolean };
 function element(props: Props, onClose: () => void, onDone: () => void) {
   return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <ArchiveDialog listingId={LISTING_ID} dataVersion={props.dataVersion} held={props.held} open onClose={onClose} onDone={onDone} />
+      <ArchiveDialog listingId={LISTING_ID} dataVersion={props.dataVersion} held={props.held} open onClose={onClose} onDone={onDone} onUnknown={async () => true} />
     </NextIntlClientProvider>
   );
 }
@@ -192,8 +192,8 @@ describe("ArchiveDialog (listing-publish US-9 AC-2, spec section 6, E06S9-D3, D7
     await waitFor(() => expect(onDone).toHaveBeenLastCalledWith({ kind: "done" }));
   });
 
-  it("archiveDialog_failed_sentenceInTheDialogValuesKept: a 500 says 'Something went wrong. Try again.' in the dialog and keeps the values", async () => {
-    vi.mocked(archiveListing).mockResolvedValueOnce(http(500, "INTERNAL_ERROR"));
+  it("archiveDialog_failed_sentenceInTheDialogValuesKept: an answer it does not know says 'Something went wrong. Try again.' in the dialog and keeps the values", async () => {
+    vi.mocked(archiveListing).mockResolvedValueOnce(http(409, "SOMETHING_NEW"));
     renderDialog();
     fill(a.groups.OTHER, "x");
     fireEvent.click(submit());

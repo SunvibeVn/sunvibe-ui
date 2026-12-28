@@ -33,12 +33,15 @@ export type Autosave = {
   leaving(): void;
   /** Sends what is ready and waits for the answers; `view`: the checklist after the last of them. */
   sendReady(): Promise<{ kind: "sent"; view: ChecklistView | null } | { kind: "no-answer"; reason: "network" | "session" }>;
+  /** Until the returned function is called no change goes for its time alone; a leaving moment still sends (AS-D11). */
+  hold(): () => void;
 };
 export const NO_AUTOSAVE: Autosave = {
   groups: {},
   offline: [],
   leaving: () => undefined,
   sendReady: () => Promise.resolve({ kind: "sent", view: null }),
+  hold: () => () => undefined,
 };
 
 /** What a save or a takeover gave the part that sent it; page-level outcomes (404, read-only) are handled already. */

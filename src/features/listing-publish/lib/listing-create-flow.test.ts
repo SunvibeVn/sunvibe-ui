@@ -46,10 +46,11 @@ describe("runListingCreate (listing-publish E06-S1, spec section 6, UL-2)", () =
       [http(404), "create.notFound"],
       [http(409, "CONCURRENT_MODIFICATION"), "create.concurrent"],
       [http(403, "FORBIDDEN"), "create.failed"],
-      [http(500, "INTERNAL_ERROR"), "create.failed"],
+      [http(503, "CHANGE_IN_PROGRESS"), "unsure.busy"],
+      [http(500, "INTERNAL_ERROR"), "unsure.unknown"],
       [http(409, "SOMETHING_NEW"), "create.failed"],
       [http(400, "VALIDATION_FAILED"), "create.failed"],
-      [{ ok: false, kind: "network" }, "create.failed"],
+      [{ ok: false, kind: "network" }, "unsure.unknown"],
       [{ ok: false, kind: "signed-out" }, "create.failed"],
       [{ ok: false, kind: "unavailable" }, "create.failed"],
     ];

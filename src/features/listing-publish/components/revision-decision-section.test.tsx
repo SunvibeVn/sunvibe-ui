@@ -54,7 +54,7 @@ function renderSection(input: RevisionDecisionInput = INPUT) {
   const onListingChanged = vi.fn<() => void>();
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <RevisionDecisionSection listingId={LISTING_ID} input={input} onListingChanged={onListingChanged} />
+      <RevisionDecisionSection listingId={LISTING_ID} input={input} onListingChanged={onListingChanged} onUnknown={async () => true} />
     </NextIntlClientProvider>,
   );
   return { ...view, onListingChanged };

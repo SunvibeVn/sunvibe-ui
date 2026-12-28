@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { takedownReasonSchema } from "../schemas/stop-reason.schema";
 import type { TakedownBody } from "../services/stop-api";
@@ -18,8 +19,8 @@ export type TakedownFlowDeps = { takeDown(listingId: string, body: TakedownBody)
 export async function runTakedown(
   deps: TakedownFlowDeps,
   input: { listingId: string; values: StopReasonValues; dataVersion: number },
-): Promise<StopOutcome> {
+): Promise<StopOutcome | UnsureOutcome> {
   const parsed = takedownReasonSchema.safeParse(input.values);
   if (!parsed.success) return { kind: "fields", fieldErrors: fieldErrorsOf(parsed.error) };
-  return stopOutcomeOf(await deps.takeDown(input.listingId, stopRequestBody(parsed.data, input.dataVersion)));
+  return runWrite(() => deps.takeDown(input.listingId, stopRequestBody(parsed.data, input.dataVersion)), stopOutcomeOf);
 }

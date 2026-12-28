@@ -120,7 +120,7 @@ function deferred<T>() {
 function renderPanel(panel: RevisionPanelInput, onListingChanged = vi.fn<() => void>()) {
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
-      <RevisionPanel listingId={LISTING_ID} panel={panel} listingRereading={false} onListingChanged={onListingChanged} />
+      <RevisionPanel listingId={LISTING_ID} panel={panel} listingRereading={false} onListingChanged={onListingChanged} onUnknown={async () => true} />
     </NextIntlClientProvider>,
   );
   return { ...view, onListingChanged };
@@ -268,7 +268,7 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
     expect(within(region()).queryByRole("button")).toBeNull();
   });
 
-  type Row = { row: string; button: "save" | "submit"; result: ApiResult<ListingRevisionChange>; sentence: string | null };
+  type Row = { row: string; button: "save" | "submit"; result: ApiResult<ListingRevisionChange>; sentence: string | null; /** 0 where the panel asks for the reads that answer whether they could (SV-523). */ rereads?: 0 };
   const rows: Row[] = [
     { row: "400 title entry", button: "save", result: refused(400, "VALIDATION_FAILED", ["title"]), sentence: a.validationTitle },
     { row: "400 description entry", button: "save", result: refused(400, "VALIDATION_FAILED", ["description"]), sentence: a.validationDescription },
@@ -287,14 +287,15 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
       result: refused(422, "REVISION_NOT_SUBMITTABLE", ["description.REQUIRED"]),
       sentence: `${a.notSubmittable}Add a description.`,
     },
-    { row: "500", button: "submit", result: refused(500, "INTERNAL_ERROR"), sentence: a.failed },
-    { row: "no answer", button: "save", result: { ok: false, kind: "network" }, sentence: a.failed },
+    { row: "500", button: "submit", result: refused(500, "INTERNAL_ERROR"), sentence: en.ListingPublish.unsure.unknown, rereads: 0 },
+    { row: "no answer", button: "save", result: { ok: false, kind: "network" }, sentence: en.ListingPublish.unsure.unknown, rereads: 0 },
+    { row: "a busy server", button: "save", result: refused(503, "CHANGE_IN_PROGRESS"), sentence: en.ListingPublish.unsure.busy },
     { row: "an unknown 409 code", button: "submit", result: refused(409, "SOMETHING_NEW"), sentence: a.failed },
     { row: "session signed out", button: "save", result: { ok: false, kind: "signed-out" }, sentence: null },
     { row: "session unavailable", button: "submit", result: { ok: false, kind: "unavailable" }, sentence: null },
   ];
 
-  it.each(rows)("revisionPanel_commandAnswer_itsSentence: $row", async ({ button, result, sentence }) => {
+  it.each(rows)("revisionPanel_commandAnswer_itsSentence: $row", async ({ button, result, sentence, rereads = 1 }) => {
     vi.mocked(getListingRevision).mockResolvedValue(answered(DRAFT));
     const command = button === "save" ? saveListingRevisionContent : submitListingRevision;
     vi.mocked(command).mockResolvedValueOnce(result);
@@ -308,7 +309,7 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
       expect(onListingChanged).not.toHaveBeenCalled();
     } else {
       expect((await within(region()).findByRole("alert")).textContent).toBe(sentence);
-      expect(onListingChanged).toHaveBeenCalledTimes(1);
+      expect(onListingChanged).toHaveBeenCalledTimes(rereads);
     }
   });
 
@@ -458,6 +459,7 @@ describe("RevisionPanel (listing-publish US-2 AC-1 to AC-6, spec section 6, RD-1
           panel={input}
           listingRereading={false}
           onListingChanged={onListingChanged}
+          onUnknown={async () => true}
           outsideChange={outsideChange}
           outsideRereading={outsideRereading}
         />
@@ -710,6 +712,7 @@ describe("RevisionPanel at the end of a photo's check (listing-publish E06-S13, 
           panel={panel}
           listingRereading={false}
           onListingChanged={onListingChanged}
+          onUnknown={async () => true}
           outsideChange={outside}
           photosChecked={checked}
         />

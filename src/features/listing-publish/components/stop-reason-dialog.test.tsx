@@ -67,6 +67,7 @@ function element(props: Props, onClose: () => void, onDone: () => void) {
         open
         onClose={onClose}
         onDone={onDone}
+        onUnknown={async () => true}
       />
     </NextIntlClientProvider>
   );
@@ -182,7 +183,7 @@ describe("StopReasonDialog (listing-publish US-8 AC-1, AC-3, AC-5, spec section 
       [http(404, "NOT_FOUND"), s.answers.notFound],
       [http(409, "LISTING_STATE_CONFLICT"), s.answers.stateConflict],
       [http(409, "LISTING_ARCHIVED"), s.answers.archived],
-      [http(500, "INTERNAL_ERROR"), s.answers.failed],
+      [http(409, "SOMETHING_NEW"), s.answers.failed],
     ];
     for (const [result, sentence] of rows) {
       vi.mocked(takeDownListing).mockResolvedValueOnce(result);

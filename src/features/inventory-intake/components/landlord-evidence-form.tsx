@@ -120,7 +120,7 @@ export function LandlordEvidenceForm({ values, onChange, onRecorded, onClosed, f
           <Input compact type="text" spellCheck={false} maxLength={NAME_MAX * 2} {...common("fullName", true)} />
         </FormField>
         <FormField id={`${prefix}-phone`} label={t("landlord.form.phone")} required error={errorOf("phone")} hint={t("landlord.form.phoneHint")}>
-          <Input compact type="text" inputMode="tel" maxLength={PHONE_BOX_MAX} {...common("phone", true)} />
+          <Input compact type="text" inputMode="tel" spellCheck={false} maxLength={PHONE_BOX_MAX} {...common("phone", true)} />
         </FormField>
         <FormField
           id={`${prefix}-documentType`}

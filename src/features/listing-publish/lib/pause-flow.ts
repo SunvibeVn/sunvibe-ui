@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { pauseReasonSchema } from "../schemas/stop-reason.schema";
 import type { PauseBody } from "../services/stop-api";
@@ -51,13 +52,14 @@ export type PauseFlowDeps = { pause(listingId: string, body: PauseBody): Promise
 /**
  * Pauses a Published listing once (listing-publish US-8 AC-1, E06S8-D3): the values are checked with the form's schema
  * first and nothing is sent when it refuses them; else one POST with the controls read's data version, the group and
- * the note as typed. The server decides who may pause and on which state.
+ * the note as typed. A busy server and an outcome nobody knows are read by `runWrite` (SV-523), here and in the other
+ * three commands. The server decides who may pause and on which state.
  */
 export async function runPause(
   deps: PauseFlowDeps,
   input: { listingId: string; values: StopReasonValues; dataVersion: number },
-): Promise<StopOutcome> {
+): Promise<StopOutcome | UnsureOutcome> {
   const parsed = pauseReasonSchema.safeParse(input.values);
   if (!parsed.success) return { kind: "fields", fieldErrors: fieldErrorsOf(parsed.error) };
-  return stopOutcomeOf(await deps.pause(input.listingId, stopRequestBody(parsed.data, input.dataVersion)));
+  return runWrite(() => deps.pause(input.listingId, stopRequestBody(parsed.data, input.dataVersion)), stopOutcomeOf);
 }

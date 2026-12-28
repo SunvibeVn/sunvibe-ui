@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { archiveSchema } from "../schemas/archive.schema";
 import type { ListingArchiveRequest, ListingStateChange } from "../types";
@@ -59,13 +60,14 @@ export function archiveOutcomeOf(result: ApiResult<ListingStateChange>): Archive
 /**
  * Archives a listing once (listing-publish US-9 AC-2, E06S9-D3): the values are checked with the form's schema first and
  * nothing is sent when it refuses them; else one POST with the data version the page read, the group and the note as
- * typed, or none when it is blank. The server decides who may archive and from which state.
+ * typed, or none when it is blank. A busy server and an outcome nobody knows are read by `runWrite` (SV-523). The server
+ * decides who may archive and from which state.
  */
 export async function runArchive(
   deps: ArchiveFlowDeps,
   input: { listingId: string; values: ArchiveValues; dataVersion: number },
-): Promise<ArchiveOutcome> {
+): Promise<ArchiveOutcome | UnsureOutcome> {
   const parsed = archiveSchema.safeParse(input.values);
   if (!parsed.success) return { kind: "fields", fieldErrors: fieldErrorsOf(parsed.error) };
-  return archiveOutcomeOf(await deps.archive(input.listingId, archiveRequestBody(parsed.data, input.dataVersion)));
+  return runWrite(() => deps.archive(input.listingId, archiveRequestBody(parsed.data, input.dataVersion)), archiveOutcomeOf);
 }
