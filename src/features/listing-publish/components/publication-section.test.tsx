@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type { ListingPublication, ListingRevisionChange } from "../types";
 
@@ -21,6 +22,7 @@ vi.mock("../services/review-api", async (importOriginal) => ({
 import { getListingPublication, putListingRevisionLive } from "../services/publication-api";
 import { copyListingRevision } from "../services/review-api";
 
+import { renderInPage } from "./page-reload.test-support";
 import { PublicationSection } from "./publication-section";
 
 const p = en.ListingPublish.publication;
@@ -196,6 +198,102 @@ describe("PublicationSection (listing-publish US-2 AC-7, US-5 AC-1, AC-3, spec s
     expect(within(region()).getByText(p.holds)).toBeTruthy();
     expect(within(region()).queryByText("Revision 3 cannot go live now:")).toBeNull();
     expect(putLiveButton()).toBeNull();
+  });
+
+  it("publicationSection_olderRead_dropped: the answer of a read that a later one replaced is not shown", async () => {
+    const older = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication).mockResolvedValueOnce(ok(WAITING)).mockReturnValueOnce(older.promise).mockResolvedValueOnce(ok(PUBLICATION));
+    const { rerenderWith } = renderSection();
+    expect(await within(region()).findByText(p.noLive)).toBeTruthy();
+
+    rerenderWith(1);
+    rerenderWith(2);
+    expect(await within(region()).findByText(/^Revision 2 is live since /)).toBeTruthy();
+    await act(async () => older.resolve(ok(WAITING)));
+    expect(within(region()).getByText(/^Revision 2 is live since /)).toBeTruthy();
+    expect(within(region()).queryByText(p.noLive)).toBeNull();
+    expect(getListingPublication).toHaveBeenCalledTimes(3);
+  });
+
+  it("publicationSection_rereadFailsOrFindsNothing_shownKeptThenGone: a failed re-read keeps the revisions on screen and gives 'Put live' back; the one 404 takes the section away", async () => {
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockResolvedValueOnce(http(500, "INTERNAL_ERROR"))
+      .mockResolvedValueOnce(http(404, "NOT_FOUND"));
+    const { rerenderWith } = renderSection();
+    await within(region()).findByRole("button", { name: p.putLive });
+
+    rerenderWith(1);
+    await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(putLiveButton()?.disabled).toBe(false));
+    expect(within(region()).getByText("Revision 3 is approved and waits to go live.")).toBeTruthy();
+    expect(within(region()).queryByText(p.loadError)).toBeNull();
+
+    rerenderWith(2);
+    await waitFor(() => expect(screen.queryByRole("region", { name: p.title })).toBeNull());
+  });
+
+  it("publicationSection_refusal_archivedReadReplacesIt: when the section's own re-read after a refusal says archived, only the archived sentence shows", async () => {
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockResolvedValueOnce(ok({ ...PUBLICATION, state: "ARCHIVED", live: null, approved: null, viewerMayPutLive: false }));
+    vi.mocked(putListingRevisionLive).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+    const { rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+    expect(await within(region()).findByText(d.answers.concurrent)).toBeTruthy();
+
+    rerenderWith(1);
+    expect(await within(region()).findByText(p.archived)).toBeTruthy();
+    expect(within(region()).queryByText(d.answers.concurrent)).toBeNull();
+  });
+
+  it("publicationSection_answerAsAReloadIsDrawn_sentenceStays: the put live answers right after a re-read of the page is drawn, and its sentence is still there when the section's own re-read has answered (SV-471)", async () => {
+    const own = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication)
+      .mockResolvedValueOnce(ok(WAITING))
+      .mockReturnValueOnce(new Promise(() => undefined))
+      .mockReturnValueOnce(own.promise);
+    const answer = deferred<ApiResult<ListingRevisionChange>>();
+    vi.mocked(putListingRevisionLive).mockReturnValueOnce(answer.promise);
+    const page = renderInPage(element);
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+
+    try {
+      page.answerAsAReloadIsDrawn(() => answer.resolve(LIVE));
+      await vi.waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => within(region()).getByText("Revision 3 is live."));
+      own.resolve(ok({ ...PUBLICATION, approved: null, viewerMayPutLive: false }));
+      await vi.waitFor(() => within(region()).getByText(/^Revision 2 is live since /));
+      expect(within(region()).queryByText("Revision 3 is live.")).not.toBeNull();
+      expect(page.onListingChanged).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("publicationSection_answerWhileAnotherReadRuns_sentenceStays: a re-read is running when the put live is refused, and its answer leaves the refusal's sentence; a later re-read takes it away (SV-471)", async () => {
+    const running = deferred<ApiResult<ListingPublication>>();
+    vi.mocked(getListingPublication).mockResolvedValueOnce(ok(WAITING)).mockReturnValueOnce(running.promise).mockResolvedValueOnce(ok(WAITING));
+    const answer = deferred<ApiResult<ListingRevisionChange>>();
+    vi.mocked(putListingRevisionLive).mockReturnValueOnce(answer.promise);
+    const { onListingChanged, rerenderWith } = renderSection();
+    fireEvent.click(await within(region()).findByRole("button", { name: p.putLive }));
+    rerenderWith(1);
+    await waitFor(() => expect(getListingPublication).toHaveBeenCalledTimes(2));
+
+    answer.resolve(http(403, "FORBIDDEN"));
+    const sentence = await within(region()).findByText(p.answers.forbidden);
+    expect(putLiveButton()?.disabled).toBe(true);
+    running.resolve(ok(WAITING));
+    // The button is back once the older re-read has answered.
+    await waitFor(() => expect(putLiveButton()?.disabled).toBe(false));
+    expect(within(region()).queryByText(p.answers.forbidden)).not.toBeNull();
+    runPendingEffects();
+    expect(document.activeElement !== document.body && document.activeElement?.contains(sentence)).toBe(true);
+    expect(onListingChanged).not.toHaveBeenCalled();
+
+    rerenderWith(2);
+    await waitFor(() => expect(within(region()).queryByText(p.answers.forbidden)).toBeNull());
   });
 
   it("publicationSection_archived_sentenceOnlyNoButton: a read that answers ARCHIVED shows its one sentence and no other line or button", async () => {

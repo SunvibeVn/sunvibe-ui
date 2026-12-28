@@ -51,7 +51,6 @@ const ALLOWED_OLD_NAME: Allowed[] = [
  */
 const PENDING_OLD_NAME: Allowed[] = [
   { where: /^en\.json BrokerageAgreement\./, reason: "the brokerage agreement screens" },
-  { where: "vi.json ListingDetail.notFound.message", reason: "the not-found answer of the public listing pages" },
   { where: "en.json ListingPublish.archive.groups.ADVERTISING_ENDED", reason: "the listing workspace" },
   { where: "en.json ListingPublish.photos.refusals.photographerId.NOT_ACTIVE_STAFF", reason: "the listing workspace, on staging" },
 ];

@@ -25,7 +25,7 @@ describe("the listing page's not-found answer", () => {
 
     const heading = screen.getByRole("heading", { level: 1, name: "Không tìm thấy tin đăng" });
     expect(heading.closest('[lang="vi"]')).not.toBeNull();
-    expect(screen.getByText("Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.")).toBeTruthy();
+    expect(screen.getByText("Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên 43space.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Về trang chủ" }).getAttribute("href")).toBe("/");
     expect(container.querySelector("main")).toBeNull();
   });

@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { containsSeparatedPhoneNumber } from "@/lib/text/phone-in-text";
 
 import type { ListingCodeLookup, ListingCodeLookupListing } from "../types";
 
@@ -87,6 +88,21 @@ function foundOf(listing: ListingCodeLookupListing): CodeLookupFound {
     assignedToViewer: listing.assignedToViewer,
   };
 }
+
+/**
+ * The link of a public listing page, `/properties/<words>-<code>` (listing-detail E07-S1), with its host or without one,
+ * and with any trailing "/", query and fragment. The segment rule is `parseListingSegment`'s, repeated here because the
+ * entry of listing-detail is for Server Components.
+ */
+const PUBLIC_LISTING_LINK =
+  /^(?:https?:\/\/[^\s/?#]+|[^\s/?#]+\.[a-z]{2,}(?::\d+)?)?\/properties\/(?:[^\s/?#]*-)?td-[2-9a-hj-np-z]{4}-[2-9a-hj-np-z]{4}\/?(?:[?#]\S*)?$/i;
+
+/**
+ * True for a text the lookup does not send, because it looks like a phone number (SV-481). A link of a public listing
+ * page is recognised first and is always sent.
+ */
+export const isHeldBackAsPhoneNumber = (text: string): boolean =>
+  !PUBLIC_LISTING_LINK.test(text.trim()) && containsSeparatedPhoneNumber(text);
 
 export function codeLookupOutcome(result: ApiResult<ListingCodeLookup>): CodeLookupOutcome {
   if (result.ok) {

@@ -5,6 +5,7 @@ import { describe, expect, it, type Mock, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { containsSeparatedPhoneNumber } from "@/lib/text/phone-in-text";
 
 import type { ListingCodeLookup, ListingCodeLookupListing } from "../types";
 
@@ -28,6 +29,7 @@ const CHANNEL_LINE =
 const IF_REPORTED =
   "If the caller reports a problem, use the caller confirmation, the same in every case. If they suspect a scam or someone asked them for money, add the no-transfer reminder. Record nothing about the caller or what they report.";
 const EXACT_WORDS = "Say each line in the exact words of the operations document. Do not translate from this screen.";
+const PHONE_SENTENCE = "This looks like a phone number. Type the listing code, or paste the listing's public link.";
 
 /** The letters of messages.test.ts (`VIETNAMESE_LETTER`), copied: none may stand in the marks block (LK-17). */
 const VIETNAMESE_LETTER = /[ăâđêôơưàáạảãằắặẳẵầấậẩẫèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
@@ -388,6 +390,66 @@ describe("CodeLookupPanel (listing-detail E07-S15b, US-12, spec sections 2.3 to 
     expect(within(region()).queryByRole("link", { name: "Open listing" })).toBeNull();
     expect(within(region()).queryByRole("status")).toBeNull();
     expect(findButton().disabled).toBe(true);
+  });
+
+  it("codeLookupPanel_phoneNumber_notSentAndSaid: a text that looks like a phone number sends nothing, takes the earlier answer away, says so and stays in the box, by Find and by Enter (SV-481)", async () => {
+    const lookup = vi.fn<Lookup>(() => new Promise(() => undefined));
+    render(panelTree(lookup));
+    await lookUp("TD-7K3M-Q9TX", found(), lookup);
+    expect(within(region()).getByRole("link", { name: "Open listing" })).toBeTruthy();
+
+    const texts = [
+      "0901234567",
+      "  0901 234 567 ",
+      "+84 901-234-567",
+      "090/123/4567",
+      "https://sunvibe.vn/properties/x-td-7k3m-q9tx 0901234567",
+    ];
+    for (const [index, text] of texts.entries()) {
+      typeText(text);
+      if (index % 2 === 0) fireEvent.click(findButton());
+      else fireEvent.keyDown(input(), { key: "Enter" });
+
+      expect(within(answerArea()).getByText(PHONE_SENTENCE)).toBeTruthy();
+      expect(within(region()).queryByRole("link", { name: "Open listing" })).toBeNull();
+      expect(within(region()).queryByRole("heading", { name: LINES_TITLE })).toBeNull();
+      expect(within(region()).queryByRole("status")).toBeNull();
+      expect(input().value).toBe(text);
+      expect(document.activeElement).toBe(input());
+    }
+    expect(lookup.mock.calls).toEqual([["TD-7K3M-Q9TX"]]);
+
+    await lookUp("TD-2222-2222", NO_MATCH, lookup);
+    expect(within(answerArea()).getByText(NO_MATCH_TEXT)).toBeTruthy();
+    expect(within(region()).queryByText(PHONE_SENTENCE)).toBeNull();
+  });
+
+  it("codeLookupPanel_publicLink_sentAsTypedThoughItHoldsDigits: a link of a public listing page is looked up as typed, whatever digits it holds (SV-481)", async () => {
+    const lookup = vi.fn<Lookup>();
+    render(panelTree(lookup));
+    const links = [
+      "https://sunvibe.vn/properties/phong-0901-234-567-td-7k3m-q9tx",
+      "  http://localhost:3000/properties/td-7k3m-q9tx?ref=0901234567 ",
+      "/properties/can-ho-td-7k3m-q9tx/#0901234567",
+      "sunvibe.vn/properties/nha-0901234567-TD-7K3M-Q9TX",
+    ];
+
+    for (const link of links) {
+      expect(containsSeparatedPhoneNumber(link)).toBe(true);
+      await lookUp(link, NO_MATCH, lookup);
+      expect(within(region()).queryByText(PHONE_SENTENCE)).toBeNull();
+    }
+    expect(lookup.mock.calls).toEqual(links.map((link) => [link]));
+  });
+
+  it("codeLookupPanel_listingCode_sentAsTyped: a listing code in any spelling and an owner request code are looked up as typed (SV-481)", async () => {
+    const lookup = vi.fn<Lookup>();
+    render(panelTree(lookup));
+    const codes = ["TD-7K3M-Q9TX", "td 2345 6789", "8422 2222", "SV-2222-2222"];
+
+    for (const code of codes) await lookUp(code, NO_MATCH, lookup);
+
+    expect(lookup.mock.calls).toEqual(codes.map((code) => [code]));
   });
 
   it("codeLookupPanel_hiddenWhilePending_answerDropped: an answer that arrives while the route is hidden never shows", async () => {

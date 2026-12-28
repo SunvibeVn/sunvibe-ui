@@ -95,4 +95,13 @@ describe("activateVersion (brokerage-agreement E05-S6, S6-D1, S6-D16, E05S6-P9)"
   it("activationFlow_paperRecordRequired_refusedByCode: a version with no recorded signed agreement is refused by its code, with its text, for a reread (S11-D16)", async () => {
     expect(await activate(http(409, "AGREEMENT_PAPER_RECORD_REQUIRED"))).toEqual({ kind: "refused", reason: "paperRecordRequired" });
   });
+
+  it("activationFlow_feeNameNotAllowed_positionsFromOne: a version with an old English fee name is refused with the places of those fees, counted from 1 in the answer's order; another entry is left out (D9-20)", async () => {
+    const fields = ["terms.mandatoryFees[0].name", "terms.mandatoryFees[2].name", "terms.mandatoryFees[1].amount"];
+    expect(await activate(http(409, "AGREEMENT_FEE_NAME_NOT_ALLOWED", { fields }))).toStrictEqual({
+      kind: "refused",
+      reason: "feeNames",
+      positions: [1, 3],
+    });
+  });
 });

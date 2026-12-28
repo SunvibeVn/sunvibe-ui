@@ -2,10 +2,11 @@ import type { IntakePreview } from "../types";
 
 import { codeText } from "./code-text";
 import { type IntakeKey, labelOf, NOT_CARRIED_LABEL, UNIT_AVAILABILITY_LABEL, WARNING_LABEL } from "./labels";
+import { DOCUMENT_TYPE_LABEL } from "./paper-owner-text";
 import { termValueText } from "./term-text";
 
 // What the preview step shows (U-4): sources and dates beside each value, condition and amenities per unit (D5-20), the
-// owner state with the masked account, what is not carried, the warnings, and the terms as unconfirmed reference only.
+// owner state with the masked account or the landlord's paper, what is not carried, the warnings, and the terms as unconfirmed reference only.
 
 export type PreviewFieldSource = { field: string | null; source: string | null; date: string | null };
 
@@ -34,6 +35,8 @@ export type PreviewTermView = {
 export type PreviewView = {
   hash: string | null;
   owner: { masked: string | null; confirmed: boolean; checked: boolean };
+  /** In place of the owner's account when the landlord signed on paper; no phone (paper-owner spec PU-7). */
+  landlord: { name: string | null; documentType: IntakeKey | null; documentDate: string | null; checked: boolean } | null;
   property: {
     code: string | null;
     title: string | null;
@@ -56,7 +59,7 @@ const orNull = <T>(value: T | null | undefined): T | null => value ?? null;
 const words = (value: string | null | undefined): string | null => (value ? codeText(value) : null);
 
 export function previewView(preview: IntakePreview): PreviewView {
-  const { owner, property, source } = preview;
+  const { owner, landlord, property, source } = preview;
   return {
     hash: orNull(preview.previewHash),
     owner: {
@@ -64,6 +67,14 @@ export function previewView(preview: IntakePreview): PreviewView {
       confirmed: owner?.state === "CONFIRMED",
       checked: owner?.check === "DONE",
     },
+    landlord: landlord
+      ? {
+          name: orNull(landlord.fullName),
+          documentType: labelOf(DOCUMENT_TYPE_LABEL, landlord.documentType),
+          documentDate: orNull(landlord.documentDate),
+          checked: landlord.state === "CHECKED",
+        }
+      : null,
     property: {
       code: orNull(property?.code),
       title: orNull(property?.title),

@@ -63,6 +63,51 @@ describe("toIntakeUiError", () => {
     }
   });
 
+  it("api_paperCodes_haveTheirOwnKinds", () => {
+    const table: [number, string, string][] = [
+      [409, "OWNER_PATH_CLOSED", "path-closed"],
+      [409, "LANDLORD_ALREADY_CHECKED", "already-checked"],
+      [409, "LANDLORD_NOT_OF_RESULT", "not-of-result"],
+      [409, "LANDLORD_PHONE_DIFFERS", "phone-differs"],
+      [409, "LANDLORD_RECHECK_PENDING", "recheck-pending"],
+      [429, "LANDLORD_EVIDENCE_LIMIT", "evidence-limit"],
+      [400, "PAPER_CHECK_INCOMPLETE", "check-unanswered"],
+    ];
+    for (const [status, code, kind] of table) {
+      expect(toIntakeUiError(http(status, code))).toEqual({ kind, correlationId: "c-1" });
+    }
+  });
+
+  it("api_paperCodesOfFields_keepTheirFields", () => {
+    const at = (...fields: string[]) => fields.map((field) => ({ field, message: "secret text" }));
+    expect(toIntakeUiError(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", at("phone")))).toEqual({
+      kind: "contact-not-accepted",
+      fields: ["phone"],
+      correlationId: "c-1",
+    });
+    expect(toIntakeUiError(http(400, "PAPER_CHECK_INCOMPLETE", at("numbersUsed", "contactedAt", "numbersUsed")))).toEqual({
+      kind: "check-incomplete",
+      fields: ["numbersUsed", "contactedAt"],
+      correlationId: "c-1",
+    });
+  });
+
+  it("api_ownerAnswerRequired_isAMessageAndNoField", () => {
+    // Without its field: the case is read again, so that the question shows.
+    const failed = http(400, "OWNER_ANSWER_REQUIRED", [{ field: "ownerAnswer", message: "x" }]);
+    expect(toIntakeUiError(failed)).toEqual({ kind: "answer-required", correlationId: "c-1" });
+  });
+
+  it("api_stateOfAnotherCase_carriesItsId", () => {
+    const state = (...fields: string[]) => toIntakeUiError(http(409, "INTAKE_STATE", fields.map((field) => ({ field, message: "x" }))));
+    expect(state("case.C2")).toEqual({ kind: "other-case", caseId: "C2", correlationId: "c-1" });
+    for (const fields of [[], ["case."], ["case"], ["gate.C2"]]) {
+      expect([fields, state(...fields)]).toEqual([fields, { kind: "state", correlationId: "c-1" }]);
+    }
+    // No other code speaks of a case.
+    expect(toIntakeUiError(http(409, "CONCURRENT_MODIFICATION", [{ field: "case.C2", message: "x" }]))).toEqual({ kind: "stale", correlationId: "c-1" });
+  });
+
   it("api_mapsErrorCodes: reads each gate reason from its error entry", () => {
     const failed = http(409, "INTAKE_GATE_FAILED", [
       { field: "gate.NOT_QUALIFIED", message: "x" },

@@ -16,7 +16,7 @@ test.use({ trace: "off" });
 
 const NOT_FOUND = {
   heading: "Không tìm thấy tin đăng",
-  message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.",
+  message: "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên 43space.",
   home: "Về trang chủ",
   tabTitle: "Không tìm thấy tin đăng | 43space",
 } as const;

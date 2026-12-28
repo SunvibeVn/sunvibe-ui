@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { IntakeBlock } from "../types";
+import type { IntakeBlock, PaperOwnerState } from "../types";
 
-import { intakeSteps, restorationView, targetModes } from "./intake-steps";
+import { intakeSteps, paperState, restorationView, takesEvidence, targetModes } from "./intake-steps";
 
 const open: IntakeBlock["gate"] = { ready: true, reasons: [] };
 const closed: IntakeBlock["gate"] = { ready: false, reasons: ["NOT_QUALIFIED"] };
@@ -177,6 +177,148 @@ describe("restoration", () => {
       { name: "restoration", mode: "act" },
     ]);
     expect(names(checked, OTHER)).toEqual(["result"]);
+  });
+});
+
+// The server leaves ownerState and ownerCheck at NONE on this path: only paperOwner says where the owner stands.
+const onPaper = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock => ({
+  gate: open,
+  status: "DRAFT",
+  version: 1,
+  ownerPath: "PAPER",
+  paperOwner: { state },
+  ownerState: "NONE",
+  ownerCheck: "NONE",
+  caseState: "NONE",
+  selection: { spaceIds: ["S1"] },
+  ...change,
+});
+const NOT_CHECKED: readonly PaperOwnerState[] = ["NONE", "REFUSED", "CHECK_REQUIRED", "WITHDRAWN", "STOPPED", "RECHECK_REQUIRED", "PROPERTY_PAUSED", "CASE_ANSWERED"];
+
+describe("the paper path (property-create paper owner 4.8, 5.3)", () => {
+  it("steps_paperBeforeTheCheck_selectionAndLandlord", () => {
+    expect(names(onPaper("NONE", { status: null, version: null }))).toEqual(["selection"]);
+    for (const status of ["DRAFT", "AWAITING_OWNER"] as const) {
+      const block = onPaper(status === "DRAFT" ? "NONE" : "CHECK_REQUIRED", { status });
+      expect(names(block)).toEqual(["selection", "landlord"]);
+      expect(acting(block)).toEqual(["selection", "landlord"]);
+      expect(acting(block, OTHER)).toEqual([]);
+    }
+    expect(names(onPaper("NONE", { gate: closed }))).toEqual([]);
+  });
+
+  it("steps_paperChecked_opensTheLaterSteps", () => {
+    const checked = onPaper("CHECKED", { status: "OWNER_CONFIRMED" });
+    expect(names(checked)).toEqual(["selection", "landlord", "target"]);
+    const target: IntakeBlock = { ...checked, target: { mode: "CREATE" } };
+    expect(names(target)).toEqual(["selection", "landlord", "target", "availability"]);
+    const full: IntakeBlock = { ...target, availability: [{ spaceId: "S1" }] };
+    expect(names(full)).toEqual(["selection", "landlord", "target", "availability", "preview"]);
+    expect(names(full, OTHER)).toEqual(["selection", "landlord", "target", "availability"]);
+  });
+
+  it("steps_paperCheckNoLongerHolds_offersNoTarget", () => {
+    for (const state of NOT_CHECKED) {
+      expect([state, names(onPaper(state, { status: "OWNER_CONFIRMED", target: { mode: "CREATE" } }))]).toEqual([state, ["selection", "landlord"]]);
+    }
+  });
+
+  it("steps_paperCaseOpen_holdsAtTheCase", () => {
+    for (const state of ["CHECKED", "CASE_ANSWERED"] as const) {
+      expect(names(onPaper(state, { status: "CASE_OPEN", caseState: "OPEN" }))).toEqual(["selection", "landlord", "case"]);
+    }
+  });
+
+  const lost = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock =>
+    onPaper(state, { status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] }, ...change });
+
+  it("steps_paperCompleted_landlordBelowTheResult", () => {
+    expect(names(lost("CHECKED", { readiness: { state: "USABLE", reasons: [] } }))).toEqual(["result", "landlord"]);
+    expect(names(lost("STOPPED"))).toEqual(["result", "landlord"]);
+    expect(acting(lost("STOPPED"))).toEqual(["landlord"]);
+    expect(acting(lost("STOPPED"), OTHER)).toEqual([]);
+  });
+
+  it("steps_paperCompletedBehindAClosedGate_landlordIsReadOnly", () => {
+    expect(intakeSteps(lost("STOPPED", { gate: closed }), ASSIGNEE)).toEqual([
+      { name: "result", mode: "read" },
+      { name: "landlord", mode: "read" },
+    ]);
+  });
+
+  it("restoration_paperChecked_isReadyForTheAssigneeOnly", () => {
+    expect([restorationView(lost("CHECKED")), restorationView(lost("CHECK_REQUIRED")), restorationView(lost("STOPPED"))]).toEqual([
+      "ready",
+      "needs-check",
+      "needs-confirmation",
+    ]);
+    expect(names(lost("CHECKED"))).toEqual(["result", "landlord", "restoration"]);
+    expect(names(lost("CHECKED"), OTHER)).toEqual(["result", "landlord"]);
+    expect(names(lost("CHECKED", { gate: closed }))).toEqual(["result", "landlord"]);
+    expect(names(lost("CHECKED", { readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_ELIGIBLE"] } }))).toEqual(["result", "landlord"]);
+    // The server refuses every restoration while a manager has to look at the landlord's record.
+    expect(names(lost("CHECKED", { readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED", "OWNER_NOT_ELIGIBLE"] } }))).toEqual(["result", "landlord"]);
+  });
+
+  it("steps_paperEarlierResult_staysOnTop", () => {
+    const again = onPaper("NONE", { status: null, version: null, earlierResult: { propertyCode: "SV-1" }, readiness: { state: "ENDED", reasons: ["REQUALIFIED"] } });
+    expect(names(again)).toEqual(["result", "selection"]);
+  });
+
+  it("takesEvidence_everyState_asDecided", () => {
+    const takes: Record<PaperOwnerState, boolean> = {
+      NONE: true,
+      REFUSED: true,
+      CHECK_REQUIRED: true,
+      CHECKED: false,
+      WITHDRAWN: true,
+      STOPPED: true,
+      RECHECK_REQUIRED: false,
+      PROPERTY_PAUSED: true,
+      CASE_ANSWERED: true,
+    };
+    for (const [state, wanted] of Object.entries(takes) as [PaperOwnerState, boolean][]) {
+      expect([state, takesEvidence(onPaper(state)), takesEvidence(lost(state))]).toEqual([state, wanted, wanted]);
+    }
+    expect(takesEvidence(onPaper("NONE", { gate: closed }))).toBe(false);
+    expect(takesEvidence(lost("STOPPED", { readiness: { state: "USABLE", reasons: [] } }))).toBe(false);
+    expect(takesEvidence({ ...onPaper("NONE"), ownerPath: "ACCOUNT" })).toBe(false);
+  });
+
+  it("paperState_nothingSaid_isNone", () => {
+    expect([paperState({}), paperState({ paperOwner: null }), paperState({ paperOwner: { state: "CHECKED" } })]).toEqual(["NONE", "NONE", "CHECKED"]);
+  });
+});
+
+describe("the account path beside the paper path", () => {
+  const account: IntakeBlock = { gate: open, status: "DRAFT", version: 1, ownerState: "NONE", ownerCheck: "NONE", selection: { spaceIds: ["S1"] } };
+  const completed: IntakeBlock = { ...account, status: "COMPLETED", readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] } };
+  const confirmed = { ownerState: "CONFIRMED", ownerCheck: "DONE" } as const;
+  const blocks: IntakeBlock[] = [
+    { ...account, status: null },
+    account,
+    { ...account, gate: closed },
+    { ...account, status: "AWAITING_OWNER", ownerState: "WAITING" },
+    { ...account, status: "OWNER_CONFIRMED", ownerState: "CONFIRMED", ownerCheck: "REQUIRED" },
+    { ...account, status: "OWNER_CONFIRMED", ...confirmed, target: { mode: "CREATE" }, availability: [{ spaceId: "S1" }] },
+    { ...account, status: "CASE_OPEN", ...confirmed },
+    completed,
+    { ...completed, ownerState: "CONFIRMED", ownerCheck: "REQUIRED" },
+    { ...completed, ...confirmed },
+    { ...account, status: null, earlierResult: { propertyCode: "SV-1" }, readiness: { state: "ENDED" } },
+  ];
+
+  // Null too: the result of an account whose home is gone keeps its account path (BR-31, spec PL-33).
+  it("steps_ownerPathAbsentAccountOrUnknown_areTheSame", () => {
+    for (const block of blocks) {
+      for (const viewer of [ASSIGNEE, OTHER]) {
+        for (const ownerPath of ["ACCOUNT", null] as const) {
+          expect(intakeSteps({ ...block, ownerPath, paperOwner: null }, viewer)).toEqual(intakeSteps(block, viewer));
+          expect(restorationView({ ...block, ownerPath })).toBe(restorationView(block));
+        }
+        expect(names(block, viewer)).not.toContain("landlord");
+      }
+    }
   });
 });
 

@@ -40,7 +40,7 @@ export const spaceCodeSchema = z
   .refine((value) => !codeHoldsPhoneNumber(value), { error: "codePhone" });
 
 const MIN_DATE = "2000-01-01";
-const MONEY_MAX = 999_999_999_999_999;
+export const MONEY_MAX = 999_999_999_999_999;
 
 function threeYearsAfter(today: string): string {
   const [year, rest] = [Number(today.slice(0, 4)), today.slice(4)];

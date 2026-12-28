@@ -27,7 +27,7 @@ import ShortTermPage from "./short-term/page";
 // AC-27): the listing's not-found words (listing-detail BR-6), inside the group's site frame, with "Tìm căn thuê" to the
 // search page after "Về trang chủ" only while the switch is on. /rentals/short-term always answers it.
 const TITLE = "Không tìm thấy tin đăng";
-const MESSAGE = "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên Sunvibe.";
+const MESSAGE = "Đường dẫn có thể không đúng, hoặc tin không còn hiển thị trên 43space.";
 
 function linksOf(container: HTMLElement) {
   return Array.from(container.querySelectorAll("a"), (link) => [link.textContent, link.getAttribute("href")]);
