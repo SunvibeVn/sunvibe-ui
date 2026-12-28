@@ -6,7 +6,7 @@ type Schemas = components["schemas"];
 export type LeadSummary = Schemas["OwnerLeadSummaryResponse"];
 /** One history entry of a lead. */
 export type LeadActivity = Schemas["LeadActivityResponse"];
-/** Owner lead with contact data, consent, possible duplicates and history. */
+/** Owner lead with contact data, consent and possible duplicates; its History is read in pages of its own. */
 export type LeadDetail = Schemas["OwnerLeadDetailResponse"];
 /** A staff member a lead or a ward may be given to. */
 export type EligibleAssignee = Schemas["LeadAssigneeResponse"];

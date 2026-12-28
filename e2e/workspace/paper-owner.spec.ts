@@ -1,0 +1,356 @@
+import { type BrowserContext, expect, type Locator, type Page, test } from "@playwright/test";
+
+import { expectSignedInAccount, MOVE_ON_TIMEOUT_MS } from "../support/auth";
+import {
+  type ApiCall,
+  detailHeader,
+  expectListPage,
+  fixture,
+  mainArea,
+  newStaffContext,
+  openLead,
+  recordApiCalls,
+  signInAs,
+  T,
+  workspaceE2eReady,
+  WORKSPACE_E2E_SKIP_REASON,
+} from "./support/staff";
+
+// A landlord who signs on paper, from the evidence to a completed intake (property-create paper-owner spec PU-1 to PU-3, PU-6).
+// The flow in one line: the SALE selects the parts and records what the paper says, E2E Admin refuses it once because the
+// paper is not in the file, the SALE records it again, the admin accepts it after a meeting, and the SALE completes.
+//
+// The run of the paper path (playwright.workspace.config.ts): the API started with E2E_PAPER_PATH=true (sunvibe-server
+// scripts/dev/run-e2e-media-api), both seeds loaded again just before, then `E2E_PAPER_PATH=true npm run e2e:workspace`. It
+// starts from L15's QUALIFIED end state of survey-checklist-review. The two cases of E-23 are stubbed in the browser.
+//
+// Budget: 2 logins (SALE, ADMIN). Every name, number and note here is invented; the landlord's number belongs to no staff
+// account and no lead of the seeds. No trace, video or screenshot in this project; a failed test still
+// writes a snapshot of the page into test-results, so .cursor/rules/e2e.mdc holds for that folder and no real name stands here.
+
+test.describe.configure({ mode: "serial", timeout: 120_000 });
+
+const L15 = fixture.lead(15);
+const INTAKE_PAGE = `/workspace/owner-leads/${L15.id}/inventory-intake`;
+const PATH_IS_OFF = "The paper path is off: start the API with E2E_PAPER_PATH=true";
+
+const LANDLORD = { name: "Trần Thị Bình", phone: "0912000099", reference: "HS-2026-00012" } as const;
+/** Owners of the stubbed cases, beside the landlord above. */
+const OTHER_OWNERS = ["Lê Thị Lan", "Nguyễn Văn Cường"] as const;
+const NOTES = {
+  refusal: "The folder is empty",
+  acceptance: "Met at the home with the original paper",
+  vacant: "The landlord said it is vacant",
+  sameHouse: "One house with two leads",
+  bothPapers: "Both papers in hand",
+} as const;
+
+const P = {
+  step: "Landlord's paper",
+  record: "Record the evidence",
+  recordAgain: "Record it again",
+  recorded: "The evidence is recorded. It waits for a manager's check.",
+  waiting: "Waiting for the check",
+  panel: "Paper check by a manager",
+  read: "Read the evidence",
+  refused: "The evidence is refused.",
+  notInTheFile: "The paper was not in the company file.",
+  accepted: "The evidence is accepted.",
+  checked: "Paper checked",
+} as const;
+
+const CHECK_CONTEXT = /\/inventory-intake\/paper-check-context$/;
+
+const step = (page: Page, name: string): Locator => mainArea(page).getByRole("region", { name, exact: true });
+const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
+const notice = (page: Page, text: string): Locator => mainArea(page).getByText(text, { exact: true });
+
+/** `yyyy-MM-ddTHH:mm` in Vietnam, some minutes ago: what the manager types as the time of the meeting. */
+const minutesAgo = (minutes: number): string => new Date(Date.now() + (7 * 60 - minutes) * 60_000).toISOString().slice(0, 16);
+
+async function recordEvidence(landlord: Locator): Promise<void> {
+  await landlord.getByLabel("Landlord's name").fill(LANDLORD.name);
+  await landlord.getByLabel("Landlord's phone").fill(LANDLORD.phone);
+  await landlord.getByLabel("Kind of paper").selectOption("SALE_CONTRACT");
+  await landlord.getByLabel("Date on the paper").fill("2019-05-20");
+  await landlord.getByLabel("File reference").fill(LANDLORD.reference);
+  await button(landlord, P.record).click();
+}
+
+test.describe("A landlord who signs on paper (property-create paper-owner P8)", () => {
+  let saleContext: BrowserContext;
+  let sale: Page;
+  let adminContext: BrowserContext;
+  let admin: Page;
+  /** Every address the two browsers asked for or stood on, and what they kept at the moments a name was on screen. */
+  const addresses: string[] = [];
+  const kept: string[] = [];
+
+  const remember = async (page: Page): Promise<void> => {
+    kept.push(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])));
+  };
+
+  test.beforeAll(async ({ browser }) => {
+    test.skip(!(await workspaceE2eReady()), WORKSPACE_E2E_SKIP_REASON);
+    saleContext = await newStaffContext(browser);
+    adminContext = await newStaffContext(browser);
+    for (const context of [saleContext, adminContext]) {
+      context.on("request", (request) => addresses.push(request.url()));
+      context.on("page", (page) => page.on("framenavigated", (frame) => addresses.push(frame.url())));
+    }
+    sale = await saleContext.newPage();
+    admin = await adminContext.newPage();
+  });
+
+  test.afterAll(async () => {
+    await saleContext?.close();
+    await adminContext?.close();
+  });
+
+  test("PU-1, PU-2: the Sale records what the paper says, and it waits", async () => {
+    await signInAs(sale, "SALE");
+    await expectSignedInAccount(sale);
+    await sale.getByRole("link", { name: T.openWorkspace }).click();
+    await expectListPage(sale);
+    await openLead(sale, L15);
+    await expect(detailHeader(sale)).toContainText("Qualified", { timeout: 20_000 });
+    await step(sale, "Inventory intake").getByRole("link", { name: "Open the intake", exact: true }).click();
+
+    const parts = step(sale, "Parts");
+    const boxes = parts.getByRole("checkbox");
+    await expect(boxes.first()).toBeVisible({ timeout: 20_000 });
+    for (const box of await boxes.all()) if ((await box.isEnabled()) && !(await box.isChecked())) await box.check();
+    await button(parts, "Save the selection").click();
+
+    const landlord = step(sale, P.step);
+    await expect(landlord, PATH_IS_OFF).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(step(sale, "Owner confirmation")).toHaveCount(0);
+    await expect(landlord).toContainText("Don't write an identity number.");
+    await recordEvidence(landlord);
+    await expect(notice(sale, P.recorded)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(landlord).toContainText(P.waiting);
+    // Nothing typed stays on the page, and a Sale has no check panel.
+    await expect(mainArea(sale)).not.toContainText(LANDLORD.name);
+    await expect(step(sale, P.panel)).toHaveCount(0);
+    await remember(sale);
+  });
+
+  test("PU-3: an admin reads the evidence by a press and refuses it, because the paper is not in the file", async () => {
+    await signInAs(admin, "ADMIN");
+    await expectSignedInAccount(admin);
+    const calls: ApiCall[] = recordApiCalls(admin);
+    const looks = () => calls.filter((call) => CHECK_CONTEXT.test(call.url.pathname)).length;
+    await admin.goto(INTAKE_PAGE);
+
+    const panel = step(admin, P.panel);
+    await expect(button(panel, P.read)).toBeEnabled({ timeout: 20_000 });
+    await admin.waitForLoadState("networkidle");
+    // Each look is logged, so the page reads nothing by itself.
+    expect(looks()).toBe(0);
+    await button(panel, P.read).click();
+    await expect(panel).toContainText(LANDLORD.name, { timeout: 20_000 });
+    await expect(panel).toContainText(LANDLORD.reference);
+    expect(looks()).toBe(1);
+    await remember(admin);
+
+    const refuse = panel.getByRole("form", { name: "Refuse", exact: true });
+    await refuse.getByLabel("Reason").selectOption("DOCUMENT_MISSING");
+    await refuse.getByLabel("Who sent the lead").selectOption("NOT_ASKED");
+    await refuse.getByLabel("What you found").fill(NOTES.refusal);
+    await button(refuse, "Refuse the evidence").click();
+    await expect(notice(admin, P.refused)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(mainArea(admin)).not.toContainText(LANDLORD.name);
+
+    // The Sale reads the reason and never the note.
+    await sale.reload();
+    const landlord = step(sale, P.step);
+    await expect(landlord).toContainText(P.notInTheFile, { timeout: 20_000 });
+    await expect(mainArea(sale)).not.toContainText(NOTES.refusal);
+    await recordEvidence(landlord);
+    await expect(notice(sale, P.recorded)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(landlord).toContainText(P.waiting);
+  });
+
+  test("PU-3: the admin accepts it after a meeting", async () => {
+    await admin.reload();
+    const panel = step(admin, P.panel);
+    await button(panel, P.read).click({ timeout: 20_000 });
+    const accept = panel.getByRole("form", { name: "Accept", exact: true });
+    await expect(accept).toBeVisible({ timeout: 20_000 });
+    await expect(button(accept, "Accept the evidence")).toBeDisabled();
+    await accept.getByRole("radio", { name: "In person, with the original paper", exact: true }).check();
+    await accept.getByLabel("Time of the meeting").fill(minutesAgo(10));
+    await accept.getByLabel("Who sent the lead").selectOption("LANDLORD");
+    await accept.getByRole("checkbox", { name: `The name on the paper is ${LANDLORD.name}` }).check();
+    await accept.getByLabel("What you heard").fill(NOTES.acceptance);
+    await remember(admin);
+    await button(accept, "Accept the evidence").click();
+    await expect(notice(admin, P.accepted)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(mainArea(admin)).not.toContainText(LANDLORD.name);
+
+    await sale.reload();
+    const landlord = step(sale, P.step);
+    await expect(landlord.getByText(P.checked, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(button(landlord, P.recordAgain)).toHaveCount(0);
+    await expect(mainArea(sale)).not.toContainText(NOTES.acceptance);
+  });
+
+  test("US-5, US-6: target, availability, preview, completion", async () => {
+    const target = step(sale, "Target");
+    await target.getByRole("radio", { name: "Create a new property", exact: true }).check();
+    const main = target.getByLabel("Main part");
+    if ((await main.count()) > 0) await main.selectOption({ index: 1 });
+    await button(target, "Save the target").click();
+
+    const availability = step(sale, "Availability");
+    await expect(availability).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    for (const state of await availability.getByLabel("State").all()) await state.selectOption("VACANT");
+    for (const note of await availability.getByLabel("Note").all()) await note.fill(NOTES.vacant);
+    await button(availability, "Save availability").click();
+
+    const preview = step(sale, "Preview");
+    await expect(button(preview, "Complete the intake")).toBeVisible({ timeout: 20_000 });
+    await expect(preview).toContainText(LANDLORD.name);
+    await expect(preview).toContainText(P.checked);
+    // The preview never shows how to reach the landlord.
+    expect((await preview.innerText()).replace(/\D/g, "")).not.toContain(LANDLORD.phone.slice(1));
+    await remember(sale);
+
+    await button(preview, "Complete the intake").click();
+    await expect(notice(sale, "The intake is completed.")).toBeVisible({ timeout: 20_000 });
+    await expect(step(sale, "Result")).toContainText("Usable");
+  });
+
+  test("E-23: a case asks about two owners, and its answer is corrected", async () => {
+    const [ASKED, ANSWERED] = ["01JE2ECASE0000000000000011", "01JE2ECASE0000000000000012"];
+    const one = (caseId: string, rest = "") => new RegExp(`/api/v1/staff/inventory-cases/${caseId}${rest}$`);
+    const owner = (fullName: string) => ({ kind: "PAPER", fullName, documentType: "SALE_CONTRACT", documentDate: "2019-05-20" });
+    const [waiting, first, second] = [owner(LANDLORD.name), owner(OTHER_OWNERS[0]), owner(OTHER_OWNERS[1])];
+    const facts = (caseId: string, leadCode: string) => ({
+      caseId,
+      signal: "ADDRESS",
+      intake: { intakeId: "I1", leadCode, wardName: "Hải Châu", parts: [{ code: "P1", location: "Floor 1" }] },
+      candidate: {
+        kind: "INTAKE",
+        intakeId: "I2",
+        code: "R-0002",
+        boundary: { assetType: "HOUSE", layout: "WHOLE", wardName: "Hải Châu", addressText: "12 Lê Lợi" },
+        units: [{ code: "P1", location: null }],
+        ownerMatches: null,
+      },
+    });
+    const asked = (version: number, proofId: string, other: typeof first) => ({
+      ...facts(ASKED, "R-0001"),
+      status: "OPEN",
+      version,
+      waitingIntakeId: null,
+      ownerSides: [
+        { intakeId: "I1", proofId: "PR1", answerNeeded: true, owner: waiting },
+        { intakeId: "I2", proofId, answerNeeded: true, owner: other },
+      ],
+      ownerAnswers: [],
+      ownerAnswerDue: false,
+    });
+    const answered = (version: number, answer: string, mayAnswer: boolean) => ({
+      ...facts(ANSWERED, "R-0003"),
+      status: "DECIDED",
+      version,
+      outcome: "SAME_ASSET",
+      basis: NOTES.sameHouse,
+      decidedAt: "2026-11-06T02:10:00Z",
+      waitingIntakeId: "I1",
+      ownerSides: [
+        { intakeId: "I1", proofId: "PR1", answerNeeded: false, owner: waiting },
+        { intakeId: "I2", proofId: "PR2", answerNeeded: false, owner: first },
+      ],
+      ownerAnswers: [{ proofId: "PR1", answer, answeredAt: "2026-11-06T02:10:00Z", due: false, mayAnswer, owner: waiting, otherOwner: first }],
+      ownerAnswerDue: false,
+    });
+
+    let now = asked(3, "PR2", first);
+    const sent: Record<string, unknown>[] = [];
+    await admin.route(/\/api\/v1\/staff\/inventory-cases(\?.*)?$/, (route) => {
+      const due = new URL(route.request().url()).searchParams.get("status") === "ANSWER_DUE";
+      const item = due ? { caseId: ANSWERED, leadCode: "R-0003", ownerAnswerDue: true } : { caseId: ASKED, leadCode: "R-0001", ownerAnswerDue: false };
+      return route.fulfill({ json: { items: [{ ...item, wardName: "Hải Châu", createdAt: "2026-11-06T02:00:00Z" }], page: 0, size: 20, totalElements: 1 } });
+    });
+    await admin.route(one(ASKED), (route) => route.fulfill({ json: now }));
+    await admin.route(one(ASKED, "/decision"), async (route) => {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      if (sent.length === 1) {
+        now = asked(4, "PR9", second);
+        return route.fulfill({ status: 409, json: { code: "CONCURRENT_MODIFICATION", message: "x", errors: [] } });
+      }
+      const { ownerSides, ...rest } = now;
+      const sides = ownerSides.map((side) => ({ ...side, answerNeeded: false }));
+      const decision = { status: "DECIDED", outcome: "SAME_ASSET", basis: NOTES.sameHouse, decidedAt: "2026-11-06T02:10:00Z", waitingIntakeId: "I1" };
+      return route.fulfill({ json: { ...rest, ...decision, version: 5, ownerSides: sides } });
+    });
+    await admin.route(one(ANSWERED), (route) => route.fulfill({ json: answered(8, "OTHER_PERSON", true) }));
+    await admin.route(one(ANSWERED, "/owner-answers"), (route) => {
+      sent.push(route.request().postDataJSON() as Record<string, unknown>);
+      return route.fulfill({ json: answered(9, "SAME_PERSON", false) });
+    });
+
+    await admin.getByRole("navigation", { name: T.menuLabel }).getByRole("link", { name: T.menuInventoryCases }).click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Inventory cases" })).toBeVisible();
+    await mainArea(admin).getByRole("link", { name: /R-0001/ }).click();
+    const decision = step(admin, "Decision");
+    await decision.getByLabel("Outcome").selectOption("SAME_ASSET", { timeout: 20_000 });
+    await decision.getByLabel("The intake that goes on").selectOption("I2");
+    await expect(decision).toContainText("Lê Thị Lan");
+    await decision.getByLabel("Are the two owners one person?").selectOption("SAME_PERSON");
+    await decision.getByLabel("Basis").fill(NOTES.sameHouse);
+    await remember(admin);
+    await button(decision, "Save the decision").click();
+
+    // Somebody else stands on the other side now: the answer was not about them.
+    await expect(notice(admin, "Something changed on this intake. The page has been reloaded.")).toBeVisible();
+    await expect(decision).toContainText("Nguyễn Văn Cường");
+    await expect(decision.getByLabel("Are the two owners one person?")).toHaveValue("");
+    await expect(decision.getByLabel("Basis")).toHaveValue(NOTES.sameHouse);
+    await decision.getByLabel("Are the two owners one person?").selectOption("OTHER_PERSON");
+    await button(decision, "Save the decision").click();
+    await expect(notice(admin, "Same asset")).toBeVisible();
+
+    // The route left behind stays mounted (Activity): no name stays in it.
+    await admin.getByRole("link", { name: "Back to cases", exact: true }).click();
+    await expect(admin.getByRole("heading", { level: 1, name: "Inventory cases" })).toBeVisible();
+    expect(await admin.evaluate((name) => document.body.innerHTML.includes(name), second.fullName)).toBe(false);
+
+    await button(admin, "Answer due").click();
+    const due = mainArea(admin).getByRole("link", { name: /R-0003/ });
+    await expect(due).toContainText("Answer due");
+    await due.click();
+    const answer = step(admin, "Are the owners one person?");
+    await expect(answer).toContainText("Different people,", { timeout: 20_000 });
+    await expect(answer.getByRole("heading", { name: "Correct the answer", exact: true })).toBeVisible();
+    await answer.getByLabel("Are the owners one person?").selectOption("SAME_PERSON");
+    await answer.getByLabel("Basis").fill(NOTES.bothPapers);
+    await remember(admin);
+    await button(answer, "Save the answer").click();
+    await expect(notice(admin, "The answer is saved.")).toBeVisible();
+    await expect(answer).toContainText("Same person,");
+    await expect(button(answer, "Save the answer")).toHaveCount(0);
+
+    expect(sent).toEqual([
+      { outcome: "SAME_ASSET", proceedingIntakeId: "I2", ownerAnswer: "SAME_PERSON", basis: NOTES.sameHouse, expectedVersion: 3 },
+      { outcome: "SAME_ASSET", proceedingIntakeId: "I2", ownerAnswer: "OTHER_PERSON", basis: NOTES.sameHouse, expectedVersion: 4 },
+      { proofId: "PR1", otherProofId: "PR2", answer: "SAME_PERSON", basis: NOTES.bothPapers, expectedVersion: 8 },
+    ]);
+  });
+
+  test("BR-14: name, phone and notes are in no address and in no storage of either browser", async () => {
+    await remember(sale);
+    await remember(admin);
+    // What is searched is there to be searched.
+    expect([addresses.length > 0, kept.length]).toEqual([true, 8]);
+    const notes = [NOTES.refusal, NOTES.acceptance, NOTES.sameHouse, NOTES.bothPapers];
+    const secrets = [LANDLORD.name, LANDLORD.phone.slice(1), LANDLORD.reference, ...OTHER_OWNERS, ...notes];
+    for (const [index, secret] of secrets.entries()) {
+      const forms = [secret, encodeURIComponent(secret), encodeURIComponent(secret).replaceAll("%20", "+")];
+      const found = [...addresses, ...kept].some((text) => forms.some((form) => text.includes(form)));
+      expect(found, `value ${index + 1} in an address or a storage`).toBe(false);
+    }
+  });
+});

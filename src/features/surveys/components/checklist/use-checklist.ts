@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { type ApiResult, signedInUserId, useSession } from "@/features/auth/client";
@@ -39,6 +39,7 @@ import {
   forgetRequalifications,
   type GoneScope,
   lockAll,
+  lockForSubmit,
   lockGroup,
   NO_LOCKS,
   pageFailureStep,
@@ -82,7 +83,7 @@ type OpenPage = {
   view(): ChecklistView | null;
   take(answer: ChecklistView, notKept: NotKeptEdits): void;
   /** Another page of the checklist was refused: this one reads again; `sends`: until then its own last read counts. */
-  readAgain(sends: boolean): void;
+  readAgain(sends: boolean): Promise<ChecklistView | null>;
 };
 const openPages = new Set<OpenPage>();
 const pagesOf = (checklistId: string, userId: string | null) =>
@@ -105,6 +106,11 @@ type Access = {
   refusals: number;
   /** The newest read that succeeded: a refusal of an older one drops nothing. */
   answered: number;
+  /** The checklist's own lead, once a read brought it; the address of a page may name another one. */
+  leadId?: string;
+  /** The page of the checklist that came on screen last, and how often that was another one than before. */
+  onScreen?: object;
+  changes?: number;
 };
 const accesses = new Map<string, Access>();
 const accessOf = (userId: string | null, checklistId: string): Access => accesses.get(`${userId}:${checklistId}`) ?? { refusals: 0, answered: 0 };
@@ -112,6 +118,23 @@ const noteAccess = (userId: string | null, checklistId: string, change: Partial<
   void accesses.set(`${userId}:${checklistId}`, { ...accessOf(userId, checklistId), ...change });
 /** The reads of all pages, in the order they were sent. */
 let readsSent = 0;
+
+/**
+ * The submits of this tab. The answer to one takes the drafts of the checklist along, so nothing is typed before it: on
+ * the page of the press from the press on, on a page opened later once the submit has left (one opened before stops it).
+ */
+type Submit = { page: object; checklistId: string; userId: string | null; sent: boolean };
+const submits = new Set<Submit>();
+const submitWatchers = new Set<() => void>();
+const tellSubmitWatchers = () => submitWatchers.forEach((watcher) => watcher());
+const watchSubmits = (watcher: () => void) => {
+  submitWatchers.add(watcher);
+  return () => void submitWatchers.delete(watcher);
+};
+const noSubmit = () => false;
+const submitsOf = (checklistId: string, userId: string | null) =>
+  [...submits].filter((each) => each.checklistId === checklistId && each.userId === userId);
+const isSubmitOut = (checklistId: string, userId: string | null) => submitsOf(checklistId, userId).some((each) => each.sent);
 
 /** What a read answered: the checklist, or null with the result that says why not. */
 type ReadResult = { view: ChecklistView | null; result: Awaited<ReturnType<typeof getChecklist>> | null };
@@ -131,6 +154,10 @@ type SaveWatcher = {
 /** What the page needs to save by itself (`use-autosave.ts`). */
 export type AutosaveCommands = {
   flow: Pick<CommandFlow, "runIfFree" | "busy" | "onFree">;
+  /** A submit of the checklist is on its way, or the read after it: nothing goes by itself beside it (AS-D11). */
+  besideSubmit(): boolean;
+  /** Resolves when no such submit is left. */
+  submitEnded(): Promise<void>;
   /** The newest view for sends, also while the route is hidden; null: nothing may be sent. */
   view(): ChecklistView | null;
   /** The save that has no answer yet. */
@@ -286,7 +313,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   /** Counts the 403 and 404 answers of checklist calls: the photos' object URLs are revoked on each (survey-media 6.2). */
   const [accessLost, setAccessLost] = useState(0);
   /** `read` itself, for a read that asks for another one (SV-004: newer in some versions, older in others). */
-  const rereadRef = useRef<() => void>(() => undefined);
+  const rereadRef = useRef<() => Promise<ChecklistView | null>>(() => Promise.resolve(null));
 
   const sendView = useCallback(() => {
     const sends = sendsRef.current;
@@ -413,7 +440,9 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     // a requalification (survey-schedule spec 6.2, SV-158).
     const ownLeadId = pageKey()?.leadId ?? urlLeadId;
     sendsRef.current = null;
-    for (const leadId of new Set([urlLeadId, ownLeadId])) {
+    // Only from a page on screen: raised by one that was left, the count would also stop a page on screen, unasked.
+    if (gone === "lead" && live.current) refuseLeftPages();
+    for (const leadId of new Set([urlLeadId, ownLeadId, accessOf(userId, checklistId).leadId ?? ownLeadId])) {
       if (gone === "lead") {
         forgetLeadDrafts(tabDrafts, { userId, leadId });
         continue;
@@ -429,7 +458,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     if (!live.current) return;
     listFlash.set(userId, "leadNotFound");
     router.replace(LIST_PATH);
-  }, [userId, urlLeadId, checklistId, router, pageKey]);
+  }, [userId, urlLeadId, checklistId, router, pageKey, refuseLeftPages]);
 
   /**
    * A read of a page that was left was refused: nothing of it reaches the screen, and nothing more is sent before a read
@@ -444,7 +473,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const onScreen = pagesOf(checklistId, userId).filter(({ page }) => page !== thisPage);
       const sending = onScreen.map((page) => page.view() !== null);
       if (!overtaken || error.kind === "not-found") refuseLeftPages();
-      onScreen.forEach((page, index) => page.readAgain(sending[index]));
+      onScreen.forEach((page, index) => void page.readAgain(sending[index]));
       if (onScreen.length > 0 || overtaken) return;
       if (error.kind === "not-found") leave("lead");
       if (error.kind !== "forbidden") return;
@@ -460,7 +489,8 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
    * the checklist, after a 404 the page has left and no read on its way counts.
    */
   const readResult = useCallback((): Promise<ReadResult> => {
-    if (userId === null) return Promise.resolve({ view: null, result: null });
+    // A page that was left asks only for the person it was opened for (AS-16).
+    if (userId === null || (!live.current && signedInUserId() !== userId)) return Promise.resolve({ view: null, result: null });
     const mine = ++newest.current;
     const sent = ++readsSent;
     return getChecklist(checklistId).then((result) => {
@@ -468,7 +498,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       setReadEnds((count) => count + 1);
       const error = toChecklistUiError(result);
       const { answered } = accessOf(userId, checklistId);
-      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent) });
+      if (error === null) noteAccess(userId, checklistId, { answered: Math.max(answered, sent), ...(answer.view?.leadId && { leadId: answer.view.leadId }) });
       else if (!live.current) refusedOutOfSight(error, sent < answered);
       if (mine <= settled.current || !live.current) return answer;
       if (error === null) settled.current = mine;
@@ -477,7 +507,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         // Also the message of a command that was still on its way when the read was refused.
         if (refusedRef.current) setMessage(null);
         refusedRef.current = false;
-        if (dispatchView({ type: "read", view: result.data })) rereadRef.current();
+        if (dispatchView({ type: "read", view: result.data })) void rereadRef.current();
         // Nobody may write here any more: the save that had no answer is not sent again (survey-checklist AS-24).
         if (viewRef.current === result.data && result.data.editable !== true) forgetKept();
         return answer;
@@ -501,7 +531,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const read = useCallback(async () => (await readResult()).view, [readResult]);
 
   useEffect(() => {
-    rereadRef.current = () => void read();
+    rereadRef.current = read;
   }, [read]);
 
   useEffect(() => {
@@ -596,10 +626,12 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     const readAgain = (sends: boolean) => {
       const { refusals } = accessOf(userId, checklistId);
       if (sends && sendsRef.current !== null) sendsRef.current = { ...sendsRef.current, refusals };
-      rereadRef.current();
+      return rereadRef.current();
     };
     const page: OpenPage = { page: thisPage, checklistId, userId, view: sendView, take, readAgain };
     openPages.add(page);
+    const { onScreen, changes = 0 } = accessOf(userId, checklistId);
+    if (onScreen !== thisPage) noteAccess(userId, checklistId, { onScreen: thisPage, changes: changes + 1 });
     return () => void openPages.delete(page);
   }, [thisPage, checklistId, userId, sendView, dispatchView, addNotKept]);
 
@@ -703,6 +735,19 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
     [kept, forgetKept, keepWaiting],
   );
 
+  /** A save was stored after another page of the checklist had ended it: the page on screen reads what is stored now. */
+  const readWhereOlder = useCallback(
+    (group: ChecklistGroupPath, stored: ChecklistView) => {
+      if (signedInUserId() !== userId) return;
+      const versionIn = (view: ChecklistView) => view.groups?.[group]?.version ?? 0;
+      for (const page of pagesOf(checklistId, userId)) {
+        const shown = page.view();
+        if (shown !== null && versionIn(shown) < versionIn(stored)) void page.readAgain(false);
+      }
+    },
+    [checklistId, userId],
+  );
+
   /**
    * The only sender of a group save. The save is kept from before it leaves until its answer (AS-D7b). An answer to a
    * save that is no longer kept writes nothing: the person signed out, the lead is gone, or another page ended it.
@@ -722,6 +767,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const stillKept = kept()?.id === save.id;
       if (result.ok) {
         if (stillKept) applySaved(save, result.data);
+        else readWhereOlder(save.group, result.data);
         return { outcome: { kind: "saved" }, end: ANSWERED };
       }
       const failure = toChecklistUiError(result) ?? { kind: "retry" as const };
@@ -750,7 +796,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       const refused = failure.kind === "retry" && isRefusedForGood(result);
       return failed(failure, { kind: "refused", error: failure, group: save.group }, refused);
     },
-    [checklistId, kept, setKept, applySaved, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf, sendView],
+    [checklistId, kept, setKept, applySaved, readWhereOlder, forgetKept, handlePageFailure, keepWaiting, endByARead, readResult, readAfter, draftOf, sendView],
   );
 
   const sendSave = useCallback(
@@ -826,10 +872,15 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const withAll = useCallback(
     async <T extends CommandOutcome | DecisionResult>(send: () => Promise<T>, giveUp: (error: ChecklistUiError) => T): Promise<T> => {
       holdAll();
+      const { refusals } = accessOf(userId, checklistId);
       try {
         return await flow.run<T>({
           group: null,
           run: async () => {
+            // As a save in `turn`, except on screen without a refusal since the press: a submit empties `sendView` too, and
+            // a decision may follow it.
+            const refused = accessOf(userId, checklistId).refusals !== refusals;
+            if (sendView() === null && (refused || !live.current)) return { value: giveUp({ kind: "forbidden" }), end: ANSWERED };
             const value = await send();
             return { value, end: endOf("error" in value ? value.error : null) };
           },
@@ -839,7 +890,7 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
         releaseAll();
       }
     },
-    [flow, holdAll, releaseAll],
+    [flow, holdAll, releaseAll, sendView, userId, checklistId],
   );
 
   const takeOver = useCallback(
@@ -868,26 +919,67 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
 
   /**
    * Submits the revision on screen (survey-checklist submission 6.1). Drafts of a frozen revision can never be saved, so
-   * they go with the submit.
+   * they go with the submit. A page of the checklist opened meanwhile may still show the draft: after the end it reads
+   * what is stored now, as this one does when no answer said so, and the fields open after that. A server too busy to
+   * take the submit stored nothing, so nobody reads then. A read that fails opens the fields too: the page would stay
+   * closed for as long as the network is away.
    */
   const submit = useCallback(
-    (): Promise<CommandOutcome> =>
-      withAll<CommandOutcome>(
-        () => runSubmit({
-          send: () => submitChecklist(checklistId, { expectedVersion: viewRef.current?.version ?? 0 }),
-          apply: (answer) => {
-            setMessage(null);
-            setNotKept({});
-            sendsRef.current = null;
-            if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: answer.leadId ?? urlLeadId, checklistId });
-            merge(answer);
-          },
-          read,
-          pageFailure: handlePageFailure,
-        }),
+    async (): Promise<CommandOutcome> => {
+      const { changes } = accessOf(userId, checklistId);
+      const mine: Submit = { page: thisPage, checklistId, userId, sent: false };
+      submits.add(mine);
+      tellSubmitWatchers();
+      const release = () => {
+        submits.delete(mine);
+        tellSubmitWatchers();
+      };
+      /** The revision left the draft: what is typed for it can never be saved. */
+      const dropTyped = (view: ChecklistView) => {
+        setNotKept({});
+        if (userId !== null) forgetChecklist(tabDrafts, { userId, leadId: view.leadId ?? urlLeadId, checklistId });
+      };
+      return withAll<CommandOutcome>(
+        async () => {
+          // Another page of the checklist came on screen since the press, and more may be typed there (AS-D13): the
+          // person submits again, with what they see by then.
+          if (accessOf(userId, checklistId).changes !== changes) return notStarted({ kind: "stale" });
+          mine.sent = true;
+          tellSubmitWatchers();
+          return runSubmit({
+            // Out of sight nothing is on screen: the newest view for sends has the version then, as for a save.
+            send: () => submitChecklist(checklistId, { expectedVersion: (viewRef.current ?? sendView())?.version ?? 0 }),
+            apply: (answer) => {
+              setMessage(null);
+              sendsRef.current = null;
+              dropTyped(answer);
+              merge(answer);
+            },
+            read,
+            pageFailure: handlePageFailure,
+          });
+        },
         notStarted,
-      ),
-    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure],
+      ).then(
+        (outcome) => {
+          const busy = outcome.kind === "failed" && outcome.error.busy !== undefined;
+          const unknown = outcome.kind === "failed" && !busy && endOf(outcome.error).kind === "unanswered";
+          const reading = mine.sent && !busy && signedInUserId() === userId ? pagesOf(checklistId, userId).filter(({ page }) => unknown || page !== thisPage) : [];
+          void Promise.all(reading.map((page) => page.readAgain(false)))
+            .then((views) => {
+              const taken = views.find((view) => view?.status !== undefined && view.status !== "DRAFT");
+              if (unknown && taken && signedInUserId() === userId) dropTyped(taken);
+            })
+            .finally(release);
+          return outcome;
+        },
+        (error: unknown) => {
+          release();
+          throw error;
+        },
+      );
+    },
+    [withAll, checklistId, userId, urlLeadId, merge, read, handlePageFailure, sendView, thisPage],
   );
 
   /** Sends a decision (survey-checklist submission 6.1); the sequence after a refusal is `runDecision`'s. */
@@ -915,6 +1007,17 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
   const autosave = useMemo<AutosaveCommands>(
     () => ({
       flow,
+      besideSubmit: () => isSubmitOut(checklistId, userId),
+      submitEnded: () =>
+        new Promise((resolve) => {
+          const look = () => {
+            if (isSubmitOut(checklistId, userId)) return;
+            stop();
+            resolve();
+          };
+          const stop = watchSubmits(look);
+          look();
+        }),
       view: sendView,
       kept,
       retry,
@@ -937,15 +1040,21 @@ export function useChecklist(urlLeadId: string, checklistId: string) {
       },
       readEnds,
     }),
-    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds],
+    [flow, sendView, kept, retry, sendSave, unansweredOf, resend, applySaved, forgetKept, read, checklistId, readEnds, userId],
   );
+
+  const submitHolds = useCallback(
+    () => submitsOf(checklistId, userId).some((each) => each.sent || each.page === thisPage),
+    [checklistId, userId, thisPage],
+  );
+  const submitting = useSyncExternalStore(watchSubmits, submitHolds, noSubmit);
 
   const load: ChecklistLoad = loaded !== null && loaded.userId === userId ? loaded.value : { state: "loading" };
   return {
     userId,
     load,
     earlier,
-    locks,
+    locks: submitting ? lockForSubmit(locks) : locks,
     message,
     spaceCodes,
     notKept,

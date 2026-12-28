@@ -14,8 +14,8 @@ import { WORKSPACE_HOME } from "@/features/workspace";
 import { leadRoute } from "../lib/intake-routes";
 import { type IntakeStep, intakeSteps } from "../lib/intake-steps";
 import { intakeViewer } from "../lib/intake-viewer";
-import { INTAKE_STATUS_LABEL } from "../lib/labels";
 import type { IntakeMessage as Message } from "../lib/intake-command";
+import { messageKey, statusKey } from "../lib/paper-owner-text";
 import { sectionAfter } from "../lib/section-visibility";
 import { getIntakeBlock, getLeadFacts, type LeadFacts, toIntakeUiError } from "../services/intake-api";
 import type { IntakeBlock } from "../types";
@@ -25,9 +25,11 @@ import { CaseGate } from "./case-gate";
 import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { LandlordStep } from "./landlord-step";
 import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
+import { PaperCheckPanel } from "./paper-check-panel";
 import { PreviewStep } from "./preview-step";
 import { RestorationStep } from "./restoration-step";
 import { ResultPanel } from "./result-panel";
@@ -47,6 +49,8 @@ function Step({ step }: { step: IntakeStep }) {
       return <OwnerStep mode={step.mode} />;
     case "ownerCheck":
       return <OwnerCheckStatus />;
+    case "landlord":
+      return <LandlordStep mode={step.mode} />;
     case "target":
       return <TargetStep mode={step.mode} />;
     case "availability":
@@ -246,17 +250,18 @@ export function IntakePage({ leadId }: { leadId: string }) {
         <header className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold text-navy-950">{t("page.title")}</h1>
-            <Badge tone="info">{t(INTAKE_STATUS_LABEL[block.status ?? "NONE"])}</Badge>
+            <Badge tone="info">{t(statusKey(block))}</Badge>
           </div>
           {facts.requestCode !== null && <p className="text-sm text-slate-600">{t("page.request", { code: facts.requestCode })}</p>}
           {!viewer.assignee && steps.length > 0 && <p className="text-sm text-slate-600">{t("page.readOnly")}</p>}
         </header>
-        {notice !== null && <IntakeMessage value={notice.message} tone={notice.tone} />}
+        {notice !== null && <IntakeMessage value={notice.message} tone={notice.tone} textKey={messageKey(notice.message, block)} />}
         <GatePanel />
         {steps.map((step) => (
           <Step key={step.name} step={step} />
         ))}
         <OwnerCheckPanel />
+        <PaperCheckPanel />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>

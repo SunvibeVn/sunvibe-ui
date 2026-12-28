@@ -19,13 +19,17 @@ export function readOnlyNotice(view: ChecklistView): ReadOnlyNotice | null {
   return { kind: "reason", key: `checklist.readOnly.${reason}` };
 }
 
-/** Which panels wait for an answer: every panel during a takeover or a G1 save that cascades (A-12), else per group. */
-export type PanelLocks = { all: boolean; groups: readonly ChecklistGroupPath[] };
+/**
+ * Which panels wait for an answer: every panel during a takeover or a G1 save that cascades (A-12), else per group.
+ * `submitting`: a submit holds them, and what is typed before its answer would go with it, so the notes wait too.
+ */
+export type PanelLocks = { all: boolean; groups: readonly ChecklistGroupPath[]; submitting?: true };
 
 export const NO_LOCKS: PanelLocks = { all: false, groups: [] };
 
 export const lockAll = (locks: PanelLocks): PanelLocks => ({ ...locks, all: true });
 export const unlockAll = (locks: PanelLocks): PanelLocks => ({ ...locks, all: false });
+export const lockForSubmit = (locks: PanelLocks): PanelLocks => ({ ...locks, all: true, submitting: true });
 export const lockGroup = (locks: PanelLocks, group: ChecklistGroupPath): PanelLocks =>
   locks.groups.includes(group) ? locks : { ...locks, groups: [...locks.groups, group] };
 export const unlockGroup = (locks: PanelLocks, group: ChecklistGroupPath): PanelLocks =>

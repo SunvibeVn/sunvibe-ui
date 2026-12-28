@@ -1,12 +1,14 @@
 "use client";
 
-import { type FocusEvent, type MouseEvent, useRef } from "react";
+import { type FocusEvent, type FormEvent, type MouseEvent, useRef } from "react";
 
 const overlap = (one: HTMLElement, other: HTMLElement) => {
   const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
   return a.top < b.bottom && b.top < a.bottom;
 };
 const barOf = (group: HTMLElement) => group.querySelector<HTMLElement>("[data-save-bar]");
+/** What must be seen with `control`: a money field goes with the line under it (SV-269). */
+const wholeOf = (control: HTMLElement) => control.closest<HTMLElement>("[data-seen-whole]") ?? control;
 
 /**
  * Leaves room for `control` above the bar at the bottom of the screen: the scroll margin is the measured height, as the
@@ -20,7 +22,8 @@ function makeRoom(group: HTMLElement, control: HTMLElement): boolean {
   if (getComputedStyle(bar).position !== "sticky") return false;
   const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
   const taken = (Number.parseFloat(scrollPaddingTop) || 0) + (Number.parseFloat(scrollPaddingBottom) || 0);
-  const covered = bar.offsetHeight + 8;
+  const below = Math.ceil(wholeOf(control).getBoundingClientRect().bottom - control.getBoundingClientRect().bottom);
+  const covered = bar.offsetHeight + 8 + below;
   const fits = window.innerHeight - taken - covered >= control.offsetHeight;
   bar.toggleAttribute("data-in-flow", !fits);
   group.style.setProperty("--save-bar", `${fits ? covered : 8}px`);
@@ -51,6 +54,16 @@ export function useAboveSaveBar() {
       // The bar would come back over the control that was just tapped.
       bar.setAttribute("data-in-flow", "");
       group.style.setProperty("--save-bar", "8px");
+    },
+    // The line of a money field may be behind the bar after a tap, which moves nothing, or when it takes a second row:
+    // typing brings it up, once the line of this key is drawn.
+    onInput({ currentTarget: group, target }: FormEvent<HTMLElement>) {
+      if (!(target instanceof HTMLElement) || wholeOf(target) === target) return;
+      requestAnimationFrame(() => {
+        const bar = barOf(group);
+        if (bar === null || bar.hasAttribute("data-in-flow") || document.activeElement !== target) return;
+        if (overlap(bar, wholeOf(target)) && makeRoom(group, target)) target.scrollIntoView({ block: "nearest" });
+      });
     },
     onBlur({ currentTarget: group, target, relatedTarget }: FocusEvent<HTMLElement>) {
       kept.current = document.activeElement === target ? target : null;
