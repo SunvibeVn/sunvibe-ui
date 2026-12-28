@@ -68,6 +68,7 @@ function renderDialog(
         open
         onClose={onClose}
         onDone={onDone}
+        onUnknown={async () => true}
       />
     </NextIntlClientProvider>,
   );

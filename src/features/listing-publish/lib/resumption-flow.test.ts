@@ -46,11 +46,17 @@ describe("resume flow (listing-publish E06-S8, spec sections 4.2 and 6, SU-3)", 
       [http(409, "CONCURRENT_MODIFICATION"), "stops.answers.concurrent", true],
       [http(409, "LISTING_STATE_CONFLICT"), "stops.answers.stateConflict", true],
       [http(409, "LISTING_ARCHIVED"), "stops.answers.archived", false],
-      [http(500, "INTERNAL_ERROR"), "stops.answers.failed", false],
-      [{ ok: false, kind: "network" }, "stops.answers.failed", false],
+      [http(409, "SOMETHING_NEW"), "stops.answers.failed", false],
     ];
     for (const [result, sentenceKey, reread] of rows) {
       expect((await outcomeOf(result)).outcome).toMatchObject({ kind: "sentence", sentenceKey, reread });
+    }
+  });
+
+  it("resumptionFlow_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingStateChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
     }
   });
 

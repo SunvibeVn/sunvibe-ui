@@ -78,6 +78,7 @@ function element(props: Props, onListingChanged: () => void) {
         listingRereading={props.listingRereading}
         refresh={props.refresh}
         onListingChanged={onListingChanged}
+        onUnknown={async () => true}
       />
     </NextIntlClientProvider>
   );
