@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { recordNotSigned } from "../services/agreement-api";
 import type { BrokerageAgreementNotSignedRequest } from "../types";
@@ -30,18 +31,22 @@ const REASON_FIELD = "reason";
  * over the bound sends nothing. The answer is read by kind, status, `code` and field, never by message (UF-8): 204 →
  * `recorded`; 409 `AGREEMENT_NOT_AWAITING_PAPER_RECORD` or `CONCURRENT_MODIFICATION` → `reload`; 400 whose entries
  * all name `reason` →
- * `badReason`; 403 `AGREEMENT_ASSIGNEE_ONLY` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer →
- * `failed` with its support code. The reason is never part of an outcome (BR-17).
+ * `badReason`; 403 `AGREEMENT_ASSIGNEE_ONLY` → `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; a busy server or an
+ * unknown outcome as `runWrite` reads it; any other answer → `failed` with its support code. The reason is never part of an outcome (BR-17).
  */
 export async function submitNotSigned(
   agreementId: string,
   input: { versionNo: number; dataVersion: number; reasonText: string },
   deps: NotSignedFlowDeps = DEFAULT_DEPS,
-): Promise<NotSignedOutcome> {
+): Promise<NotSignedOutcome | UnsureOutcome> {
   const body: BrokerageAgreementNotSignedRequest = { expectedDataVersion: input.dataVersion, versionNo: input.versionNo };
   if (input.reasonText.trim() !== "") body.reason = noteAsSent(input.reasonText);
   if (body.reason != null && !withinStopTextBound(body.reason)) return { kind: "refused", reason: "reasonTooLong" };
-  const result = await deps.recordNotSigned(agreementId, body);
+  return runWrite(() => deps.recordNotSigned(agreementId, body), notSignedOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function notSignedOutcomeOf(result: ApiResult<undefined>): NotSignedOutcome {
   if (result.ok) return { kind: "recorded" };
   if (result.kind !== "http") return { kind: "failed" };
 

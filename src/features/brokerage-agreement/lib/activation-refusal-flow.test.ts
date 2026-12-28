@@ -90,7 +90,10 @@ describe("refuseActivation (brokerage-agreement E05-S6, S6-D4, E05S6-P9)", () =>
     expect((await refuse(http(400, "VALIDATION_FAILED", { fields: ["note", "versionNo"] }))).outcome).toStrictEqual({ kind: "failed" });
     expect((await refuse(http(400, "MALFORMED_REQUEST", { correlationId: "c-4" }))).outcome).toEqual({ kind: "failed", correlationId: "c-4" });
     expect((await refuse(http(409, "AGREEMENT_STATEMENT_OUTDATED"))).outcome).toStrictEqual({ kind: "failed" });
-    expect((await refuse(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).outcome).toEqual({ kind: "failed", correlationId: "c-9" });
-    expect((await refuse({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "failed" });
+    expect((await refuse({ ok: false, kind: "signed-out" })).outcome).toStrictEqual({ kind: "failed" });
+
+    // Nobody knows whether it was stored (SV-523).
+    expect((await refuse(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).outcome).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
+    expect((await refuse({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "unknown", read: false });
   });
 });

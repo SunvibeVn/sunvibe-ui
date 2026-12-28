@@ -62,15 +62,15 @@ describe("sendDraft (brokerage-agreement E05-S4, S4-D2, S4-D6, S4-D11)", () => {
     expect(await send(http(403, "FORBIDDEN"))).toEqual({ kind: "refused", reason: "notFound" });
   });
 
-  it("draftSendFlow_otherError_failedWithCorrelationId: any other answer is failed, with its support code when it has one", async () => {
-    expect(await send(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "failed", correlationId: "c-9" });
+  it("draftSendFlow_otherError_failedOrUnknown: any other answer is failed, or unknown after a 5xx or none (SV-523), with its support code when it has one", async () => {
+    expect(await send(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
     expect(await send(http(400, "VALIDATION_FAILED", { fields: ["expectedDataVersion"], correlationId: "c-8" }))).toEqual({
       kind: "failed",
       correlationId: "c-8",
     });
     expect(await send(http(400, "MALFORMED_REQUEST"))).toStrictEqual({ kind: "failed" });
     expect(await send(http(409, "AGREEMENT_EXISTS"))).toStrictEqual({ kind: "failed" });
-    expect(await send({ ok: false, kind: "network" })).toStrictEqual({ kind: "failed" });
+    expect(await send({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
     expect(await send({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
     expect(await send({ ok: false, kind: "unavailable" })).toStrictEqual({ kind: "failed" });
   });

@@ -44,7 +44,7 @@ const http = (status: number, code: string, { fields = [], ...rest }: Extra = {}
 });
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <PhotoConsentWithdrawalDialog agreementId="A1" {...props} />
@@ -255,24 +255,45 @@ describe("PhotoConsentWithdrawalDialog (brokerage-agreement US-7 AC-1, S9b-D13, 
     await waitFor(() => expect(within(dialog()).queryByRole("alert")).toBeNull());
   });
 
-  it("photoConsentDialog_unknown_reloadOnceValuesKept: after no answer and after a server error the dialog says nobody can tell whether it was recorded, never that it was not; Reload asks the page once", async () => {
+  it("photoConsentDialog_unknown_pageReadValuesKept: after no answer and after a server error the dialog says nobody can tell whether it was saved, never that it was not, once the page has looked for the record it sent", async () => {
     const props = renderDialog();
     fill();
 
     const lost = await messageAfter({ ok: false, kind: "network" });
-    expect(lost.textContent).toBe(`${m.dialog.unknown}Reload`);
+    expect(lost.textContent).toBe(en.BrokerageAgreement.unsure.unknown);
     expectValuesKept();
 
     vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }));
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
     fireEvent.click(submitButton());
     expect(await within(dialog()).findByText("Support code: c-9")).toBeTruthy();
-    expect(within(dialog()).getByText(/^We could not tell whether the withdrawal was recorded\./)).toBeTruthy();
+    expect(within(dialog()).getByText(en.BrokerageAgreement.unsure.unknown)).toBeTruthy();
     expect(within(dialog()).queryByText(NOT_SAVED)).toBeNull();
     expectValuesKept();
-
-    fireEvent.click(within(dialog()).getByRole("button", { name: "Reload" }));
-    expect(props.onReload).toHaveBeenCalledTimes(1);
+    expect(props.onUnknown.mock.calls).toEqual([[BODY], [BODY]]);
+    expect(props.onReload).not.toHaveBeenCalled();
     expect(props.onDone).not.toHaveBeenCalled();
     expect(recordPhotoConsentWithdrawal).toHaveBeenCalledTimes(2);
+  });
+
+  it("photoConsentDialog_unknownAndPageNotRead_reloadLooksForTheRecordSent: nothing goes again before the page was read; Reload looks for the record as it was sent, whatever was typed since", async () => {
+    const props = renderDialog();
+    props.onUnknown.mockResolvedValue(false);
+    fill();
+
+    const alert = await messageAfter({ ok: false, kind: "network" });
+    expect(alert.textContent).toBe(`${en.BrokerageAgreement.unsure.unread}Reload`);
+    expect(submitButton().disabled).toBe(true);
+    fireEvent.submit(submitButton().closest("form") as HTMLFormElement);
+    await act(async () => undefined);
+    expect(recordPhotoConsentWithdrawal).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(source(), { target: { value: "Another word." } });
+    props.onUnknown.mockResolvedValue(true);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Reload" }));
+    expect(await within(dialog()).findByText(en.BrokerageAgreement.unsure.unknown)).toBeTruthy();
+    expect(props.onUnknown.mock.calls).toEqual([[BODY], [BODY]]);
+    await waitFor(() => expect(submitButton().disabled).toBe(false));
+    expect(source().value).toBe("Another word.");
   });
 });

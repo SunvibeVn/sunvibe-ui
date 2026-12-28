@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { recordPaper } from "../services/agreement-api";
 import type { BrokerageAgreementPaperRecordRequest } from "../types";
@@ -100,20 +101,24 @@ function fieldsOf(fields: readonly string[], sent: number): Extract<PaperRecordO
  * `CONCURRENT_MODIFICATION` or `AGREEMENT_NOT_AWAITING_PAPER_RECORD` → `reload`; 409 `AGREEMENT_STATEMENT_OUTDATED` →
  * `statementOutdated`; 409 `AGREEMENT_PAPER_OWNERS_DIFFER` → `ownersDiffer`; 409 `AGREEMENT_NOT_ELIGIBLE` →
  * `notEligible` with each version's group texts; 403 `AGREEMENT_ASSIGNEE_ONLY` → `notAssignee`; 404 and 403 `FORBIDDEN`
- * → `notFound`; 400 whose entries all name a field of the document or a version sent → `fields`; any other answer →
- * `failed` with its support code. No value of the body is part of an outcome (BR-17).
+ * → `notFound`; 400 whose entries all name a field of the document or a version sent → `fields`; a busy server or an
+ * unknown outcome as `runWrite` reads it; any other answer → `failed` with its support code. No value of the body is part
+ * of an outcome (BR-17).
  */
 export async function submitPaperRecord(
   body: BrokerageAgreementPaperRecordRequest,
   deps: PaperRecordFlowDeps = DEFAULT_DEPS,
-): Promise<PaperRecordOutcome> {
-  const result = await deps.recordPaper(body);
+): Promise<PaperRecordOutcome | UnsureOutcome> {
+  return runWrite(() => deps.recordPaper(body), (result) => paperOutcomeOf(result, body.versions.length));
+}
+
+/** Reads an answer that says what became of the request, which held `sent` versions. */
+function paperOutcomeOf(result: ApiResult<undefined>, sent: number): PaperRecordOutcome {
   if (result.ok) return { kind: "recorded" };
   if (result.kind !== "http") return { kind: "failed" };
 
   const { status, code, fieldErrors, correlationId } = result;
   const entries = fieldErrors.map((entry) => entry.field);
-  const sent = body.versions.length;
   if (status === 409 && (code === "CONCURRENT_MODIFICATION" || code === "AGREEMENT_NOT_AWAITING_PAPER_RECORD")) {
     return { kind: "refused", reason: "reload" };
   }

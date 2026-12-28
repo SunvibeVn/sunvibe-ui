@@ -5,12 +5,13 @@ import type { Ref } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import type { UnsureOutcome } from "@/features/lead-shared";
 
 import type { StopOutcome } from "../lib/suspension-flow";
 
 type StopOutcomeNoticeProps = {
   /** The last answer of the dialog's command; null before the first. */
-  outcome: StopOutcome | null;
+  outcome: StopOutcome | UnsureOutcome | null;
   /** A 400 named a field the dialog does not hold: the failure line, since the reader cannot fix it. */
   otherFields: boolean;
   /** "Reload" after a change made at the same time: the page reads the agreement again. */
@@ -22,7 +23,8 @@ type StopOutcomeNoticeProps = {
 /**
  * The message a stop dialog keeps open (brokerage-agreement E05-S8, spec section 6, E05S8-P13): a change made at the
  * same time with "Reload"; an agreement no longer available; any other failure with its support code. Nothing for a
- * 204, the codes the page shows after its reread (403, other 409s) or the field errors, which sit on their fields.
+ * 204, the codes the page shows after its reread (403, other 409s), the field errors, which sit on their fields, or an
+ * unsure outcome, which `UnsureNotice` shows.
  */
 export function StopOutcomeNotice({ outcome, otherFields, onReload, ref }: StopOutcomeNoticeProps) {
   const t = useTranslations("BrokerageAgreement");

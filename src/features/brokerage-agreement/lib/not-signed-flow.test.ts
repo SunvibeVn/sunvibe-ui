@@ -64,12 +64,10 @@ describe("submitNotSigned (brokerage-agreement E05-S11, spec sections 4.2 and 6,
       kind: "failed",
     });
     expect((await notSigned(http(400, "MALFORMED_REQUEST"))).outcome).toStrictEqual({ kind: "failed" });
-    expect((await notSigned(http(500, "INTERNAL_ERROR", { correlationId: "corr-00000006" }))).outcome).toEqual({
-      kind: "failed",
-      correlationId: "corr-00000006",
-    });
+    expect((await notSigned(http(500, "INTERNAL_ERROR", { correlationId: "corr-00000006" }))).outcome).toEqual({ kind: "unknown", read: false, correlationId: "corr-00000006" });
     expect((await notSigned(http(409, "AGREEMENT_NOT_AWAITING_ACTIVATION"))).outcome).toStrictEqual({ kind: "failed" });
-    expect((await notSigned({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "failed" });
+    expect((await notSigned({ ok: false, kind: "network" })).outcome).toStrictEqual({ kind: "unknown", read: false });
+    expect((await notSigned({ ok: false, kind: "signed-out" })).outcome).toStrictEqual({ kind: "failed" });
   });
 
   it("submitNotSigned_lineBreaks_sentAsOneSpace: a reason of several lines goes as one; one over 500 characters as sent is refused before any request (SV-326)", async () => {

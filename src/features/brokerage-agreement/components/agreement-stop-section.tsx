@@ -24,6 +24,8 @@ type AgreementStopSectionProps = {
   onChanged: (code: string) => void;
   /** "Reload" after a change made at the same time: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: the page reads the agreement again in place, and answers whether it could (SV-523). */
+  onUnknown: (command: "suspend" | "release" | "terminate" | "cancel") => Promise<boolean>;
 };
 
 type OpenDialog = "suspend" | "release" | "terminate" | "cancel" | null;
@@ -35,7 +37,15 @@ type OpenDialog = "suspend" | "release" | "terminate" | "cancel" | null;
  * (`viewerStopActions`); the server decides each command. The section makes no call of its own on mount: it is a part
  * of the detail and loads, fails and reloads with it.
  */
-export function AgreementStopSection({ agreementId, dataVersion, model, onDone, onChanged, onReload }: AgreementStopSectionProps) {
+export function AgreementStopSection({
+  agreementId,
+  dataVersion,
+  model,
+  onDone,
+  onChanged,
+  onReload,
+  onUnknown,
+}: AgreementStopSectionProps) {
   const t = useTranslations("BrokerageAgreement");
   const titleId = useId();
   const [open, setOpen] = useState<OpenDialog>(null);
@@ -102,13 +112,32 @@ export function AgreementStopSection({ agreementId, dataVersion, model, onDone, 
           )}
         </div>
       )}
-      {open === "suspend" && actions.suspend && <SuspensionDialog agreementId={agreementId} {...handlers} />}
-      {open === "release" && release && dataVersion !== null && (
-        <SuspensionReleaseDialog agreementId={agreementId} dataVersion={dataVersion} {...handlers} />
+      {open === "suspend" && actions.suspend && (
+        <SuspensionDialog agreementId={agreementId} {...handlers} onUnknown={() => onUnknown("suspend")} />
       )}
-      {open === "terminate" && terminate && <TerminationDialog agreementId={agreementId} types={actions.terminateTypes} {...handlers} />}
+      {open === "release" && release && dataVersion !== null && (
+        <SuspensionReleaseDialog
+          agreementId={agreementId}
+          dataVersion={dataVersion}
+          {...handlers}
+          onUnknown={() => onUnknown("release")}
+        />
+      )}
+      {open === "terminate" && terminate && (
+        <TerminationDialog
+          agreementId={agreementId}
+          types={actions.terminateTypes}
+          {...handlers}
+          onUnknown={() => onUnknown("terminate")}
+        />
+      )}
       {open === "cancel" && cancel && dataVersion !== null && (
-        <CancellationDialog agreementId={agreementId} dataVersion={dataVersion} {...handlers} />
+        <CancellationDialog
+          agreementId={agreementId}
+          dataVersion={dataVersion}
+          {...handlers}
+          onUnknown={() => onUnknown("cancel")}
+        />
       )}
     </section>
   );

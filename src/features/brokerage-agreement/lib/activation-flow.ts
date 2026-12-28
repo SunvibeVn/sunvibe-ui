@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { activate as postActivation } from "../services/agreement-api";
 import type { BrokerageAgreementActivationRequest } from "../types";
@@ -51,15 +52,20 @@ const isFormField = (field: string): field is ActivationField => Object.hasOwn(F
  * `AGREEMENT_VERSION_PERIOD_ENDED` → `periodEnded`; 409 `AGREEMENT_FEE_NAME_NOT_ALLOWED` (D9-20) → `feeNames` with the
  * fees' places; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts; 409 `CONCURRENT_MODIFICATION`, a stale
  * data version or a lost race alike → `concurrent`; 400 whose entries all name the call time → `fields`; 404 and 403
- * `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code. No value of the body is part of an outcome
+ * `FORBIDDEN` → `notFound`; a busy server or an unknown outcome as `runWrite` reads it; any other answer → `failed` with
+ * its support code. No value of the body is part of an outcome
  * (BR-17).
  */
 export async function activateVersion(
   agreementId: string,
   body: BrokerageAgreementActivationRequest,
   deps: ActivationFlowDeps = DEFAULT_DEPS,
-): Promise<ActivationOutcome> {
-  const result = await deps.activate(agreementId, body);
+): Promise<ActivationOutcome | UnsureOutcome> {
+  return runWrite(() => deps.activate(agreementId, body), activationOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function activationOutcomeOf(result: ApiResult<undefined>): ActivationOutcome {
   if (result.ok) return { kind: "activated" };
   if (result.kind !== "http") return { kind: "failed" };
 

@@ -69,7 +69,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 });
 
 function renderForm(model: Extract<ActivationModel, { kind: "decide" | "refuseOnly" }> = MODEL) {
-  const props = { onDecided: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onDecided: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <ActivationForm agreementId="A1" dataVersion={7} model={model} {...props} />
@@ -204,7 +204,7 @@ describe("ActivationForm (brokerage-agreement E05-S6, S6-D1, S6-D3, S6-D22, UF-1
       [http(409, "AGREEMENT_NOT_ELIGIBLE", { fields: ["reasonGroups.BASIS"] }), `${act_.errors.notEligible}${en.BrokerageAgreement.eligibility.reasons.BASIS}`],
       [http(404, "NOT_FOUND"), act_.errors.notFound],
       [http(403, "FORBIDDEN"), act_.errors.notFound],
-      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${act_.errors.failed}Support code: c-9`],
+      [http(500, "INTERNAL_ERROR", { correlationId: "c-9" }), `${en.BrokerageAgreement.unsure.unknown}Support code: c-9`],
       [http(400, "MALFORMED_REQUEST", { correlationId: "c-8" }), `${act_.errors.failed}Support code: c-8`],
     ] as const) {
       await activateOnce(answer);

@@ -32,7 +32,7 @@ beforeAll(() => {
 const NO_CONTENT: ApiResult<undefined> = { ok: true, status: 204, replayed: false, data: undefined };
 
 function renderDialog(types: TerminationType[] = ["OWNER_WITHDREW", "UNIT_LET", "SUNVIBE_TERMINATED"]) {
-  const props = { onClose: vi.fn(), onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onDone: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <TerminationDialog agreementId="A1" types={types} {...props} />

@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { suspendAgreement } from "../services/agreement-api";
 import type { BrokerageAgreementSuspensionRequest, SuspensionReasonType } from "../types";
@@ -51,7 +52,7 @@ export async function suspend(
   agreementId: string,
   input: { reasonType: SuspensionReasonType; noteText: string },
   deps: SuspensionFlowDeps = DEFAULT_DEPS,
-): Promise<StopOutcome> {
+): Promise<StopOutcome | UnsureOutcome> {
   const note = input.noteText.trim() === "" ? null : noteAsSent(input.noteText);
-  return stopOutcomeOf(await deps.suspendAgreement(agreementId, { reasonType: input.reasonType, note }));
+  return runWrite(() => deps.suspendAgreement(agreementId, { reasonType: input.reasonType, note }), stopOutcomeOf);
 }
