@@ -78,8 +78,11 @@ export function PhotoConsentWithdrawalDialog({
 
   /** Set when the form is submitted, cleared when its action ends: a click meanwhile is not even queued. */
   const sending = useRef(false);
-  /** The record sent last: "Reload" looks for it too, whatever was typed since. */
-  const sent = useRef<BrokerageAgreementPhotoConsentWithdrawalRequest | null>(null);
+  /**
+   * The read that looks for the record sent last. "Reload" asks for the same one: it compares with the page as it was when
+   * the record was sent, whatever was typed or read since.
+   */
+  const lookForSent = useRef<() => Promise<boolean>>(() => Promise.resolve(false));
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
 
@@ -90,8 +93,8 @@ export function PhotoConsentWithdrawalDialog({
       const { type, channel } = values;
       if (type === "" || channel === "" || Object.keys(errors).length > 0) return { errors, outcome: null, round };
       const body = photoConsentWithdrawalBody({ ...values, type, channel });
-      sent.current = body;
-      const outcome = await rereadAfter(await sendPhotoConsentWithdrawal(agreementId, body), () => onUnknown(body));
+      lookForSent.current = () => onUnknown(body);
+      const outcome = await rereadAfter(await sendPhotoConsentWithdrawal(agreementId, body), lookForSent.current);
       if (outcome.kind === "done") onDone();
       if (outcome.kind === "changed") onChanged(outcome.code);
       return { errors: {}, outcome, round };
@@ -103,7 +106,7 @@ export function PhotoConsentWithdrawalDialog({
   const { errors, outcome } = state;
   const handedBack = outcome?.kind === "done" || outcome?.kind === "changed";
   const busy = pending || handedBack;
-  const unsure = useUnsureAnswer(outcome, async () => sent.current !== null && onUnknown(sent.current));
+  const unsure = useUnsureAnswer(outcome, () => lookForSent.current());
   const server = outcome?.kind === "fields" ? photoConsentWithdrawalServerErrors(outcome.fields) : { errors: {}, other: false };
 
   const submit = () => {

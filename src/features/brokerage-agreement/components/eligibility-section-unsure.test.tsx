@@ -55,10 +55,10 @@ const submit = () => screen.getByRole("button", { name: m.draft.submit }) as HTM
 /** Opens the draft of the unit, types its period and sends it once; the read that follows gives `then`. */
 async function draftOnce(then: ApiResult<BrokerageEligibility>) {
   vi.mocked(getEligibility).mockResolvedValueOnce(units(free)).mockResolvedValue(then);
-  const page = (mode: "visible" | "hidden") => (
+  const page = (mode: "visible" | "hidden", refreshKey = 1) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <Activity mode={mode}>
-        <EligibilitySection leadId="L1" refreshKey={1} />
+        <EligibilitySection leadId="L1" refreshKey={refreshKey} />
       </Activity>
     </NextIntlClientProvider>
   );
@@ -67,7 +67,7 @@ async function draftOnce(then: ApiResult<BrokerageEligibility>) {
   fireEvent.change(start(), { target: { value: "2027-01-01" } });
   fireEvent.change(screen.getByLabelText(m.draft.endDate), { target: { value: "2027-12-31" } });
   fireEvent.click(submit());
-  return { show: (mode: "visible" | "hidden") => view.rerender(page(mode)) };
+  return { show: (mode: "visible" | "hidden") => view.rerender(page(mode)), refresh: () => view.rerender(page("visible", 2)) };
 }
 
 describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () => {
@@ -137,13 +137,50 @@ describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () =
     fireEvent.click(screen.getAllByRole("button", { name: m.draft.cancel }).at(-1) as HTMLElement);
     expect(await screen.findByText(m.eligibility.loadFailed)).toBeTruthy();
     expect(dialog()).toBeNull();
-    expect(screen.getByText(m.unsure.unknown)).toBeTruthy();
+    // Nothing was reloaded yet: the section does not claim it.
+    expect(screen.queryByText(m.unsure.unknown)).toBeNull();
     expect(screen.queryByRole("button", { name: m.eligibility.draft })).toBeNull();
 
     vi.mocked(getEligibility).mockResolvedValue(units(drafted));
     fireEvent.click(screen.getByRole("button", { name: m.eligibility.retry }));
     expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    const message = screen.getByText(m.unsure.unknown);
+    await waitFor(() => expect(message.closest('[tabindex="-1"]')).toBe(document.activeElement));
     expect(createAgreement).toHaveBeenCalledTimes(1);
+  });
+
+  it("draftUnsure_leftDuringReload_lateReadDropped: the read the section starts when the dialog closes wins over an older one", async () => {
+    vi.mocked(createAgreement).mockResolvedValue(LOST);
+    await draftOnce(LOST);
+    await screen.findByText(m.unsure.unread);
+
+    let late: (value: ReturnType<typeof units>) => void = () => undefined;
+    vi.mocked(getEligibility)
+      .mockReturnValueOnce(new Promise((done) => (late = done)))
+      .mockResolvedValue(units(drafted));
+    fireEvent.click(screen.getByRole("button", { name: m.stop.reload }));
+    fireEvent.click(screen.getAllByRole("button", { name: m.draft.cancel }).at(-1) as HTMLElement);
+    expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+
+    await act(async () => late(units(free)));
+    expect(screen.getByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: m.eligibility.draft })).toBeNull();
+  });
+
+  it("draftUnsure_olderReadAnswersLast_dropped: a read of the section begun before the draft does not bring its list back", async () => {
+    let answer: (value: typeof LOST) => void = () => undefined;
+    vi.mocked(createAgreement).mockReturnValue(new Promise((done) => (answer = done)));
+    const { refresh } = await draftOnce(units(drafted));
+
+    let late: (value: ReturnType<typeof units>) => void = () => undefined;
+    vi.mocked(getEligibility).mockReturnValueOnce(new Promise((done) => (late = done)));
+    refresh();
+    await act(async () => answer(LOST));
+    expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+
+    await act(async () => late(units(free)));
+    expect(screen.getByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: m.eligibility.draft })).toBeNull();
   });
 
   it("draftUnsure_unitsNoLongerAvailable_sectionStillSaysIt: a 404 leaves the sentence and no list", async () => {

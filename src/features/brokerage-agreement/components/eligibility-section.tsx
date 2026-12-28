@@ -73,10 +73,12 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
     };
   }, []);
 
+  // It tells the person to check what was read again: only beside the answer of that read, never while it loads or failed.
+  const unsureShown = unsure && model.kind !== "loading" && model.kind !== "error";
   // The dialog and the button that opened it are gone: the sentence that says why takes the focus.
   useEffect(() => {
-    if (unsure) unsureRef.current?.focus();
-  }, [unsure]);
+    if (unsureShown) unsureRef.current?.focus();
+  }, [unsureShown]);
 
   if (model.kind === "hidden" && !unsure) return null;
 
@@ -121,7 +123,7 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
       <h2 id={headingId} className="text-base font-semibold text-slate-900">
         {t("eligibility.title")}
       </h2>
-      {unsure && (
+      {unsureShown && (
         <div ref={unsureRef} tabIndex={-1} className="outline-none">
           <Alert tone="info">{t("unsure.unknown")}</Alert>
         </div>

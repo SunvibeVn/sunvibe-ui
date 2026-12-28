@@ -597,6 +597,77 @@ describe("AgreementDetailView, what a read after an unknown outcome changes (SV-
     expect(screen.getByText(m.detail.loading)).toBeTruthy();
   });
 
+  it("unsure_backBeforeTheAnswer_pageSaysIt: the form is gone when the answer is lost and the page cannot be read, so the page says it", async () => {
+    const suspend = of("suspend");
+    const answer = deferred<unknown>();
+    suspend.call.mockReturnValue(answer.promise);
+    vi.mocked(api.getAgreement).mockResolvedValue(answered(ACTIVE));
+    const { show } = await sendOnce(suspend);
+    show("hidden");
+    show("visible");
+    await screen.findByRole("button", { name: m.stop.actions.suspend });
+
+    vi.mocked(api.getAgreement).mockResolvedValue(NETWORK);
+    await act(async () => answer.resolve(NETWORK));
+    expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+  });
+
+  it("unsure_olderReadAnswersLast_dropped: the first read of a page shown again does not take back what was read after the command", async () => {
+    const suspend = of("suspend");
+    const answer = deferred<unknown>();
+    suspend.call.mockReturnValue(answer.promise);
+    const late = deferred<ApiResult<BrokerageAgreementDetail>>();
+    const { show } = await sendOnce(suspend);
+    vi.mocked(api.getAgreement).mockReturnValueOnce(late.promise).mockResolvedValue(answered(SUSPENDED));
+    show("hidden");
+    show("visible");
+    await act(async () => answer.resolve(NETWORK));
+    expect(await screen.findByRole("button", { name: m.stop.actions.release })).toBeTruthy();
+
+    await act(async () => late.resolve(answered(ACTIVE)));
+    expect(screen.getByRole("button", { name: m.stop.actions.release })).toBeTruthy();
+  });
+
+  it("unsure_recordReadByAnotherCommand_recognised: Reload compares with the page as it was when the withdrawal was sent", async () => {
+    const photo = of("photo withdrawal");
+    const save = deferred<unknown>();
+    mock("updateDraft").mockReturnValue(save.promise);
+    photo.call.mockResolvedValue(NETWORK);
+    const mine = { ...DRAFTING, viewerMayRecordPhotoConsentWithdrawal: true, photoConsentWithdrawals: [] };
+    const stored = { ...mine, photoConsentWithdrawals: WITHDRAWN.photoConsentWithdrawals };
+    const overtaken = deferred<ApiResult<BrokerageAgreementDetail>>();
+    vi.mocked(api.getAgreement).mockResolvedValueOnce(answered(mine)).mockReturnValueOnce(overtaken.promise).mockResolvedValue(answered(stored));
+    render(page());
+    fireEvent.click(await screen.findByRole("button", { name: m.edit.open }));
+    press(screen, m.edit.save);
+    photo.fill();
+    fireEvent.click(photo.submit());
+    await waitFor(() => expect(api.getAgreement).toHaveBeenCalledTimes(2));
+
+    // The save is lost too: its read overtakes the one of the withdrawal, and the page shows the record behind the dialog.
+    await act(async () => save.resolve(NETWORK));
+    await act(async () => overtaken.resolve(answered(stored)));
+    fireEvent.click(await within(screen.getByRole("dialog")).findByRole("button", { name: "Reload" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(photo.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("unsure_changeBehindTheDialog_tickGone: a statement ticked before the agreement changed does not stand for what it says now", async () => {
+    const photo = of("photo withdrawal");
+    const activate = of("activate");
+    const [record] = WITHDRAWN.photoConsentWithdrawals ?? [];
+    const before = { ...TO_ACTIVATE, viewerMayRecordPhotoConsentWithdrawal: true, photoConsentWithdrawals: [] };
+    const other = { ...record, type: "EXTERIOR" } as NonNullable<typeof record>;
+    photo.call.mockResolvedValue(NETWORK);
+    vi.mocked(api.getAgreement).mockResolvedValue(answered({ ...before, dataVersion: 10, photoConsentWithdrawals: [other] }));
+    await sendOnce({ ...photo, before, fill: () => (activate.fill(), photo.fill()) });
+
+    await screen.findByText(UNKNOWN);
+    photo.kept();
+    expect((screen.getByRole("checkbox", { name: m.activation.statementBox }) as HTMLInputElement).checked).toBe(false);
+  });
+
   it("unsure_hiddenDuringTheRead_lateReadDropped: its answer does not bring the agreement back into a hidden route", async () => {
     const suspend = of("suspend");
     suspend.call.mockResolvedValue(NETWORK);

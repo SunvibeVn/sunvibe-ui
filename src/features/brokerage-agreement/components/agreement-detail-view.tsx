@@ -96,11 +96,19 @@ export function AgreementDetailView({
   const reads = useRef(0);
   /** A read in place failed: the page still shows what it read before a command whose outcome nobody knows. */
   const unread = useRef(false);
+  /** Counts the reads in place that brought the page: an older read that answers after one does not take it back. */
+  const readsInPlace = useRef(0);
+  /** What the page shows now, for a command that was sent on an earlier one. */
+  const shown = useRef(model);
+  useLayoutEffect(() => {
+    shown.current = model;
+  }, [model]);
 
   useEffect(() => {
     let dropped = false;
+    const before = readsInPlace.current;
     void getAgreement(agreementId).then((result) => {
-      if (!dropped) setModel(agreementAfter(result));
+      if (!dropped && before === readsInPlace.current) setModel(agreementAfter(result));
     });
     return () => {
       dropped = true;
@@ -191,8 +199,13 @@ export function AgreementDetailView({
     const read = reads.current;
     const after = agreementAfter(await getAgreement(agreementId));
     if (read !== reads.current || model.kind !== "ready") return false;
-    if (after.kind !== "ready" && after.kind !== "not-found") return false;
+    if (after.kind !== "ready" && after.kind !== "not-found") {
+      // The person left the page and came back while the command ran: its form is gone, so the page says it.
+      if (shown.current !== model) setUnsure(true);
+      return false;
+    }
     unread.current = false;
+    readsInPlace.current += 1;
     if (after.kind === "not-found" || !stillOffered(model, after, asked)) {
       leaveForms();
       setFormsRound((count) => count + 1);
@@ -334,8 +347,8 @@ export function AgreementDetailView({
           )}
           {(activation?.kind === "decide" || activation?.kind === "refuseOnly") && dataVersion !== null && (
             <ActivationForm
-              // A statement ticked and a call noted for one version never stand for another one.
-              key={`activation-${formsRound}-${activation.versionNo}-${activation.kind === "decide" ? activation.statementVersion : ""}`}
+              // A statement ticked and a call noted for one version, or before another change, never stand for another one.
+              key={`activation-${formsRound}-${dataVersion}-${activation.versionNo}-${activation.kind === "decide" ? activation.statementVersion : ""}`}
               agreementId={agreementId}
               dataVersion={dataVersion}
               model={activation}

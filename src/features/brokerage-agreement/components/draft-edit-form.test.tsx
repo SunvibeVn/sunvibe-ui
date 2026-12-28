@@ -131,6 +131,22 @@ describe("DraftEditForm (brokerage-agreement E05-S3, spec section 6, UD-4 to UD-
     expect(await screen.findByText(m.survey.empty)).toBeTruthy();
   });
 
+  it("draftEditForm_pageReadAgainMeanwhile_versionOpenedWith: a read behind the open form brings a newer data version, and the save still sends the one the form was opened with", async () => {
+    vi.mocked(updateDraft).mockResolvedValue(http(409, "CONCURRENT_MODIFICATION"));
+    const props = { onSaved: vi.fn(), onCancel: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
+    const form = (dataVersion: number) => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <DraftEditForm agreementId={AGREEMENT_ID} dataVersion={dataVersion} version={BARE} {...props} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(form(4));
+    rerender(form(5));
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText(e.errors.stale)).toBeTruthy();
+    expect(vi.mocked(updateDraft).mock.calls[0]?.[1]).toMatchObject({ expectedDataVersion: 4 });
+  });
+
   it("draftEditForm_clientProblems_textsAndNoRequest: each value the server would refuse shows its text, and nothing is sent", async () => {
     vi.mocked(updateDraft).mockResolvedValue(saved);
     renderForm();
