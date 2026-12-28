@@ -9,6 +9,8 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import { EARLIEST_DATE, LATEST_DATE } from "../lib/agreement-draft-form";
@@ -43,10 +45,14 @@ import type { BrokerageAgreementVersion, ChargeUnit } from "../types";
 
 import { FeePolicySection } from "./fee-policy-section";
 import { SurveyTermsPanel } from "./survey-terms-panel";
+import { UnsureNotice } from "./unsure-notice";
 
 type DraftEditFormProps = {
   agreementId: string;
-  /** The data version the page read, sent back as `expectedDataVersion` (brokerage-agreement BR-5, S3-D4). */
+  /**
+   * The data version the page read (brokerage-agreement BR-5, S3-D4). The form sends back the one it was opened with, so
+   * a read made while it is open never lets a save go over a draft somebody else changed.
+   */
   dataVersion: number;
   /** The DRAFT version as the page read it: the form's first values. */
   version: BrokerageAgreementVersion;
@@ -56,10 +62,12 @@ type DraftEditFormProps = {
   onCancel: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again and drops the form. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last save left on screen: the client checks' problems (the fee section's apart), or the server's answer. */
-type EditState = { problems: DraftEditProblems; feeErrors: FeePolicyErrors; outcome: DraftEditOutcome | null; round: number };
+type EditState = { problems: DraftEditProblems; feeErrors: FeePolicyErrors; outcome: DraftEditOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: EditState = { problems: {}, feeErrors: {}, outcome: null, round: 0 };
 
@@ -89,8 +97,9 @@ type NumberKey = "monthlyRent" | "depositMonths" | "depositAmount" | "minimumTer
  * runs them and nothing is sent while one fails. "Save the draft" sends the whole draft once with the page's data
  * version: a click while it runs sends nothing. Every refusal is shown by its code and keeps the values typed.
  */
-export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCancel, onReload }: DraftEditFormProps) {
+export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCancel, onReload, onUnknown }: DraftEditFormProps) {
   const t = useTranslations("BrokerageAgreement");
+  const [openedVersion] = useState(dataVersion);
   const [form, setForm] = useState<DraftEditValues>(() => formFromVersion(version));
   const [fee, setFee] = useState<FeePolicyValues>(() => feePolicyValuesOf(version.feePolicy));
 
@@ -108,8 +117,8 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
         return { problems, feeErrors, outcome: null, round };
       }
       // The fee policy is one more part of the whole draft (brokerage-agreement S4-D1).
-      const body = { ...draftEditBody(form, dataVersion), feePolicy: feePolicyBody(fee) };
-      const outcome = await saveDraft(agreementId, body);
+      const body = { ...draftEditBody(form, openedVersion), feePolicy: feePolicyBody(fee) };
+      const outcome = await rereadAfter(await saveDraft(agreementId, body), onUnknown);
       if (outcome.kind === "saved") onSaved();
       return { problems: {}, feeErrors: {}, outcome, round };
     } catch {
@@ -119,8 +128,14 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+  // The draft changed since this form was opened, by the save nobody knows the outcome of or by somebody else: a save with
+  // the version this form was opened with could only be refused, so it waits for "Reload".
+  const changed = unsure.outcome?.kind === "unknown" && unsure.outcome.read && dataVersion !== openedVersion;
+  const held = unsure.held || changed;
+
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "saved") return;
+    if (sending.current || state.outcome?.kind === "saved" || held) return;
     sending.current = true;
     dispatch();
   };
@@ -138,6 +153,10 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
   const idOf = (name: string) => `${baseId}-${name}`;
 
   const { problems, outcome } = state;
+  // "Reload" may be what found the change: the message takes the focus again.
+  useEffect(() => {
+    if (changed) messageRef.current?.focus();
+  }, [changed]);
   const rejected: readonly DraftEditField[] = outcome?.kind === "invalid" ? outcome.fields : [];
   const errorOf = (field: DraftEditField) => {
     const problem = problems[field];
@@ -273,6 +292,14 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
     outcome !== null && "correlationId" in outcome && outcome.correlationId !== undefined ? (
       <p className="mt-1 text-xs">{t("edit.supportCode", { code: outcome.correlationId })}</p>
     ) : null;
+  const staleAlert = (
+    <Alert tone="error">
+      <p>{t("edit.errors.stale")}</p>
+      <Button variant="secondary" className="mt-2 px-4 py-2" onClick={onReload}>
+        {t("edit.reload")}
+      </Button>
+    </Alert>
+  );
   let message: ReactNode = null;
   if (outcome?.kind === "refused" && outcome.reason === "notEligible") {
     message = (
@@ -285,15 +312,12 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
         ))}
       </Alert>
     );
+  } else if (outcome?.kind === "refused" && outcome.reason === "stale") {
+    message = staleAlert;
   } else if (outcome?.kind === "refused") {
     message = (
       <Alert tone="error">
         <p>{t(REFUSAL_TEXT[outcome.reason])}</p>
-        {outcome.reason === "stale" && (
-          <Button variant="secondary" className="mt-2 px-4 py-2" onClick={onReload}>
-            {t("edit.reload")}
-          </Button>
-        )}
       </Alert>
     );
   } else if (outcome?.kind === "invalid" || outcome?.kind === "failed") {
@@ -332,6 +356,8 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
               {message}
             </div>
           )}
+          <UnsureNotice ref={messageRef} answer={unsure} />
+          {changed && staleAlert}
           <dl className="space-y-2 text-sm">
             <div>
               <dt className="text-slate-500">{t("edit.transactionType")}</dt>
@@ -484,10 +510,10 @@ export function DraftEditForm({ agreementId, dataVersion, version, onSaved, onCa
             />
           </fieldset>
           <div className="flex flex-wrap gap-3">
-            <SubmitButton fullWidth={false} disabled={pending}>
+            <SubmitButton fullWidth={false} disabled={pending || held}>
               {t("edit.save")}
             </SubmitButton>
-            <Button variant="secondary" disabled={pending} onClick={onCancel}>
+            <Button variant="secondary" disabled={pending} onClick={held ? onReload : onCancel}>
               {t("edit.cancel")}
             </Button>
           </div>

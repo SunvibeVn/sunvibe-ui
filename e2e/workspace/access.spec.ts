@@ -1,6 +1,7 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 
 import { expectSignedInAccount, headerAccountLink } from "../support/auth";
+import { test } from "../support/failed-page-report";
 import {
   expectListPage,
   fixture,

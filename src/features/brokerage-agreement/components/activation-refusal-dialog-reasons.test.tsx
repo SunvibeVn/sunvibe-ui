@@ -31,7 +31,7 @@ const r = en.BrokerageAgreement.activation.refusal;
 const NO_CONTENT: ApiResult<undefined> = { ok: true, status: 204, replayed: false, data: undefined };
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onRefused: vi.fn(), onChanged: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onRefused: vi.fn(), onChanged: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <ActivationRefusalDialog agreementId="A1" versionNo={2} dataVersion={7} {...props} />

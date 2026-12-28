@@ -52,6 +52,13 @@ describe("urgent unpublish flow (listing-publish E06-S8, spec sections 4.3 and 6
     }
   });
 
+  it("takedownFlow_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingStateChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
+    }
+  });
+
   it("takedownFlow_answers_fieldsAndSentences: a 400 note entry is the note's problem; 409 CONCURRENT_MODIFICATION keeps the values and re-reads; LISTING_STATE_CONFLICT re-reads", async () => {
     expect((await outcomeOf(http(400, "VALIDATION_FAILED", ["note"]))).outcome).toEqual({ kind: "fields", fieldErrors: { note: "note" } });
     const concurrent = (await outcomeOf(http(409, "CONCURRENT_MODIFICATION"))).outcome;

@@ -81,13 +81,18 @@ describe("pause flow (listing-publish E06-S8, spec sections 4.1 and 6, SU-2)", (
       [http(409, "LISTING_STATE_CONFLICT"), { sentence: "This no longer applies to the listing's state.", reread: true, keepValues: false }],
       [http(409, "LISTING_ARCHIVED"), { sentence: "This listing is archived.", reread: false, keepValues: false }],
       [http(400, "MALFORMED_REQUEST"), { sentence: "Something went wrong. Try again.", reread: false, keepValues: true }],
-      [http(500, "INTERNAL_ERROR"), { sentence: "Something went wrong. Try again.", reread: false, keepValues: true }],
-      [{ ok: false, kind: "network" }, { sentence: "Something went wrong. Try again.", reread: false, keepValues: true }],
     ];
     for (const [result, expected] of rows) {
       const { outcome, pause } = await outcomeOf(result);
       expect(said(outcome)).toEqual(expected);
       expect(pause).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("pauseFlow_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingStateChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
     }
   });
 

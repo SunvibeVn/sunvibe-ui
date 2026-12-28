@@ -87,14 +87,11 @@ describe("submitPaperRecord (brokerage-agreement E05-S11, spec sections 4.1 and 
     expect(await record(http(404, "NOT_FOUND"))).toEqual({ kind: "refused", reason: "notFound" });
     expect(await record(http(403, "FORBIDDEN"))).toEqual({ kind: "refused", reason: "notFound" });
 
-    // Anything else is failed, with its support code when it has one.
-    expect(await record(http(500, "INTERNAL_ERROR", { correlationId: "corr-00000001" }))).toEqual({
-      kind: "failed",
-      correlationId: "corr-00000001",
-    });
+    // Anything else is failed, or unknown after a 5xx or none (SV-523), with its support code when it has one.
+    expect(await record(http(500, "INTERNAL_ERROR", { correlationId: "corr-00000001" }))).toEqual({ kind: "unknown", read: false, correlationId: "corr-00000001" });
     expect(await record(http(409, "AGREEMENT_NOT_DRAFT"))).toStrictEqual({ kind: "failed" });
     expect(await record(http(403, "AGREEMENT_NOT_ASSIGNEE"))).toStrictEqual({ kind: "failed" });
-    expect(await record({ ok: false, kind: "network" })).toStrictEqual({ kind: "failed" });
+    expect(await record({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
     expect(await record({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
   });
 

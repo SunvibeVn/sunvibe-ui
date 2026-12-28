@@ -9,6 +9,8 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type ArchiveOutcome, runArchive } from "../lib/archive-flow";
 import { archiveNoteCount, type ArchiveValues, EMPTY_ARCHIVE } from "../lib/archive-form";
@@ -17,10 +19,15 @@ import type { ListingKey } from "../lib/revision-text";
 import { archiveSchema } from "../schemas/archive.schema";
 import { archiveListing } from "../services/archive-api";
 
+import { UnsureNotice } from "./unsure-notice";
 import { useFieldErrors } from "./use-field-errors";
 
 /** What one press of "Archive" hands its action: the request's input and where its answer goes. */
-type Press = { input: { listingId: string; values: ArchiveValues; dataVersion: number }; onDone: (outcome: ArchiveOutcome) => void };
+type Press = {
+  input: { listingId: string; values: ArchiveValues; dataVersion: number };
+  onDone: (outcome: ArchiveOutcome) => void;
+  onUnknown: () => Promise<boolean>;
+};
 
 const FAILED: ArchiveOutcome = { kind: "failed", sentenceKey: "archive.answers.failed" };
 
@@ -40,7 +47,8 @@ const CHOICE_CLASS = "mt-0.5 h-4 w-4 shrink-0 accent-violet-600 focus-visible:ou
  * then sends one request with the data version of the render on screen; the submit is held while it runs and while the
  * page reads again (`held`). Every answer but a field's problem reaches the section (`onDone`), which closes the dialog
  * or keeps it: on 409 `CONCURRENT_MODIFICATION` the values stay with the sentence, and the next send carries the new
- * version. The server decides the archive.
+ * version. A busy server and an outcome nobody knows stay in the dialog with the values, the second until the page was
+ * read (SV-523). The server decides the archive.
  */
 export function ArchiveDialog({
   listingId,
@@ -49,6 +57,7 @@ export function ArchiveDialog({
   open,
   onClose,
   onDone,
+  onUnknown,
 }: {
   listingId: string;
   /** The listing read's data version; the archive sends it back (listing BR-3). */
@@ -60,21 +69,25 @@ export function ArchiveDialog({
   onClose: () => void;
   /** Every answer that is not a field's problem or a session answer. */
   onDone: (outcome: ArchiveOutcome) => void;
+  /** After an outcome nobody knows: the page reads again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 }) {
   const t = useTranslations("ListingPublish");
   const baseId = useId();
   const noteId = `${baseId}-note`;
   const reasonErrorId = `${baseId}-reason-error`;
   const [values, setValues] = useState<ArchiveValues>(EMPTY_ARCHIVE);
+  /** The data version of the last send: another one after an outcome nobody knows is somebody else's change. */
+  const [sentVersion, setSentVersion] = useState(dataVersion);
   /** Set when "Archive" is pressed, cleared when its action ends: a press meanwhile is not even queued. */
   const sending = useRef(false);
   const messageRef = useRef<HTMLDivElement>(null);
 
   // The action reads nothing of a render: what it sends comes with the press (see `submit`).
-  const [outcome, dispatch, pending] = useActionState<ArchiveOutcome | null, Press>(async (_previous, press) => {
+  const [outcome, dispatch, pending] = useActionState<ArchiveOutcome | UnsureOutcome | null, Press>(async (_previous, press) => {
     try {
-      const answer = await runArchive({ archive: archiveListing }, press.input);
-      if (answer.kind !== "fields" && answer.kind !== "silent") press.onDone(answer);
+      const answer = await rereadAfter(await runArchive({ archive: archiveListing }, press.input), press.onUnknown);
+      if (answer.kind !== "fields" && answer.kind !== "silent" && answer.kind !== "busy" && answer.kind !== "unknown") press.onDone(answer);
       return answer;
     } catch {
       return FAILED;
@@ -83,21 +96,23 @@ export function ArchiveDialog({
     }
   }, null);
 
+  const unsure = useUnsureAnswer(outcome, onUnknown);
   const fields = useFieldErrors(archiveSchema, values, outcome?.kind === "fields" ? outcome.fieldErrors : undefined);
   const sentenceKey = outcome !== null && "sentenceKey" in outcome ? outcome.sentenceKey : null;
 
   // An answer's sentence takes the focus, so a screen reader hears it.
   useEffect(() => {
-    if (outcome !== null && "sentenceKey" in outcome) messageRef.current?.focus();
+    if (outcome !== null && outcome.kind !== "fields") messageRef.current?.focus();
   }, [outcome]);
 
   // A press sends the values and the data version of the render on screen: `dispatch` runs the action React stored in
   // a passive effect, which a press right after a re-read would find old, while the form's `action` is the committed
   // render's (as review-decision-form.tsx does).
   const submit = () => {
-    if (sending.current) return;
+    if (sending.current || unsure.held) return;
     sending.current = true;
-    dispatch({ input: { listingId, values, dataVersion }, onDone });
+    setSentVersion(dataVersion);
+    dispatch({ input: { listingId, values, dataVersion }, onDone, onUnknown });
   };
   const set = (field: keyof ArchiveValues, patch: Partial<ArchiveValues>) => {
     fields.changed(field);
@@ -130,6 +145,7 @@ export function ArchiveDialog({
             </Alert>
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} changedKey={dataVersion === sentVersion ? null : "archive.answers.concurrent"} />
         <fieldset className="min-w-0 space-y-1.5" aria-describedby={reasonError === undefined ? undefined : reasonErrorId}>
           <legend className="text-sm font-medium text-slate-700">{t("archive.dialog.reason")}</legend>
           <div className="space-y-1">
@@ -171,7 +187,7 @@ export function ArchiveDialog({
           <Button variant="secondary" className="px-4 py-2" disabled={pending} onClick={close}>
             {t("archive.dialog.cancel")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={pending || held}>
+          <SubmitButton fullWidth={false} disabled={pending || held || unsure.held}>
             {t("archive.dialog.submit")}
           </SubmitButton>
         </div>

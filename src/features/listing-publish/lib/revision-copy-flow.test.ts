@@ -22,7 +22,7 @@ async function outcomeOf(result: ApiResult<ListingRevisionChange>) {
 }
 
 describe("revision copy flow (listing-publish US-2 AC-6, E06S4-D14, P13)", () => {
-  it("runRevisionCopy_answers_outcomeByCode: one request with the listing's data version; each answer maps by status and code; every answer but a session answer reads the listing again", async () => {
+  it("runRevisionCopy_answers_outcomeByCode: one request with the listing's data version; each answer maps by status and code; every one of them but a session answer reads the listing again", async () => {
     const copied = await outcomeOf({ ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, revisionNo: 3, status: "DRAFT", dataVersion: 8 } });
     expect(copied.outcome).toEqual({ kind: "copied" });
     expect(copied.copy).toHaveBeenCalledTimes(1);
@@ -38,8 +38,6 @@ describe("revision copy flow (listing-publish US-2 AC-6, E06S4-D14, P13)", () =>
       [http(404, "NOT_FOUND"), "This listing or revision is no longer available to you."],
       [http(400, "VALIDATION_FAILED"), "Something went wrong. Try again."],
       [http(409, "SOMETHING_NEW"), "Something went wrong. Try again."],
-      [http(500, "INTERNAL_ERROR"), "Something went wrong. Try again."],
-      [{ ok: false, kind: "network" }, "Something went wrong. Try again."],
     ];
     for (const [result, sentence] of rows) {
       const { outcome, reread } = await outcomeOf(result);
@@ -51,6 +49,17 @@ describe("revision copy flow (listing-publish US-2 AC-6, E06S4-D14, P13)", () =>
     for (const result of [{ ok: false, kind: "signed-out" }, { ok: false, kind: "unavailable" }] as ApiResult<ListingRevisionChange>[]) {
       const { outcome, reread } = await outcomeOf(result);
       expect(outcome).toEqual({ kind: "silent" });
+      expect(reread).not.toHaveBeenCalled();
+    }
+  });
+
+  it("runRevisionCopy_unsure_noRereadOfItsOwn: a busy server stored nothing; after no answer or any other 5xx nobody knows, and the section reads again and waits (SV-523)", async () => {
+    const busy = await outcomeOf(http(503, "CHANGE_IN_PROGRESS"));
+    expect(busy.outcome).toMatchObject({ kind: "busy" });
+    expect(busy.reread).not.toHaveBeenCalled();
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingRevisionChange>[]) {
+      const { outcome, reread } = await outcomeOf(result);
+      expect(outcome).toEqual({ kind: "unknown", read: false });
       expect(reread).not.toHaveBeenCalled();
     }
   });

@@ -89,7 +89,7 @@ const http = (status: number, code: string, extra: { fields?: string[]; correlat
 const CURRENT = partOf(detailOf("A1", "TD-1", 2, 7));
 
 function renderDialog(part: PaperRecordPart = CURRENT) {
-  const props = { onClose: vi.fn(), onRecorded: vi.fn(), onReload: vi.fn() };
+  const props = { onClose: vi.fn(), onRecorded: vi.fn(), onReload: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   const view = render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <PaperRecordDialog part={part} {...props} />
@@ -411,7 +411,7 @@ describe("PaperRecordDialog (brokerage-agreement E05-S11, US-2 AC-1, AC-4, S11-D
       [http(409, "AGREEMENT_PAPER_OWNERS_DIFFER"), p.errors.ownersDiffer],
       [http(403, "AGREEMENT_ASSIGNEE_ONLY"), p.errors.notAssignee],
       [http(404, "NOT_FOUND"), p.errors.notFound],
-      [http(500, "INTERNAL_ERROR", { correlationId: "corr-00000009" }), `${p.errors.failed}Support code: corr-00000009`],
+      [http(500, "INTERNAL_ERROR", { correlationId: "corr-00000009" }), `${en.BrokerageAgreement.unsure.unknown}Support code: corr-00000009`],
       [
         http(409, "AGREEMENT_NOT_ELIGIBLE", { fields: ["versions[0].reasonGroups.OWNER"] }),
         `Version 2, unit TD-1 cannot be recorded now:${b.eligibility.reasons.OWNER}`,

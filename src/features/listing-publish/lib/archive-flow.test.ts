@@ -6,7 +6,7 @@ import en from "@/i18n/messages/en.json";
 
 import type { ListingStateChange } from "../types";
 
-import { type ArchiveOutcome, runArchive } from "./archive-flow";
+import { runArchive } from "./archive-flow";
 import type { ArchiveValues } from "./archive-form";
 
 const t = createTranslator({ locale: "en", messages: en, namespace: "ListingPublish" });
@@ -35,7 +35,7 @@ async function outcomeOf(result: ApiResult<ListingStateChange>, values = VALUES)
 }
 
 /** The sentence an outcome says, if any. */
-function sentenceOf(outcome: ArchiveOutcome): string | null {
+function sentenceOf(outcome: Awaited<ReturnType<typeof runArchive>>): string | null {
   return "sentenceKey" in outcome ? t(outcome.sentenceKey) : null;
 }
 
@@ -89,11 +89,18 @@ describe("archive flow (listing-publish E06-S9, US-9 AC-2, spec sections 4.1 and
     }
   });
 
-  it("runArchive_otherFailures_failedKeepValues: a 500, another 409 code, a 400 without an entry the dialog shows, and no answer keep the values with 'Something went wrong. Try again.'", async () => {
-    for (const result of [http(500, "INTERNAL_ERROR"), http(409, "SOMETHING_NEW"), http(400, "MALFORMED_REQUEST"), { ok: false, kind: "network" } as ApiResult<ListingStateChange>]) {
+  it("runArchive_otherFailures_failedKeepValues: another 409 code and a 400 without an entry the dialog shows keep the values with 'Something went wrong. Try again.'", async () => {
+    for (const result of [http(409, "SOMETHING_NEW"), http(400, "MALFORMED_REQUEST")]) {
       const { outcome } = await outcomeOf(result);
       expect(outcome).toEqual({ kind: "failed", sentenceKey: "archive.answers.failed" });
       expect(sentenceOf(outcome)).toBe("Something went wrong. Try again.");
+    }
+  });
+
+  it("runArchive_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingStateChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
     }
   });
 

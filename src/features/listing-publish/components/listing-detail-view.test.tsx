@@ -621,7 +621,7 @@ describe("ListingDetailView (listing-publish E06-S1, spec section 6, UL-3)", () 
         .mockReturnValueOnce(listingReread.promise)
         .mockReturnValueOnce(never());
       vi.mocked(getListingRevision).mockResolvedValueOnce(revisionRead({ ...DRAFT, dataVersion: 5 })).mockReturnValueOnce(never());
-      vi.mocked(getListingFreshness).mockResolvedValueOnce(freshnessRead(NO_RECORD)).mockReturnValueOnce(never());
+      vi.mocked(getListingFreshness).mockResolvedValueOnce(freshnessRead(NO_RECORD)).mockResolvedValueOnce(freshnessRead(NO_RECORD)).mockReturnValueOnce(never());
       vi.mocked(recordListingFreshness).mockResolvedValueOnce(refusedWith(409, "CONCURRENT_MODIFICATION")).mockResolvedValueOnce(recorded(7));
       renderView();
 

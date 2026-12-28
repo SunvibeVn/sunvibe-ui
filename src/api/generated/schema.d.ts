@@ -1756,7 +1756,7 @@ export interface paths {
         };
         /**
          * Open an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
-         * @description Contact data, consent, possible duplicates and history. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         * @description Contact data, consent and possible duplicates; the history is read in pages with getOwnerLeadHistory. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
          */
         get: operations["get"];
         put?: never;
@@ -1835,7 +1835,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read the older requirement changes of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
+         * @description 20 changes a page, newest first; the 20 newest of all are in the detail of the lead. Changes recorded while the caller pages on do not move these. Every call is recorded in the access log. A lead the caller may not see answers 404 like a lead that does not exist.
+         */
+        get: operations["getOwnerLeadIntentChanges"];
         put?: never;
         /**
          * Change the requirement (rental intent and price) of an owner lead (SALE: own leads only; SALE_LEADER, SALES_MANAGER, ADMIN, SUPER_ADMIN)
@@ -6971,7 +6975,7 @@ export interface components {
         LeadActivityPageResponse: {
             /** @description Whether older entries exist */
             hasMore: boolean;
-            /** @description At most 50 entries, newest first; the detail lists the same entries oldest first */
+            /** @description At most 50 entries, newest first */
             items: components["schemas"]["LeadActivityResponse"][];
             /** @description Send it as cursor to get the next, older page; null on the last page. Its content has no meaning for a client */
             nextCursor: string | null;
@@ -7076,6 +7080,13 @@ export interface components {
             confirmedOn: string;
             /** @description No phone number */
             text: string;
+        };
+        /** @description One page of the older requirement changes of an owner lead, newest first */
+        LeadIntentChangePageResponse: {
+            /** @description Whether changes older than the last item exist; send its newIntentCycle as beforeCycle to get them */
+            hasMore: boolean;
+            /** @description At most 20 changes, newest first */
+            items: components["schemas"]["LeadIntentChange"][];
         };
         /** @description The new history entry and the lead after the note */
         LeadNoteResponse: {
@@ -8625,10 +8636,8 @@ export interface components {
              */
             requestCode?: string;
         };
-        /** @description Owner lead with contact data, consent, possible duplicates and history */
+        /** @description Owner lead with contact data, consent and possible duplicates; the history has a read of its own */
         OwnerLeadDetailResponse: {
-            /** @description History, oldest first */
-            activities?: components["schemas"]["LeadActivityResponse"][];
             addressDetail?: string;
             /** @description Null when the owner gave no price */
             askingPrice?: components["schemas"]["AskingPriceResponse"] | null;
@@ -8651,8 +8660,13 @@ export interface components {
             id?: string;
             /** @enum {string} */
             intent?: "SHORT_TERM_RENT" | "LONG_TERM_RENT" | "SALE";
-            /** @description Requirement changes recorded by staff, oldest first (survey-schedule US-5) */
+            /** @description Requirement changes recorded by staff (survey-schedule US-5): at most the 20 newest, oldest first */
             intentChanges?: components["schemas"]["LeadIntentChange"][];
+            /**
+             * Format: int64
+             * @description Requirement changes of the lead in all, those not in intentChanges included
+             */
+            intentChangesTotal?: number;
             /** @description Null when the owner gave no position */
             latitude?: number | null;
             /** @description Null when the owner gave no position */
@@ -18151,6 +18165,67 @@ export interface operations {
                 };
             };
             /** @description The lead does not exist or is not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getOwnerLeadIntentChanges: {
+        parameters: {
+            query: {
+                /** @description Only changes whose newIntentCycle is smaller: the newIntentCycle of the oldest change the caller has */
+                beforeCycle: number;
+            };
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of older changes; empty when there is none */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LeadIntentChangePageResponse"];
+                };
+            };
+            /** @description VALIDATION_FAILED on beforeCycle; MALFORMED_REQUEST: the query cannot be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is not sale staff or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description NOT_FOUND: no such lead, or the caller may not see it */
             404: {
                 headers: {
                     [name: string]: unknown;

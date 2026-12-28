@@ -54,7 +54,7 @@ const http = (
 });
 
 function renderDialog() {
-  const props = { onClose: vi.fn(), onRefused: vi.fn() };
+  const props = { onClose: vi.fn(), onRefused: vi.fn(), onUnknown: vi.fn(() => Promise.resolve(true)) };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <AgreementDraftDialog leadId="L1" unitId="U1" unitCode="P101" {...props} />
@@ -212,15 +212,16 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
     expect(props.onRefused).not.toHaveBeenCalled();
   });
 
-  it("agreementDraftDialog_failure_showsSupportCode: any other failure says the draft failed, with its support code", async () => {
+  it("agreementDraftDialog_failure_showsSupportCode: a server error says that nobody can tell whether the draft was saved, with its support code", async () => {
     vi.mocked(createAgreement).mockResolvedValue(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }));
     const props = renderDialog();
     enter("2027-01-01", "2027-12-31");
 
     fireEvent.click(submitButton());
 
-    expect(await screen.findByText(m.draft.errors.failed)).toBeTruthy();
+    expect(await screen.findByText(m.unsure.unknown)).toBeTruthy();
     expect(screen.getByText("Support code: c-9")).toBeTruthy();
+    expect(props.onUnknown).toHaveBeenCalledTimes(1);
     expect(props.onRefused).not.toHaveBeenCalled();
   });
 
@@ -278,7 +279,7 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
       submitButton().focus();
       fireEvent.click(submitButton());
       await waitFor(() => expect(createAgreement).toHaveBeenCalledTimes(index + 2));
-      const text = index === 0 ? m.draft.errors.exists : m.draft.errors.failed;
+      const text = index === 0 ? m.draft.errors.exists : m.unsure.unknown;
       await waitFor(() => expect(document.activeElement?.textContent).toBe(text));
     }
   });
@@ -293,9 +294,9 @@ describe("AgreementDraftDialog (brokerage-agreement E05-S2, spec section 6)", ()
     enter("2027-01-01", "2027-12-31");
     await waitFor(() => expect(submitButton().disabled).toBe(false));
     fireEvent.click(submitButton());
-    expect(await screen.findByText(m.draft.errors.failed)).toBeTruthy();
+    expect(await screen.findByText(m.unsure.unknown)).toBeTruthy();
     expect(screen.queryByText(m.draft.errors.endBeforeStart)).toBeNull();
-    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.draft.errors.failed));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(m.unsure.unknown));
   });
 
   it("agreementDraftDialog_idle_everyWayCloses: while nothing runs, Esc, the backdrop and the corner button each close the dialog", () => {

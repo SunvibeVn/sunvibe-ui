@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { openDraft as postNewDraft } from "../services/agreement-api";
 import type { BrokerageAgreementNewDraftRequest } from "../types";
@@ -30,15 +31,19 @@ const GROUP_PREFIX = "reasonGroups.";
  * the answer by kind, status and `code`, never by message (S5-D14): 204 → `opened`; 409
  * `AGREEMENT_NEW_DRAFT_NOT_ALLOWED` → `notAllowed`; 409 `CONCURRENT_MODIFICATION`, a stale data version or a lost race
  * alike → `stale`; 409 `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts; 403 `AGREEMENT_NOT_ASSIGNEE` →
- * `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer (400, 500, no answer, no session) → `failed` with
- * its support code.
+ * `notAssignee`; 404 and 403 `FORBIDDEN` → `notFound`; a busy server or an unknown outcome as `runWrite` reads it; any
+ * other answer (400, no session) → `failed` with its support code.
  */
 export async function openDraft(
   agreementId: string,
   dataVersion: number,
   deps: DraftOpenFlowDeps = DEFAULT_DEPS,
-): Promise<DraftOpenOutcome> {
-  const result = await deps.openDraft(agreementId, { expectedDataVersion: dataVersion });
+): Promise<DraftOpenOutcome | UnsureOutcome> {
+  return runWrite(() => deps.openDraft(agreementId, { expectedDataVersion: dataVersion }), openOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function openOutcomeOf(result: ApiResult<undefined>): DraftOpenOutcome {
   if (result.ok) return { kind: "opened" };
   if (result.kind !== "http") return { kind: "failed" };
 

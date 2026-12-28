@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { refuseActivation as postRefusal } from "../services/agreement-api";
 import type { ActivationRefusalType, BrokerageAgreementActivationRefusalRequest } from "../types";
@@ -34,22 +35,22 @@ const NOTE_FIELD = "note";
  * (E05S6-P9 (f)), one over the bound sends nothing. The answer is read by kind, status, `code` and field, never by
  * message: 204 → `recorded`; 403 `AGREEMENT_ACTIVATOR_NOT_INDEPENDENT` → `notIndependent`; 409
  * `AGREEMENT_NOT_AWAITING_ACTIVATION` → `reload`; 409 `CONCURRENT_MODIFICATION` → `concurrent`; 400 whose entries all
- * name `note` → `badNote`; 404 and 403 `FORBIDDEN` → `notFound`; any other answer → `failed` with its support code. The
- * note is never part of an outcome (BR-17).
+ * name `note` → `badNote`; 404 and 403 `FORBIDDEN` → `notFound`; a busy server or an unknown outcome as `runWrite`
+ * reads it; any other answer → `failed` with its support code. The note is never part of an outcome (BR-17).
  */
 export async function refuseActivation(
   agreementId: string,
   input: { versionNo: number; reasonType: ActivationRefusalType; noteText: string; dataVersion: number },
   deps: ActivationRefusalFlowDeps = DEFAULT_DEPS,
-): Promise<ActivationRefusalOutcome> {
+): Promise<ActivationRefusalOutcome | UnsureOutcome> {
   const note = input.noteText.trim() === "" ? null : noteAsSent(input.noteText);
   if (note !== null && !withinStopTextBound(note)) return { kind: "refused", reason: "noteTooLong" };
-  const result = await deps.refuseActivation(agreementId, {
-    expectedDataVersion: input.dataVersion,
-    versionNo: input.versionNo,
-    reasonType: input.reasonType,
-    note,
-  });
+  const body = { expectedDataVersion: input.dataVersion, versionNo: input.versionNo, reasonType: input.reasonType, note };
+  return runWrite(() => deps.refuseActivation(agreementId, body), refusalOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function refusalOutcomeOf(result: ApiResult<undefined>): ActivationRefusalOutcome {
   if (result.ok) return { kind: "recorded" };
   if (result.kind !== "http") return { kind: "failed" };
 

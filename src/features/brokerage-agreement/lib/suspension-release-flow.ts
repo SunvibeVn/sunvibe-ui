@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { releaseAgreementSuspension } from "../services/agreement-api";
 import type { BrokerageAgreementSuspensionReleaseRequest } from "../types";
@@ -23,8 +24,6 @@ export async function releaseSuspension(
   agreementId: string,
   input: { reason: string; dataVersion: number },
   deps: SuspensionReleaseFlowDeps = DEFAULT_DEPS,
-): Promise<StopOutcome> {
-  return stopOutcomeOf(
-    await deps.releaseAgreementSuspension(agreementId, { expectedDataVersion: input.dataVersion, reason: noteAsSent(input.reason) }),
-  );
+): Promise<StopOutcome | UnsureOutcome> {
+  return runWrite(() => deps.releaseAgreementSuspension(agreementId, { expectedDataVersion: input.dataVersion, reason: noteAsSent(input.reason) }), stopOutcomeOf);
 }

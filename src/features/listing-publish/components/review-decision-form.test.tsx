@@ -195,7 +195,8 @@ describe("ReviewDecisionForm (listing-publish US-4 AC-3, spec section 6, E06S4-D
       [http(409, "REVISION_TERMS_MISMATCH"), [d.answers.termsMismatch], "reread"],
       [http(409, "REVISION_NOT_PENDING"), [d.answers.notPending], "reread"],
       [http(409, "LISTING_ARCHIVED"), [d.answers.archived], "reread"],
-      [http(500, "INTERNAL_ERROR"), [d.answers.failed], "refused"],
+      [http(503, "CHANGE_IN_PROGRESS"), [en.ListingPublish.unsure.busy], "refused"],
+      [http(500, "INTERNAL_ERROR"), [en.ListingPublish.unsure.unknown], "reread"],
     ];
     for (const [result, texts, kind] of rows) {
       vi.mocked(decideListingRevision).mockResolvedValueOnce(result);

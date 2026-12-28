@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { cancelAgreement } from "../services/agreement-api";
 import type { BrokerageAgreementCancellationRequest } from "../types";
@@ -19,6 +20,6 @@ export async function cancel(
   agreementId: string,
   input: { dataVersion: number },
   deps: CancellationFlowDeps = DEFAULT_DEPS,
-): Promise<StopOutcome> {
-  return stopOutcomeOf(await deps.cancelAgreement(agreementId, { expectedDataVersion: input.dataVersion }));
+): Promise<StopOutcome | UnsureOutcome> {
+  return runWrite(() => deps.cancelAgreement(agreementId, { expectedDataVersion: input.dataVersion }), stopOutcomeOf);
 }

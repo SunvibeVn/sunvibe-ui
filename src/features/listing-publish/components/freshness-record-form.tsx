@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type FormState, initialFormState, messageState } from "../lib/form-state";
 import {
@@ -26,6 +28,7 @@ import type { ListingKey } from "../lib/revision-text";
 import { freshnessRecordSchema } from "../schemas/freshness-record.schema";
 import { recordListingFreshness } from "../services/freshness-api";
 
+import { UnsureNotice } from "./unsure-notice";
 import { useFieldErrors } from "./use-field-errors";
 
 type FreshnessRecordFormProps = {
@@ -41,7 +44,12 @@ type FreshnessRecordFormProps = {
   onCancel: () => void;
   /** The re-read of the listing the answer asks the page for (E06S3-D12, P8). */
   onListingChanged: (change: ListingChange) => void;
+  /** After an outcome nobody knows: the panel and the page read again, and answer whether they could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
+
+/** The form's state, with the outcome of a record whose answer does not say what became of it. */
+type RecordState = FormState & { unsure?: UnsureOutcome };
 
 const CHANNELS: readonly Channel[] = ["CALL", "MESSAGE", "IN_PERSON"];
 const OUTCOMES: readonly Outcome[] = ["AVAILABLE", "NOT_AVAILABLE", "UNREACHABLE"];
@@ -70,7 +78,8 @@ type Choice<T> = { value: T; label: string };
  * E06S3-P13): the channel, the result with what a record of it does, the two questions of BR-9 for "Still available",
  * and the private note with its counter. A native form whose action checks the values with the request's schema and
  * sends one request with the listing's data version, never a date; each answer shows its one sentence. "Save contact"
- * waits until the form is complete and while the page reads the listing again. The server decides the record.
+ * waits until the form is complete and while the page reads the listing again; after an outcome nobody knows, until the
+ * page was read (SV-523). The server decides the record.
  */
 export function FreshnessRecordForm({
   listingId,
@@ -80,6 +89,7 @@ export function FreshnessRecordForm({
   onDone,
   onCancel,
   onListingChanged,
+  onUnknown,
 }: FreshnessRecordFormProps) {
   const t = useTranslations("ListingPublish");
   const baseId = useId();
@@ -89,9 +99,11 @@ export function FreshnessRecordForm({
   const sending = useRef(false);
   const messageRef = useRef<HTMLDivElement>(null);
 
-  const [state, dispatch, pending] = useActionState(async (): Promise<FormState> => {
+  const [state, dispatch, pending] = useActionState<RecordState>(async () => {
     try {
-      const outcome = await runFreshnessRecord(listingId, values, dataVersion, { record: recordListingFreshness });
+      const sent = await runFreshnessRecord(listingId, values, dataVersion, { record: recordListingFreshness });
+      const outcome = await rereadAfter(sent, onUnknown);
+      if (outcome.kind === "busy" || outcome.kind === "unknown") return { ...initialFormState, unsure: outcome };
       if (outcome.kind === "done") onDone();
       const change = listingChangeOf(outcome);
       if (change !== null) onListingChanged(change);
@@ -103,15 +115,16 @@ export function FreshnessRecordForm({
     }
   }, initialFormState);
 
+  const unsure = useUnsureAnswer(state.unsure ?? null, onUnknown);
   const fields = useFieldErrors(freshnessRecordSchema, values, state.fieldErrors);
 
   // An answer's sentence takes the focus, so a screen reader hears it.
   useEffect(() => {
-    if (state.messageKey !== undefined) messageRef.current?.focus();
+    if (state.messageKey !== undefined || state.unsure !== undefined) messageRef.current?.focus();
   }, [state]);
 
   const submit = () => {
-    if (sending.current) return;
+    if (sending.current || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -187,6 +200,7 @@ export function FreshnessRecordForm({
           </Alert>
         </div>
       )}
+      <UnsureNotice ref={messageRef} answer={unsure} />
       {choiceGroup(
         "channel",
         t("freshness.form.channel"),
@@ -234,7 +248,7 @@ export function FreshnessRecordForm({
         />
       </FormField>
       <div className="flex flex-wrap gap-2">
-        <SubmitButton fullWidth={false} disabled={pending || listingRereading || !isComplete(values)}>
+        <SubmitButton fullWidth={false} disabled={pending || listingRereading || unsure.held || !isComplete(values)}>
           {t("freshness.form.save")}
         </SubmitButton>
         <Button variant="secondary" className="px-4 py-2" disabled={pending} onClick={onCancel}>
