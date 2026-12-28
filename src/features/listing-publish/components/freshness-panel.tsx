@@ -77,6 +77,8 @@ export function FreshnessPanel({
   const [before, setBefore] = useState<{ recordedAt: string | undefined } | null>(null);
   /** The listing's data version the contacts on screen were read for. */
   const [readFor, setReadFor] = useState<number | null>(null);
+  /** That read brought a contact the open form had not seen: it stays, with what was typed, and the panel says so. */
+  const [recordedMeanwhile, setRecordedMeanwhile] = useState(false);
   /** That read failed: what is shown and typed stays, with "Try again". */
   const [rereadFailed, setRereadFailed] = useState(false);
   const reads = useAwaitedRead();
@@ -89,13 +91,15 @@ export function FreshnessPanel({
   /** The form was closed while that was so: no contact may be recorded until "Reload" has read. */
   const [leftUnread, setLeftUnread] = useState<UnsureOutcome | null>(null);
 
+  const typing = recording && viewerMayRecord;
+
   const answered = useEffectEvent((result: ApiResult<ListingFreshness>, version: number) => {
     const gone = !result.ok && result.kind === "http" && result.status === 404;
     // The one 404 of an unknown or out-of-scope listing: the page reads the listing again (E06S3-D12).
     if (gone) onListingChanged("gone");
-    // A read made for the form, or for a new data version, that fails keeps what is shown and typed.
+    // A read that fails keeps what is shown and typed, except the one after a stored contact: what is shown is old then.
     const failed = !result.ok && (result.kind === "http" || result.kind === "network") && !gone;
-    if (failed && read?.ok === true && (unread.current || readFor !== version)) {
+    if (failed && read?.ok === true && (unread.current || !ownStored.current)) {
       setRereadFailed(!unread.current);
       return;
     }
@@ -108,10 +112,11 @@ export function FreshnessPanel({
       unread.current = false;
       setLeftUnread(pageRead);
     }
-    // An open form goes with a contact nobody had seen when it was opened: it may be the one typed there again.
-    const seen = before ?? (recording && !ownStored.current && read?.ok === true ? { recordedAt: read.data.latest?.recordedAt } : null);
+    const newest = result.data.latest?.recordedAt;
+    // The refusal of a data version keeps what was typed (E06S3-D12); what is there now may be the same contact.
+    if (typing && !ownStored.current && read?.ok === true && newest !== read.data.latest?.recordedAt) setRecordedMeanwhile(true);
     ownStored.current = false;
-    if (seen !== null && result.data.latest?.recordedAt !== seen.recordedAt) {
+    if (before !== null && newest !== before.recordedAt) {
       unread.current = false;
       setBefore(null);
       setRecording(false);
@@ -120,10 +125,11 @@ export function FreshnessPanel({
     }
   });
 
-  // While a form is open, or a contact may still land, the contacts are read again for each new data version of the
-  // listing: one stored late shows before another is saved. Only a contact that may still land holds "Save contact".
-  const version = recording || contactUnsure ? dataVersion : (readFor ?? dataVersion);
-  const behind = contactUnsure && read?.ok === true && readFor !== version;
+  // While a form is open, or once a contact was sent, the contacts are read again for each new data version of the
+  // listing: one stored late shows before another is saved. "Save contact" waits for that read once a contact was sent,
+  // or when the read failed.
+  const version = typing || contactUnsure ? dataVersion : (readFor ?? dataVersion);
+  const behind = (contactUnsure || rereadFailed) && read?.ok === true && readFor !== version;
   useEffect(() => {
     let dropped = false;
     const heard = reads.begin();
@@ -152,7 +158,6 @@ export function FreshnessPanel({
   // A record answered: the form closes and the panel reads again, keeping what it shows until the answer.
   const recorded = () => {
     ownStored.current = true;
-    setUnsure(false);
     setBefore(null);
     setRecording(false);
     setAttempt((count) => count + 1);
@@ -196,6 +201,7 @@ export function FreshnessPanel({
         disabled={left.held}
         onClick={() => {
           setUnsure(false);
+          setRecordedMeanwhile(false);
           setLeftUnread(null);
           setRecording(true);
         }}
@@ -223,12 +229,7 @@ export function FreshnessPanel({
       </div>
     );
   } else if (model.kind === "empty") {
-    body = (
-      <div className="space-y-3">
-        <p className="text-sm text-slate-700">{t("freshness.none")}</p>
-        {record}
-      </div>
-    );
+    body = <p className="text-sm text-slate-700">{t("freshness.none")}</p>;
   } else {
     const { latest } = model;
     body = (
@@ -274,7 +275,6 @@ export function FreshnessPanel({
             </Link>
           </p>
         )}
-        {record}
       </div>
     );
   }
@@ -292,6 +292,11 @@ export function FreshnessPanel({
         </div>
       )}
       <UnsureNotice ref={unsureRef} answer={left} />
+      {recordedMeanwhile && typing && (
+        <Alert tone="info">
+          <p>{t("freshness.recordedMeanwhile")}</p>
+        </Alert>
+      )}
       {rereadFailed && (
         <div className="space-y-2">
           <Alert tone="error">
@@ -303,6 +308,8 @@ export function FreshnessPanel({
         </div>
       )}
       {body}
+      {/* One place for the form, whatever the contacts say: the first contact read must not take what is typed. */}
+      {model !== null && model.kind !== "error" && record}
     </section>
   );
 }

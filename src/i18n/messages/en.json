@@ -3708,6 +3708,7 @@
       "prompt": "If the unit has been let, record the termination \"The unit is let\" on the agreement.",
       "goToAgreement": "Go to the agreement",
       "record": "Record a contact",
+      "recordedMeanwhile": "A contact was recorded meanwhile. Check it before you record another.",
       "channels": {
         "CALL": "Phone call",
         "MESSAGE": "Message",

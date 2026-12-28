@@ -848,24 +848,37 @@ describe("ListingDetailView, an answer that does not say what became of the comm
       await settle();
       return answer;
     };
-    const formGone = async () => {
-      await waitFor(() => expect(contact.send()).toBeNull());
-      expect(screen.getByText("Called twice.")).toBeTruthy();
-      expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    const panel = () => region(m.freshness.heading);
+    const MEANWHILE = m.freshness.recordedMeanwhile;
+    const shown = () => panel().queryByText("Called twice.", { selector: "p" });
+    /** The form keeps what was typed, beside the contact that is there now; a refusal is no unknown outcome. */
+    const formSaysIt = async () => {
+      expect(await panel().findByText(MEANWHILE)).toBeTruthy();
+      expect(shown()).toBeTruthy();
+      contact.kept?.();
+      expect(screen.queryByText(UNKNOWN)).toBeNull();
+    };
+    const stored = { ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 8, valid: false } };
+    const read = { ok: true, status: 200, replayed: false, data: RECORDED.freshness };
+    /** Another section's command is refused for its data version, so the page reads the listing again. */
+    const newerListing = () => {
+      version = 8;
+      mock(copyListingRevision).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+      press(region(m.decision.heading), m.decision.copy);
     };
 
-    it("unsure_formOpenedAfterReturn_goesWithTheLateContact: the form of the new panel goes when the first contact shows", async () => {
+    it("unsure_formOpenedAfterReturn_saysTheLateContact: the form of the new panel keeps its values and says that a contact is there", async () => {
       const answer = await sentThenBack();
       contact.fill();
       server = RECORDED;
       version = 8;
       await act(async () => answer.resolve({ ok: false, kind: "network" }));
 
-      await formGone();
+      await formSaysIt();
       expect(contact.call).toHaveBeenCalledTimes(1);
     });
 
-    it("unsure_storedAfterReturnAndRead_goesWithThe409: stored after the page was read, the refused second press brings it", async () => {
+    it("unsure_storedAfterReturnAndRead_saysItAfterThe409: stored after the page was read, the refused second press brings it", async () => {
       const answer = await sentThenBack();
       contact.fill();
       await act(async () => answer.resolve({ ok: false, kind: "network" }));
@@ -877,23 +890,36 @@ describe("ListingDetailView, an answer that does not say what became of the comm
       });
       fireEvent.click(contact.send() as HTMLButtonElement);
 
-      await formGone();
+      await formSaysIt();
       expect(contact.call).toHaveBeenCalledTimes(2);
     });
 
-    it("recorded_afterReturn_nextFormReadsFirst: a contact stored for a panel that is gone shows before another is typed", async () => {
+    it("recorded_afterReturn_contactShown: a contact stored for a panel that is gone shows in the new one", async () => {
       const answer = await sentThenBack();
       server = RECORDED;
       version = 8;
-      await act(async () => answer.resolve({ ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 8, valid: false } }));
-      await settle();
-      press(region(m.freshness.heading), m.freshness.record);
+      await act(async () => answer.resolve(stored));
 
-      await formGone();
-      expect(contact.call).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(shown()).toBeTruthy());
     });
 
-    it("recorded_beforeAFreshPage_goesWithThe409: a page that knows of no contact reads them after a 409, and holds the save until then", async () => {
+    it("recorded_afterReturnFormFilled_saveWaits: a form filled before that answer saves nothing until the contacts were read", async () => {
+      const answer = await sentThenBack();
+      contact.fill();
+      const reading = deferred<unknown>();
+      server = RECORDED;
+      version = 8;
+      mock(getListingFreshness).mockReturnValueOnce(reading.promise);
+      await act(async () => answer.resolve(stored));
+      await settle();
+      expect(isHeld(contact.send())).toBe(true);
+      await act(async () => reading.resolve(read));
+
+      await formSaysIt();
+      await waitFor(() => expect(isHeld(contact.send())).toBe(false));
+    });
+
+    it("recorded_beforeAFreshPage_saysItAfterThe409: a page that knows of no contact reads them after a 409, and holds the save until then", async () => {
       await renderPage(contact.before);
       contact.fill();
       const reading = deferred<unknown>();
@@ -906,31 +932,87 @@ describe("ListingDetailView, an answer that does not say what became of the comm
       await sendOnce(contact);
       await settle();
       expect(isHeld(contact.send())).toBe(true);
-      await act(async () => reading.resolve({ ok: true, status: 200, replayed: false, data: RECORDED.freshness }));
+      await act(async () => reading.resolve(read));
 
-      await formGone();
+      await formSaysIt();
       expect(contact.call).toHaveBeenCalledTimes(1);
     });
 
-    it("recorded_formOpenedAgainAtOnce_stays: the person's own contact, known to be stored, closes no form", async () => {
+    it("recorded_newerListingReadFails_saveWaits: a form beside a newer listing whose contacts could not be read saves only after 'Try again'", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      server = RECORDED;
+      mock(getListingFreshness).mockResolvedValueOnce({ ok: false, kind: "network" });
+      newerListing();
+
+      expect(await panel().findByText(m.freshness.loadFailed)).toBeTruthy();
+      expect(isHeld(contact.send())).toBe(true);
+      press(panel(), m.freshness.retry);
+      await formSaysIt();
+      expect(isHeld(contact.send())).toBe(false);
+    });
+
+    it("freshness_newerListingNoNewContact_formStays: a newer listing without a new contact changes nothing in an open form", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      const before = contactsRead();
+      newerListing();
+      await waitFor(() => expect(contactsRead()).toBe(before + 1));
+      await settle();
+
+      contact.kept?.();
+      expect(isHeld(contact.send())).toBe(false);
+      expect(panel().queryByText(MEANWHILE)).toBeNull();
+      expect(screen.queryByText(UNKNOWN)).toBeNull();
+    });
+
+    it("freshness_cancelDuringTheRead_contactsStay: a form closed while the contacts are read again keeps them on screen, also when that fails", async () => {
+      await renderPage(RECORDED);
+      contact.fill();
+      const reading = deferred<unknown>();
+      mock(getListingFreshness).mockReturnValueOnce(reading.promise).mockResolvedValueOnce({ ok: false, kind: "network" });
+      const before = contactsRead();
+      newerListing();
+      await waitFor(() => expect(contactsRead()).toBe(before + 1));
+      contact.leave?.press();
+      await waitFor(() => expect(contactsRead()).toBe(before + 2));
+      await settle();
+
+      expect(shown()).toBeTruthy();
+      expect(panel().getByText(m.freshness.loadFailed)).toBeTruthy();
+    });
+
+    it("freshness_rightGoneFormOpen_contactsOfOthersSaidPlainly: a person who may no longer record is told nothing about a contact they did not send", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      server = { ...RECORDED, listing: { ...RECORDED.listing, viewerIsAssignedSale: false } };
+      newerListing();
+      await waitFor(() => expect(contact.send()).toBeNull());
+      await settle();
+
+      expect(screen.queryByText(UNKNOWN)).toBeNull();
+      expect(panel().queryByText(MEANWHILE)).toBeNull();
+    });
+
+    it("recorded_formOpenedAgainAtOnce_saysNothing: the person's own contact, known to be stored, is no news", async () => {
       await renderPage(contact.before);
       contact.fill();
       const reading = deferred<unknown>();
       contact.call.mockImplementationOnce(async () => {
         server = RECORDED;
         version = 8;
-        mock(getListingFreshness).mockReturnValueOnce(reading.promise);
-        return { ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 8, valid: false } };
+        mock(getListingFreshness).mockReturnValueOnce(reading.promise).mockReturnValueOnce(reading.promise);
+        return stored;
       });
       await sendOnce(contact);
       await settle();
-      press(region(m.freshness.heading), m.freshness.record);
-      await act(async () => reading.resolve({ ok: true, status: 200, replayed: false, data: RECORDED.freshness }));
+      press(panel(), m.freshness.record);
+      await act(async () => reading.resolve(read));
       await settle();
 
-      expect(screen.getByText("Called twice.")).toBeTruthy();
+      expect(shown()).toBeTruthy();
       expect(contact.send()).not.toBeNull();
-      expect(screen.queryByText(UNKNOWN)).toBeNull();
+      expect(panel().queryByText(MEANWHILE)).toBeNull();
     });
 
     it("unsure_workingElsewhere_focusStays: a contact found late leaves the focus where the person types", async () => {
