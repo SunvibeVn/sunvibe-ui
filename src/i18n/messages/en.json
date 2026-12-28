@@ -2144,6 +2144,7 @@
       "account": "Account",
       "landlord": "Landlord",
       "paper": "Paper",
+      "propertyPaused": "This property is paused. It can't be completed now.",
       "document": "Document",
       "documentDate": "Date on the document",
       "property": "Property",
@@ -2240,6 +2241,18 @@
         "pending": "Waiting for a check",
         "none": "Not kept",
         "accountWithdrew": "The owner's account withdrew on this lead: {time}."
+      },
+      "other": {
+        "title": "Other evidence of this lead",
+        "accepted": {
+          "current": "Accepted, of this intake",
+          "earlier": "Accepted, of an earlier intake"
+        },
+        "waiting": {
+          "current": "Waiting for a check, of this intake",
+          "earlier": "Waiting for a check, of an earlier intake"
+        },
+        "read": "Read this evidence"
       },
       "signalsTitle": "Signals",
       "signals": {

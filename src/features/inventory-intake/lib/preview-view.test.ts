@@ -101,6 +101,11 @@ describe("previewView", () => {
     expect(previewView(preview).landlord).toBeNull();
   });
 
+  it("previewView_landlordPaused_saysSo", () => {
+    const landlord = { fullName: "Trần Thị Bình", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", state: "PROPERTY_PAUSED" } as const;
+    expect(previewView({ ...preview, owner: null, landlord }).landlord).toMatchObject({ name: "Trần Thị Bình", checked: false, paused: true });
+  });
+
   it("previewView_landlordChecked_readsAsToday", () => {
     const paper = { fullName: "Trần Thị Bình", documentType: "SALE_CONTRACT", documentDate: "2019-05-20" } as const;
     const shown = { name: "Trần Thị Bình", documentType: "landlord.documentType.SALE_CONTRACT", documentDate: "2019-05-20" };

@@ -36,7 +36,14 @@ export type PreviewView = {
   hash: string | null;
   owner: { masked: string | null; confirmed: boolean; checked: boolean };
   /** In place of the owner's account when the landlord signed on paper; no phone (paper-owner spec PU-7). */
-  landlord: { name: string | null; documentType: IntakeKey | null; documentDate: string | null; checked: boolean } | null;
+  landlord: {
+    name: string | null;
+    documentType: IntakeKey | null;
+    documentDate: string | null;
+    checked: boolean;
+    /** There only when the home is paused: the server completes nothing while it is. */
+    paused?: true;
+  } | null;
   property: {
     code: string | null;
     title: string | null;
@@ -73,6 +80,7 @@ export function previewView(preview: IntakePreview): PreviewView {
           documentType: labelOf(DOCUMENT_TYPE_LABEL, landlord.documentType),
           documentDate: orNull(landlord.documentDate),
           checked: landlord.state === "CHECKED",
+          ...(landlord.state === "PROPERTY_PAUSED" ? { paused: true as const } : {}),
         }
       : null,
     property: {

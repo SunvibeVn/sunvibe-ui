@@ -118,4 +118,19 @@ describe("runPaperCheck (paper owner PU-8)", () => {
   it("runPaperCheck_gone_leavesWithoutAnotherRead", async () => {
     expect(await run(refused(404, "OWNER_LEAD_NOT_FOUND"))).toEqual({ answer: { kind: "leave" }, order: ["send"] });
   });
+
+  it("runPaperCheck_chosenEvidenceGone_readsAgainAndSaysSo", async () => {
+    // It was refused or cancelled meanwhile: the block alone tells whether the lead is gone.
+    const order: string[] = [];
+    const answer = await runPaperCheck({
+      send: async () => refused(404, "OWNER_LEAD_NOT_FOUND"),
+      reload: async () => void order.push("block"),
+      reread: async () => void order.push("context"),
+      evidenceGone: () => void order.push("forgotten"),
+    });
+    expect([answer, order]).toEqual([
+      { kind: "message", message: { key: "errors.stale", correlationId: "c-1" }, reload: true },
+      ["block", "forgotten", "context"],
+    ]);
+  });
 });

@@ -62,10 +62,19 @@ export function recordLandlordWithdrawal(
   );
 }
 
-/** GET what a checker needs; an access log row for each read, and one for a refusal of somebody who may not check. */
-export function getPaperCheckContext(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<PaperCheckContext>> {
+/**
+ * GET what a checker needs; an access log row for each read, and one for a refusal of somebody who may not check. The server
+ * picks the evidence, unless `proofId` names another one of the lead.
+ */
+export function getPaperCheckContext(
+  leadId: string,
+  deps: IntakeDeps = DEFAULT_DEPS,
+  proofId?: string,
+): Promise<ApiResult<PaperCheckContext>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context", {
+      params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) },
+    }),
   );
 }
 

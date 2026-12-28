@@ -161,6 +161,16 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     expect(wrongNameHint({ ...newName, countingRefusalUsed: true })).toBe("newForAnother");
   });
 
+  it("wrongNameHint_recordKnownToBeUsed_decides", () => {
+    // The server says it, also where both names are the same.
+    const same = { ...OPEN, typedName: "Bình", storedName: "Bình", nameAfterCheck: "Bình", nameDiffers: false };
+    const hint = (change: Partial<PaperCheckContext>) => wrongNameHint({ ...same, ...change });
+    expect([hint({ recordInUse: true }), hint({ recordInUse: false }), hint({ recordInUse: false, countingRefusalUsed: true })]).toEqual(["known", "new", "newForAnother"]);
+    expect(hint({ recordInUse: true, countingRefusalUsed: true })).toBe("known");
+    // A server that says nothing leaves the words of before.
+    expect(hint({})).toBe("unclear");
+  });
+
   it("signalRows_elevenInOrder_absentIsZero", () => {
     const rows = signalRows({ signals: { recordProofs: 3, discardedRecordsWithPhone: 1 } });
     expect(rows.map(({ key }) => key.replace("paperCheck.signals.", ""))).toEqual([

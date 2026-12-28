@@ -35,6 +35,12 @@ export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnsw
   return { kind: "failed", message: inCheckerWords(failure.message ?? { key: "errors.retry" }) };
 }
 
+/** Evidence that somebody chose was refused or cancelled meanwhile; the lead itself is still there. */
+export function evidenceGoneMessage(result: ApiResult<unknown>): IntakeMessage {
+  const correlationId = toIntakeUiError(result)?.correlationId;
+  return { key: "errors.stale", ...(correlationId === undefined ? {} : { correlationId }) };
+}
+
 /** Sends one command of the panel's forms, and says `done` above the steps when it went through. */
 export type SendPaperCheck = (command: () => Promise<ApiResult<IntakeBlock>>, done: IntakeKey) => Promise<CommandState>;
 
@@ -44,6 +50,11 @@ type PaperCheckDeps = {
   reload(): Promise<unknown>;
   /** Reads the evidence again; what is on screen stays until the answer. */
   reread(): Promise<void>;
+  /**
+   * Given when the evidence on screen was chosen by its id: a 404 then speaks of that evidence, and the read of the block tells
+   * whether the lead is gone. It forgets the choice, before the evidence is read again.
+   */
+  evidenceGone?(): void;
 };
 
 /** Parts of an acceptance that a stop on another lead can make wrong: it moves no version here, so no conflict tells (4.7). */
@@ -54,10 +65,16 @@ const MOVED_BY_A_STOP: ReadonlySet<string> = new Set(["contactedAt", "stillWants
  * answers; so does a refused number of the landlord's record, because the evidence then names the reason to refuse with.
  * A refused time or answer about a stopped home reads them too, and stays at its field: the words go by what was read.
  */
-export async function runPaperCheck({ send, reload, reread }: PaperCheckDeps): Promise<CommandStep<IntakeBlock>> {
+export async function runPaperCheck({ send, reload, reread, evidenceGone }: PaperCheckDeps): Promise<CommandStep<IntakeBlock>> {
   const result = await send();
   if (result.ok) return { kind: "done", data: result.data };
   const failure = commandFailure(result);
+  if (failure.kind === "leave" && evidenceGone !== undefined) {
+    await reload();
+    evidenceGone();
+    await reread();
+    return { kind: "message", message: evidenceGoneMessage(result), reload: true };
+  }
   if (failure.kind === "leave" || failure.kind === "session" || failure.message === undefined) return failure;
   const contact = failure.message.key === "errors.contact-not-accepted";
   const maybeStopped =

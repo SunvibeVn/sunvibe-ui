@@ -101,6 +101,18 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
     ]);
   });
 
+  it("landlordApi_checkOfOtherEvidence_namesItsId", async () => {
+    const { calls, deps } = fakeClient();
+    await getPaperCheckContext("L1", deps, "PR0");
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        path: "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context",
+        init: { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } },
+      },
+    ]);
+  });
+
   it("landlordApi_nameAndPhone_areInNoAddress", async () => {
     for (const { path, init } of await sixCalls()) {
       const address = JSON.stringify([path, init.params]);

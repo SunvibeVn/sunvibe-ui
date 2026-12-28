@@ -1,12 +1,12 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
-import { contextAnswer, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
+import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
 import { canAccept, canCancel, checkHints, readsPaperCheck } from "../lib/paper-check-model";
 import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
@@ -19,6 +19,7 @@ import { PaperAcceptanceForm } from "./paper-acceptance-form";
 import { PaperCancellationForm } from "./paper-cancellation-form";
 import { PaperCheckEvidenceSection } from "./paper-check-evidence-section";
 import { PaperCheckNotice } from "./paper-check-notice";
+import { PaperCheckOtherEvidence } from "./paper-check-other-evidence";
 import { PaperCheckScriptSection } from "./paper-check-script-section";
 import { PaperRefusalForm } from "./paper-refusal-form";
 import { StepCard } from "./step-card";
@@ -34,6 +35,11 @@ export function PaperCheckPanel() {
 type Read = { context: PaperCheckContext | null; problem: Message | null; nothing: boolean };
 
 const NOTHING_READ: Read = { context: null, problem: null, nothing: false };
+
+/** The evidence a read brought, if it did; `gone` when the one that was chosen by its id is over. */
+type Look = { context: PaperCheckContext | null; gone?: Message };
+
+const NOT_SHOWN: Look = { context: null };
 
 /** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
 const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
@@ -52,6 +58,10 @@ function PaperCheckBody() {
   const [looks, setLooks] = useState(0);
   /** Evidence whose cancellation the server refused for its state: a completed intake holds it, so it is not offered again. */
   const [keptProofId, setKeptProofId] = useState<string | null>(null);
+  /** The id of the evidence on screen when a person chose it; null when the server did. */
+  const chosen = useRef<string | null>(null);
+  /** How often another evidence was chosen: the forms then start anew, with nothing typed or refused before. */
+  const [choices, setChoices] = useState(0);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
   /** How often the page was left: a command that answers after that reads nothing, because nobody asked for that look. */
@@ -61,6 +71,7 @@ function PaperCheckBody() {
   const forget = useCallback(() => {
     newest.current += 1;
     left.current += 1;
+    chosen.current = null;
     setRead(NOTHING_READ);
     setEntries(NO_ENTRIES);
     setReading(false);
@@ -69,28 +80,40 @@ function PaperCheckBody() {
   // Next keeps this route hidden (Activity): a name, a phone or a note must not come back with Back.
   useLayoutEffect(() => forget, [forget]);
 
-  /** Answers the evidence it shows; null for every other answer. */
-  const look = useCallback(async (): Promise<PaperCheckContext | null> => {
+  /** Another evidence than the one on screen: nothing of that one stays, and nothing that was typed about it goes along. */
+  const choose = useCallback((proofId: string | null) => {
+    if (proofId === chosen.current) return;
+    chosen.current = proofId;
+    setRead(NOTHING_READ);
+    setEntries(NO_ENTRIES);
+    setChoices((count) => count + 1);
+  }, []);
+
+  /** One read: of the evidence with this id, or of the one that the server picks. */
+  const look = useCallback(async (proofId: string | null): Promise<Look> => {
     const mine = ++newest.current;
     setReading(true);
-    const answer = contextAnswer(await getPaperCheckContext(leadId));
-    if (mine !== newest.current) return null;
+    const result = await (proofId === null ? getPaperCheckContext(leadId) : getPaperCheckContext(leadId, undefined, proofId));
+    if (mine !== newest.current) return NOT_SHOWN;
     setReading(false);
+    const answer = contextAnswer(result);
     switch (answer.kind) {
       case "open":
+        choose(proofId);
         setRead({ context: answer.context, problem: null, nothing: false });
         setEntries((prev) => entriesAfterRead(prev, answer.context));
-        return answer.context;
+        return { context: answer.context };
       case "nothing":
         // What was typed goes with the evidence it was about: the next one may be another landlord's.
         forget();
         setRead({ ...NOTHING_READ, nothing: true });
-        return null;
+        return NOT_SHOWN;
       case "leave":
+        if (proofId !== null) return { context: null, gone: evidenceGoneMessage(result) };
         leave();
-        return null;
+        return NOT_SHOWN;
       case "session":
-        return null;
+        return NOT_SHOWN;
       case "failed":
         if (NO_RIGHT.has(answer.message.key)) {
           forget();
@@ -98,17 +121,34 @@ function PaperCheckBody() {
         } else {
           setRead((prev) => ({ context: prev.context, problem: answer.message, nothing: false }));
         }
-        return null;
+        return NOT_SHOWN;
     }
-  }, [leadId, leave, forget]);
+  }, [leadId, leave, forget, choose]);
+
+  /**
+   * Reads evidence, and answers what it shows. Chosen evidence that is over answers 404, as a lead that is gone does: the
+   * block tells the two apart, and what the lead has now is read in its place.
+   */
+  const lookAt = async (proofId: string | null): Promise<PaperCheckContext | null> => {
+    const { context, gone } = await look(proofId);
+    if (gone === undefined) return context;
+    const mine = newest.current;
+    await reload();
+    // The page was left, or somebody pressed again.
+    if (mine !== newest.current) return null;
+    choose(null);
+    const present = await look(null);
+    notify(gone);
+    return present.context;
+  };
 
   useEffect(() => {
     if (looks > 0) evidenceRef.current?.focus();
   }, [looks]);
 
-  const press = async () => {
+  const press = async (proofId: string | null) => {
     notify(null);
-    if ((await look()) !== null) setLooks((count) => count + 1);
+    if ((await lookAt(proofId)) !== null) setLooks((count) => count + 1);
   };
 
   const { context, problem, nothing } = read;
@@ -121,8 +161,9 @@ function PaperCheckBody() {
       send: command,
       reload,
       reread: async () => {
-        if (visit === left.current) again.context = await look();
+        if (visit === left.current) again.context = await lookAt(chosen.current);
       },
+      evidenceGone: chosen.current === null ? undefined : () => choose(null),
     });
     if (step.kind === "done") {
       forget();
@@ -150,7 +191,7 @@ function PaperCheckBody() {
   return (
     <StepCard title={t("paperCheck.title")}>
       <p className="text-sm text-slate-600">{t("paperCheck.intro")}</p>
-      <Button variant="secondary" pending={reading} disabled={busy} onClick={() => void press()}>
+      <Button variant="secondary" pending={reading} disabled={busy} onClick={() => void press(chosen.current)}>
         {t(context === null ? "paperCheck.read" : "paperCheck.readAgain")}
       </Button>
       {/* Always there, so that a screen reader hears what changes in it. */}
@@ -164,31 +205,34 @@ function PaperCheckBody() {
             <PaperCheckNotice hints={checkHints(context, block, keptProofId)} />
             <PaperCheckEvidenceSection context={context} />
           </div>
-          {canAccept(context) && (
-            <>
-              <PaperCheckScriptSection
-                leadId={leadId}
+          <PaperCheckOtherEvidence others={context.otherEvidence ?? []} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
+          <Fragment key={choices}>
+            {canAccept(context) && (
+              <>
+                <PaperCheckScriptSection
+                  leadId={leadId}
+                  context={context}
+                  asksAdvertising={asksAboutAdvertising(entries.acceptance, context, Boolean(block.result ?? block.earlierResult))}
+                />
+                <PaperAcceptanceForm
+                  context={context}
+                  values={entries.acceptance}
+                  onChange={(change) => setEntries((prev) => ({ ...prev, acceptance: { ...prev.acceptance, ...change } }))}
+                  send={send}
+                />
+              </>
+            )}
+            {context.accepted === true ? (
+              canCancel(context, block, keptProofId) && <PaperCancellationForm context={context} send={send} />
+            ) : (
+              <PaperRefusalForm
                 context={context}
-                asksAdvertising={asksAboutAdvertising(entries.acceptance, context, Boolean(block.result ?? block.earlierResult))}
-              />
-              <PaperAcceptanceForm
-                context={context}
-                values={entries.acceptance}
-                onChange={(change) => setEntries((prev) => ({ ...prev, acceptance: { ...prev.acceptance, ...change } }))}
+                values={entries.refusal}
+                onChange={(change) => setEntries((prev) => ({ ...prev, refusal: { ...prev.refusal, ...change } }))}
                 send={send}
               />
-            </>
-          )}
-          {context.accepted === true ? (
-            canCancel(context, block, keptProofId) && <PaperCancellationForm context={context} send={send} />
-          ) : (
-            <PaperRefusalForm
-              context={context}
-              values={entries.refusal}
-              onChange={(change) => setEntries((prev) => ({ ...prev, refusal: { ...prev.refusal, ...change } }))}
-              send={send}
-            />
-          )}
+            )}
+          </Fragment>
         </div>
       )}
     </StepCard>

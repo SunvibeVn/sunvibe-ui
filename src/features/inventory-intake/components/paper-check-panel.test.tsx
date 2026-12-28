@@ -850,6 +850,130 @@ describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
   });
 });
 
+describe("PaperCheckPanel: other evidence of the lead (gaps of P7)", () => {
+  const OTHERS: PaperCheckContext = {
+    ...CONTEXT,
+    otherEvidence: [
+      { proofId: "PR0", accepted: true, onCurrentIntake: false },
+      { proofId: "PR2", accepted: false, onCurrentIntake: true },
+    ],
+  };
+  const DEAD: PaperCheckContext = {
+    ...CONTEXT,
+    proofId: "PR0",
+    version: 9,
+    landlordVersion: 5,
+    accepted: true,
+    onCurrentIntake: false,
+    typedName: "Lê Văn Cường",
+    otherEvidence: [{ proofId: "PR1", accepted: false, onCurrentIntake: true }],
+  };
+  const items = () => within(screen.getByRole("list", { name: "Other evidence of this lead" })).getAllByRole("listitem");
+  const words = () => items().map((item) => item.querySelector("span")?.textContent);
+  const reads = () => vi.mocked(getPaperCheckContext).mock.calls;
+  /** Reads the evidence at this place of the list, with this answer. */
+  async function readOther(index: number, answer: ApiResult<PaperCheckContext>): Promise<void> {
+    vi.mocked(getPaperCheckContext).mockResolvedValueOnce(answer);
+    await act(async () => void fireEvent.click(within(items()[index]).getByRole("button", { name: "Read this evidence" })));
+  }
+
+  it("paperCheckPanel_otherEvidence_readsItByAPress", async () => {
+    const { unmount } = await open(OTHERS);
+    expect(words()).toEqual(["Accepted, of an earlier intake", "Waiting for a check, of this intake"]);
+    // Two equal buttons: each is told apart by the words beside it.
+    expect(within(items()[0]).getByRole("button").getAttribute("aria-describedby")).toBe(items()[0].querySelector("span")?.id);
+    // Each look is logged, so nothing is read by itself.
+    expect(reads()).toEqual([["L1"]]);
+    fillCall();
+    await readOther(1, answered({ ...CONTEXT, proofId: "PR2", typedName: "Lê Văn Cường" }));
+    expect(reads()).toEqual([["L1"], ["L1", undefined, "PR2"]]);
+    expect(screen.getByText("Lê Văn Cường")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("The evidence"));
+    // A note about the first one does not stand beside the second: it can be another landlord's.
+    fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+    expect(kept()).toEqual(["", "", ""]);
+    unmount();
+    await open();
+    expect(screen.queryByText("Other evidence of this lead")).toBeNull();
+  });
+
+  it("paperCheckPanel_deadAcceptance_isCancelledByItsOwnId", async () => {
+    vi.mocked(cancelPaperAcceptance).mockResolvedValueOnce(refused(409, "CONCURRENT_MODIFICATION")).mockResolvedValue(answered(block));
+    const { calls } = await open(OTHERS);
+    await readOther(0, answered(DEAD));
+    expect(screen.queryByRole("form", { name: "Accept" })).toBeNull();
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    // A conflict reads the one on screen again, not the one that waits.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...DEAD, version: 10 }));
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(reads()).toEqual([["L1"], ["L1", undefined, "PR0"], ["L1", undefined, "PR0"]]));
+    expect(field("Cancel the acceptance", "Why it was wrong").value).toBe("Tied to the brother");
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.cancelled" }, "success"));
+    expect(vi.mocked(cancelPaperAcceptance).mock.calls[1]).toEqual(["L1", { proofId: "PR0", expectedVersion: 10, landlordVersion: 5, basis: "Tied to the brother" }]);
+    // The next press is about what the lead has now.
+    await press(READ);
+    expect(reads().at(-1)).toEqual(["L1"]);
+  });
+
+  it("paperCheckPanel_cancellationNote_staysWithItsEvidence", async () => {
+    await open({ ...DEAD, proofId: "PR3", otherEvidence: [{ proofId: "PR0", accepted: true, onCurrentIntake: false }] });
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    await readOther(0, answered(DEAD));
+    expect(field("Cancel the acceptance", "Why it was wrong").value).toBe("");
+  });
+
+  it("paperCheckPanel_otherEvidenceGone_staysAndSaysSo", async () => {
+    const gone = refused(404, "OWNER_LEAD_NOT_FOUND");
+    const stale = { key: "errors.stale", correlationId: "c-1" };
+
+    // At its read.
+    const first = await open(OTHERS);
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered(CONTEXT));
+    await readOther(1, gone);
+    await waitFor(() => expect(first.calls.notify).toHaveBeenLastCalledWith(stale));
+    expect([first.calls.reload.mock.calls.length, first.calls.leave.mock.calls.length, reads().at(-1)]).toEqual([1, 0, ["L1"]]);
+    expect([screen.queryByText("Other evidence of this lead"), field("Accept", "What you heard").value]).toEqual([null, "Said the flat is hers"]);
+    first.unmount();
+
+    // At a command about it.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(gone);
+    const second = await open(OTHERS);
+    await readOther(0, answered(DEAD));
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(second.calls.notify).toHaveBeenLastCalledWith(stale));
+    expect([second.calls.reload.mock.calls.length, second.calls.leave.mock.calls.length, reads().at(-1)]).toEqual([1, 0, ["L1"]]);
+    second.unmount();
+
+    // The lead is gone too: the read of the block leaves the page, and nothing else is read.
+    const third = await open(OTHERS);
+    third.calls.reload.mockImplementation(async () => hidePage());
+    const before = reads().length;
+    await readOther(1, gone);
+    expect([reads().length, document.body.textContent?.includes("Bình")]).toEqual([before + 1, false]);
+    third.unmount();
+
+    // Nothing comes in its place: what is over does not stay on screen, where a command could still name it.
+    const none = await open(OTHERS);
+    await readOther(0, answered(DEAD));
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    vi.mocked(getPaperCheckContext).mockResolvedValue({ ok: false, kind: "network" });
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(none.calls.notify).toHaveBeenLastCalledWith(stale));
+    expect([document.body.textContent?.includes("Cường"), screen.queryByRole("form"), button(READ)?.disabled]).toEqual([false, null, false]);
+    none.unmount();
+
+    // Evidence that nobody chose: a 404 is the lead's, as before.
+    const fourth = await open(OTHERS);
+    vi.mocked(getPaperCheckContext).mockResolvedValue(gone);
+    await press("Read the evidence again");
+    await waitFor(() => expect(fourth.calls.leave).toHaveBeenCalledTimes(1));
+    expect(fourth.calls.reload).not.toHaveBeenCalled();
+  });
+});
+
 describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () => {
   it("paperCheckPanel_leftOrHidden_forgetsEverything", async () => {
     await open();
