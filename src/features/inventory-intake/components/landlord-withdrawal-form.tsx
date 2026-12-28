@@ -8,6 +8,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
+import { keepFormValues } from "@/lib/utils/keep-form-values";
 
 import {
   chosenTarget,
@@ -74,7 +75,8 @@ export function LandlordWithdrawalForm({ offer, values, onChange, send }: Landlo
   });
 
   return (
-    <form ref={formRef} action={dispatch} noValidate className="space-y-3">
+    // The lead page has no lock that draws the form again after its action, so the two lists would look empty (React's reset).
+    <form ref={formRef} action={dispatch} onReset={keepFormValues} noValidate className="space-y-3">
       <fieldset disabled={pending} className="min-w-0 max-w-xl space-y-3">
         {/* What was chosen stays in sight when a newer read no longer offers it. */}
         {offer.property && (offer.everything !== null || values.everything !== undefined) && (
