@@ -36,6 +36,8 @@ const PANEL: SurveyPanelController = {
   busy: false,
   setBusy: () => undefined,
   leaveToList: () => undefined,
+  olderChanges: { changes: [], hasOlder: false, older: "idle" },
+  loadOlderChanges: () => undefined,
 };
 const CALLS = {
   getLeadSurvey: async () => ({ ok: false, kind: "network" }) as const,

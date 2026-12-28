@@ -13,7 +13,7 @@ import { createPublicClient, toPublicResult, type PublicApiResult } from "@/lib/
 
 import { dedupeInflight } from "../lib/inflight";
 import type { ListApiQuery, Scope } from "../lib/list-url-state";
-import type { AssignLeadsResult, LeadHistoryPage, LeadNoteResult, LeadPage } from "../types";
+import type { AssignLeadsResult, LeadHistoryPage, LeadIntentChangePage, LeadNoteResult, LeadPage } from "../types";
 
 type Schemas = components["schemas"];
 
@@ -207,6 +207,20 @@ export function changeIntent(
 ): Promise<ApiResult<LeadSummary>> {
   return deps.callApi((client) =>
     client.POST("/api/v1/staff/owner-leads/{leadId}/intent-changes", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/**
+ * GET /api/v1/staff/owner-leads/{leadId}/intent-changes: at most 20 requirement changes, newest first, behind the change
+ * to the cycle `beforeCycle`. The newest ones come with the lead.
+ */
+export function readIntentChangePage(
+  leadId: string,
+  beforeCycle: number,
+  deps: OwnerLeadsDeps = DEFAULT_DEPS,
+): Promise<ApiResult<LeadIntentChangePage>> {
+  return deps.callApi((client) =>
+    client.GET("/api/v1/staff/owner-leads/{leadId}/intent-changes", { params: { path: { leadId }, query: { beforeCycle } } }),
   );
 }
 

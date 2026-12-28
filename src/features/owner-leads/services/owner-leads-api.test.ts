@@ -22,6 +22,7 @@ import {
   listWards,
   type OwnerLeadsDeps,
   readHistoryPage,
+  readIntentChangePage,
 } from "./owner-leads-api";
 
 type Sent = { method: string; url: URL; body: unknown; headers: Headers };
@@ -301,6 +302,17 @@ describe("changeIntent (survey-schedule US-5, spec 7.1)", () => {
       deps,
     );
     expect(sent[0].body).toHaveProperty("askingPrice", null);
+  });
+});
+
+describe("readIntentChangePage (the older requirement changes)", () => {
+  it("readIntentChangePage_beforeACycle_asksForThePageBehindIt", async () => {
+    const page = { items: [{ newIntentCycle: 25 }], hasMore: true };
+    const { sent, deps } = fakeServer(() => json(page));
+    expect(await readIntentChangePage("L1", 26, deps)).toMatchObject({ ok: true, data: page });
+    expect(sent.map(({ method, url }) => `${method} ${url.pathname}${url.search}`)).toEqual([
+      "GET /api/v1/staff/owner-leads/L1/intent-changes?beforeCycle=26",
+    ]);
   });
 });
 

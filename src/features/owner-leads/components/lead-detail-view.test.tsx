@@ -36,7 +36,7 @@ type Answer = { status: number; body?: unknown } | "never";
  * `older` the History has an older page, which answers that status. `leadGate` holds the answer of the lead until it resolves.
  * `block` adds to the survey block, and `override` is one test's own answers.
  */
-const server = { block: {} as Record<string, unknown>, override: null as ((method: string, path: string) => Promise<Response> | null) | null, mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
+const server = { block: {} as Record<string, unknown>, override: null as ((method: string, path: string, query?: URLSearchParams) => Promise<Response> | null) | null, mark: { status: 200 } as Answer, survey: 200, lead: 200, allowed: true, older: null as number | null, leadGate: null as Promise<void> | null };
 
 /** Ends a mark that got no answer: while an action is on its way, React ends none of the actions of the tests after it. */
 let releaseMark: (() => void) | null = null;
@@ -48,7 +48,7 @@ async function answer(request: Request): Promise<Response> {
   if (pathname.endsWith("/auth/session/refresh")) {
     return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALE"] } });
   }
-  const own = server.override?.(request.method, pathname) ?? null;
+  const own = server.override?.(request.method, pathname, searchParams) ?? null;
   if (own !== null) return own;
   if (pathname.endsWith("/requalification")) {
     if (server.mark !== "never") return json(server.mark.status, server.mark.body);
@@ -996,5 +996,331 @@ describe("LeadDetailView, the call-back in the Lead block (acquisition-owner-lea
     await screen.findByText(en.OwnerLeads.history.saved);
     expect(block().getByText("Call back").nextElementSibling?.textContent).toBe("01/01/2099 10:00");
     expect(block().queryByText("Overdue")).toBeNull();
+  });
+});
+
+describe("LeadDetailView, the older requirement changes (acquisition-owner-lead-queue IC-10 to IC-13)", { timeout: 40_000 }, () => {
+  const labels = en.OwnerLeads.survey.requirementChanges;
+  const ACTIVITY = { userId: USER, leadId: LEAD, form: "activity" } as const;
+  const EDITS = { userId: USER, leadId: LEAD, form: "checklist:C1:dimensions" } as const;
+  const OTHER_LEAD = { userId: USER, leadId: "01JE2EHEAD0000000000000015", form: "activity" } as const;
+  const json = (status: number, body: unknown = { code: "X" }) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+  /** The changes of the lead: `total` of them, the first to cycle 2. Its answer holds the 20 newest, oldest first. */
+  let total = 45;
+  let withTotal = true;
+  const changeTo = (cycle: number) => ({
+    fromIntent: "LONG_TERM_RENT",
+    toIntent: "SHORT_TERM_RENT",
+    newIntentCycle: cycle,
+    reason: "Asked by the owner",
+    basis: { confirmedOn: "2026-10-20", text: "Call with the owner" },
+    actorName: "Anh Sale",
+    occurredAt: "2026-10-21T02:00:00Z",
+  });
+  const span = (from: number, to: number) => Array.from({ length: Math.max(0, from - to + 1) }, (_, index) => from - index);
+  const leadNow = () => ({
+    id: LEAD,
+    version: total,
+    requestCode: "SV-E2EA-AA2N",
+    status: "CONTACTED",
+    assignedUserId: USER,
+    intent: "LONG_TERM_RENT",
+    createdAt: "2026-10-01T02:00:00Z",
+    duplicateCandidates: [],
+    intentChanges: span(total + 1, Math.max(2, total - 18)).reverse().map(changeTo),
+    ...(withTotal && { intentChangesTotal: total }),
+  });
+  /** The cycles the page asked for older changes with. */
+  let asked: number[] = [];
+  /** How the next reads of older changes are answered; a held one waits in `held`. */
+  let older: "ok" | "held" | number = "ok";
+  let held: ((response: Response) => void)[] = [];
+  const olderPage = (beforeCycle: number) => {
+    const lowest = Math.max(2, beforeCycle - 20);
+    return json(200, { items: span(beforeCycle - 1, lowest).map(changeTo), hasMore: lowest > 2 });
+  };
+
+  beforeEach(() => {
+    total = 45;
+    withTotal = true;
+    asked = [];
+    older = "ok";
+    held = [];
+    // The note row stands open with it.
+    tabDrafts.set(ACTIVITY, "typed");
+    server.override = (method, path, query) => {
+      if (path.endsWith(`/owner-leads/${LEAD}`)) return Promise.resolve(json(200, leadNow()));
+      if (path.endsWith("/intent-changes") && method === "GET") {
+        const beforeCycle = Number(query?.get("beforeCycle"));
+        asked.push(beforeCycle);
+        if (older === "held") return new Promise((resolve) => held.push(resolve));
+        return Promise.resolve(older === "ok" ? olderPage(beforeCycle) : json(older, { code: "X", correlationId: "c-older" }));
+      }
+      if (path.endsWith("/intent-changes")) {
+        total += 1;
+        // The lead without its changes, as the command answers it.
+        return Promise.resolve(json(200, { ...leadNow(), intentChanges: undefined, intentChangesTotal: undefined }));
+      }
+      // Every note is refused, after which the page reads all it shows again.
+      if (path.endsWith("/activities") && method === "POST") return Promise.resolve(json(409, { code: "CONCURRENT_MODIFICATION" }));
+      return null;
+    };
+  });
+  afterEach(async () => {
+    for (const release of held) release(json(503));
+    await settle();
+  });
+
+  /** The page in the `Activity` with which Next hides a route that was left and shows it again on Back. */
+  async function open() {
+    const at = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <RequireSession texts={englishSessionTexts}>
+          <Activity mode={mode}>
+            <LeadDetailView leadId={LEAD} />
+          </Activity>
+        </RequireSession>
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(at("visible"));
+    await screen.findByRole("region", { name: "Survey" });
+    await screen.findByRole("button", { name: en.OwnerLeads.survey.requalify });
+    return (mode: "visible" | "hidden") => act(async () => rerender(at(mode)));
+  }
+  /** The cycles of the changes on the page, from the top. */
+  const shown = () => [...(document.body.textContent ?? "").matchAll(/Requirement cycle (\d+)/g)].map((match) => Number(match[1]));
+  const count = () => screen.queryByText(/^(Showing the newest \d+ of|All) \d+ changes( are shown)?\.$/);
+  const button = () => screen.queryByRole<HTMLButtonElement>("button", { name: labels.older });
+  const showOlder = async () => {
+    await act(async () => void fireEvent.click(button()!));
+    await settle();
+  };
+  const answerOlder = async (index: number, response: Response) => {
+    await act(async () => held[index](response));
+    await settle();
+  };
+  /** Somebody else changed the requirement; the page reads everything again after its refused note. */
+  const changedBySomebodyElse = async () => {
+    total += 1;
+    await press(document.body, en.OwnerLeads.history.save);
+    await waitFor(() => expect(shown()[0]).toBe(total + 1));
+    await settle();
+  };
+
+  describe("paging (IC-10)", () => {
+    it("olderChanges_twoClicks_showAllBelowTheNewest_andTheButtonHandsItsFocusToTheCount", async () => {
+      await open();
+      expect([shown(), count()?.textContent, asked]).toEqual([span(46, 27), "Showing the newest 20 of 45 changes.", []]);
+      expect(count()?.getAttribute("role")).toBe("status");
+
+      const focused = vi.spyOn(HTMLElement.prototype, "focus");
+      button()!.focus();
+      await showOlder();
+      expect([shown(), count()?.textContent]).toEqual([span(46, 7), "Showing the newest 40 of 45 changes."]);
+      expect(document.activeElement).toBe(button());
+
+      await showOlder();
+      expect([shown(), count()?.textContent, button()]).toEqual([span(46, 2), "All 45 changes are shown.", null]);
+      expect(document.activeElement).toBe(count());
+      // The rows asked for stand above the line: the page does not scroll past them.
+      expect(focused.mock.lastCall).toEqual([{ preventScroll: true }]);
+      expect(asked).toEqual([27, 7]);
+    });
+
+    it("olderChanges_pressedTwice_asksOnce_andSaysThatItLoads", async () => {
+      older = "held";
+      await open();
+      const pressed = button()!;
+      pressed.focus();
+      await act(async () => {
+        fireEvent.click(pressed);
+        fireEvent.click(pressed);
+      });
+      fireEvent.click(pressed);
+      expect(asked).toEqual([27]);
+      expect([pressed.textContent, pressed.disabled, pressed.getAttribute("aria-disabled"), pressed.getAttribute("aria-busy")]).toEqual([
+        labels.olderLoading,
+        false,
+        "true",
+        "true",
+      ]);
+      await answerOlder(0, olderPage(27));
+      expect([shown().length, document.activeElement === pressed, pressed.textContent]).toEqual([40, true, labels.older]);
+    });
+
+    it.each([400, 429, 503])("olderChanges_failedWith%s_keepsTheRows_saysSo_andTheNextClickAsksAgain", async (status) => {
+      await open();
+      await showOlder();
+      older = status;
+      await showOlder();
+      const alert = screen.getByText(labels.olderFailed).closest('[role="alert"]');
+      expect(alert?.textContent).toContain("c-older");
+      expect([shown(), router.replace.mock.calls.length]).toEqual([span(46, 7), 0]);
+
+      older = "ok";
+      await showOlder();
+      expect([shown(), asked, screen.queryByText(labels.olderFailed)]).toEqual([span(46, 2), [27, 7, 7], null]);
+    });
+  });
+
+  describe("nothing older (IC-11)", () => {
+    it.each([
+      ["asManyAsTheLeadGives", 20, true, 20],
+      ["noTotal", 45, false, 20],
+      ["noChanges", 0, true, 0],
+    ])("olderChanges_%s_noCountAndNoButton", async (_name, changes, given, rows) => {
+      total = changes;
+      withTotal = given;
+      await open();
+      await settle();
+      expect([shown().length, count(), button(), asked]).toEqual([rows, null, null, []]);
+      expect(screen.queryByRole("heading", { name: labels.title }) === null).toBe(rows === 0);
+    });
+  });
+
+  it("olderChanges_noCycleToAskFrom_saysHowManyAreShown_withoutAButton", async () => {
+    const answers = server.override;
+    server.override = (method, path, query) => {
+      if (!path.endsWith(`/owner-leads/${LEAD}`)) return answers?.(method, path, query) ?? null;
+      const lead = leadNow();
+      return Promise.resolve(json(200, { ...lead, intentChanges: lead.intentChanges.map((change) => ({ ...change, newIntentCycle: undefined })) }));
+    };
+    await open();
+    await settle();
+    expect([count()?.textContent, button()]).toEqual(["Showing the newest 20 of 45 changes.", null]);
+  });
+
+  describe("a new change (IC-12)", () => {
+    it("olderChanges_somebodyElseChangedTheRequirement_showsTheNewListOnly", async () => {
+      await open();
+      await showOlder();
+      await changedBySomebodyElse();
+      expect([shown(), count()?.textContent]).toEqual([span(47, 28), "Showing the newest 20 of 46 changes."]);
+      await showOlder();
+      expect([shown(), asked]).toEqual([span(47, 8), [27, 28]]);
+    });
+
+    it("olderChanges_ownChange_showsTheNewListOnly", async () => {
+      await open();
+      await showOlder();
+      const texts = en.OwnerLeads.requirement;
+      await press(document.body, texts.title);
+      const box = within(screen.getByRole("dialog", { name: texts.title }));
+      const fill = (label: string, value: string) => fireEvent.change(box.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+      fill(texts.newIntent, "SHORT_TERM_RENT");
+      fireEvent.click(box.getByRole("checkbox"));
+      fill(texts.reason, "Wants guests in the summer");
+      fill(texts.basisDate, "2026-10-20");
+      fill(texts.basisText, "Call with the owner");
+      await act(async () => void fireEvent.click(box.getByRole("button", { name: en.OwnerLeads.survey.form.save })));
+      await waitFor(() => expect(shown()[0]).toBe(47));
+      expect([shown(), count()?.textContent]).toEqual([span(47, 28), "Showing the newest 20 of 46 changes."]);
+    });
+
+    it("olderChanges_onTheirWayWhenANewListComes_areDropped", async () => {
+      older = "held";
+      await open();
+      await showOlder();
+      await changedBySomebodyElse();
+      await answerOlder(0, olderPage(27));
+      expect([shown(), count()?.textContent, button()?.textContent]).toEqual([
+        span(47, 28),
+        "Showing the newest 20 of 46 changes.",
+        labels.older,
+      ]);
+    });
+
+    it.each([403, 404])("olderChanges_a%sOnItsWayWhenANewListComes_counts", async (status) => {
+      older = "held";
+      await open();
+      await showOlder();
+      await changedBySomebodyElse();
+      await answerOlder(0, json(status));
+      expect([shown(), router.replace.mock.calls.length]).toEqual([[], status === 404 ? 1 : 0]);
+      expect(screen.queryByText(en.Session.forbiddenNotice) !== null).toBe(status === 403);
+    });
+  });
+
+  describe("a refusal (IC-13)", () => {
+    const kept = () => [DRAFT, ACTIVITY, EDITS, OTHER_LEAD].map((key) => tabDrafts.get(key) !== undefined);
+    const AFTER = { 403: [false, true, true, true], 404: [false, false, false, true] } as const;
+    beforeEach(() => {
+      tabDrafts.set(DRAFT, JSON.stringify({ fields: { reason: REASON }, version: REVISION }));
+      for (const key of [EDITS, OTHER_LEAD]) tabDrafts.set(key, "typed");
+    });
+
+    it("olderChanges_404_leavesForTheList_andDropsWhatWasTypedForThisLeadOnly", async () => {
+      older = 404;
+      await open();
+      expect(kept()).toEqual([true, true, true, true]);
+      await showOlder();
+      expect(router.replace).toHaveBeenCalledTimes(1);
+      expect([shown(), document.body.textContent?.includes("SV-E2EA-AA2N"), kept()]).toEqual([[], false, AFTER[404]]);
+    });
+
+    it("olderChanges_403_showsTheNotice_noLead_andDropsTheReasonOnly", async () => {
+      older = 403;
+      await open();
+      await showOlder();
+      expect(screen.getByText(en.Session.forbiddenNotice)).toBeTruthy();
+      expect([shown(), document.body.textContent?.includes("SV-E2EA-AA2N"), kept()]).toEqual([[], false, AFTER[403]]);
+      expect(router.replace).not.toHaveBeenCalled();
+    });
+
+    it("olderChanges_503_dropsNothing_andTheLeadStays", async () => {
+      older = 503;
+      await open();
+      await showOlder();
+      expect([shown().length, document.body.textContent?.includes("SV-E2EA-AA2N"), kept()]).toEqual([20, true, [true, true, true, true]]);
+    });
+
+    it.each([403, 404] as const)("olderChanges_a%sOnceThePageIsHidden_onlyDropsTheTypedText", async (status) => {
+      older = "held";
+      const show = await open();
+      await showOlder();
+      await show("hidden");
+      await answerOlder(0, json(status));
+      expect([kept(), router.replace.mock.calls.length, screen.queryByText(en.Session.forbiddenNotice)]).toEqual([AFTER[status], 0, null]);
+    });
+
+    it("olderChanges_rowsOnceThePageIsHidden_showNothingWhenItComesBack", async () => {
+      older = "held";
+      const show = await open();
+      await showOlder();
+      await show("hidden");
+      await answerOlder(0, olderPage(27));
+      await show("visible");
+      await waitFor(() => expect(shown()).toEqual(span(46, 27)));
+      expect([count()?.textContent, asked]).toEqual(["Showing the newest 20 of 45 changes.", [27]]);
+    });
+
+    it.each([
+      ["rows", () => olderPage(27)],
+      ["a403", () => json(403)],
+      ["a404", () => json(404)],
+    ] as const)("olderChanges_%sOfTheVisitBefore_changesNothing", async (_name, response) => {
+      older = "held";
+      const show = await open();
+      await showOlder();
+      await show("hidden");
+      await show("visible");
+      await waitFor(() => expect(shown()).toEqual(span(46, 27)));
+      await answerOlder(0, response());
+      expect([shown(), count()?.textContent, kept()]).toEqual([span(46, 27), "Showing the newest 20 of 45 changes.", [true, true, true, true]]);
+      expect([router.replace.mock.calls.length, screen.queryByText(en.Session.forbiddenNotice)]).toEqual([0, null]);
+    });
+
+    it("olderChanges_sessionOver_isLeftToTheSessionScreens", async () => {
+      older = 401;
+      await open();
+      await showOlder();
+      expect(asked).toContain(27);
+      expect(await screen.findByText(en.Session.unavailable.body)).toBeTruthy();
+      expect(screen.queryByText(labels.olderFailed)).toBeNull();
+      expect([router.replace.mock.calls.length, screen.queryByText(en.Session.forbiddenNotice)]).toEqual([0, null]);
+    });
   });
 });
