@@ -282,6 +282,44 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
     expect(button(READ)).toBeTruthy();
   });
 
+  it("paperCheckPanel_noStop_asksNoQuestionAboutAdvertising", async () => {
+    // Without the fields, and as the server sends them when nothing ever stopped.
+    const nothingStopped: Partial<PaperCheckContext> = {
+      earliestContactAfter: null,
+      latestStopOnAnyHome: null,
+      accountWithdrawnAt: null,
+      withdrawals: { newest: [], total: 0 },
+      landlordStoppedBefore: false,
+      returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes: [] },
+      otherEvidence: [],
+    };
+    for (const change of [{}, nothingStopped]) {
+      vi.mocked(acceptPaper).mockReset().mockResolvedValue(answered({ ...block, version: 5, paperOwner: { state: "CHECKED" } }));
+      const { unmount } = await open({ ...CONTEXT, ...change });
+      expect(missing()).toBe("Still needed: how you spoke, the time, who sent the lead, the name on the paper, what you heard.");
+      expect(within(screen.getByRole("list", { name: "Ask the landlord:" })).getAllByRole("listitem")).toHaveLength(6);
+      expect([screen.getAllByRole("radio").length, form("Accept").getAllByRole("combobox").length]).toEqual([2, 1]);
+      expect(document.body.textContent).not.toMatch(/advertis|stopped|counts there|\bwithdrew\b|other evidence/i);
+      fillCall();
+      expect(missing()).toBeUndefined();
+      await press(ACCEPT);
+      await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+      expect(Object.keys(vi.mocked(acceptPaper).mock.calls[0][1])).toEqual([
+        "proofId",
+        "expectedVersion",
+        "landlordVersion",
+        "questionVersion",
+        "method",
+        "contactedAt",
+        "leadSentBy",
+        "numbersUsed",
+        "nameMatchesPaper",
+        "basis",
+      ]);
+      unmount();
+    }
+  });
+
   it("paperCheckPanel_staffSentTheLead_leadPhoneCannotBeTicked", async () => {
     await open();
     fireEvent.click(screen.getByRole("radio", { name: "By phone" }));

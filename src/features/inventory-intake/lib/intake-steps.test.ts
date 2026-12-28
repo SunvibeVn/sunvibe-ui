@@ -322,6 +322,42 @@ describe("the account path beside the paper path", () => {
   });
 });
 
+describe("a block without the server's word on evidence", () => {
+  const paper = (state: PaperOwnerState): [IntakeBlock, IntakeBlock] => [
+    onPaper(state),
+    onPaper(state, { status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] } }),
+  ];
+  const account: IntakeBlock = { gate: open, status: "DRAFT", version: 1, ownerState: "NONE", ownerCheck: "NONE", selection: { spaceIds: ["S1"] } };
+
+  it("steps_blockWithoutTheServersWord_areAsToday", () => {
+    const today: Record<PaperOwnerState, [boolean, string[]]> = {
+      NONE: [true, ["result", "landlord"]],
+      REFUSED: [true, ["result", "landlord"]],
+      CHECK_REQUIRED: [true, ["result", "landlord"]],
+      CHECKED: [false, ["result", "landlord", "restoration"]],
+      WITHDRAWN: [true, ["result", "landlord"]],
+      STOPPED: [true, ["result", "landlord"]],
+      RECHECK_REQUIRED: [false, ["result", "landlord"]],
+      PROPERTY_PAUSED: [true, ["result", "landlord"]],
+      CASE_ANSWERED: [true, ["result", "landlord"]],
+    };
+    for (const [state, [takes, afterwards]] of Object.entries(today) as [PaperOwnerState, [boolean, string[]]][]) {
+      const [running, completed] = paper(state);
+      expect([state, takesEvidence(running), takesEvidence(completed)]).toEqual([state, takes, takes]);
+      expect([state, names(running), names(completed)]).toEqual([state, ["selection", "landlord"], afterwards]);
+    }
+    const rows: [IntakeBlock, string[]][] = [
+      [{ ...account, status: null }, ["selection"]],
+      [account, ["selection", "owner"]],
+      [{ ...account, status: "AWAITING_OWNER", ownerState: "WAITING" }, ["selection", "owner"]],
+      [{ ...account, status: "OWNER_CONFIRMED", ownerState: "CONFIRMED", ownerCheck: "REQUIRED" }, ["selection", "owner", "ownerCheck"]],
+      [{ ...account, status: "OWNER_CONFIRMED", ownerState: "CONFIRMED", ownerCheck: "DONE" }, ["selection", "owner", "ownerCheck", "target"]],
+      [{ ...account, status: "CASE_OPEN", ownerState: "CONFIRMED", ownerCheck: "DONE" }, ["selection", "owner", "ownerCheck", "case"]],
+    ];
+    for (const [block, steps] of rows) expect([block.status, takesEvidence(block), names(block)]).toEqual([block.status, false, steps]);
+  });
+});
+
 describe("targetModes", () => {
   it("offers both ways to an intake with nothing that binds it", () => {
     expect(targetModes({ gate: open })).toEqual(["CREATE", "LINK"]);
