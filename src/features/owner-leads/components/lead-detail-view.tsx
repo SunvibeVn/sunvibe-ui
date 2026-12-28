@@ -28,6 +28,7 @@ import {
   mergeSummary,
   surveyActivity,
 } from "../lib/detail-merge";
+import { newestIntentChanges } from "../lib/intent-changes-model";
 import { type LeadUiError, toLeadUiError, withCorrelation } from "../lib/lead-ui-error";
 import { viewerOf } from "../lib/viewer";
 import { getLead, getLeadSurvey } from "../services/owner-leads-api";
@@ -41,6 +42,7 @@ import { LeadDuplicates } from "./lead-duplicates";
 import { LeadHistory } from "./lead-history";
 import { LeadSurveyProvider } from "./lead-survey-provider";
 import { useLeadHistory } from "./use-lead-history";
+import { useOlderIntentChanges } from "./use-older-intent-changes";
 
 /** A detail answer, for one user and one lead. */
 /** `readAt`: when the last answer that brought the lead came; the Lead block judges "Overdue" with it (PD-5). */
@@ -102,11 +104,24 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   const {
     history,
     open: openHistory,
-    forget: forgetHistory,
+    forget: forgetEntries,
     refresh: refreshHistory,
     loadOlder: loadOlderHistory,
     add: addToHistory,
   } = useLeadHistory(userId, leadId);
+  const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
+  const newestChanges = current === null ? null : newestIntentChanges(current.lead);
+  const {
+    held: olderChanges,
+    open: openOlderChanges,
+    forget: forgetOlderChanges,
+    loadOlder: loadOlderChanges,
+  } = useOlderIntentChanges(userId, leadId, newestChanges);
+  /** Drops every page read for the lead: its History and its older requirement changes. */
+  const forgetHistory = useCallback(() => {
+    forgetEntries();
+    forgetOlderChanges();
+  }, [forgetEntries, forgetOlderChanges]);
 
   /**
    * Drops what was typed and can no longer be sent (SV-158). A 404: everything typed for this lead, the checklist edits
@@ -240,8 +255,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   }, [userId, leadId, loadSurvey]);
 
   /**
-   * Ends a read of the History: a 404 leaves for the list and a 403 shows the forbidden notice, like the detail; any
-   * other failure shows in the History section with a retry, the rest of the page stays.
+   * Ends a read of the History or of the older requirement changes: a 404 leaves for the list and a 403 shows the
+   * forbidden notice, like the detail; any other failure shows in the section it was for, the rest of the page stays.
    */
   const endHistoryRead = useCallback(
     (read: Promise<LeadUiError | null>): Promise<void> =>
@@ -272,10 +287,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     void load();
     void loadSurvey();
     void endHistoryRead(openHistory());
+    openOlderChanges();
     return () => {
       live.current = null;
     };
-  }, [userId, leadId, load, loadSurvey, endHistoryRead, openHistory]);
+  }, [userId, leadId, load, loadSurvey, endHistoryRead, openHistory, openOlderChanges]);
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a lead reassigned meanwhile never shows its contact or appointment again while the new read runs (BR-1).
@@ -360,7 +376,6 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       ? surveyLoaded.survey
       : { state: "loading" };
 
-  const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
   const retry = () => {
     if (history !== null && history.failed !== null) void endHistoryRead(refreshHistory());
     return load();
@@ -416,6 +431,12 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     viewer,
     survey,
     reloadSurvey,
+    olderChanges: {
+      changes: olderChanges?.changes ?? [],
+      hasOlder: olderChanges?.hasMore ?? (newestChanges !== null && newestChanges.total > (current.lead.intentChanges ?? NO_ITEMS).length),
+      older: olderChanges?.older ?? "idle",
+    },
+    loadOlderChanges: () => void endHistoryRead(loadOlderChanges()),
     applySurveyResult,
     applyChecklistStarted,
     reload,
