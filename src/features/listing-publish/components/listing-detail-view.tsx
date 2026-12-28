@@ -73,7 +73,10 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
   const [outsideChange, setOutsideChange] = useState(0);
   /** Moves when the check of a photo ended: the revision panel reads the problems again, disabling nothing (E06S13-D15). */
   const [photosChecked, setPhotosChecked] = useState(0);
-  /** Nobody knows the outcome of the last contact sent, also after the panel that sent it is gone (SV-523). */
+  /**
+   * The contacts shown may be behind the store, also after the panel that sent one is gone (SV-523): nobody knows the
+   * outcome of the last one sent, or it was refused for its data version, which an earlier one may have moved.
+   */
   const [contactUnsure, setContactUnsure] = useState(false);
   const revisionsId = useId();
   const reads = useAwaitedRead();
@@ -121,8 +124,8 @@ export function ListingDetailView({ listingId }: { listingId: string }) {
       return;
     }
     reread("record");
+    setContactUnsure(change === "concurrent");
     if (change === "recorded") {
-      setContactUnsure(false);
       setOutsideChange((count) => count + 1);
     }
   };

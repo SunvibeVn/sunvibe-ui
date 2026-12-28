@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, type Mock, vi } from "vite
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
+import { runPendingEffects } from "@/lib/pending-effects.test-support";
 
 import type {
   ListingArchive,
@@ -834,6 +835,124 @@ describe("ListingDetailView, an answer that does not say what became of the comm
       expect(await screen.findByText("Called twice.")).toBeTruthy();
     });
 
+    /** A contact is sent, the person goes Back and returns, and opens the form of the new panel. */
+    const sentThenBack = async () => {
+      const { show } = await renderPage(contact.before);
+      contact.fill();
+      const answer = deferred<unknown>();
+      contact.call.mockReturnValueOnce(answer.promise);
+      await sendOnce(contact);
+      show("hidden");
+      show("visible");
+      await screen.findByRole("heading", { level: 1 });
+      await settle();
+      return answer;
+    };
+    const formGone = async () => {
+      await waitFor(() => expect(contact.send()).toBeNull());
+      expect(screen.getByText("Called twice.")).toBeTruthy();
+      expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    };
+
+    it("unsure_formOpenedAfterReturn_goesWithTheLateContact: the form of the new panel goes when the first contact shows", async () => {
+      const answer = await sentThenBack();
+      contact.fill();
+      server = RECORDED;
+      version = 8;
+      await act(async () => answer.resolve({ ok: false, kind: "network" }));
+
+      await formGone();
+      expect(contact.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("unsure_storedAfterReturnAndRead_goesWithThe409: stored after the page was read, the refused second press brings it", async () => {
+      const answer = await sentThenBack();
+      contact.fill();
+      await act(async () => answer.resolve({ ok: false, kind: "network" }));
+      await waitFor(() => expect(isHeld(contact.send())).toBe(false));
+      contact.call.mockImplementationOnce(async () => {
+        server = RECORDED;
+        version = 8;
+        return http(409, "CONCURRENT_MODIFICATION");
+      });
+      fireEvent.click(contact.send() as HTMLButtonElement);
+
+      await formGone();
+      expect(contact.call).toHaveBeenCalledTimes(2);
+    });
+
+    it("recorded_afterReturn_nextFormReadsFirst: a contact stored for a panel that is gone shows before another is typed", async () => {
+      const answer = await sentThenBack();
+      server = RECORDED;
+      version = 8;
+      await act(async () => answer.resolve({ ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 8, valid: false } }));
+      await settle();
+      press(region(m.freshness.heading), m.freshness.record);
+
+      await formGone();
+      expect(contact.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("recorded_beforeAFreshPage_goesWithThe409: a page that knows of no contact reads them after a 409, and holds the save until then", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      const reading = deferred<unknown>();
+      contact.call.mockImplementationOnce(async () => {
+        server = RECORDED;
+        version = 8;
+        mock(getListingFreshness).mockReturnValueOnce(reading.promise);
+        return http(409, "CONCURRENT_MODIFICATION");
+      });
+      await sendOnce(contact);
+      await settle();
+      expect(isHeld(contact.send())).toBe(true);
+      await act(async () => reading.resolve({ ok: true, status: 200, replayed: false, data: RECORDED.freshness }));
+
+      await formGone();
+      expect(contact.call).toHaveBeenCalledTimes(1);
+    });
+
+    it("recorded_formOpenedAgainAtOnce_stays: the person's own contact, known to be stored, closes no form", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      const reading = deferred<unknown>();
+      contact.call.mockImplementationOnce(async () => {
+        server = RECORDED;
+        version = 8;
+        mock(getListingFreshness).mockReturnValueOnce(reading.promise);
+        return { ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 8, valid: false } };
+      });
+      await sendOnce(contact);
+      await settle();
+      press(region(m.freshness.heading), m.freshness.record);
+      await act(async () => reading.resolve({ ok: true, status: 200, replayed: false, data: RECORDED.freshness }));
+      await settle();
+
+      expect(screen.getByText("Called twice.")).toBeTruthy();
+      expect(contact.send()).not.toBeNull();
+      expect(screen.queryByText(UNKNOWN)).toBeNull();
+    });
+
+    it("unsure_workingElsewhere_focusStays: a contact found late leaves the focus where the person types", async () => {
+      await renderPage(contact.before);
+      contact.fill();
+      contact.call.mockImplementationOnce(lost);
+      await sendOnce(contact);
+      await screen.findByText(UNKNOWN);
+      contact.leave?.press();
+      const elsewhere = screen.getByRole("button", { name: "Go elsewhere" });
+      elsewhere.focus();
+      server = RECORDED;
+      version = 8;
+      mock(copyListingRevision).mockResolvedValueOnce(http(409, "CONCURRENT_MODIFICATION"));
+      press(region(m.decision.heading), m.decision.copy);
+
+      expect(await screen.findByText("Called twice.")).toBeTruthy();
+      expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+      runPendingEffects();
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
     it("unsure_mayNoLongerRecord_panelSaysWhy: the form goes with the right to record", async () => {
       await renderPage(contact.before);
       contact.fill();
@@ -845,6 +964,7 @@ describe("ListingDetailView, an answer that does not say what became of the comm
 
       expect(await region(m.freshness.heading).findByText(UNKNOWN)).toBeTruthy();
       expect(contact.send()).toBeNull();
+      await waitFor(() => expect(document.activeElement?.textContent).toBe(UNKNOWN));
     });
   });
 
@@ -914,6 +1034,26 @@ describe("ListingDetailView, an answer that does not say what became of the comm
     expect(titleField().value).toBe("A room near the school");
     // It is the person's own save: nobody changed the revision, and nothing typed was replaced.
     expect(screen.queryByText(r.changedMeanwhile)).toBeNull();
+  });
+
+  it("unsure_saveStoredLate_saysThatTypedWasReplaced: a lost save that lands after the read replaces later typing, and the page says so", async () => {
+    await renderPage(DRAFTING);
+    fireEvent.change(titleField(), { target: { value: "First" } });
+    mock(saveListingRevisionContent).mockResolvedValueOnce({ ok: false, kind: "network" });
+    press(region(r.heading), r.saveDraft);
+    expect(await screen.findByText(UNKNOWN)).toBeTruthy();
+    await waitFor(() => expect(isHeld(button(region(r.heading), r.saveDraft))).toBe(false));
+    fireEvent.change(titleField(), { target: { value: "Second" } });
+
+    server = { ...DRAFTING, revision: { ...DRAFT, title: "First" } };
+    version = 8;
+    const contact = named("record a contact");
+    contact.fill();
+    contact.call.mockResolvedValueOnce({ ok: true, status: 201, replayed: false, data: { listingId: LISTING_ID, dataVersion: 9, valid: false } });
+    await sendOnce(contact);
+
+    await waitFor(() => expect(titleField().value).toBe("First"));
+    expect(screen.getByText(r.changedMeanwhile)).toBeTruthy();
   });
 
   it("unsure_draftChangedMeanwhile_saysSo: when the draft read again is another one, the page shows it and says that what was typed was replaced", async () => {

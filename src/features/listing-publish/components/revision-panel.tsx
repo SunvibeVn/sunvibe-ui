@@ -165,6 +165,8 @@ export function RevisionPanel({
         setValuesToken((token) => token + 1);
         setChangedMeanwhile(!own);
       }
+      // Only the read after the command may find it: what comes later replaces what was typed since, and says so.
+      sentRevision.current = null;
       setOutside((current) => ({ ...current, failed: false }));
       setRead({ revisionNo: number, attempt: forAttempt, result });
       return;

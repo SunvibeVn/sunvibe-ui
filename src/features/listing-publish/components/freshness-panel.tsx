@@ -35,7 +35,7 @@ type FreshnessPanelProps = {
   onListingChanged: (change: ListingChange) => void;
   /** After a record whose outcome nobody knows: the page reads the listing again, and answers whether it could (SV-523). */
   onUnknown: () => Promise<boolean>;
-  /** Nobody knows the outcome of a contact sent from this page: it may be stored at any later data version (SV-523). */
+  /** A contact sent from this page may be stored at a later data version than the one read (SV-523). */
   contactUnsure?: boolean;
 };
 
@@ -82,6 +82,8 @@ export function FreshnessPanel({
   const reads = useAwaitedRead();
   /** Nobody knows the outcome of the last record, and this panel has not been read since. */
   const unread = useRef(false);
+  /** The next read holds the contact this panel has just stored: a form opened meanwhile stays. */
+  const ownStored = useRef(false);
   /** The read under way is the one the record asked for, after the listing's. */
   const forRecord = useRef(false);
   /** The form was closed while that was so: no contact may be recorded until "Reload" has read. */
@@ -92,7 +94,8 @@ export function FreshnessPanel({
     // The one 404 of an unknown or out-of-scope listing: the page reads the listing again (E06S3-D12).
     if (gone) onListingChanged("gone");
     // A read made for the form, or for a new data version, that fails keeps what is shown and typed.
-    if (!result.ok && !gone && read?.ok === true && (unread.current || readFor !== version)) {
+    const failed = !result.ok && (result.kind === "http" || result.kind === "network") && !gone;
+    if (failed && read?.ok === true && (unread.current || readFor !== version)) {
       setRereadFailed(!unread.current);
       return;
     }
@@ -105,7 +108,10 @@ export function FreshnessPanel({
       unread.current = false;
       setLeftUnread(pageRead);
     }
-    if (before !== null && result.data.latest?.recordedAt !== before.recordedAt) {
+    // An open form goes with a contact nobody had seen when it was opened: it may be the one typed there again.
+    const seen = before ?? (recording && !ownStored.current && read?.ok === true ? { recordedAt: read.data.latest?.recordedAt } : null);
+    ownStored.current = false;
+    if (seen !== null && result.data.latest?.recordedAt !== seen.recordedAt) {
       unread.current = false;
       setBefore(null);
       setRecording(false);
@@ -114,10 +120,10 @@ export function FreshnessPanel({
     }
   });
 
-  // While a record may still land, the contacts are read again for each new data version of the listing: one stored late
-  // shows before another is saved.
-  const version = contactUnsure ? dataVersion : (readFor ?? dataVersion);
-  const behind = read?.ok === true && readFor !== version;
+  // While a form is open, or a contact may still land, the contacts are read again for each new data version of the
+  // listing: one stored late shows before another is saved. Only a contact that may still land holds "Save contact".
+  const version = recording || contactUnsure ? dataVersion : (readFor ?? dataVersion);
+  const behind = contactUnsure && read?.ok === true && readFor !== version;
   useEffect(() => {
     let dropped = false;
     const heard = reads.begin();
@@ -131,9 +137,13 @@ export function FreshnessPanel({
     };
   }, [listingId, attempt, version, reads]);
 
+  // The form goes with the right to record; after an outcome nobody knows the panel says why.
+  const unsureShown = unsure || (before !== null && recording && !viewerMayRecord);
+  // The sentence takes the focus of the form that went, never that of a person who works elsewhere on the page.
   useEffect(() => {
-    if (unsure || leftUnread !== null) unsureRef.current?.focus();
-  }, [unsure, leftUnread]);
+    const free = document.activeElement === null || document.activeElement === document.body;
+    if (free && (unsureShown || leftUnread !== null)) unsureRef.current?.focus();
+  }, [unsureShown, leftUnread]);
 
   const retry = () => {
     setRead(null);
@@ -141,6 +151,8 @@ export function FreshnessPanel({
   };
   // A record answered: the form closes and the panel reads again, keeping what it shows until the answer.
   const recorded = () => {
+    ownStored.current = true;
+    setUnsure(false);
     setBefore(null);
     setRecording(false);
     setAttempt((count) => count + 1);
@@ -164,9 +176,6 @@ export function FreshnessPanel({
 
   const model = read === null ? null : freshnessPanelModel(read);
   if (model?.kind === "hidden" || model?.kind === "not-found") return null;
-
-  // The form goes with the right to record; after an outcome nobody knows the panel says why.
-  const unsureShown = unsure || (before !== null && recording && !viewerMayRecord);
 
   const record =
     viewerMayRecord &&
