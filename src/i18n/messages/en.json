@@ -1977,6 +1977,7 @@
         "RECHECK_REQUIRED": "A manager has to finish that. There is nothing to record now.",
         "PROPERTY_PAUSED": "Record the evidence again. A finished result may also wait for a later check on another lead.",
         "CASE_ANSWERED": "Record the evidence again.",
+        "again": "Record the evidence again.",
         "gateClosed": "Nothing can be done here now, because the lead is not ready for inventory.",
         "caseAnsweredCompleted": "The managers have to answer the case first. Evidence recorded before that wins nothing.",
         "checkRequiredCompleted": "A manager reads the paper and calls the landlord. The result can be restored after that.",
@@ -2010,6 +2011,12 @@
         "TITLE_CERTIFICATE": "Ownership certificate",
         "SALE_CONTRACT": "Sale contract",
         "AUTHORIZATION": "Authorization"
+      },
+      "offer": {
+        "title": "Move to paper",
+        "choice": "You can ask the owner's account again, or record what the landlord's paper says.",
+        "open": "The landlord signs on paper instead",
+        "ends": "The request to the owner's account ends, and so does a confirmation. Target and availability are cleared, and a duplicate check that waits is closed. This intake can't go back to the account."
       },
       "form": {
         "again": "Record it again",

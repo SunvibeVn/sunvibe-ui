@@ -358,6 +358,75 @@ describe("a block without the server's word on evidence", () => {
   });
 });
 
+describe("the server's word on evidence (paper owner 7.3, P8-D17)", () => {
+  const completed = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}): IntakeBlock =>
+    onPaper(state, { status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] }, ...change });
+
+  it("takesEvidence_theServersWord_decides", () => {
+    for (const state of ["CHECKED", ...NOT_CHECKED] as const) {
+      for (const word of [true, false]) {
+        const said = { takesEvidence: word };
+        expect([state, word, takesEvidence(onPaper(state, said)), takesEvidence(completed(state, said))]).toEqual([state, word, word, word]);
+      }
+      // Beside the word: the gate, a selection, and a result that needs nothing new.
+      const nothing: [string, Partial<IntakeBlock>][] = [
+        ["gate closed", { gate: closed }],
+        ["no selection", { selection: null }],
+        ["an empty selection", { selection: { spaceIds: [] } }],
+        ["a usable result", { status: "COMPLETED", readiness: { state: "USABLE", reasons: [] } }],
+      ];
+      for (const [name, change] of nothing) expect([state, name, takesEvidence(onPaper(state, { takesEvidence: true, ...change }))]).toEqual([state, name, false]);
+    }
+  });
+
+  it("steps_checkedButTakesEvidence_offersNoCompletionAndNoRestoration", () => {
+    // The server refuses both until new evidence is checked (PL-44); the other steps stay.
+    const full = onPaper("CHECKED", { status: "OWNER_CONFIRMED", target: { mode: "CREATE" }, availability: [{ spaceId: "S1" }] });
+    expect(names({ ...full, takesEvidence: false })).toEqual(["selection", "landlord", "target", "availability", "preview"]);
+    expect(names({ ...full, takesEvidence: true })).toEqual(["selection", "landlord", "target", "availability"]);
+    expect(names(completed("CHECKED", { takesEvidence: false }))).toEqual(["result", "landlord", "restoration"]);
+    expect(names(completed("CHECKED", { takesEvidence: true }))).toEqual(["result", "landlord"]);
+  });
+
+  const account: IntakeBlock = { gate: open, status: "DRAFT", version: 1, ownerPath: "ACCOUNT", ownerState: "NONE", ownerCheck: "NONE", selection: { spaceIds: ["S1"] }, takesEvidence: true };
+  const confirmed = { ownerState: "CONFIRMED", ownerCheck: "DONE" } as const;
+
+  it("steps_openAccountRowThatTakesEvidence_offersPaper", () => {
+    const rows: [IntakeBlock, string[]][] = [
+      [account, ["selection", "owner", "paperOffer"]],
+      [{ ...account, status: "AWAITING_OWNER", ownerState: "WAITING" }, ["selection", "owner", "paperOffer"]],
+      [{ ...account, status: "OWNER_CONFIRMED", ownerState: "CONFIRMED", ownerCheck: "REQUIRED" }, ["selection", "owner", "ownerCheck", "paperOffer"]],
+      [{ ...account, status: "OWNER_CONFIRMED", ...confirmed }, ["selection", "owner", "ownerCheck", "paperOffer", "target"]],
+      [
+        { ...account, status: "OWNER_CONFIRMED", ...confirmed, target: { mode: "CREATE" }, availability: [{ spaceId: "S1" }] },
+        ["selection", "owner", "ownerCheck", "paperOffer", "target", "availability", "preview"],
+      ],
+      [{ ...account, status: "CASE_OPEN", ...confirmed }, ["selection", "owner", "ownerCheck", "paperOffer", "case"]],
+    ];
+    for (const [block, wanted] of rows) {
+      expect([block.status, names(block)]).toEqual([block.status, wanted]);
+      expect(intakeSteps(block, ASSIGNEE).find((step) => step.name === "paperOffer")?.mode).toBe("act");
+      const without = wanted.filter((name) => name !== "paperOffer");
+      expect([block.status, names({ ...block, takesEvidence: false })]).toEqual([block.status, without]);
+    }
+    expect([names({ ...account, status: null, selection: null }), names({ ...account, gate: closed })]).toEqual([["selection"], []]);
+  });
+
+  it("steps_accountRowWithAResult_offersNothing", () => {
+    const lost: IntakeBlock = { ...account, status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] } };
+    expect([names(lost), names({ ...lost, ownerState: "CONFIRMED", ownerCheck: "REQUIRED" }), names({ ...lost, ...confirmed })]).toEqual([
+      ["result", "owner"],
+      ["result", "ownerCheck"],
+      ["result", "restoration"],
+    ]);
+  });
+
+  it("steps_accountRowReadByAManager_offersNothing", () => {
+    expect(names(account, OTHER)).toEqual(["selection", "owner"]);
+    expect(names({ ...account, status: "OWNER_CONFIRMED", ...confirmed }, OTHER)).toEqual(["selection", "owner", "ownerCheck", "target"]);
+  });
+});
+
 describe("targetModes", () => {
   it("offers both ways to an intake with nothing that binds it", () => {
     expect(targetModes({ gate: open })).toEqual(["CREATE", "LINK"]);

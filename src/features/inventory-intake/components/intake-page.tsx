@@ -30,6 +30,7 @@ import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
 import { PaperCheckPanel } from "./paper-check-panel";
+import { PaperOfferSection } from "./paper-offer-section";
 import { PreviewStep } from "./preview-step";
 import { RestorationStep } from "./restoration-step";
 import { ResultPanel } from "./result-panel";
@@ -51,6 +52,8 @@ function Step({ step }: { step: IntakeStep }) {
       return <OwnerCheckStatus />;
     case "landlord":
       return <LandlordStep mode={step.mode} />;
+    case "paperOffer":
+      return <PaperOfferSection />;
     case "target":
       return <TargetStep mode={step.mode} />;
     case "availability":

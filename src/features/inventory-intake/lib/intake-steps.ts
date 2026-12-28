@@ -10,6 +10,8 @@ export type StepName =
   | "ownerCheck"
   /** The landlord's paper and its check, in place of the two owner steps (paper-owner spec 4.8). */
   | "landlord"
+  /** On an open row of an account: the landlord signs on paper instead (BR-31). */
+  | "paperOffer"
   | "target"
   | "availability"
   | "preview"
@@ -39,10 +41,15 @@ export function paperState(block: Pick<IntakeBlock, "paperOwner">): PaperOwnerSt
 /** States with an acceptance that stands: the server refuses new evidence beside it. */
 const HOLDS_EVIDENCE: ReadonlySet<PaperOwnerState> = new Set(["CHECKED", "RECHECK_REQUIRED"]);
 
-/** Whether the assignee may record what the paper says now; a usable result needs nothing new. */
+/**
+ * Whether the assignee may record what the paper says now; a usable result needs nothing new. The server says whether the
+ * path and the evidence allow it (paper-owner spec 7.3), and that comes before every state (P8-D17); the gate and the
+ * selection stand beside its word. A block without the word goes by its state, as before.
+ */
 export function takesEvidence(block: IntakeBlock): boolean {
-  if (!onPaper(block) || block.gate?.ready !== true || HOLDS_EVIDENCE.has(paperState(block))) return false;
-  return block.status !== "COMPLETED" || block.readiness?.state !== "USABLE";
+  if (block.gate?.ready !== true || (block.status === "COMPLETED" && block.readiness?.state === "USABLE")) return false;
+  if (typeof block.takesEvidence === "boolean") return block.takesEvidence && (block.selection?.spaceIds ?? []).length > 0;
+  return onPaper(block) && !HOLDS_EVIDENCE.has(paperState(block));
 }
 
 /** How far a result that lost its owner's confirmation is from coming back (spec 4.11). */
@@ -58,8 +65,8 @@ export function restorationView(block: IntakeBlock): RestorationView {
   if (!(block.readiness?.reasons ?? []).includes("OWNER_NOT_CONFIRMED")) return "none";
   if (onPaper(block)) {
     const state = paperState(block);
-    // The server restores nothing while a manager has to look at the landlord's record.
-    if (state === "CHECKED") return block.readiness?.reasons?.includes("OWNER_NOT_ELIGIBLE") ? "none" : "ready";
+    // The server restores nothing while a manager has to look at the landlord's record, or before new evidence is checked.
+    if (state === "CHECKED") return block.readiness?.reasons?.includes("OWNER_NOT_ELIGIBLE") || takesEvidence(block) ? "none" : "ready";
     return state === "CHECK_REQUIRED" ? "needs-check" : "needs-confirmation";
   }
   if (block.ownerState !== "CONFIRMED") return "needs-confirmation";
@@ -84,7 +91,9 @@ function laterSteps(block: IntakeBlock, viewer: { assignee: boolean }): IntakeSt
   const steps = [act("target")];
   if (block.target) {
     steps.push(act("availability"));
-    if (viewer.assignee && availabilityComplete(block)) steps.push(act("preview"));
+    // On paper, evidence that has to be recorded again carries no completion (PL-44).
+    const carried = !onPaper(block) || !takesEvidence(block);
+    if (viewer.assignee && carried && availabilityComplete(block)) steps.push(act("preview"));
   }
   return steps;
 }
@@ -127,9 +136,10 @@ function accountSteps(block: IntakeBlock, viewer: { assignee: boolean }): Intake
   const earlier = hasEarlierReadiness(block) ? [read("result")] : [];
   if (block.gate?.ready !== true) return earlier;
   if (!block.status) return [...earlier, act("selection")];
-  if (block.status === "DRAFT" || block.status === "AWAITING_OWNER") return [...earlier, act("selection"), act("owner")];
+  const offer = viewer.assignee && takesEvidence(block) ? [act("paperOffer")] : [];
+  if (block.status === "DRAFT" || block.status === "AWAITING_OWNER") return [...earlier, act("selection"), act("owner"), ...offer];
 
-  const steps = [...earlier, act("selection"), read("owner"), read("ownerCheck")];
+  const steps = [...earlier, act("selection"), read("owner"), read("ownerCheck"), ...offer];
   if (block.status === "CASE_OPEN") return [...steps, read("case")];
   if (block.ownerState !== "CONFIRMED" || block.ownerCheck !== "DONE") return steps;
   return [...steps, ...laterSteps(block, viewer)];
