@@ -8,7 +8,7 @@ import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { formatLocalInput } from "@/lib/format/vietnam-time";
+import { formatDateTime, formatLocalInput } from "@/lib/format/vietnam-time";
 
 import { REASON_MAX } from "../lib/intake-text";
 import type { SendPaperCheck } from "../lib/paper-check-flow";
@@ -21,6 +21,8 @@ import {
   leadPhoneCounts,
   leadPhoneServes,
   missingParts,
+  needsStillWanted,
+  stoppedCodes,
 } from "../lib/paper-check-form";
 import { wrongNameHint } from "../lib/paper-check-model";
 import { acceptPaper } from "../services/landlord-api";
@@ -34,6 +36,8 @@ const METHODS: readonly CheckMethod[] = ["CALL", "IN_PERSON"];
 const SENDERS: readonly LeadSender[] = ["LANDLORD", "OTHER_NOT_STAFF", "STAFF"];
 /** Fields of the answer that stand at a control here; anything else is said above the form. */
 const FIELDS = ["contactedAt", "numbersUsed", "nameMatchesPaper", "basis"];
+/** The choice "None of them", as an option; a code never reads like this. */
+const NONE_OF_THEM = "-";
 
 const choiceClass = "flex items-start gap-2 text-sm text-slate-800";
 const boxClass =
@@ -63,7 +67,7 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
 
   const [state, dispatch, pending] = useActionState(async (): Promise<FormState> => {
     if (missing.length > 0) return INITIAL;
-    const problems = acceptanceProblems(values, Date.now());
+    const problems = acceptanceProblems(values, Date.now(), context.earliestContactAfter);
     if (Object.keys(problems).length > 0) return { ...COMMAND_IDLE, problems };
     const outcome = await send(() => acceptPaper(leadId, acceptanceBody(values, context)), "paperCheck.accepted");
     return { ...outcome, problems: {} };
@@ -75,21 +79,39 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
     onChange({ numbers: values.numbers.includes(name) ? values.numbers.filter((item) => item !== name) : [...values.numbers, name] });
 
   const refused = (field: string) => state.fields.includes(field);
+  const codes = stoppedCodes(context);
+  const asksStillWanted = needsStillWanted(values, context);
+  const earliest = context.earliestContactAfter ? formatDateTime(context.earliestContactAfter) : null;
+  const refusedTime = () => {
+    if (state.message?.key !== "errors.check-incomplete") return t("paperCheck.accept.problems.invalid");
+    // The server found a time it could read, but not one that a check can have: its clock is behind this computer's, or
+    // something stopped after that time. The evidence was read again since, so its earliest time is the present one.
+    return earliest === null ? t("paperCheck.accept.problems.future") : t("paperCheck.accept.problems.notAfterOrFuture", { time: earliest });
+  };
   const timeError =
     state.problems.contactedAt !== undefined
-      ? t(`paperCheck.accept.problems.${state.problems.contactedAt}`)
+      ? t(`paperCheck.accept.problems.${state.problems.contactedAt}`, { time: earliest ?? "" })
       : refused("contactedAt")
-        ? // The server found a time it could read, but not one that a check can have: its clock is behind this computer's.
-          t(state.message?.key === "errors.check-incomplete" ? "paperCheck.accept.problems.future" : "paperCheck.accept.problems.invalid")
+        ? refusedTime()
         : undefined;
+  const homeError = refused("stoppedPropertyCode") && codes.length > 0 ? t("paperCheck.accept.problems.askNow") : undefined;
+  const wantedError = refused("stillWantsAdvertising") && asksStillWanted ? t("paperCheck.accept.problems.askNow") : undefined;
   const basisError =
     state.problems.basis !== undefined ? t(`text.${state.problems.basis}`) : refused("basis") ? t("paperCheck.accept.problems.basis") : undefined;
-  const message = FIELDS.some(refused) ? null : state.message;
+  const atAControl = FIELDS.some(refused) || homeError !== undefined || wantedError !== undefined;
+  // Refused at a question that the newer evidence no longer asks: no control is left to say it at.
+  const notAskedAnyMore = refused("stoppedPropertyCode") || refused("stillWantsAdvertising");
+  const message =
+    atAControl || state.message === null
+      ? null
+      : notAskedAnyMore
+        ? { ...state.message, key: "paperCheck.accept.stopsChanged" as const }
+        : state.message;
   const shownTime = formatLocalInput(values.contactedAt);
 
   const leadCounts = leadPhoneCounts(values.leadSentBy, context);
   const reason = context.leadPhoneReason;
-  const leadPhoneNote = leadCounts ? null : reason && reason !== "NO_ANSWER" ? reason : "sender";
+  const leadPhoneNote = leadCounts ? null : reason && reason !== "NO_ANSWER" && reason !== "NO_EARLIER_EVIDENCE" ? reason : "sender";
   const isTicked = (name: CheckNumber) => (name === "LEAD_PHONE" ? leadPhoneServes(values, context) : values.numbers.includes(name));
 
   return (
@@ -222,6 +244,58 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
             {t(`paperCheck.accept.nameHint.${wrongNameHint(context)}`)}
           </p>
         </div>
+        {codes.length > 0 && (
+          <FormField id={id("stoppedHome")} label={t("paperCheck.accept.stoppedHome")} required error={homeError}>
+            <Select
+              compact
+              id={id("stoppedHome")}
+              value={values.stoppedCode === "" ? NONE_OF_THEM : (codes.find((code) => code === values.stoppedCode) ?? "")}
+              invalid={homeError !== undefined}
+              aria-required
+              aria-describedby={describedBy(id("stoppedHome"), homeError)}
+              // Another property: what was said about the one before is not said about this one.
+              onChange={({ target: { value } }) =>
+                onChange({ stoppedCode: value === "" ? undefined : value === NONE_OF_THEM ? "" : value, stillWanted: undefined })
+              }
+            >
+              <option value="">{t("paperCheck.accept.choose")}</option>
+              {codes.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+              <option value={NONE_OF_THEM}>{t("paperCheck.accept.noneOfThem")}</option>
+            </Select>
+          </FormField>
+        )}
+        {asksStillWanted && (
+          <fieldset aria-describedby={wantedError === undefined ? undefined : id("wanted-error")} className="space-y-1.5">
+            <legend className="text-small font-medium text-ink">
+              {t("paperCheck.accept.stillWanted")}
+              <span aria-hidden="true" className="ml-0.5 text-error">
+                *
+              </span>
+            </legend>
+            {[true, false].map((answer) => (
+              <label key={String(answer)} className={choiceClass}>
+                <input
+                  type="radio"
+                  name={id("stillWanted")}
+                  className={boxClass}
+                  checked={values.stillWanted === answer}
+                  data-invalid={wantedError !== undefined || undefined}
+                  onChange={() => onChange({ stillWanted: answer })}
+                />
+                <span className="min-w-0 break-words">{t(answer ? "paperCheck.accept.yes" : "paperCheck.accept.no")}</span>
+              </label>
+            ))}
+            {wantedError !== undefined && (
+              <p id={id("wanted-error")} className="text-small text-error">
+                {wantedError}
+              </p>
+            )}
+          </fieldset>
+        )}
         <FormField id={id("basis")} label={t("paperCheck.accept.basis")} required error={basisError} hint={t("paperCheck.accept.basisHint")}>
           <Textarea
             id={id("basis")}

@@ -33,6 +33,15 @@ describe("PreviewDetails of a landlord's paper", () => {
   });
 });
 
+describe("PreviewDetails of a paused property", () => {
+  it("previewDetails_landlordPaused_saysSoInPlaceOfTheCheck", () => {
+    const landlord = { fullName: "Trần Thị Bình", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", state: "PROPERTY_PAUSED" } as const;
+    const { container } = show({ ...preview, owner: null, landlord });
+    expect(facts()[1]).toEqual(["Paper", "This property is paused. It can't be completed now."]);
+    expect(container.textContent).not.toMatch(/Paper checked|withdr/i);
+  });
+});
+
 describe("PreviewDetails of an account row", () => {
   it("previewDetails_account_wordsOfToday", () => {
     const { unmount } = show(preview);

@@ -7,6 +7,7 @@ import {
   detailHeader,
   expectListPage,
   fixture,
+  historySection,
   mainArea,
   newStaffContext,
   openLead,
@@ -19,7 +20,8 @@ import {
 
 // A landlord who signs on paper, from the evidence to a completed intake (property-create paper-owner spec PU-1 to PU-3, PU-6).
 // The flow in one line: the SALE selects the parts and records what the paper says, E2E Admin refuses it once because the
-// paper is not in the file, the SALE records it again, the admin accepts it after a meeting, and the SALE completes.
+// paper is not in the file, the SALE records it again, the admin accepts it after a meeting, and the SALE completes. Then the
+// landlord withdraws and comes back: new evidence, a call after the withdrawal, a restoration (US-9, BR-30).
 //
 // The run of the paper path (playwright.workspace.config.ts): the API started with E2E_PAPER_PATH=true (sunvibe-server
 // scripts/dev/run-e2e-media-api), both seeds loaded again just before, then `E2E_PAPER_PATH=true npm run e2e:workspace`. It
@@ -44,6 +46,7 @@ const NOTES = {
   vacant: "The landlord said it is vacant",
   sameHouse: "One house with two leads",
   bothPapers: "Both papers in hand",
+  back: "Called back and wants it advertised again",
 } as const;
 
 const P = {
@@ -58,6 +61,8 @@ const P = {
   notInTheFile: "The paper was not in the company file.",
   accepted: "The evidence is accepted.",
   checked: "Paper checked",
+  withdraws: "The landlord withdraws",
+  stillWanted: "Does the landlord still want this property advertised?",
 } as const;
 
 const CHECK_CONTEXT = /\/inventory-intake\/paper-check-context$/;
@@ -66,8 +71,10 @@ const step = (page: Page, name: string): Locator => mainArea(page).getByRole("re
 const button = (scope: Page | Locator, name: string): Locator => scope.getByRole("button", { name, exact: true });
 const notice = (page: Page, text: string): Locator => mainArea(page).getByText(text, { exact: true });
 
-/** `yyyy-MM-ddTHH:mm` in Vietnam, some minutes ago: what the manager types as the time of the meeting. */
-const minutesAgo = (minutes: number): string => new Date(Date.now() + (7 * 60 - minutes) * 60_000).toISOString().slice(0, 16);
+/** `yyyy-MM-ddTHH:mm` in Vietnam, as a manager types it. */
+const vietnamTime = (at: number): string => new Date(at + 7 * 60 * 60_000).toISOString().slice(0, 16);
+/** Some minutes ago: the time of the meeting. */
+const minutesAgo = (minutes: number): string => vietnamTime(Date.now() - minutes * 60_000);
 
 async function recordEvidence(landlord: Locator): Promise<void> {
   await landlord.getByLabel("Landlord's name").fill(LANDLORD.name);
@@ -89,6 +96,15 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
 
   const remember = async (page: Page): Promise<void> => {
     kept.push(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie])));
+  };
+
+  /** None of these values is in an address that was asked for, nor in what a browser kept (BR-14). */
+  const expectNowhere = (secrets: readonly string[]): void => {
+    for (const [index, secret] of secrets.entries()) {
+      const forms = [secret, encodeURIComponent(secret), encodeURIComponent(secret).replaceAll("%20", "+")];
+      const found = [...addresses, ...kept].some((text) => forms.some((form) => text.includes(form)));
+      expect(found, `value ${index + 1} in an address or a storage`).toBe(false);
+    }
   };
 
   test.beforeAll(async ({ browser }) => {
@@ -348,10 +364,75 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     expect([addresses.length > 0, kept.length]).toEqual([true, 8]);
     const notes = [NOTES.refusal, NOTES.acceptance, NOTES.sameHouse, NOTES.bothPapers];
     const secrets = [LANDLORD.name, LANDLORD.phone.slice(1), LANDLORD.reference, ...OTHER_OWNERS, ...notes];
-    for (const [index, secret] of secrets.entries()) {
-      const forms = [secret, encodeURIComponent(secret), encodeURIComponent(secret).replaceAll("%20", "+")];
-      const found = [...addresses, ...kept].some((text) => forms.some((form) => text.includes(form)));
-      expect(found, `value ${index + 1} in an address or a storage`).toBe(false);
-    }
+    expectNowhere(secrets);
+  });
+
+  test("US-9: the Sale records a withdrawal, and the result stops", async () => {
+    await sale.getByRole("link", { name: "Back to the lead", exact: true }).click();
+    const section = step(sale, "Inventory intake");
+    const withdrawal = section.getByRole("region", { name: P.withdraws, exact: true });
+    await button(withdrawal, "Record that the landlord withdraws").click({ timeout: 20_000 });
+    // A Sale stops this property alone; the day is today's until somebody changes it.
+    await expect(withdrawal.getByRole("radio")).toHaveCount(0);
+    await withdrawal.getByLabel("How 43space was told").selectOption("PHONE_CALL");
+    await withdrawal.getByLabel("Who said so").selectOption("LANDLORD");
+    await button(withdrawal, "Withdraw this property").click();
+    await expect(withdrawal).toContainText("The withdrawal is recorded.", { timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(withdrawal).toContainText("The result of this lead is suspended.");
+    await expect(section.getByText("Suspended", { exact: true })).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+
+    await sale.reload();
+    const entry = historySection(sale).locator("tbody tr").filter({ hasText: /Intake #\d+ suspended/ });
+    await expect(entry).toHaveCount(1, { timeout: 20_000 });
+    await expect(entry).toContainText(fixture.sale.name);
+    await expect(entry).toContainText(vietnamTime(Date.now()).slice(0, 10).split("-").reverse().join("/"));
+  });
+
+  test("BR-30: new evidence, a call after the withdrawal, a restoration", async () => {
+    await step(sale, "Inventory intake").getByRole("link", { name: "Open the intake", exact: true }).click();
+    await expect(step(sale, "Result")).toContainText("Suspended", { timeout: 20_000 });
+    await expect(step(sale, "Restore the result")).toHaveCount(0);
+    const landlord = step(sale, P.step);
+    await recordEvidence(landlord);
+    await expect(notice(sale, P.recorded)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(landlord).toContainText(P.waiting);
+
+    await admin.goto(INTAKE_PAGE);
+    const panel = step(admin, P.panel);
+    await button(panel, P.read).click({ timeout: 20_000 });
+    const earliest = panel.getByText(/^Only a call or a meeting after \d{2}\/\d{2}\/\d{4} \d{2}:\d{2} counts\.$/);
+    await expect(earliest).toBeVisible({ timeout: 20_000 });
+    const [, day, month, year, time] = /(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})/.exec(await earliest.innerText())!;
+    const stopped = `${year}-${month}-${day}T${time}`;
+    await expect(panel).toContainText("Do you still want this property advertised?");
+
+    const accept = panel.getByRole("form", { name: "Accept", exact: true });
+    await accept.getByRole("radio", { name: "By phone", exact: true }).check();
+    await accept.getByLabel("Time of the call").fill(stopped);
+    await accept.getByLabel("Who sent the lead").selectOption("OTHER_NOT_STAFF");
+    await accept.getByRole("checkbox", { name: "A number I read on the original paper", exact: true }).check();
+    await accept.getByRole("checkbox", { name: /^The number in the landlord's record/ }).check();
+    await accept.getByRole("checkbox", { name: `The name on the paper is ${LANDLORD.name}` }).check();
+    await accept.getByLabel("What you heard").fill(NOTES.back);
+    await expect(accept).toContainText("Still needed: whether the landlord wants it advertised.");
+    await accept.getByRole("group", { name: P.stillWanted }).getByRole("radio", { name: "Yes", exact: true }).check();
+    await remember(admin);
+    await button(accept, "Accept the evidence").click();
+    await expect(accept).toContainText(`The time has to be after ${day}/${month}/${year} ${time}.`);
+
+    // A fixed wait: a call counts only in a later minute than the withdrawal, and one that is still to come does not count.
+    const nextMinute = Date.parse(`${stopped}:00+07:00`) + 60_000;
+    await admin.waitForTimeout(Math.max(0, nextMinute + 2_000 - Date.now()));
+    await accept.getByLabel("Time of the call").fill(vietnamTime(nextMinute));
+    await button(accept, "Accept the evidence").click();
+    await expect(notice(admin, P.accepted)).toBeVisible({ timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(mainArea(admin)).not.toContainText(LANDLORD.name);
+
+    await sale.reload();
+    await button(step(sale, "Restore the result"), "Restore").click({ timeout: 20_000 });
+    await expect(step(sale, "Result")).toContainText("Usable", { timeout: MOVE_ON_TIMEOUT_MS });
+    await expect(mainArea(sale)).not.toContainText(NOTES.back);
+    await remember(sale);
+    expectNowhere([LANDLORD.name, LANDLORD.phone.slice(1), LANDLORD.reference, NOTES.back]);
   });
 });

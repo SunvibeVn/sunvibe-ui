@@ -389,6 +389,7 @@
       "retry": "Try again",
       "supportCode": "Support code: {correlationId}",
       "leadNotFound": "Lead not found, or you can no longer see it.",
+      "withdrawalNotStored": "The landlord's withdrawal was not stored. You can no longer see this lead.",
       "invalidTransition": "The lead cannot move to this status.",
       "concurrent": "Someone else just updated this lead. The lead has been reloaded. Your text is kept.",
       "noteStillSaving": "This note is still being saved from your first try. Wait a moment, then press Save again: it is not added twice.",
@@ -1875,6 +1876,9 @@
       "evidence-limit": "Too much evidence was recorded in a short time. Please wait and try again.",
       "answer-required": "This ruling needs an answer about the two owners. The case has been read again: answer below.",
       "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
+      "nothing-to-withdraw": "No owner was ever named on this lead, so there is nothing to withdraw.",
+      "homes-changed": "The number of this landlord's properties has changed, so nothing was stored. Check the new number, then send it again.",
+      "agreement-open": "A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.",
       "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
       "supportCode": "Support code: {correlationId}"
@@ -1982,6 +1986,7 @@
         "RECHECK_REQUIRED": "A manager has to finish that. There is nothing to record now.",
         "PROPERTY_PAUSED": "Record the evidence again. A finished result may also wait for a later check on another lead.",
         "CASE_ANSWERED": "Record the evidence again.",
+        "again": "Record the evidence again.",
         "gateClosed": "Nothing can be done here now, because the lead is not ready for inventory.",
         "caseAnsweredCompleted": "The managers have to answer the case first. Evidence recorded before that wins nothing.",
         "checkRequiredCompleted": "A manager reads the paper and calls the landlord. The result can be restored after that.",
@@ -2015,6 +2020,12 @@
         "TITLE_CERTIFICATE": "Ownership certificate",
         "SALE_CONTRACT": "Sale contract",
         "AUTHORIZATION": "Authorization"
+      },
+      "offer": {
+        "title": "Move to paper",
+        "choice": "If the landlord signs on paper, record here what the paper says.",
+        "open": "The landlord signs on paper instead",
+        "ends": "The request to the owner's account ends, and so does a confirmation. Target and availability are cleared, and a duplicate check that waits is closed. This intake can't go back to the account."
       },
       "form": {
         "again": "Record it again",
@@ -2139,6 +2150,7 @@
       "account": "Account",
       "landlord": "Landlord",
       "paper": "Paper",
+      "propertyPaused": "This property is paused. It can't be completed now.",
       "document": "Document",
       "documentDate": "Date on the document",
       "property": "Property",
@@ -2202,7 +2214,7 @@
       "reading": "Reading the evidence",
       "nothing": "There is no evidence to check on this lead.",
       "contactNotAccepted": "The number in the landlord's record can't be used now, so this evidence can't be accepted. Refuse it with \"Out of scope\".",
-      "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to cancel.",
+      "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to do this.",
       "accepted": "The evidence is accepted.",
       "refused": "The evidence is refused.",
       "cancelled": "The acceptance is cancelled.",
@@ -2210,7 +2222,7 @@
         "accepted": "This evidence is accepted. It can only be cancelled.",
         "acceptedForGood": "This evidence is accepted on a completed intake, so it can't be cancelled.",
         "earlierIntake": "This evidence belongs to an earlier intake of the lead, so it can't be accepted.",
-        "stopped": "A withdrawal stands in the way, so nobody can accept this evidence. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records it again.",
+        "stopped": "The landlord stopped everything after this evidence was recorded, so nobody can accept it. Don't call. Refuse it with \"Out of scope\"; if the landlord comes back, the Sale records the paper again.",
         "storedPhone": "The number in the landlord's record can't be used now, so this can't be accepted. Don't call. Refuse it with \"Out of scope\"; the landlord's present number has to be recorded next.",
         "recheck": "The landlord's contact has to be checked again first. The evidence waits.",
         "gate": "The lead is not ready for inventory now. The evidence waits, or is refused.",
@@ -2233,7 +2245,20 @@
         "phone": "Phone",
         "differs": "Differs",
         "pending": "Waiting for a check",
-        "none": "Not kept"
+        "none": "Not kept",
+        "accountWithdrew": "The owner's account withdrew on this lead: {time}."
+      },
+      "other": {
+        "title": "Other evidence of this lead",
+        "accepted": {
+          "current": "Accepted, of this intake",
+          "earlier": "Accepted, of an earlier intake"
+        },
+        "waiting": {
+          "current": "Waiting for a check, of this intake",
+          "earlier": "Waiting for a check, of an earlier intake"
+        },
+        "read": "Read this evidence"
       },
       "signalsTitle": "Signals",
       "signals": {
@@ -2254,6 +2279,9 @@
       "script": {
         "title": "Before you accept",
         "paper": "Open the paper in the company file. Compare the name, the property, the kind of paper, the date and the file reference.",
+        "earliest": "Only a call or a meeting after {time} counts.",
+        "stoppedBefore": "This landlord stopped everything before. Ask what they want now.",
+        "laterStop": "Another property of this landlord was stopped. If this lead goes to that property, only a call after {time} counts there.",
         "call": "Call a number that no staff member filled in: the lead's phone when the landlord sent the lead, or a number you read yourself on the original paper. Then call the number in the landlord's record, if it is another one.",
         "leadLink": "Open the lead for its phone (new tab)",
         "meeting": "Or meet the landlord yourself, see the original paper and look at their identity paper. Write down no number of it.",
@@ -2264,7 +2292,8 @@
           "holder": "Are you the only person named on the paper now?",
           "property": "Is it this property, and are these the parts we take?",
           "consent": "Do you agree that 43space keeps this record?",
-          "sender": "Who sent us this property?"
+          "sender": "Who sent us this property?",
+          "advertising": "Do you still want this property advertised?"
         },
         "withdrawal": "Tell the landlord how to withdraw.",
         "note": "Say this in Vietnamese, from the call script that managers hold. Version {version}."
@@ -2294,6 +2323,13 @@
           "DROPPED": "The lead's phone no longer belongs to this landlord, so it does not count."
         },
         "name": "The name on the paper is {name}",
+        "stoppedHome": "Is this paper for one of these stopped properties?",
+        "choose": "Choose one",
+        "noneOfThem": "None of them",
+        "stillWanted": "Does the landlord still want this property advertised?",
+        "yes": "Yes",
+        "no": "No",
+        "stopsChanged": "What is asked about stopped properties has changed. Check the form, then accept again.",
         "basis": "What you heard",
         "basisHint": "Short, for the next checker. No phone, no identity number, nothing private.",
         "missing": "Still needed: {parts}.",
@@ -2304,6 +2340,8 @@
           "independentNumber": "a number that no staff member filled in",
           "landlordNumber": "the number in the landlord's record",
           "nameMatchesPaper": "the name on the paper",
+          "stoppedHome": "which property the paper is for",
+          "stillWanted": "whether the landlord wants it advertised",
           "basis": "what you heard"
         },
         "submit": "Accept the evidence",
@@ -2312,6 +2350,9 @@
           "required": "This is required.",
           "invalid": "Enter a date and a time.",
           "future": "The time can't be in the future.",
+          "notAfter": "The time has to be after {time}.",
+          "notAfterOrFuture": "The time has to be after {time} and can't be in the future.",
+          "askNow": "This has to be asked now. Ask the landlord, then answer.",
           "numbers": "These numbers are not enough.",
           "name": "The name has to be the one on the paper.",
           "basis": "This can't be saved. Leave out phone and identity numbers."
@@ -2398,6 +2439,73 @@
       "release": "Release",
       "releaseReason": "Why it ends",
       "releasing": "Releasing…"
+    },
+    "withdrawal": {
+      "title": "The landlord withdraws",
+      "open": "Record that the landlord withdraws",
+      "loadFailed": "Whether a withdrawal can be recorded could not be read.",
+      "retry": "Try again",
+      "channel": {
+        "PHONE_CALL": "Phone call",
+        "IN_PERSON": "In person",
+        "MESSAGE": "Message",
+        "EMAIL": "Email",
+        "OTHER": "Another way"
+      },
+      "informant": {
+        "LANDLORD": "The landlord",
+        "OTHER_PERSON": "Somebody else"
+      },
+      "form": {
+        "what": "What stops",
+        "property": "This property",
+        "everything": "Everything of this landlord",
+        "toldOn": "Day 43space was told",
+        "channel": "How 43space was told",
+        "informant": "Who said so",
+        "choose": "Choose one",
+        "askForMore": "Ask whether the landlord has another phone number or another property with 43space: one person can have two records.",
+        "onlyAdvertising": "Does the landlord only want the advertising to stop? End the agreement instead, and record nothing here.",
+        "everythingAsSale": "Does the landlord stop everything? Record this property now and tell a manager.",
+        "everythingAsManager": "Does the landlord stop everything? Record it from a lead where their evidence was accepted; if there is none, on each of their leads.",
+        "everythingGone": "Everything of this landlord can't be stopped from this lead any more. Choose again.",
+        "everythingMoved": "The accepted evidence of this lead has changed and may name another landlord. Choose again.",
+        "accountTold": "If an account had confirmed this property, 43space tells that account once.",
+        "atOnce": "This takes effect at once. Nobody can edit or remove it.",
+        "submitProperty": "Withdraw this property",
+        "submitEverything": "{count, plural, =0 {Stop everything of this landlord} one {Stop # property} other {Stop # properties}}",
+        "saving": "Saving…",
+        "problems": {
+          "required": "This is required.",
+          "tooLate": "The day can't be after today.",
+          "invalid": "This day can't be saved. Check it."
+        }
+      },
+      "failed": {
+        "changed": "Something changed on this lead, so nothing was stored. Check the form, then send it again.",
+        "unsure": "It is not certain that this was stored. You can send it again: a second one does no harm.",
+        "evidenceGone": "That can't be stopped from this lead any more, so nothing was stored.",
+        "noRight": "You can't record this on this lead any more, so nothing was stored."
+      },
+      "stopped": {
+        "recorded": "The withdrawal is recorded.",
+        "work": "The open work on this lead has stopped.",
+        "result": "The result of this lead is suspended.",
+        "nothing": "Nothing was running on this lead. The withdrawal counts all the same: a call from before it no longer does.",
+        "otherLeads": "The property is paused for other leads too, if there are any.",
+        "properties": "{count, plural, one {# property of this landlord is stopped, for other leads too, if there are any.} other {# properties of this landlord are stopped, for other leads too, if there are any.}}"
+      },
+      "recorded": {
+        "title": "Withdrawals of this property on this lead",
+        "told": {
+          "LANDLORD": "Told on {day} by the landlord.",
+          "OTHER_PERSON": "Told on {day} by somebody else."
+        },
+        "by": "Recorded {time} by {staff}.",
+        "at": "Recorded {time}.",
+        "newest": "The newest {shown} of {count}.",
+        "notEverything": "A stop of everything is not in this list."
+      }
     },
     "cases": {
       "title": "Inventory cases",

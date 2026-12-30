@@ -36,6 +36,7 @@ const KEEPS_THE_PAGE: ReadonlySet<IntakeUiErrorKind> = new Set([
   "check-incomplete",
   "check-unanswered",
   "evidence-limit",
+  "agreement-open",
 ]);
 
 const messageOf = ({ kind, correlationId, caseId }: IntakeUiError): IntakeMessage => ({

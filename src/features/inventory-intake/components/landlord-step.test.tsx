@@ -61,6 +61,24 @@ describe("LandlordStep (paper owner PU-1, PU-2)", () => {
     }
   });
 
+  it("landlordStep_checkedButTakesEvidence_showsTheForm", () => {
+    for (const [word, form] of [[true, true], [false, false]] as const) {
+      const { unmount } = renderStep(<LandlordStep mode="act" />, { block: paper("CHECKED", { status: "OWNER_CONFIRMED", takesEvidence: word }) });
+      expect([word, has(SUBMIT), has(AGAIN), screen.queryByText("Record the evidence again.") !== null]).toEqual([word, form, false, form]);
+      unmount();
+    }
+  });
+
+  it("landlordStep_serverTakesNoEvidence_saysSoInPlaceOfTheForm", () => {
+    const closed = "Evidence on paper can't be recorded here now. Ask a manager.";
+    // Said only where the state asks the Sale to record: waiting or checked evidence needs nothing from them.
+    for (const [state, said] of [["NONE", true], ["REFUSED", true], ["STOPPED", true], ["CHECK_REQUIRED", false], ["CHECKED", false], ["RECHECK_REQUIRED", false]] as const) {
+      const { unmount } = renderStep(<LandlordStep mode="act" />, { block: paper(state, { takesEvidence: false }) });
+      expect([state, has(SUBMIT), has(AGAIN), screen.queryByText(closed) !== null]).toEqual([state, false, false, said]);
+      unmount();
+    }
+  });
+
   it("landlordStep_refused_saysWhyAndWhatToDo", () => {
     const paperOwner = { state: "REFUSED", refusalReason: "DOCUMENT_MISSING", documentType: "TITLE_CERTIFICATE", documentDate: "2019-05-20" } as const;
     renderStep(<LandlordStep mode="act" />, { block: paper("REFUSED", { paperOwner }) });

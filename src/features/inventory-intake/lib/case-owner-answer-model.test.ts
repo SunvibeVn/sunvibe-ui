@@ -29,13 +29,13 @@ const INTAKES: InventoryCase = {
   status: "OPEN",
   version: 4,
   intake: { intakeId: "I1", leadCode: "R-1" },
-  candidate: { kind: "INTAKE", code: "R-2", intakeId: "I2" },
+  candidate: { kind: "INTAKE", code: "R-2", intakeId: "I2", earlierRulings: [], surveyedPlaces: [] },
   ownerSides: [side("I1", "PR1", true, BINH), side("I2", "PR2", true, LAN)],
   ownerAnswers: [],
 };
 const HOME: InventoryCase = {
   ...INTAKES,
-  candidate: { kind: "PROPERTY", code: "SV-1", intakeId: null },
+  candidate: { kind: "PROPERTY", code: "SV-1", intakeId: null, earlierRulings: [], surveyedPlaces: [] },
   ownerSides: [side("I1", "PR1", true, BINH), side(null, null, false, ACCOUNT)],
 };
 const SAME = { outcome: "SAME_ASSET", proceedingIntakeId: "" } as const;

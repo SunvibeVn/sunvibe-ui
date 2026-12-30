@@ -43,6 +43,8 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
   const { documentType, documentDate } = block.paperOwner ?? {};
   const takes = mode === "act" && takesEvidence(block);
   const open = state !== "CHECK_REQUIRED" || opened;
+  /** The state asks for evidence and the server says that it takes none here: the paper path is closed. */
+  const refusesAll = mode === "act" && block.takesEvidence === false && takesEvidence({ ...block, takesEvidence: undefined });
   const change: Dispatch<SetStateAction<EvidenceValues>> = (next) => {
     setValues(next);
     setOpened(true);
@@ -66,7 +68,7 @@ export function LandlordStep({ mode }: { mode: StepMode }) {
         </dl>
       )}
       {(state !== "NONE" || block.result) && <LandlordRecordSection />}
-      {takes && closed && <p className="text-sm text-slate-700">{t("landlord.form.closed")}</p>}
+      {((takes && closed) || (refusesAll && open)) && <p className="text-sm text-slate-700">{t("landlord.form.closed")}</p>}
       {takes && !closed && !open && (
         <Button variant="secondary" disabled={busy} onClick={() => setOpened(true)}>
           {t("landlord.form.again")}

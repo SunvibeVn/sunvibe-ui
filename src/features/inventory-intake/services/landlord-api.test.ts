@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { LandlordEvidenceInput, PaperCancellationInput, PaperCheckInput, PaperRefusalInput } from "../types";
+import type { LandlordEvidenceInput, LandlordWithdrawalInput, PaperCancellationInput, PaperCheckInput, PaperRefusalInput } from "../types";
 
-import { acceptPaper, cancelPaperAcceptance, getLandlord, getPaperCheckContext, putLandlordEvidence, refusePaper } from "./landlord-api";
+import {
+  acceptPaper,
+  cancelPaperAcceptance,
+  getLandlord,
+  getLandlordWithdrawals,
+  getPaperCheckContext,
+  putLandlordEvidence,
+  recordLandlordWithdrawal,
+  refusePaper,
+} from "./landlord-api";
 
 type Call = { method: string; path: string; init: { params: { path: unknown; query?: unknown }; body?: unknown } };
 
@@ -44,6 +53,17 @@ const check: PaperCheckInput = {
 const refusal: PaperRefusalInput = { proofId: "PR1", reason: "OTHER_PERSON", leadSentBy: "NOT_ASKED", basis: "Another Mai", expectedVersion: 4 };
 const cancellation: PaperCancellationInput = { proofId: "PR1", basis: "Wrong Mai", expectedVersion: 5, landlordVersion: 2 };
 
+const withdrawal: LandlordWithdrawalInput = {
+  scope: "LANDLORD",
+  toldOn: "2026-12-27",
+  channel: "PHONE_CALL",
+  informant: "LANDLORD",
+  expectedVersion: 5,
+  proofId: "PR1",
+  landlordVersion: 2,
+  affectedProperties: 3,
+};
+
 async function sixCalls(): Promise<Call[]> {
   const { calls, deps } = fakeClient();
   await putLandlordEvidence("L1", evidence, deps);
@@ -66,6 +86,30 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
       { method: "POST", path: `${base}/paper-check`, init: { params, body: check } },
       { method: "POST", path: `${base}/paper-check/refusal`, init: { params, body: refusal } },
       { method: "POST", path: `${base}/paper-check/cancellation`, init: { params, body: cancellation } },
+    ]);
+  });
+
+  it("landlordApi_withdrawals_pathsAndBody", async () => {
+    const path = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals";
+    const params = { path: { leadId: "L1" } };
+    const { calls, deps } = fakeClient();
+    await getLandlordWithdrawals("L1", deps);
+    await recordLandlordWithdrawal("L1", withdrawal, deps);
+    expect(calls).toEqual([
+      { method: "GET", path, init: { params } },
+      { method: "POST", path, init: { params, body: withdrawal } },
+    ]);
+  });
+
+  it("landlordApi_checkOfOtherEvidence_namesItsId", async () => {
+    const { calls, deps } = fakeClient();
+    await getPaperCheckContext("L1", deps, "PR0");
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        path: "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context",
+        init: { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } },
+      },
     ]);
   });
 

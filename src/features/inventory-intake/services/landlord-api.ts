@@ -4,6 +4,9 @@ import type {
   IntakeBlock,
   IntakeLandlord,
   LandlordEvidenceInput,
+  LandlordWithdrawalInput,
+  LandlordWithdrawalResult,
+  LandlordWithdrawals,
   PaperCancellationInput,
   PaperCheckContext,
   PaperCheckInput,
@@ -13,7 +16,7 @@ import type {
 import type { IntakeDeps } from "./intake-api";
 
 // The landlord who signs on paper only (property-create paper owner 7.1, 7.2). A name, a phone and a file reference travel in
-// bodies alone: an address holds the lead's id and nothing else.
+// bodies alone: an address holds the lead's id and, for one evidence of it, the id of that evidence.
 
 const DEFAULT_DEPS: IntakeDeps = { callApi };
 
@@ -38,10 +41,40 @@ export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Pr
   );
 }
 
-/** GET what a checker needs; an access log row for each read, and one for a refusal of somebody who may not check. */
-export function getPaperCheckContext(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<PaperCheckContext>> {
+/** GET what this person may record about a landlord who withdraws; it names nobody and is not logged (spec 5.1, 7.1). */
+export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<LandlordWithdrawals>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId } } }),
+  );
+}
+
+/** POST a withdrawal: it takes effect at once, and the same one again is never refused for being a repeat (spec 4.7). */
+export function recordLandlordWithdrawal(
+  leadId: string,
+  input: LandlordWithdrawalInput,
+  deps: IntakeDeps = DEFAULT_DEPS,
+): Promise<ApiResult<LandlordWithdrawalResult>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", {
+      params: { path: { leadId } },
+      body: input,
+    }),
+  );
+}
+
+/**
+ * GET what a checker needs; an access log row for each read, and one for a refusal of somebody who may not check. The server
+ * picks the evidence, unless `proofId` names another one of the lead.
+ */
+export function getPaperCheckContext(
+  leadId: string,
+  deps: IntakeDeps = DEFAULT_DEPS,
+  proofId?: string,
+): Promise<ApiResult<PaperCheckContext>> {
+  return deps.callApi((client) =>
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context", {
+      params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) },
+    }),
   );
 }
 

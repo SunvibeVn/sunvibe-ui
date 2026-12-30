@@ -1,5 +1,5 @@
 /** Notices the lead list can show once after a redirect (C-37). */
-export type ListFlashKind = "leadNotFound";
+export type ListFlashKind = "leadNotFound" | "withdrawalNotStored";
 
 export type ListFlash = {
   set(userId: string, kind: ListFlashKind): void;
