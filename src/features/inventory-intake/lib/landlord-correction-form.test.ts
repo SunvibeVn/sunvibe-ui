@@ -77,6 +77,8 @@ describe("a correction of accepted evidence (paper owner 4.4, BR-29, PL-14)", ()
     // The result keeps its evidence while a newer selection is open (P6-D21); evidence that ended is no longer its.
     const open = { status: "DRAFT" as const, earlierResult: { propertyCode: "TD1" }, readiness: { state: "USABLE" as const, reasons: [] } };
     expect(correctionView(row("NONE", open), LANDLORD)).toBe("behindResult");
+    // The newer selection had accepted evidence of its own: the record on screen is of that one, not of the result.
+    for (const ended of ["CASE_ANSWERED", "WITHDRAWN", "STOPPED"] as const) expect([ended, correctionView(row(ended, open), LANDLORD)]).toEqual([ended, "none"]);
     expect(correctionView(row("CHECKED", open), LANDLORD)).toBe("form");
     expect(correctionView(row("NONE", { ...open, readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_CONFIRMED"] } }), LANDLORD)).toBe("none");
   });

@@ -286,6 +286,33 @@ describe("LandlordRecheckSection: saving (BR-29)", () => {
     expect((await form().findByRole("alert")).textContent).toContain("The new number is in use for somebody else now. Keep the old contact, or tell a manager.");
   });
 
+  it("recheckSection_refusedAfterLeaving_readsAndSaysNothing", async () => {
+    for (const [status, code] of [[409, "CONCURRENT_MODIFICATION"], [404, "NOT_FOUND"], [403, "OWNER_CHECK_NOT_ALLOWED"]] as const) {
+      let answer: (result: ReturnType<typeof refused>) => void = () => undefined;
+      checks.mockImplementation(() => new Promise((resolve) => void (answer = resolve)));
+      const { calls, unmount } = await open();
+      fill();
+      await press(SAVE);
+      await leaveOrReturn();
+      await leaveOrReturn();
+      reads.mockClear();
+      await act(async () => answer(refused(status, code)));
+      expect([code, reads.mock.calls, calls.reload.mock.calls, calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([code, [], [], []]);
+      unmount();
+    }
+  });
+
+  it("recheckSection_colleagueWasFaster_readsNoReasonOfTheirOwn", async () => {
+    checks.mockResolvedValue(refused(409, "LANDLORD_RECHECK_STATE"));
+    const { calls } = await open({ ...ACCEPTED, recheckOnly: true });
+    fill();
+    // Nothing waits any more, so the read is refused to whoever may check the contact alone.
+    reads.mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.recheck-state", correlationId: "c-1" }));
+    expect([text().includes("Trần Thị Bình"), text().includes("You can't check this evidence")]).toEqual([false, false]);
+  });
+
   it("recheckSection_timeRefused_standsAtItsField", async () => {
     await open();
     fill();

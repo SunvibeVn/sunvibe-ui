@@ -48,6 +48,7 @@ export function correctionBody(values: CorrectionValues, landlord: IntakeLandlor
 
 /** States of the current selection whose evidence is accepted and in force; a stop or a withdrawal ended the others. */
 const IN_FORCE: ReadonlySet<PaperOwnerState> = new Set(["CHECKED", "RECHECK_REQUIRED", "PROPERTY_PAUSED"]);
+const ENDED: ReadonlySet<PaperOwnerState> = new Set(["CASE_ANSWERED", "WITHDRAWN", "STOPPED"]);
 
 /**
  * What a manager is offered about the evidence of this lead, for the landlord of now alone. The server corrects the evidence of
@@ -57,6 +58,8 @@ const IN_FORCE: ReadonlySet<PaperOwnerState> = new Set(["CHECKED", "RECHECK_REQU
 export function correctionView(block: IntakeBlock, landlord: IntakeLandlord): "form" | "noPhone" | "behindResult" | "none" {
   if (block.ownerPath !== "PAPER" || block.gate?.ready !== true || !landlord.managed) return "none";
   if (IN_FORCE.has(paperState(block))) return landlord.phone ? "form" : "noPhone";
+  // Accepted evidence of the newer selection itself ended: the record is that one's, and says nothing of the result.
+  if (ENDED.has(paperState(block))) return "none";
   const newer = Boolean(block.status) && block.status !== "COMPLETED" && Boolean(block.earlierResult);
   return newer && !(block.readiness?.reasons ?? []).includes("OWNER_NOT_CONFIRMED") ? "behindResult" : "none";
 }

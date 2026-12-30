@@ -8,7 +8,7 @@ import { isNotFound, NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, t
 import { getLandlordWithdrawals } from "../services/landlord-api";
 
 export type LandlordWithdrawalsState = WithdrawalsAnswer & {
-  /** The lead speaks for a landlord's record that this person may stop; it stays so while another one is being asked for. */
+  /** The lead speaks for a landlord of now whom this person may stop. A read about chosen evidence changes nothing of it. */
   namesLandlord: boolean;
   /** Reads again; what is on screen stays until the answer. True when the server knows no such lead for this person. */
   read(): Promise<boolean>;
@@ -19,7 +19,9 @@ export type LandlordWithdrawalsState = WithdrawalsAnswer & {
   visit(): number;
 };
 
-const NOTHING_HELD: { answer: WithdrawalsAnswer; proofId?: string } = { answer: NO_WITHDRAWALS };
+type Held = { answer: WithdrawalsAnswer; proofId?: string; namesLandlord: boolean };
+
+const NOTHING_HELD: Held = { answer: NO_WITHDRAWALS, namesLandlord: false };
 
 /**
  * What this person may record about a landlord who withdraws. The page that shows it calls this once, so there is one read
@@ -27,7 +29,7 @@ const NOTHING_HELD: { answer: WithdrawalsAnswer; proofId?: string } = { answer: 
  * `proofId` names evidence of another landlord of the lead, whom "everything" then means (PL-46).
  */
 export function useLandlordWithdrawals(leadId: string, active: boolean, of: unknown, proofId?: string): LandlordWithdrawalsState {
-  const [held, setHeld] = useState<{ answer: WithdrawalsAnswer; proofId?: string }>(NOTHING_HELD);
+  const [held, setHeld] = useState<Held>(NOTHING_HELD);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
   const [said, say] = useState<WithdrawalSaid | null>(null);
@@ -44,7 +46,12 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
     const mine = ++newest.current;
     const result = await getLandlordWithdrawals(leadId, undefined, proofId);
     if (mine === newest.current) {
-      setHeld((before) => ({ answer: withdrawalsAfter(result, before.proofId === proofId ? before.answer : NO_WITHDRAWALS), proofId }));
+      setHeld((before) => {
+        const answer = withdrawalsAfter(result, before.proofId === proofId ? before.answer : NO_WITHDRAWALS);
+        // A read about chosen evidence, or one that failed, tells nothing new of the landlord of now.
+        const namesLandlord = proofId !== undefined || answer.failed !== null ? before.namesLandlord : Boolean(answer.offer?.everything);
+        return { answer, proofId, namesLandlord };
+      });
     }
     // Asked about chosen evidence, "not found" can speak of that evidence alone.
     return proofId === undefined && isNotFound(result);
@@ -67,5 +74,5 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
 
   // Never the homes of one landlord while the page speaks of another.
   const answer = held.proofId === proofId ? held.answer : NO_WITHDRAWALS;
-  return { ...answer, namesLandlord: Boolean(held.answer.offer?.everything), read, said, say, visit };
+  return { ...answer, namesLandlord: held.namesLandlord, read, said, say, visit };
 }

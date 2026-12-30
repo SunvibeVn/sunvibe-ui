@@ -11,7 +11,7 @@ vi.mock("../services/landlord-api", async (importOriginal) => ({
 
 import { correctLandlordEvidence, getLandlord } from "../services/landlord-api";
 
-import { answered, press, refused, renderStep, type } from "./intake-page.test-support";
+import { answered, hidePage, press, refused, renderStep, type } from "./intake-page.test-support";
 import { LandlordContactPanel } from "./landlord-contact-panel";
 
 const NONE = { newest: [], total: 0 };
@@ -151,6 +151,32 @@ describe("LandlordCorrectionForm (US-10, BR-29, PL-5, PL-14)", () => {
     expect(field("Landlord's name").value).toBe("Trần T. Bình");
     await press(SUBMIT);
     expect(corrections.mock.calls.at(-1)?.[1]).toMatchObject({ landlordVersion: 9 });
+  });
+
+  it("correctionForm_otherEvidenceMeanwhile_dropsWhatWasTyped", async () => {
+    const { calls } = await open();
+    corrections.mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    reads.mockResolvedValue(answered({ ...RECORD, fullName: "Lê Văn An", fileReference: "HS-2026-00077", managed: { ...RECORD.managed, proofId: "PR2" } }));
+    type(field("Landlord's name"), "Trần T. Bình");
+    type(field("File reference"), "HS-2026-00013");
+    await press(SUBMIT);
+    await waitFor(() => expect(field("Landlord's name").value).toBe("Lê Văn An"));
+    expect(field("File reference").value).toBe("HS-2026-00077");
+    expect(text()).toContain("so what you typed is gone.");
+    expect(calls.notify.mock.calls.filter(([said]) => said !== null)).toEqual([]);
+    await press(SUBMIT);
+    expect(corrections).toHaveBeenCalledTimes(1);
+  });
+
+  it("correctionForm_refusedAfterLeaving_readsAndSaysNothing", async () => {
+    const { calls } = await open();
+    let answer: (result: ReturnType<typeof refused>) => void = () => undefined;
+    corrections.mockImplementation(() => new Promise((resolve) => void (answer = resolve)));
+    type(field("Landlord's name"), "Trần T. Bình");
+    await press(SUBMIT);
+    hidePage();
+    await act(async () => answer(refused(409, "CONCURRENT_MODIFICATION")));
+    expect([reads.mock.calls.length, calls.reload.mock.calls, calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([1, [], []]);
   });
 
   it("correctionForm_numberGoneMeanwhile_namesTheWay", async () => {

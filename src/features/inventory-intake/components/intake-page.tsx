@@ -301,7 +301,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
-        {(showsLandlordContact(withdrawals.namesLandlord, viewer) || chosenLandlord !== null) && (
+        {showsLandlordContact(withdrawals.namesLandlord || chosenLandlord !== null, viewer) && (
           <LandlordContactPanel chosen={chosenLandlord} onChoose={chooseLandlord} />
         )}
         <LandlordWithdrawalPanel

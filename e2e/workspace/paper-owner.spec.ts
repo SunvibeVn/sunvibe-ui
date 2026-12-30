@@ -464,7 +464,7 @@ test.describe("A landlord who signs on paper (property-create paper-owner P8)", 
     const change = contact.getByRole("form", { name: "Change the name or the phone", exact: true });
     await expect(change).toContainText("1 property pauses until somebody else has checked this.", { timeout: 20_000 });
     await expect(change).toContainText(/\d+ (person|people) can still check this\./);
-    await change.getByLabel("Phone").fill(NEW_PHONE);
+    await change.getByRole("textbox", { name: "Phone" }).fill(NEW_PHONE);
     // Whether the lead's phone still counts is the seed's; without one the change needs a tick.
     const deadEnd = change.getByRole("checkbox");
     if ((await deadEnd.count()) > 0) await deadEnd.check();

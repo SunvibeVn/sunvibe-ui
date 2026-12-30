@@ -117,9 +117,11 @@ export function recheckView({ recheck, accepted, otherEvidence }: PaperCheckCont
 
 /**
  * Whether this evidence can take back the lead's phone: it was dropped with a release of the landlord on screen. Without one
- * another landlord of the lead gave it up, and only evidence of that one takes it back (E-18).
+ * another landlord of the lead gave it up, and only evidence of that one takes it back (E-18). Whoever may not check the
+ * record may not do this either, so where the server says so there is no form to be refused.
  */
 export function offersTakeBack({ recheckOnly, leadPhoneReason, recheck, phoneReleases }: PaperCheckContext): boolean {
+  if (recheck && recheck.mayRecheck !== true) return false;
   const reason = recheckOnly === true ? recheck?.leadPhoneReason : leadPhoneReason;
   return reason === "DROPPED" && (phoneReleases?.newest ?? []).length > 0;
 }
@@ -135,6 +137,9 @@ export function wrongNameHint(context: PaperCheckContext): "known" | "new" | "ne
   if (recordInUse ?? context.nameAfterCheck === context.storedName) return "known";
   return context.countingRefusalUsed === true ? "newForAnother" : "new";
 }
+
+/** Refusals of a person who may not check or manage, or not any more: nothing that was read stays on their screen. */
+export const NO_RIGHT: ReadonlySet<IntakeKey> = new Set(["errors.check-not-allowed-paper", "errors.check-not-allowed", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
 
 const SIGNALS: readonly (keyof PaperCheckSignals)[] = [
   "recordProofs",

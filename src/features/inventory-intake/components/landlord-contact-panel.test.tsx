@@ -206,6 +206,28 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     expect(changes).not.toHaveBeenCalled();
   });
 
+  it("contactPanel_otherEvidenceMeanwhile_dropsWhatWasTyped", async () => {
+    const other = managed({ proofId: "PR2", landlordVersion: 1 }, { fullName: "Lê Văn An", phone: "+84905777888" });
+    // Once behind a refused change, once behind a press on the read.
+    for (const send of [true, false]) {
+      const { calls, unmount } = await open();
+      type(phone(), "0905000222");
+      type(why(), "Somebody else answers");
+      changes.mockReset().mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+      reads.mockResolvedValue(answered(other));
+      await press(send ? SAVE : READ_AGAIN);
+      await waitFor(() => expect(name().value).toBe("Lê Văn An"));
+      expect([phone().value, why().value]).toEqual(["+84905777888", ""]);
+      expect(text()).toContain("This lead now stands on other evidence, maybe of another landlord, so what you typed is gone.");
+      // Neither the form nor the page asks to save the other landlord's record with it.
+      expect([text().includes("then save again"), calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([false, []]);
+      await waitFor(() => expect(document.activeElement?.textContent).toContain("Lê Văn An"));
+      await press(SAVE);
+      expect(changes).toHaveBeenCalledTimes(send ? 1 : 0);
+      unmount();
+    }
+  });
+
   it("contactPanel_saved_showsWhatWaits", async () => {
     const { calls } = await open();
     changes.mockResolvedValue(answered(managed({ landlordVersion: 5, pendingPhone: "+84905000222", recheckSince: "2026-12-28T02:00:00Z" }, { state: "RECHECK_REQUIRED" })));
@@ -246,6 +268,21 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     await press(SAVE);
     await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.changed", correlationId: "c-1" }));
     expect(calls.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("contactPanel_rightTakenAway_keepsNothingOfTheRecord", async () => {
+    for (const label of [READ_AGAIN, SAVE]) {
+      const { calls, unmount } = await open(managed({ otherLandlords: [{ proofId: "PR0" }] }));
+      type(phone(), "0905000222");
+      changes.mockResolvedValue(refused(403, "FORBIDDEN"));
+      reads.mockResolvedValue(refused(403, "FORBIDDEN"));
+      await press(label);
+      await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
+      expect([label, text().includes("Trần Thị Bình"), text().includes("905123456"), screen.queryByRole("combobox")]).toEqual([label, false, false, null]);
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(calls.reload).toHaveBeenCalledTimes(1);
+      unmount();
+    }
   });
 
   it("contactPanel_evidenceGone_forgetsTheRecordAndReadsThePage", async () => {
@@ -381,9 +418,11 @@ describe("LandlordContactPanel: two landlords on one lead (PL-46)", () => {
   });
 
   it("contactPanel_earlierRecordGone_saysSoAndOffersTheWayBack", async () => {
-    await open(NOW);
-    reads.mockResolvedValue(answered({ ...RECORD, managed: null }));
+    const { calls } = await open(NOW);
+    // The server knows no such evidence any more, or no such lead: the page is read again to find out which.
+    reads.mockResolvedValue(refused(404, "NOT_FOUND"));
     await choose("PR0");
+    expect(calls.reload).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("The evidence of this landlord record no longer stands. Choose the landlord of now.")).toBeTruthy();
     expect([which().value, text().includes("Trần Thị Bình"), screen.queryByRole("form")]).toEqual(["PR0", false, null]);
   });

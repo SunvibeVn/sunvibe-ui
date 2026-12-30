@@ -10,7 +10,7 @@ import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../
 import { EMPTY_RECHECK } from "../lib/landlord-recheck-form";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendLandlordCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
-import { canAccept, canCancel, checkHints, countsRecordPhone, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
+import { canAccept, canCancel, checkHints, countsRecordPhone, NO_RIGHT, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
 import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
@@ -60,9 +60,6 @@ const CONTACT_WORDS: Partial<Record<Message["key"], Message["key"]>> = {
 const othersToRead = ({ otherEvidence, recheckOnly }: PaperCheckContext) =>
   (otherEvidence ?? []).filter(({ accepted }) => recheckOnly !== true || accepted === true);
 
-/** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
-const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
-
 /**
  * The evidence is read by a press alone, because each look is logged (P7-D5). It lives in memory, goes when the page is left,
  * and an answer that comes later is dropped. After a conflict it is read again and what was typed stays (PU-8).
@@ -89,15 +86,18 @@ function PaperCheckBody() {
 
   const forget = useCallback(() => {
     newest.current += 1;
-    left.current += 1;
     chosen.current = null;
     setRead(NOTHING_READ);
     setEntries(NO_ENTRIES);
     setReading(false);
   }, []);
-  usePageHide(forget);
+  const forgetOnLeaving = useCallback(() => {
+    left.current += 1;
+    forget();
+  }, [forget]);
+  usePageHide(forgetOnLeaving);
   // Next keeps this route hidden (Activity): a name, a phone or a note must not come back with Back.
-  useLayoutEffect(() => forget, [forget]);
+  useLayoutEffect(() => forgetOnLeaving, [forgetOnLeaving]);
 
   /** Another evidence than the one on screen: nothing of that one stays, and nothing that was typed about it goes along. */
   const choose = useCallback((proofId: string | null) => {
@@ -179,7 +179,9 @@ function PaperCheckBody() {
     const again: { context: PaperCheckContext | null } = { context: null };
     let step = await runPaperCheck({
       send: command,
-      reload,
+      reload: async () => {
+        if (visit === left.current) await reload();
+      },
       reread: async () => {
         if (visit === left.current) again.context = await lookAt(chosen.current);
       },
@@ -191,6 +193,7 @@ function PaperCheckBody() {
       notify({ key: done }, "success");
       return COMMAND_IDLE;
     }
+    if (visit !== left.current) return COMMAND_IDLE;
     if (step.kind === "leave") leave();
     if (step.kind === "message") {
       const { key } = step.message;
@@ -215,12 +218,15 @@ function PaperCheckBody() {
     let gone = false;
     const step = await runPaperCheck({
       send: command,
-      reload,
+      reload: async () => {
+        if (visit === left.current) await reload();
+      },
       reread: async () => {
         if (visit === left.current) again.context = await lookAt(chosen.current);
       },
       // "Not found" can always speak of the evidence here: an acceptance that was cancelled meanwhile is none any more.
       evidenceGone: () => {
+        if (visit !== left.current) return;
         gone = true;
         forget();
       },
@@ -236,7 +242,10 @@ function PaperCheckBody() {
       else await lookAt(chosen.current);
       return COMMAND_IDLE;
     }
+    if (visit !== left.current) return COMMAND_IDLE;
     if (step.kind === "message" && NO_RIGHT.has(step.message.key) && again.context === null) forget();
+    // Nothing waits any more, so whoever may check the contact alone reads nothing: that is no fault of theirs.
+    if (context?.recheckOnly === true) setRead((prev) => (prev.problem !== null && NO_RIGHT.has(prev.problem.key) ? { ...prev, problem: null } : prev));
     const { state, notice } = commandOutcome(step);
     const inWords = (message: Message): Message => ({ ...message, key: words[message.key] ?? CONTACT_WORDS[message.key] ?? message.key });
     if (notice !== null) notify(gone ? { ...notice, key: "contact.failed.gone" } : inWords(notice));

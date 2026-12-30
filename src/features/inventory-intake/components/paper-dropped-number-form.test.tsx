@@ -128,6 +128,13 @@ describe("PaperDroppedNumberForm (paper owner E-18, 4.6)", () => {
     }
   });
 
+  it("droppedNumber_whoMayNotCheckTheRecord_isNotOffered", async () => {
+    // Whoever released the number: the server asks the same of both commands.
+    await open({ ...DROPPED, recheck: { ...DROPPED.recheck, mayRecheck: false } });
+    expect(screen.queryByRole("form", { name: TITLE })).toBeNull();
+    expect(screen.getByRole("list", { name: "When a number was given up" })).toBeTruthy();
+  });
+
   it("droppedNumber_leftThePage_forgetsTheReason", async () => {
     await open();
     type(why(), "The lead shows her paper");

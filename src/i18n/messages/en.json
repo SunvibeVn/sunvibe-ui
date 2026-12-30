@@ -2455,6 +2455,7 @@
       "read": "Read the landlord's record",
       "readAgain": "Read the record again",
       "recorder": "You recorded this landlord's evidence, so you can't change the contact here. Another manager can.",
+      "otherEvidence": "This lead now stands on other evidence, maybe of another landlord, so what you typed is gone. Read the record before you change anything.",
       "stops": "Stops of everything by this landlord",
       "saving": "Saving…",
       "which": {
