@@ -1,5 +1,6 @@
 import type { PaperCheckContext } from "../types";
 
+import { EMPTY_RECHECK, recheckAfterRead, type RecheckValues } from "./landlord-recheck-form";
 import { type AcceptanceValues, EMPTY_ACCEPTANCE, EMPTY_REFUSAL, type RefusalValues, stoppedCodes } from "./paper-check-form";
 import { canAccept } from "./paper-check-model";
 
@@ -15,9 +16,9 @@ type About = Pick<PaperCheckContext, "proofId" | "landlordVersion"> & {
   stoppedAt?: string;
 };
 
-export type CheckEntries = { acceptance: AcceptanceValues; refusal: RefusalValues; about: About | null };
+export type CheckEntries = { acceptance: AcceptanceValues; refusal: RefusalValues; recheck: RecheckValues; about: About | null };
 
-export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal: EMPTY_REFUSAL, about: null };
+export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal: EMPTY_REFUSAL, recheck: EMPTY_RECHECK, about: null };
 
 function stopsOf(context: PaperCheckContext): Pick<About, "stoppedHomes" | "stoppedAt"> {
   const homes = context.returnAfterWithdrawal?.ownHome === true ? "own" : [...stoppedCodes(context)].sort().join(" ");
@@ -42,8 +43,9 @@ function withoutOldAnswers(acceptance: AcceptanceValues, before: About, about: A
 export function entriesAfterRead(entries: CheckEntries, context: PaperCheckContext): CheckEntries {
   const { proofId, landlordVersion } = context;
   const about: About = { proofId, landlordVersion, acceptable: canAccept(context), ...stopsOf(context) };
-  // Accepted meanwhile: neither form is on screen, so nothing is kept in them.
-  if (context.accepted === true) return { ...NO_ENTRIES, about };
+  const recheck = recheckAfterRead(entries.recheck, entries.about, context);
+  // Accepted meanwhile: neither form of the evidence is on screen, so nothing is kept in them.
+  if (context.accepted === true) return { ...NO_ENTRIES, recheck, about };
   const before = entries.about;
   if (before === null) return { ...entries, about };
   const sameEvidence = before.proofId === proofId;
@@ -57,5 +59,5 @@ export function entriesAfterRead(entries: CheckEntries, context: PaperCheckConte
   }
   if (sameEvidence && before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
   else if (!before.acceptable && (about.acceptable || !sameEvidence) && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
-  return { acceptance, refusal, about };
+  return { acceptance, refusal, recheck, about };
 }

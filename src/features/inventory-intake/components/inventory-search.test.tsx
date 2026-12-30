@@ -28,6 +28,7 @@ const CONTROLLER: IntakeController = {
   apply: nothing,
   leave: nothing,
   notify: nothing,
+  visit: () => 0,
 };
 const asked = () => searchInventory.mock.calls.map(([, query]) => query as InventorySearchQuery);
 

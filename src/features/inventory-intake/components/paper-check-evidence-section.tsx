@@ -18,7 +18,10 @@ export function PaperCheckEvidenceSection({ context }: { context: PaperCheckCont
   const t = useTranslations("InventoryIntake");
   const refusalsId = useId();
   const { documentType, documentDate, fileReference, recordedAt, pendingName, pendingPhone } = context;
+  // Null about the evidence is no "none" for whoever may check the contact alone (PL-45): only the record is shown then.
+  const alone = context.recheckOnly === true;
   const refusals = context.refusals ?? [];
+  const signals = signalRows(context);
   const compared = [
     { key: "name", typed: context.typedName, stored: context.storedName, differs: context.nameDiffers },
     { key: "phone", typed: context.typedPhone, stored: context.storedPhone, differs: context.phoneDiffers },
@@ -38,9 +41,11 @@ export function PaperCheckEvidenceSection({ context }: { context: PaperCheckCont
           <thead>
             <tr className="border-b border-slate-200 text-slate-600">
               <td className="w-1/4 py-1 pr-2" />
-              <th scope="col" className="py-1 pr-2 align-bottom font-medium">
-                {t("paperCheck.evidence.typed")}
-              </th>
+              {!alone && (
+                <th scope="col" className="py-1 pr-2 align-bottom font-medium">
+                  {t("paperCheck.evidence.typed")}
+                </th>
+              )}
               <th scope="col" className="py-1 align-bottom font-medium">
                 {t("paperCheck.evidence.stored")}
               </th>
@@ -59,7 +64,7 @@ export function PaperCheckEvidenceSection({ context }: { context: PaperCheckCont
                     </span>
                   )}
                 </th>
-                <td className="py-1.5 pr-2 break-words">{typed ?? t("paperCheck.evidence.none")}</td>
+                {!alone && <td className="py-1.5 pr-2 break-words">{typed ?? t("paperCheck.evidence.none")}</td>}
                 <td className="py-1.5 break-words">{stored ?? t("paperCheck.evidence.none")}</td>
               </tr>
             ))}
@@ -71,17 +76,19 @@ export function PaperCheckEvidenceSection({ context }: { context: PaperCheckCont
           </dl>
         )}
       </div>
-      <div>
-        <h3 className="text-sm font-semibold text-slate-900">{t("paperCheck.signalsTitle")}</h3>
-        <dl className="mt-1 space-y-1 text-sm">
-          {signalRows(context).map((row) => (
-            <div key={row.key} className="flex justify-between gap-4">
-              <dt className="text-slate-600">{t(row.key)}</dt>
-              <dd className="font-medium text-slate-900">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
+      {signals.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900">{t("paperCheck.signalsTitle")}</h3>
+          <dl className="mt-1 space-y-1 text-sm">
+            {signals.map((row) => (
+              <div key={row.key} className="flex justify-between gap-4">
+                <dt className="text-slate-600">{t(row.key)}</dt>
+                <dd className="font-medium text-slate-900">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       {refusals.length > 0 && (
         <div>
           <h3 id={refusalsId} className="text-sm font-semibold text-slate-900">

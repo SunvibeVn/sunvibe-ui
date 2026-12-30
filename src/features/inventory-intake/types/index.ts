@@ -64,6 +64,13 @@ export type OwnerCheckInput = Schemas["OwnerCheckRequest"];
 export type OwnerCheckStarted = Schemas["OwnerCheckStarted"];
 export type LandlordEvidenceInput = Schemas["LandlordEvidenceRequest"];
 export type IntakeLandlord = Schemas["IntakeLandlord"];
+/** What is left for the check of a contact after a command on it. */
+export type LandlordCheckLeft = Schemas["LandlordCheckLeft"];
+export type LandlordLeadPhoneInput = Schemas["LandlordLeadPhoneRequest"];
+export type LandlordContactCheckInput = Schemas["LandlordContactCheckRequest"];
+export type LandlordCorrectionInput = Schemas["LandlordCorrectionRequest"];
+export type LandlordContactInput = Schemas["LandlordContactRequest"];
+export type LandlordReleaseInput = Schemas["LandlordPhoneReleaseRequest"];
 export type PaperCheckContext = Schemas["PaperCheckContext"];
 export type PaperCheckSignals = Schemas["PaperCheckSignals"];
 export type PaperCheckInput = Schemas["PaperCheckRequest"];

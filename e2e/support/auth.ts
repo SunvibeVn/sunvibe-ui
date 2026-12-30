@@ -40,6 +40,12 @@ export const ADMIN: E2eAccount = {
   phone: "0900000104",
   password: process.env.E2E_ADMIN_PASSWORD,
 };
+/** `SALES_MANAGER`, `ACTIVE`, email and phone verified (same seed, with the admin's password; the paper run's second checker). */
+export const MANAGER: E2eAccount = {
+  email: "e2e.manager@sunvibe.test",
+  phone: "0900000106",
+  password: process.env.E2E_ADMIN_PASSWORD,
+};
 /** `CUSTOMER`, phone only: no email (same seed, with the customer's password; used by the phone suites only). */
 export const PHONE_ONLY = { phone: "0900000105", password: process.env.E2E_CUSTOMER_PASSWORD };
 

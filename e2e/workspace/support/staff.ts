@@ -17,6 +17,7 @@ import {
   type E2eAccount,
   isApiRequest,
   LEADER,
+  MANAGER,
   missingAuthEnvironment,
   SALE,
   signIn,
@@ -42,9 +43,9 @@ export const WORKSPACE_E2E_SKIP_REASON =
 export const workspaceE2eReady = async (): Promise<boolean> =>
   requireEnvironment(await missingAuthEnvironment({ workspace: true }), WORKSPACE_E2E_SKIP_REASON);
 
-export type StaffRole = "SALE" | "SALE_LEADER" | "ADMIN" | "CUSTOMER";
+export type StaffRole = "SALE" | "SALE_LEADER" | "SALES_MANAGER" | "ADMIN" | "CUSTOMER";
 
-const ACCOUNTS: Record<StaffRole, E2eAccount> = { SALE, SALE_LEADER: LEADER, ADMIN, CUSTOMER };
+const ACCOUNTS: Record<StaffRole, E2eAccount> = { SALE, SALE_LEADER: LEADER, SALES_MANAGER: MANAGER, ADMIN, CUSTOMER };
 
 /** One UI sign-in through `/login` (ends on `/account`). */
 export function signInAs(page: Page, role: StaffRole): Promise<void> {

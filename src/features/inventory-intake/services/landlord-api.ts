@@ -3,7 +3,12 @@ import { callApi, type ApiResult } from "@/features/auth/client";
 import type {
   IntakeBlock,
   IntakeLandlord,
+  LandlordContactCheckInput,
+  LandlordContactInput,
+  LandlordCorrectionInput,
   LandlordEvidenceInput,
+  LandlordLeadPhoneInput,
+  LandlordReleaseInput,
   LandlordWithdrawalInput,
   LandlordWithdrawalResult,
   LandlordWithdrawals,
@@ -34,17 +39,41 @@ export function putLandlordEvidence(
   );
 }
 
-/** GET the landlord of this lead; the server writes an access log row for each read. */
-export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+/**
+ * GET the landlord of this lead; the server writes an access log row for each read. `proofId` names accepted evidence of the
+ * lead that speaks for another landlord than the one of now (PL-46).
+ */
+export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS, proofId?: string): Promise<ApiResult<IntakeLandlord>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) } }),
+  );
+}
+
+/** POST what the paper of accepted evidence says after all; answers the block, whose new evidence waits for a check (BR-29). */
+export function correctLandlordEvidence(leadId: string, input: LandlordCorrectionInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeBlock>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/** PUT a new name or number. It waits for somebody else's check, and every home of the landlord pauses until then (4.6). */
+export function changeLandlordContact(leadId: string, input: LandlordContactInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.PUT("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/** POST that the number is not the landlord's any more: the record loses it, and another landlord may have it (E-18). */
+export function releaseLandlordPhone(leadId: string, input: LandlordReleaseInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/phone-release", { params: { path: { leadId } }, body: input }),
   );
 }
 
 /** GET what this person may record about a landlord who withdraws; it names nobody and is not logged (spec 5.1, 7.1). */
-export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<LandlordWithdrawals>> {
+export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS, proofId?: string): Promise<ApiResult<LandlordWithdrawals>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) } }),
   );
 }
 
@@ -59,6 +88,20 @@ export function recordLandlordWithdrawal(
       params: { path: { leadId } },
       body: input,
     }),
+  );
+}
+
+/** POST that a number dropped with a release is the lead's own after all: it counts again for this landlord (E-18, 4.6). */
+export function restoreLeadPhone(leadId: string, input: LandlordLeadPhoneInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/lead-phone-restoration", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/** POST a check of a changed contact by somebody with no part in it, or that staff sent this lead (BR-29, 4.6). */
+export function checkLandlordContact(leadId: string, input: LandlordContactCheckInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact-check", { params: { path: { leadId } }, body: input }),
   );
 }
 

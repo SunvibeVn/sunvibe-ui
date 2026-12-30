@@ -206,12 +206,19 @@ describe("LeadListView bulk assignment (acquisition-owner-lead-bulk-assign spec 
     expect(boxOf("SV-E2EA-L009").checked).toBe(false);
   });
 
-  it("says once that a withdrawal was not stored, after its lead is gone", async () => {
-    showAs(["SALE"], "scope=mine");
-    listFlash.set("u-leader", "withdrawalNotStored");
-    renderList();
-    expect(await screen.findByText("The landlord's withdrawal was not stored. You can no longer see this lead.")).toBeTruthy();
-    expect(listFlash.take("u-leader")).toBeNull();
+  it("says once what became of a withdrawal, after its lead is gone", async () => {
+    for (const [kind, words] of [
+      ["withdrawalNotStored", "The landlord's withdrawal was not stored. You can no longer see this lead."],
+      ["withdrawalStored", "The landlord's withdrawal is recorded. You can no longer see this lead."],
+      ["withdrawalUnsure", "It is not certain that the landlord's withdrawal was stored, and you can no longer see this lead. Tell a manager."],
+    ] as const) {
+      showAs(["SALE"], "scope=mine");
+      listFlash.set("u-leader", kind);
+      const { unmount } = renderList();
+      expect(await screen.findByText(words)).toBeTruthy();
+      expect(listFlash.take("u-leader")).toBeNull();
+      unmount();
+    }
   });
 
   it("shows no box and no panel on My Leads", async () => {

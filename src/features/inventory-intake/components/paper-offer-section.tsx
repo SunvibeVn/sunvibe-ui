@@ -4,13 +4,13 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { EMPTY_EVIDENCE } from "../lib/landlord-evidence-form";
 
 import { useIntake } from "./intake-context";
 import { LandlordEvidenceForm } from "./landlord-evidence-form";
 import { StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 /**
  * Moves an open intake of an account to the landlord's paper, one way (BR-31, P8-D16). It says what ends before the form

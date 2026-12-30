@@ -114,12 +114,27 @@ describe("LeadDetailView, a withdrawal the server refuses (SV-353)", { timeout: 
     expect(document.body.textContent).not.toContain(OWNER);
   });
 
-  it("withdrawal_perhapsStored_leadGone_leavesAndClaimsNothing", async () => {
+  it("withdrawal_stored_leadGone_leavesAndSaysThatItIsRecorded", async () => {
+    server.record = () => json(200, { workStopped: true, resultStopped: false, propertyStoppedForOtherLeads: false, properties: 0 });
+    await withdraw("Withdraw this property");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
+    expect(document.body.textContent).not.toContain(OWNER);
+    expect(listFlash.take(USER)).toBe("withdrawalStored");
+  });
+
+  it("withdrawal_refusedOtherwise_leadGone_saysThatNothingWasStored", async () => {
+    server.record = () => json(409, { code: "CONCURRENT_MODIFICATION" });
+    await withdraw("Withdraw this property");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(listFlash.take(USER)).toBe("withdrawalNotStored");
+  });
+
+  it("withdrawal_perhapsStored_leadGone_leavesAndSaysThatItIsNotCertain", async () => {
     server.record = () => json(503, { code: "CHANGE_IN_PROGRESS" });
     await withdraw("Withdraw this property");
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
     expect(document.body.textContent).not.toContain(OWNER);
-    expect(listFlash.take(USER)).toBe("leadNotFound");
+    expect(listFlash.take(USER)).toBe("withdrawalUnsure");
   });
 
   it("withdrawal_ofEverything_onlyTheEvidenceGone_staysOnTheLead", async () => {
@@ -159,6 +174,13 @@ describe("LeadDetailView, kept whole by the browser for Back (SV-353)", { timeou
     await act(async () => late());
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
     expect(listFlash.take(USER)).toBe("leadNotFound");
+  });
+
+  it("leftForAnotherSite_theContactGoesAtOnce", async () => {
+    // The browser may keep the page as it stands, and show that picture first.
+    await openLead();
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(document.body.textContent).not.toContain(OWNER);
   });
 
   it("restoredByTheBrowser_aLeadStillSeen_showsAgain", async () => {

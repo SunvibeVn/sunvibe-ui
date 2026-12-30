@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { RequireRole } from "@/features/auth/client";
 import { formatDateTime } from "@/lib/format/vietnam-time";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import {
   type CaseDecisionForm,
@@ -51,7 +52,6 @@ import { CaseOwnersList } from "./case-owners-list";
 import { IntakeMessage } from "./intake-message";
 import { Fact, StepCard } from "./step-card";
 import { useErrorFocus } from "./use-error-focus";
-import { usePageHide } from "./use-page-hide";
 
 const OUTCOMES = Object.keys(CASE_OUTCOME_LABEL) as CaseOutcome[];
 

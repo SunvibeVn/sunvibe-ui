@@ -6,6 +6,7 @@ import { useActionState, useCallback, useId, useLayoutEffect, useState } from "r
 import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import type { StepMode } from "../lib/intake-steps";
 import { codeIssued, NO_CODE, OWNER_EMAIL_MAX, type OwnerCodeState, ownerEmailProblem, ownerStateKey } from "../lib/owner-code-state";
@@ -15,7 +16,6 @@ import { COMMAND_IDLE, type CommandState, useIntake, useIntakeCommand, useIntake
 import { IntakeMessage } from "./intake-message";
 import { OwnerCodePanel } from "./owner-code-panel";
 import { StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 type OwnerFormState = CommandState & { problem: "required" | "invalid" | null };
 
