@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -12,11 +12,12 @@ vi.mock("../services/landlord-api", async (importOriginal) => ({
   getPaperCheckContext: vi.fn(),
   answerOldConfirmations: vi.fn(),
   acceptPaper: vi.fn(),
+  refusePaper: vi.fn(),
 }));
 
-import { acceptPaper, answerOldConfirmations, getPaperCheckContext } from "../services/landlord-api";
+import { acceptPaper, answerOldConfirmations, getPaperCheckContext, refusePaper } from "../services/landlord-api";
 
-import { answered, press, refused, renderStep, type } from "./intake-page.test-support";
+import { answered, hidePage, KeptRoute, leaveOrReturn, press, refused, renderStep, type } from "./intake-page.test-support";
 import { PaperCheckPanel } from "./paper-check-panel";
 
 const block: IntakeBlock = { status: "AWAITING_OWNER", version: 4, gate: { ready: true }, ownerPath: "PAPER", paperOwner: { state: "CHECK_REQUIRED" } };
@@ -93,7 +94,7 @@ const SAYS = {
     "A yes can't be stored with this evidence: it is over, it is a letter of authority, newer evidence names another landlord, or an account's confirmation carries this lead now. Except in the last case, record the landlord's evidence again.",
   tryAgain:
     "Ask the landlord the questions again, and don't say that anybody tried. They agree again: store it, with a new call or meeting. They want to stop: record a withdrawal. What they say does not fit this time: after a call store a doubt. At a meeting you may store the yes all the same: write why.",
-  quiet: "Don't tell the landlord whether there is an account, whose it is, how many there are, or that anybody tried to stop.",
+  quiet: "Don't tell anybody whether there is an account, whose it is, how many there are, or that anybody tried to stop.",
   oneDay: "Only a call or a meeting of the last 24 hours counts.",
   thisLead: "This is for this lead only. An account that confirmed another lead of this home can still stop it there.",
   stopStays: "A stop from before stays. If there was one after your last call, call again before you accept the evidence.",
@@ -126,7 +127,7 @@ const withConfirmations = (accountConfirmations: AccountConfirmations | null | u
 
 async function open(context: PaperCheckContext) {
   reads.mockResolvedValue(answered(context));
-  const page = renderStep(<PaperCheckPanel />, { block, viewer: { assignee: false, manager: true, checker: true } });
+  const page = renderStep(<KeptRoute><PaperCheckPanel /></KeptRoute>, { block, viewer: { assignee: false, manager: true, checker: true } });
   await press("Read the evidence");
   await screen.findByRole("heading", { name: "The evidence" });
   return page;
@@ -140,6 +141,17 @@ function fillYes(): void {
   type(field("Who sent the lead"), "LANDLORD");
   fireEvent.click(form().getByRole("checkbox", { name: "A number I read on the original paper" }));
   type(field("What you heard"), "Pressed it herself in May");
+}
+
+/** Accepts the evidence with a whole call of its own. */
+async function accept(): Promise<void> {
+  const accepts = within(screen.getByRole("form", { name: "Accept" }));
+  fireEvent.click(accepts.getByRole("radio", { name: "By phone" }));
+  type(accepts.getByLabelText(/^Time of the call/), "2026-12-30T09:30");
+  type(accepts.getByLabelText(/^Who sent the lead/), "LANDLORD");
+  for (const box of accepts.getAllByRole<HTMLInputElement>("checkbox")) if (!box.checked && !box.disabled) fireEvent.click(box);
+  type(accepts.getByLabelText(/^What you heard/), "Said the flat is hers");
+  await press("Accept the evidence");
 }
 
 beforeEach(() => {
@@ -365,20 +377,82 @@ describe("AccountConfirmationsSection: store an answer", () => {
   it("accountConfirmations_acceptedMeanwhileByMe_keepsTheTypedAnswer", async () => {
     await open(withConfirmations(CAN_STOP));
     fillYes();
-    const accept = within(screen.getByRole("form", { name: "Accept" }));
-    fireEvent.click(accept.getByRole("radio", { name: "By phone" }));
-    type(accept.getByLabelText(/^Time of the call/), "2026-12-30T09:30");
-    type(accept.getByLabelText(/^Who sent the lead/), "LANDLORD");
-    for (const box of accept.getAllByRole<HTMLInputElement>("checkbox")) if (!box.checked && !box.disabled) fireEvent.click(box);
-    type(accept.getByLabelText(/^What you heard/), "Said the flat is hers");
     vi.mocked(acceptPaper).mockResolvedValue(answered(block));
-    await press("Accept the evidence");
+    await accept();
     await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(drawn()).toBe(false));
-    reads.mockResolvedValue(answered(withConfirmations(CAN_STOP, { accepted: true })));
+    // The first acceptance marks the landlord's record as checked, so the numbers are asked for again.
+    reads.mockResolvedValue(answered(withConfirmations(CAN_STOP, { accepted: true, landlordVersion: 3 })));
     await press("Read the evidence");
     await waitFor(() => expect(drawn()).toBe(true));
-    expect(field("What you heard").value).toBe("Pressed it herself in May");
+    expect([field("What you heard").value, field("Time of the call").value, field("Who sent the lead").value]).toEqual(["Pressed it herself in May", "2026-12-30T09:30", "LANDLORD"]);
+    expect(screen.getByText("Still needed: a number that no staff member filled in.")).toBeTruthy();
+  });
+
+  it("accountConfirmations_afterADecision_theTypedAnswerDoesNotOutliveThePage", async () => {
+    const readAgain = async () => {
+      reads.mockResolvedValue(answered(withConfirmations(CAN_STOP, { accepted: true })));
+      await press("Read the evidence");
+      await waitFor(() => expect(drawn()).toBe(true));
+    };
+    const ways: [string, () => Promise<void>][] = [
+      ["another site", async () => hidePage()],
+      ["inside the app", async () => {
+        await leaveOrReturn();
+        await leaveOrReturn();
+      }],
+      ["nothing left to read", async () => {
+        reads.mockResolvedValue(refused(409, "INTAKE_STATE"));
+        await press("Read the evidence");
+      }],
+      ["no right any more", async () => {
+        reads.mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+        await press("Read the evidence");
+      }],
+    ];
+    for (const [way, leave] of ways) {
+      const { unmount } = await open(withConfirmations(CAN_STOP));
+      fillYes();
+      vi.mocked(acceptPaper).mockResolvedValue(answered(block));
+      await accept();
+      await waitFor(() => expect([way, drawn()]).toEqual([way, false]));
+      await leave();
+      await readAgain();
+      expect([way, form().getByRole<HTMLInputElement>("radio", { name: CHOICE.yes }).checked]).toEqual([way, false]);
+      choose(CHOICE.yes);
+      expect([way, field("What you heard").value]).toEqual([way, ""]);
+      unmount();
+    }
+    // Left while the command runs: its late answer brings nothing back.
+    await open(withConfirmations(CAN_STOP));
+    fillYes();
+    let finish: (result: ApiResult<IntakeBlock>) => void = () => undefined;
+    vi.mocked(acceptPaper).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await accept();
+    hidePage();
+    await act(async () => finish(answered(block)));
+    await readAgain();
+    choose(CHOICE.yes);
+    expect(field("What you heard").value).toBe("");
+  });
+
+  it("accountConfirmations_evidenceRefused_keepsNothing", async () => {
+    // Nobody is ever shown refused evidence again, so what was typed beside it has no form left.
+    await open(withConfirmations(CAN_STOP));
+    fillYes();
+    const refuses = within(screen.getByRole("form", { name: "Refuse" }));
+    const reason = refuses.getAllByRole("combobox")[0] as HTMLSelectElement;
+    type(reason, "OTHER_PERSON");
+    for (const select of refuses.getAllByRole<HTMLSelectElement>("combobox").slice(1)) type(select, "LANDLORD");
+    type(refuses.getAllByRole("textbox").at(-1)!, "Not the owner");
+    vi.mocked(refusePaper).mockResolvedValue(answered(block));
+    await press("Refuse the evidence");
+    await waitFor(() => expect(refusePaper).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(drawn()).toBe(false));
+    await press("Read the evidence");
+    await waitFor(() => expect(drawn()).toBe(true));
+    choose(CHOICE.yes);
+    expect(field("What you heard").value).toBe("");
   });
 
   it("accountConfirmations_otherEvidenceAfterARefusal_startsAnew", async () => {

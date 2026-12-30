@@ -4,7 +4,7 @@ import type { PaperCheckContext } from "../types";
 
 import { OLD_CONFIRMATIONS_VERSION } from "./old-confirmations-form";
 import { type AcceptanceValues, type RefusalValues, SCRIPT_VERSION } from "./paper-check-form";
-import { type CheckEntries, entriesAfterDecision, entriesAfterRead, NO_ENTRIES } from "./paper-check-state";
+import { type CheckEntries, entriesAfterAcceptance, entriesAfterRead, NO_ENTRIES } from "./paper-check-state";
 
 const CONTEXT: PaperCheckContext = {
   proofId: "PR1",
@@ -102,10 +102,10 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     }
   });
 
-  it("entriesAfterDecision_keepsTheAnswerAboutOldConfirmationsAlone", () => {
+  it("entriesAfterAcceptance_keepsTheAnswerAboutOldConfirmationsAlone", () => {
     const oldConfirmations = { ...NO_ENTRIES.oldConfirmations, basis: "A stranger" };
     const entries = typed({ oldConfirmations, recheck: { ...NO_ENTRIES.recheck, basis: "Rechecked" } });
-    expect(entriesAfterDecision(entries)).toEqual({ ...NO_ENTRIES, oldConfirmations, about: entries.about });
+    expect(entriesAfterAcceptance(entries)).toEqual({ ...NO_ENTRIES, oldConfirmations, about: entries.about });
   });
 
   it("entriesAfterRead_obstacle_offersTheNoteForTheRefusal", () => {

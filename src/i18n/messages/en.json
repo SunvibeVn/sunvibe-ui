@@ -2582,7 +2582,7 @@
       "managerChecked": "A manager had checked an account on this lead. Meet the landlord: a call is not enough for a yes.",
       "callAfter": "For a yes only a call or a meeting after {time} counts, and at most 24 hours ago.",
       "oneDay": "Only a call or a meeting of the last 24 hours counts.",
-      "quiet": "Don't tell the landlord whether there is an account, whose it is, how many there are, or that anybody tried to stop.",
+      "quiet": "Don't tell anybody whether there is an account, whose it is, how many there are, or that anybody tried to stop.",
       "askWhen": "Ask this once you are sure that you speak with the landlord, about this property.",
       "ask": "Ask the landlord about the website:",
       "questions": {
@@ -2637,7 +2637,7 @@
         "state": "There is nothing to answer about now, or a yes can't rest on this evidence. Nothing was stored.",
         "path": "This lead does not go by the landlord's paper now, so nothing was stored.",
         "changed": "Something changed on this lead or in the landlord's record, so nothing was stored. Check the evidence, then save again.",
-        "unsure": "It is not certain that this was stored. Look at the answers so far before you send it again.",
+        "unsure": "It is not certain that this was stored. Read the evidence again, then look at the answers so far before you send it again.",
         "notAllowed": "Somebody else has to do this: you had a part in this lead, its evidence or its landlord.",
         "incomplete": "This was not enough, so nothing was stored. Check the form.",
         "noAnswer": "Nothing is known about the lead's phone right now, so a yes can't rest on it. Use another number, meet the landlord, or try again later.",

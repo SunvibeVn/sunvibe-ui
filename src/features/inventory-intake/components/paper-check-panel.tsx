@@ -12,7 +12,7 @@ import { EMPTY_OLD_CONFIRMATIONS } from "../lib/old-confirmations-form";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendLandlordCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
 import { canAccept, canCancel, checkHints, countsRecordPhone, NO_RIGHT, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
-import { type CheckEntries, entriesAfterDecision, entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
+import { type CheckEntries, entriesAfterAcceptance, entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
 
@@ -202,7 +202,7 @@ function PaperCheckBody() {
             },
     });
     if (step.kind === "done") {
-      forget(entriesAfterDecision);
+      forget(done === "paperCheck.accepted" ? entriesAfterAcceptance : undefined);
       apply(step.data);
       notify({ key: done }, "success");
       return COMMAND_IDLE;

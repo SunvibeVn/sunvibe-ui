@@ -49,10 +49,10 @@ function withoutOldAnswers(acceptance: AcceptanceValues, before: About, about: A
 }
 
 /**
- * What stays when the evidence was accepted or refused: the answer about old confirmations is stored on its own, before or
- * after that. The next read decides whether it is still about the evidence on screen.
+ * What stays when the evidence was accepted: the answer about old confirmations is stored on its own, before or after that.
+ * The next read decides whether it is still about the evidence on screen.
  */
-export const entriesAfterDecision = ({ oldConfirmations, about }: CheckEntries): CheckEntries => ({ ...NO_ENTRIES, oldConfirmations, about });
+export const entriesAfterAcceptance = ({ oldConfirmations, about }: CheckEntries): CheckEntries => ({ ...NO_ENTRIES, oldConfirmations, about });
 
 /**
  * The entries beside a new read. Beside other evidence nothing stays: the call and the notes are about the person whose

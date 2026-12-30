@@ -45,7 +45,8 @@ export function accountConfirmationsView(context: PaperCheckContext): AccountCon
     canStop,
     noYes: canStop && accountConfirmations.endable !== true,
     holds,
-    managerChecked: accountConfirmations.managerChecked === true,
+    // Not told counts as the narrower fact, as in the form.
+    managerChecked: accountConfirmations.managerChecked !== false,
     callAfter: offered.includes("AGREED") ? (callAfter ?? null) : null,
     lastTry: lastTriedInVain ? { at: lastTriedInVain, afterTheCall: Date.parse(lastTriedInVain) > lastCall(answers) } : null,
     offered,
