@@ -86,10 +86,33 @@ export function canCancel(context: PaperCheckContext, block: IntakeBlock, keptPr
 export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): CheckHint[] {
   // This person may check the contact alone: a null about the evidence is then not "none" (PL-45).
   if (context.recheckOnly === true) return [];
+  // Beside the form of a recheck "it can only be cancelled" would be wrong.
+  if (context.accepted === true && recheckView(context).kind === "form") return [];
   if (context.accepted === true) return [canCancel(context, block, keptProofId) ? "accepted" : "acceptedForGood"];
   const found = obstacles(context);
   const hints: CheckHint[] = found.length === 0 && countsRecordPhone(context) ? [context.correction === true ? "corrected" : "bound"] : found;
   return context.countingRefusalUsed === true ? [...hints, "refusalUsed"] : hints;
+}
+
+export type RecheckView =
+  | { kind: "none" }
+  /** This person had a part in the landlord's record. */
+  | { kind: "notAllowed" }
+  | { kind: "form" }
+  /** The lead's accepted evidence of the same landlord, which the check names. */
+  | { kind: "acceptedOne"; proofId: string }
+  | { kind: "elsewhere" };
+
+/**
+ * Where a changed contact is checked, seen from the evidence on screen (4.6). The command takes accepted evidence of this lead
+ * for this landlord, dead or alive; accepted evidence of another landlord is no way there (PL-46).
+ */
+export function recheckView({ recheck, accepted, otherEvidence }: PaperCheckContext): RecheckView {
+  if (!recheck) return { kind: "none" };
+  if (recheck.mayRecheck !== true) return { kind: "notAllowed" };
+  if (accepted === true) return { kind: "form" };
+  const proofId = (otherEvidence ?? []).find((other) => other.accepted === true && other.sameRecord === true)?.proofId;
+  return proofId === undefined ? { kind: "elsewhere" } : { kind: "acceptedOne", proofId };
 }
 
 /**
@@ -127,6 +150,8 @@ const SIGNALS: readonly (keyof PaperCheckSignals)[] = [
   "discardedRecordsWithPhone",
 ];
 
-export function signalRows(context: Pick<PaperCheckContext, "signals">): { key: IntakeKey; value: number }[] {
+/** None when the server did not count for this person: a number would read as "nothing found" (PL-45). */
+export function signalRows(context: Pick<PaperCheckContext, "signals" | "recheckOnly">): { key: IntakeKey; value: number }[] {
+  if (context.recheckOnly === true) return [];
   return SIGNALS.map((name) => ({ key: `paperCheck.signals.${name}`, value: context.signals?.[name] ?? 0 }));
 }

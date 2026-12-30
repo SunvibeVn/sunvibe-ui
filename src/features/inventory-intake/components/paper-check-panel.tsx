@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { usePageHide } from "@/lib/use-page-hide";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
+import { EMPTY_RECHECK } from "../lib/landlord-recheck-form";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendLandlordCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
 import { canAccept, canCancel, checkHints, countsRecordPhone, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
@@ -17,6 +18,7 @@ import type { PaperCheckContext } from "../types";
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordPhoneNotesSection } from "./landlord-phone-notes-section";
+import { LandlordRecheckSection } from "./landlord-recheck-section";
 import { PaperAcceptanceForm } from "./paper-acceptance-form";
 import { PaperCancellationForm } from "./paper-cancellation-form";
 import { PaperCheckEvidenceSection } from "./paper-check-evidence-section";
@@ -206,7 +208,7 @@ function PaperCheckBody() {
     return state;
   };
 
-  const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, finishes = false }) => {
+  const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, finishes = false, onStored }) => {
     notify(null);
     const visit = left.current;
     const again: { context: PaperCheckContext | null } = { context: null };
@@ -225,6 +227,7 @@ function PaperCheckBody() {
     });
     if (step.kind === "done") {
       if (visit !== left.current) return COMMAND_IDLE;
+      onStored?.();
       notify({ key: done }, "success");
       await reload();
       if (visit !== left.current) return COMMAND_IDLE;
@@ -260,10 +263,20 @@ function PaperCheckBody() {
             <PaperCheckNotice hints={checkHints(context, block, keptProofId)} />
             <PaperCheckEvidenceSection context={context} />
           </div>
+          {alone && <p className="text-sm text-slate-700">{t("recheck.only")}</p>}
           <LandlordPhoneNotesSection context={context} />
           <PaperCheckOtherEvidenceList others={othersToRead(context)} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
           <Fragment key={choices}>
             {offersTakeBack(context) && <PaperDroppedNumberForm key={`dropped-${context.proofId}`} context={context} send={sendLandlordCheck} />}
+            <LandlordRecheckSection
+              context={context}
+              values={entries.recheck}
+              onChange={(recheck) => setEntries((prev) => ({ ...prev, recheck }))}
+              onStored={() => setEntries((prev) => ({ ...prev, recheck: EMPTY_RECHECK }))}
+              send={sendLandlordCheck}
+              disabled={busy || reading}
+              onRead={(proofId) => void press(proofId)}
+            />
             {canAccept(context) && (
               <>
                 <PaperCheckScriptSection

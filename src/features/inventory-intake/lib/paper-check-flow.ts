@@ -52,7 +52,7 @@ export type SendPaperCheck = (command: () => Promise<ApiResult<IntakeBlock>>, do
  */
 export type SendLandlordCheck = (
   command: () => Promise<ApiResult<IntakeLandlord>>,
-  options: { done: IntakeKey; words: Partial<Record<IntakeKey, IntakeKey>>; finishes?: boolean },
+  options: { done: IntakeKey; words: Partial<Record<IntakeKey, IntakeKey>>; finishes?: boolean; onStored?(): void },
 ) => Promise<CommandState>;
 
 type PaperCheckDeps<T> = {
