@@ -2506,6 +2506,21 @@
       "noPhone": "The landlord has no number now, so nobody could check a correction. Enter a number first, and have it checked.",
       "behindResult": "This evidence belongs to the completed result. It can be corrected when the newer selection is completed."
     },
+    "phoneNotes": {
+      "releases": "When a number was given up",
+      "restorations": "When a lead's phone was let count again",
+      "entry": "{time}: {basis}",
+      "entryOfThisLead": "{time}: {basis} (on this lead)"
+    },
+    "droppedNumber": {
+      "title": "A dropped number",
+      "intro": "The lead's phone does not count, because it went with a number that the landlord gave up. If it is the lead's own after all, let it count again.",
+      "stillDue": "The landlord's contact still has to be checked.",
+      "basis": "Why it is theirs",
+      "submit": "Let the lead's phone count again",
+      "stored": "The lead's phone counts again.",
+      "notAllowed": "Somebody else has to do this: whoever gave the number up, or had a part in one of this landlord's leads, can't."
+    },
     "withdrawal": {
       "title": "The landlord withdraws",
       "open": "Record that the landlord withdraws",

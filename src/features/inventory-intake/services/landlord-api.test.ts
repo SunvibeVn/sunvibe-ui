@@ -7,6 +7,7 @@ import {
   cancelPaperAcceptance,
   getLandlord,
   changeLandlordContact,
+  checkLandlordContact,
   correctLandlordEvidence,
   getLandlordWithdrawals,
   getPaperCheckContext,
@@ -14,6 +15,7 @@ import {
   recordLandlordWithdrawal,
   refusePaper,
   releaseLandlordPhone,
+  restoreLeadPhone,
 } from "./landlord-api";
 
 type Call = { method: string; path: string; init: { params: { path: unknown; query?: unknown }; body?: unknown } };
@@ -149,6 +151,20 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
     await correctLandlordEvidence("L1", body, deps);
     const path = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections";
     expect(calls).toEqual([{ method: "POST", path, init: { params: { path: { leadId: "L1" } }, body } }]);
+  });
+
+  it("landlordApi_contactChecks_pathsAndBodies", async () => {
+    const { calls, deps } = fakeClient();
+    const back = { proofId: "PR1", landlordVersion: 2, basis: "The lead shows her paper" };
+    const check = { ...back, outcome: "STAFF_SENT_LEAD" } as const;
+    await restoreLeadPhone("L1", back, deps);
+    await checkLandlordContact("L1", check, deps);
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord";
+    const params = { path: { leadId: "L1" } };
+    expect(calls).toEqual([
+      { method: "POST", path: `${base}/lead-phone-restoration`, init: { params, body: back } },
+      { method: "POST", path: `${base}/contact-check`, init: { params, body: check } },
+    ]);
   });
 
   it("landlordApi_nameAndPhone_areInNoAddress", async () => {

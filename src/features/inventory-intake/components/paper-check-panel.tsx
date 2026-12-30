@@ -7,21 +7,23 @@ import { Button } from "@/components/ui/button";
 import { usePageHide } from "@/lib/use-page-hide";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
-import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
+import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendLandlordCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
-import { canAccept, canCancel, checkHints, countsRecordPhone, readsPaperCheck } from "../lib/paper-check-model";
+import { canAccept, canCancel, checkHints, countsRecordPhone, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
 import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
 
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { LandlordPhoneNotesSection } from "./landlord-phone-notes-section";
 import { PaperAcceptanceForm } from "./paper-acceptance-form";
 import { PaperCancellationForm } from "./paper-cancellation-form";
 import { PaperCheckEvidenceSection } from "./paper-check-evidence-section";
 import { PaperCheckNotice } from "./paper-check-notice";
 import { PaperCheckOtherEvidenceList } from "./paper-check-other-evidence-list";
 import { PaperCheckScriptSection } from "./paper-check-script-section";
+import { PaperDroppedNumberForm } from "./paper-dropped-number-form";
 import { PaperRefusalForm } from "./paper-refusal-form";
 import { StepCard } from "./step-card";
 
@@ -45,6 +47,16 @@ const NOT_SHOWN: Look = { context: null };
 function withoutOther(context: PaperCheckContext | null, proofId: string | null): PaperCheckContext | null {
   return context && { ...context, otherEvidence: (context.otherEvidence ?? []).filter((other) => other.proofId !== proofId) };
 }
+
+/** Words of a command on the contact, in place of those about the evidence. */
+const CONTACT_WORDS: Partial<Record<Message["key"], Message["key"]>> = {
+  "errors.stale": "contact.failed.changed",
+  "errors.retry": "contact.failed.unsure",
+};
+
+/** Whoever may check the contact alone reads accepted evidence and nothing that waits. */
+const othersToRead = ({ otherEvidence, recheckOnly }: PaperCheckContext) =>
+  (otherEvidence ?? []).filter(({ accepted }) => recheckOnly !== true || accepted === true);
 
 /** Refusals of a person who may not check, or not any more: nothing of the evidence stays on their screen. */
 const NO_RIGHT: ReadonlySet<Message["key"]> = new Set(["errors.check-not-allowed-paper", "errors.forbidden", "paperCheck.cancelNotAllowed"]);
@@ -194,6 +206,43 @@ function PaperCheckBody() {
     return state;
   };
 
+  const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, finishes = false }) => {
+    notify(null);
+    const visit = left.current;
+    const again: { context: PaperCheckContext | null } = { context: null };
+    let gone = false;
+    const step = await runPaperCheck({
+      send: command,
+      reload,
+      reread: async () => {
+        if (visit === left.current) again.context = await lookAt(chosen.current);
+      },
+      // "Not found" can always speak of the evidence here: an acceptance that was cancelled meanwhile is none any more.
+      evidenceGone: () => {
+        gone = true;
+        forget();
+      },
+    });
+    if (step.kind === "done") {
+      if (visit !== left.current) return COMMAND_IDLE;
+      notify({ key: done }, "success");
+      await reload();
+      if (visit !== left.current) return COMMAND_IDLE;
+      // Somebody who may check the contact alone may read nothing more once none waits.
+      if (finishes && context?.recheckOnly === true) forget();
+      else await lookAt(chosen.current);
+      return COMMAND_IDLE;
+    }
+    if (step.kind === "message" && NO_RIGHT.has(step.message.key) && again.context === null) forget();
+    const { state, notice } = commandOutcome(step);
+    const inWords = (message: Message): Message => ({ ...message, key: words[message.key] ?? CONTACT_WORDS[message.key] ?? message.key });
+    if (notice !== null) notify(gone ? { ...notice, key: "contact.failed.gone" } : inWords(notice));
+    return state.message === null ? state : { ...state, message: inWords(state.message) };
+  };
+
+  /** A null about the evidence is then no "none": nothing of the check is drawn (PL-45). */
+  const alone = context?.recheckOnly === true;
+
   return (
     <StepCard title={t("paperCheck.title")}>
       <p className="text-sm text-slate-600">{t("paperCheck.intro")}</p>
@@ -211,8 +260,10 @@ function PaperCheckBody() {
             <PaperCheckNotice hints={checkHints(context, block, keptProofId)} />
             <PaperCheckEvidenceSection context={context} />
           </div>
-          <PaperCheckOtherEvidenceList others={context.otherEvidence ?? []} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
+          <LandlordPhoneNotesSection context={context} />
+          <PaperCheckOtherEvidenceList others={othersToRead(context)} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
           <Fragment key={choices}>
+            {offersTakeBack(context) && <PaperDroppedNumberForm key={context.proofId} context={context} send={sendLandlordCheck} />}
             {canAccept(context) && (
               <>
                 <PaperCheckScriptSection
@@ -228,7 +279,7 @@ function PaperCheckBody() {
                 />
               </>
             )}
-            {context.accepted === true ? (
+            {alone ? null : context.accepted === true ? (
               canCancel(context, block, keptProofId) && <PaperCancellationForm key={context.proofId} context={context} send={send} />
             ) : (
               <PaperRefusalForm

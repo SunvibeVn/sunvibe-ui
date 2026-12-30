@@ -3,9 +3,11 @@ import { callApi, type ApiResult } from "@/features/auth/client";
 import type {
   IntakeBlock,
   IntakeLandlord,
+  LandlordContactCheckInput,
   LandlordContactInput,
   LandlordCorrectionInput,
   LandlordEvidenceInput,
+  LandlordLeadPhoneInput,
   LandlordReleaseInput,
   LandlordWithdrawalInput,
   LandlordWithdrawalResult,
@@ -86,6 +88,20 @@ export function recordLandlordWithdrawal(
       params: { path: { leadId } },
       body: input,
     }),
+  );
+}
+
+/** POST that a number dropped with a release is the lead's own after all: it counts again for this landlord (E-18, 4.6). */
+export function restoreLeadPhone(leadId: string, input: LandlordLeadPhoneInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/lead-phone-restoration", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/** POST a check of a changed contact by somebody with no part in it, or that staff sent this lead (BR-29, 4.6). */
+export function checkLandlordContact(leadId: string, input: LandlordContactCheckInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact-check", { params: { path: { leadId } }, body: input }),
   );
 }
 

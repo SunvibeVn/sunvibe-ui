@@ -70,7 +70,7 @@ export function laterStop({ earliestContactAfter, latestStopOnAnyHome }: PaperCh
 }
 
 export function canAccept(context: PaperCheckContext): boolean {
-  return context.accepted === false && obstacles(context).length === 0;
+  return context.recheckOnly !== true && context.accepted === false && obstacles(context).length === 0;
 }
 
 /**
@@ -78,16 +78,27 @@ export function canAccept(context: PaperCheckContext): boolean {
  * earlier intake the context does not tell; `keptProofId` is the evidence whose cancellation the server refused for that.
  */
 export function canCancel(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): boolean {
-  if (context.accepted !== true || (keptProofId !== null && context.proofId === keptProofId)) return false;
+  if (context.recheckOnly === true || context.accepted !== true || (keptProofId !== null && context.proofId === keptProofId)) return false;
   return !(block.status === "COMPLETED" && context.onCurrentIntake !== false);
 }
 
 /** What a checker has to know before anything else, first things first. */
 export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): CheckHint[] {
+  // This person may check the contact alone: a null about the evidence is then not "none" (PL-45).
+  if (context.recheckOnly === true) return [];
   if (context.accepted === true) return [canCancel(context, block, keptProofId) ? "accepted" : "acceptedForGood"];
   const found = obstacles(context);
   const hints: CheckHint[] = found.length === 0 && countsRecordPhone(context) ? [context.correction === true ? "corrected" : "bound"] : found;
   return context.countingRefusalUsed === true ? [...hints, "refusalUsed"] : hints;
+}
+
+/**
+ * Whether this evidence can take back the lead's phone: it was dropped with a release of the landlord on screen. Without one
+ * another landlord of the lead gave it up, and only evidence of that one takes it back (E-18).
+ */
+export function offersTakeBack({ recheckOnly, leadPhoneReason, recheck, phoneReleases }: PaperCheckContext): boolean {
+  const reason = recheckOnly === true ? recheck?.leadPhoneReason : leadPhoneReason;
+  return reason === "DROPPED" && (phoneReleases?.newest ?? []).length > 0;
 }
 
 /**

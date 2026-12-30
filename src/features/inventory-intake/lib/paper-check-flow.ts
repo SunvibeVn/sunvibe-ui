@@ -1,7 +1,7 @@
 import type { ApiResult } from "@/features/auth/client";
 
 import { toIntakeUiError } from "../services/intake-api";
-import type { IntakeBlock, PaperCheckContext } from "../types";
+import type { IntakeBlock, IntakeLandlord, PaperCheckContext } from "../types";
 
 import { commandFailure, type CommandState, type CommandStep, type IntakeMessage } from "./intake-command";
 import type { IntakeKey } from "./labels";
@@ -28,8 +28,6 @@ const inCheckerWords = (message: IntakeMessage): IntakeMessage => ({ ...message,
 
 export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnswer {
   if (result.ok) {
-    // This person may check the landlord's contact alone, and every field about the evidence is null: null is not "none".
-    if (result.data.recheckOnly === true) return { kind: "failed", message: { key: "errors.check-not-allowed-paper" } };
     return { kind: "open", context: result.data };
   }
   const kind = toIntakeUiError(result)?.kind;
@@ -48,8 +46,17 @@ export function evidenceGoneMessage(result: ApiResult<unknown>): IntakeMessage {
 /** Sends one command of the panel's forms, and says `done` above the steps when it went through. */
 export type SendPaperCheck = (command: () => Promise<ApiResult<IntakeBlock>>, done: IntakeKey) => Promise<CommandState>;
 
-type PaperCheckDeps = {
-  send(): Promise<ApiResult<IntakeBlock>>;
+/**
+ * Sends one command on the landlord's contact from the panel; it answers no block, so the page reads again. `words`: what a
+ * refusal says here in place of the general words. `finishes`: nothing waits any more once it went through.
+ */
+export type SendLandlordCheck = (
+  command: () => Promise<ApiResult<IntakeLandlord>>,
+  options: { done: IntakeKey; words: Partial<Record<IntakeKey, IntakeKey>>; finishes?: boolean },
+) => Promise<CommandState>;
+
+type PaperCheckDeps<T> = {
+  send(): Promise<ApiResult<T>>;
   /** Reads the block again. */
   reload(): Promise<unknown>;
   /** Reads the evidence again; what is on screen stays until the answer. */
@@ -69,7 +76,7 @@ const MOVED_BY_A_STOP: ReadonlySet<string> = new Set(["contactedAt", "stillWants
  * answers; so does a refused number of the landlord's record, because the evidence then names the reason to refuse with.
  * A refused time or answer about a stopped home reads them too, and stays at its field: the words go by what was read.
  */
-export async function runPaperCheck({ send, reload, reread, evidenceGone }: PaperCheckDeps): Promise<CommandStep<IntakeBlock>> {
+export async function runPaperCheck<T>({ send, reload, reread, evidenceGone }: PaperCheckDeps<T>): Promise<CommandStep<T>> {
   const result = await send();
   if (result.ok) return { kind: "done", data: result.data };
   const failure = commandFailure(result);
