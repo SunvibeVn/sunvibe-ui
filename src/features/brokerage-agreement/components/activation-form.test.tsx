@@ -265,6 +265,20 @@ describe("ActivationForm (brokerage-agreement E05-S6, S6-D1, S6-D3, S6-D22, UF-1
     expect(activate).not.toHaveBeenCalled();
   });
 
+  it("activationForm_paperVersion_numberToCallBeforeTheCallTime: which number to call, and where the landlord's record shows it, is said before the time of the call (E05-S12, UF-2)", () => {
+    renderForm();
+
+    const hint = within(section()).getByText(act_.numberToCall);
+    expect(hint.compareDocumentPosition(field(act_.calledAt)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("activationForm_oldOnlinePath_noNumberToCall: a version the owner confirmed online says no number to call, as nobody calls there (E05-S12, UF-2)", () => {
+    renderForm(OLD_PATH);
+
+    expect(within(section()).getByText(/^The owner confirmed version 2 online on /)).toBeTruthy();
+    expect(within(section()).queryByText(act_.numberToCall)).toBeNull();
+  });
+
   it("activationForm_paperRecordRequired_textAndChanged: a version with no recorded signed agreement shows its text and hands back for a reread", async () => {
     const props = renderForm();
     fill();

@@ -89,6 +89,17 @@ describe("BrokerageAgreement texts, the photo permission and the fee names (brok
   });
 });
 
+describe("BrokerageAgreement texts, the landlord of a home (brokerage-agreement E05-S12, S12-D12, S12-D13, UF-3)", () => {
+  it("numberToCall_namesThePageAndTheButtonOfTheRecord: the number to call names 43space, and the page and the button that show the landlord's record by their own words; neither text of the slice says the old name", () => {
+    const { activation, eligibility } = en.BrokerageAgreement;
+    const { page, section, landlord } = en.InventoryIntake;
+    for (const words of [page.title, section.title, landlord.record.show, "43space"]) {
+      expect(activation.numberToCall).toContain(words);
+    }
+    for (const text of [activation.numberToCall, eligibility.reasons.OWNER]) expect(text).not.toMatch(/sun[\s-]?vibe/i);
+  });
+});
+
 describe("BrokerageAgreement texts, an outcome nobody knows (SV-523)", () => {
   it("unsureTexts_neverSayNothingWasSaved: they say what is not known and to look at the page; the busy text reads as everywhere else", () => {
     const { busy, unknown, unread } = en.BrokerageAgreement.unsure;
