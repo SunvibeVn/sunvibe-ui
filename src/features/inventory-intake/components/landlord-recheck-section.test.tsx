@@ -293,8 +293,7 @@ describe("LandlordRecheckSection: saving (BR-29)", () => {
       const { calls, unmount } = await open();
       fill();
       await press(SAVE);
-      await leaveOrReturn();
-      await leaveOrReturn();
+      hidePage();
       reads.mockClear();
       await act(async () => answer(refused(status, code)));
       expect([code, reads.mock.calls, calls.reload.mock.calls, calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([code, [], [], []]);

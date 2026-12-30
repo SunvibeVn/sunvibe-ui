@@ -36,6 +36,7 @@ function controllerFor(block: IntakeBlock): IntakeController {
     apply: vi.fn(),
     leave: vi.fn(),
     notify: vi.fn(),
+    visit: () => 0,
   };
 }
 

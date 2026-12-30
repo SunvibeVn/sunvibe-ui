@@ -59,6 +59,7 @@ function Page({ block, viewer, children }: { block: IntakeBlock; viewer: { assig
     apply: nothing,
     leave: nothing,
     notify: nothing,
+    visit: () => 0,
   };
   return <IntakeProvider value={controller}>{children}</IntakeProvider>;
 }

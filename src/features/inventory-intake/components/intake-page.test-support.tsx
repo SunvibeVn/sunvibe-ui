@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity, type ReactNode, useCallback, useState } from "react";
+import { Activity, type ReactNode, useCallback, useRef, useState } from "react";
 import { type Mock, vi } from "vitest";
 
 import { type ApiResult, englishSessionTexts, RequireSession } from "@/features/auth/client";
 import { SessionProvider } from "@/features/auth/public";
 import en from "@/i18n/messages/en.json";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import type { IntakeViewer } from "../lib/intake-viewer";
 import type { IntakeBlock } from "../types";
@@ -53,6 +54,9 @@ function PageAround({ state, calls, children }: { state: PageState; calls: PageC
   const setBusy = useCallback((source: string, busy: boolean) => {
     setSources((prev) => [...prev.filter((item) => item !== source), ...(busy ? [source] : [])]);
   }, []);
+  const visits = useRef(0);
+  const visit = useCallback(() => visits.current, []);
+  usePageHide(useCallback(() => void (visits.current += 1), []));
   const controller: IntakeController = {
     leadId: "L1",
     wardCode: null,
@@ -61,6 +65,7 @@ function PageAround({ state, calls, children }: { state: PageState; calls: PageC
     epoch: state.epoch ?? 0,
     busy: sources.length > 0,
     setBusy,
+    visit,
     ...calls,
   };
   return <IntakeProvider value={controller}>{children}</IntakeProvider>;

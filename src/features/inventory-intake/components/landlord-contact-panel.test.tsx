@@ -220,12 +220,54 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
       expect([phone().value, why().value]).toEqual(["+84905777888", ""]);
       expect(text()).toContain("This lead now stands on other evidence, maybe of another landlord, so what you typed is gone.");
       // Neither the form nor the page asks to save the other landlord's record with it.
-      expect([text().includes("then save again"), calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([false, []]);
+      const said = calls.notify.mock.calls.flatMap(([message]) => (message === null ? [] : [message.key]));
+      expect([text().includes("then save again"), said]).toEqual([false, send ? ["contact.failed.notStored"] : []]);
       await waitFor(() => expect(document.activeElement?.textContent).toContain("Lê Văn An"));
       await press(SAVE);
       expect(changes).toHaveBeenCalledTimes(send ? 1 : 0);
+      // Once the record on screen is changed, nothing speaks of the text that went.
+      type(phone(), "0905000333");
+      changes.mockResolvedValue(answered(other));
+      await press(SAVE);
+      await waitFor(() => expect(text()).toContain("The change is stored."));
+      expect(text()).not.toContain("so what you typed is gone.");
       unmount();
     }
+  });
+
+  it("contactPanel_refusedBesideOtherEvidence_pointsAtNothingOnScreen", async () => {
+    const rows: [ApiResult<never>, string][] = [
+      [refused(409, "AFFECTED_PROPERTIES_CHANGED"), "contact.failed.notStored"],
+      [refused(409, "LANDLORD_DEAD_END"), "contact.failed.notStored"],
+      [{ ok: false, kind: "network" }, "contact.failed.unsureOther"],
+    ];
+    for (const [refusal, key] of rows) {
+      const { calls, unmount } = await open();
+      type(phone(), "0905000222");
+      changes.mockResolvedValue(refusal);
+      reads.mockResolvedValue(answered(managed({ proofId: "PR2" }, { fullName: "Lê Văn An" })));
+      await press(SAVE);
+      await waitFor(() => expect(name().value).toBe("Lê Văn An"));
+      const said = calls.notify.mock.calls.flatMap(([message]) => (message === null ? [] : [message.key]));
+      expect([refusal, said]).toEqual([refusal, [key]]);
+      unmount();
+    }
+  });
+
+  it("contactPanel_savedWhileOtherEvidenceIsRead_saysWhyTheTextWent", async () => {
+    await open();
+    type(phone(), "0905000222");
+    let answer: (result: ApiResult<IntakeLandlord>) => void = () => undefined;
+    const other = answered(managed({ proofId: "PR2" }, { fullName: "Lê Văn An" }));
+    reads.mockImplementationOnce(() => new Promise((resolve) => void (answer = resolve))).mockResolvedValue(other);
+    await press(READ_AGAIN);
+    let refuse: (result: ApiResult<IntakeLandlord>) => void = () => undefined;
+    changes.mockImplementation(() => new Promise((resolve) => void (refuse = resolve)));
+    await press(SAVE);
+    await act(async () => answer(other));
+    await act(async () => refuse(refused(409, "CONCURRENT_MODIFICATION")));
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(text()).toContain("so what you typed is gone."));
   });
 
   it("contactPanel_saved_showsWhatWaits", async () => {
@@ -266,7 +308,7 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     reads.mockResolvedValue(answered({ ...RECORD, managed: null }));
     type(phone(), "0905000222");
     await press(SAVE);
-    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.changed", correlationId: "c-1" }));
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.notStored", correlationId: "c-1" }));
     expect(calls.reload).toHaveBeenCalledTimes(1);
   });
 
@@ -279,10 +321,30 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
       await press(label);
       await waitFor(() => expect(screen.queryByRole("form")).toBeNull());
       expect([label, text().includes("Trần Thị Bình"), text().includes("905123456"), screen.queryByRole("combobox")]).toEqual([label, false, false, null]);
-      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      // The page says it, once: its read can take this panel away.
+      expect([calls.notify.mock.calls.at(-1)?.[0], screen.queryByRole("alert")]).toEqual([{ key: "errors.forbidden", correlationId: "c-1" }, null]);
       expect(calls.reload).toHaveBeenCalledTimes(1);
       unmount();
     }
+  });
+
+  it("contactPanel_rightTakenAwayFromAnEarlierRecord_dropsTheChoiceToo", async () => {
+    const { calls } = await open(managed({ otherLandlords: [{ proofId: "PR0" }] }));
+    reads.mockResolvedValue(refused(403, "FORBIDDEN"));
+    await act(async () => void fireEvent.change(screen.getByLabelText("Which landlord"), { target: { value: "PR0" } }));
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.forbidden", correlationId: "c-1" }));
+    // Without the choices nothing would say whom the next look is about.
+    expect([screen.queryByRole("combobox"), document.querySelector("output")?.textContent]).toEqual([null, "now"]);
+  });
+
+  it("contactPanel_onlyReadingIsLeft_stillHearsOfTheRefusal", async () => {
+    const { calls } = await open();
+    type(phone(), "0905000222");
+    changes.mockResolvedValue(refused(403, "FORBIDDEN"));
+    reads.mockResolvedValue(answered(managed({ change: null, release: null })));
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.forbidden", correlationId: "c-1" }));
+    expect(screen.queryByRole("form")).toBeNull();
   });
 
   it("contactPanel_evidenceGone_forgetsTheRecordAndReadsThePage", async () => {
@@ -290,7 +352,8 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     changes.mockResolvedValue(refused(404, "NOT_FOUND"));
     type(phone(), "0905000222");
     await press(SAVE);
-    expect((await screen.findByRole("alert")).textContent).toContain("The evidence no longer speaks for this landlord, so nothing was stored.");
+    // The page says it: its read can take this panel away.
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.gone" }));
     expect([text().includes("Trần Thị Bình"), screen.queryByRole("form"), calls.reload.mock.calls.length]).toEqual([false, null, 1]);
   });
 });

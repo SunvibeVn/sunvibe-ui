@@ -163,7 +163,7 @@ describe("LandlordCorrectionForm (US-10, BR-29, PL-5, PL-14)", () => {
     await waitFor(() => expect(field("Landlord's name").value).toBe("Lê Văn An"));
     expect(field("File reference").value).toBe("HS-2026-00077");
     expect(text()).toContain("so what you typed is gone.");
-    expect(calls.notify.mock.calls.filter(([said]) => said !== null)).toEqual([]);
+    expect(calls.notify.mock.calls.at(-1)?.[0]).toMatchObject({ key: "contact.failed.notStored" });
     await press(SUBMIT);
     expect(corrections).toHaveBeenCalledTimes(1);
   });

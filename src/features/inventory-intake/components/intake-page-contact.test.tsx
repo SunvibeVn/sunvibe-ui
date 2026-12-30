@@ -33,6 +33,7 @@ const EARLIER = { ...RECORD, fullName: "Lê Văn An", managed: { ...RECORD.manag
 const OFFER = { scopes: ["LANDLORD"], version: 5, landlord: { proofId: "PR1", landlordVersion: 4, affectedProperties: 1 }, withdrawals: NONE };
 const READ = "Read the landlord's record";
 const looks = (api: FakeApi) => api.sent.filter(({ path }) => path.endsWith("/landlord")).map(({ search }) => search);
+const withdrawalReads = (api: FakeApi) => api.sent.filter(({ path }) => path.endsWith("/landlord-withdrawals")).map(({ search }) => search);
 const which = () => screen.findByLabelText<HTMLSelectElement>("Which landlord");
 const choose = async (value: string) => {
   const field = await which();
@@ -76,6 +77,7 @@ describe("IntakePage: the contact of an earlier landlord (PL-46)", () => {
     const api = await open(true);
     await choose("PR0");
     await waitFor(() => expect(document.body.textContent).toContain("Lê Văn An"));
+    await waitFor(() => expect(document.body.textContent).toContain("the earlier landlord record that you opened above"));
     api.answers["GET /owner-leads/L1"] = () => json(200, { id: "L1", version: 2, assignedUserId: "U-manager", requestCode: "SV-E2EA-AA2N" });
     api.answers["GET /L1"] = api.answers["GET /owner-leads/L1"];
     // Whoever works the lead reads less than a manager does (PL-18).
@@ -84,5 +86,9 @@ describe("IntakePage: the contact of an earlier landlord (PL-46)", () => {
     await press("Save the new contact");
     await waitFor(() => expect(screen.queryByRole("button", { name: READ })).toBeNull());
     expect(document.body.textContent).not.toContain("Lê Văn An");
+    // "Everything of this landlord" is the landlord of now again: nothing on the page speaks of the earlier one any more.
+    await waitFor(() => expect(withdrawalReads(api).at(-1)).toBe(""));
+    await waitFor(() => expect(document.body.textContent).toContain("The landlord withdraws"));
+    expect(document.body.textContent).not.toContain("the earlier landlord record that you opened above");
   });
 });

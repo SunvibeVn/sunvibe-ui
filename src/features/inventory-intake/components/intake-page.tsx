@@ -172,13 +172,23 @@ export function IntakePage({ leadId }: { leadId: string }) {
     };
   }, [userId, leadId, load]);
 
+  /** How often the page was left, however the person left it. */
+  const visits = useRef(0);
+  const visit = useCallback(() => visits.current, []);
+
   const forget = useCallback(() => {
+    visits.current += 1;
     shown.current = false;
     setLoaded(null);
     setNotice(null);
     setChosen(null);
   }, []);
-  usePageHide(useCallback(() => setChosen(null), []));
+  usePageHide(
+    useCallback(() => {
+      visits.current += 1;
+      setChosen(null);
+    }, []),
+  );
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
   useLayoutEffect(() => forget, [forget]);
   // The browser kept the page for Back: what was typed about the older intake must not go out with the newer version.
@@ -206,13 +216,14 @@ export function IntakePage({ leadId }: { leadId: string }) {
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
-  const chosenLandlord = chosen !== null && chosen.leadId === leadId ? chosen.proofId : null;
-  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block, chosenLandlord ?? undefined);
   const assignedUserId = current?.facts.assignedUserId ?? null;
   const viewer = useMemo(
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
     [userId, roles, assignedUserId],
   );
+  // The panel to choose in is a checker's. For anybody else "this landlord" is the landlord of now, everywhere on the page.
+  const chosenLandlord = viewer.checker === true && chosen !== null && chosen.leadId === leadId ? chosen.proofId : null;
+  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block, chosenLandlord ?? undefined);
 
   if (userId === null) return null;
 
@@ -278,6 +289,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
     apply,
     leave,
     notify,
+    visit,
   };
   const steps = intakeSteps(block, viewer);
 

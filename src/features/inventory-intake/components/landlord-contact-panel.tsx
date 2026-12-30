@@ -39,6 +39,14 @@ const WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
   "errors.retry": "contact.failed.unsure",
 };
 
+/** A refusal, once the record it was about is not on screen: "check the values, then save again" would ask to save beside another. */
+const WITHOUT_THE_RECORD: Partial<Record<IntakeKey, IntakeKey>> = {
+  "contact.failed.changed": "contact.failed.notStored",
+  "errors.homes-changed": "contact.failed.notStored",
+  "errors.dead-end": "contact.failed.notStored",
+  "contact.failed.unsure": "contact.failed.unsureOther",
+};
+
 const inWords = (message: Message): Message => ({ ...message, key: WORDS[message.key] ?? message.key });
 
 type LandlordContactPanelProps = {
@@ -53,7 +61,7 @@ type LandlordContactPanelProps = {
  */
 export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelProps) {
   const t = useTranslations("InventoryIntake");
-  const { leadId, block, apply, reload, notify, busy } = useIntake();
+  const { leadId, block, apply, reload, notify, visit, busy } = useIntake();
   const [landlord, setLandlord] = useState<IntakeLandlord | null>(null);
   /** The other landlords, as the landlord of now names them: the answer about another one names others. */
   const [others, setOthers] = useState<readonly string[]>([]);
@@ -65,7 +73,7 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
   const whichId = useId();
   /** Number of the newest look; an older answer is dropped. */
   const newest = useRef(0);
-  /** How often the page was left: a command that answers after that shows and reads nothing. */
+  /** How often this panel was left or taken away: a command that answers after that reads nothing here. */
   const left = useRef(0);
   const detailsRef = useRef<HTMLDivElement>(null);
   /** The evidence that the record on screen speaks of; what was typed belongs to it. */
@@ -99,17 +107,18 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
   }, [landlord]);
 
   /**
-   * Reads a record, and answers it; what is on screen and what was typed stay until then. Null when nothing came. `other`:
-   * it speaks of other evidence than before. That can be another landlord's, and no answer says so, so nothing typed goes along.
+   * Reads a record, and answers it; what is on screen and what was typed stay until then. Null when nothing came.
+   * `about` is the evidence that the text was typed beside. Another one can be another landlord's, and no answer says so, so
+   * nothing typed goes along.
    */
-  const read = async (proofId: string | null): Promise<{ landlord: IntakeLandlord; other: boolean } | null> => {
+  const read = async (proofId: string | null, about = shown.current): Promise<{ landlord: IntakeLandlord } | null> => {
     const mine = ++newest.current;
     setReading(true);
     const result = await getLandlord(leadId, undefined, proofId ?? undefined);
     if (mine !== newest.current) return null;
     setReading(false);
     if (result.ok) {
-      const other = shown.current !== undefined && shown.current !== result.data.managed?.proofId;
+      const other = about !== undefined && about !== result.data.managed?.proofId;
       const said = other && Boolean(result.data.managed);
       // The forms are new ones, so the focus of the pressed button goes with the old: the record takes it.
       if (said) pressed.current = true;
@@ -117,14 +126,17 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
       setTyped((before) => (other ? NOTHING_TYPED : { ...before, change: false, release: false }));
       setProblem(said ? { key: "contact.otherEvidence" } : null);
       if (proofId === null) setOthers(otherLandlords(result.data));
-      return { landlord: result.data, other };
+      return { landlord: result.data };
     }
     const failure = commandFailure(result);
     // Asked about chosen evidence, "not found" speaks of that evidence, or of the lead.
     if (failure.kind === "leave") lose({ key: proofId === null ? "landlord.record.empty" : "contact.which.gone" });
     else if (failure.kind === "message" && NO_RIGHT.has(failure.message.key)) {
       setOthers([]);
-      lose(failure.message);
+      onChoose(null);
+      // The page says it: the read that follows can take this panel away.
+      lose(null);
+      notify(failure.message);
     } else if (failure.kind === "message") setProblem(failure.message);
     return null;
   };
@@ -137,7 +149,7 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
   };
 
   /** The lead, its evidence or the right to read it is gone for this person: nothing of the landlord stays, and the page finds out which. */
-  const lose = (message: Message) => {
+  const lose = (message: Message | null) => {
     show(null);
     setTyped(NOTHING_TYPED);
     setProblem(message);
@@ -151,17 +163,21 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
     look(proofId);
   };
 
-  /** Beside other evidence "check the values, then save again" would ask to save them there. */
-  const sayBesideOther = (message: Message) => {
-    if (message.key !== "contact.failed.changed") notify(message);
+  /** Says a refusal above the steps; `about` is the evidence that the command named. */
+  const say = (message: Message, about: string | undefined) => {
+    const key = shown.current === about ? message.key : (WITHOUT_THE_RECORD[message.key] ?? message.key);
+    notify({ ...message, key });
   };
 
-  const send = async (command: () => Promise<ApiResult<IntakeLandlord>>, stored: IntakeKey): Promise<CommandState> => {
+  const send = async (form: "change" | "release", command: () => Promise<ApiResult<IntakeLandlord>>, stored: IntakeKey): Promise<CommandState> => {
     const mine = left.current;
+    const page = visit();
+    const about = shown.current;
     notify(null);
     setDone(null);
+    setProblem(null);
     const result = await command();
-    if (mine !== left.current) return COMMAND_IDLE;
+    if (page !== visit()) return COMMAND_IDLE;
     if (result.ok) {
       newest.current += 1;
       setReading(false);
@@ -174,31 +190,32 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
     const failure = commandFailure(result);
     if (failure.kind === "session") return COMMAND_IDLE;
     if (failure.kind === "leave") {
-      lose({ key: "contact.failed.gone" });
+      lose(null);
+      notify({ key: "contact.failed.gone" });
       return COMMAND_IDLE;
     }
     if (failure.kind === "fields") return { message: failure.message ?? { key: "errors.validation" }, fields: failure.fields };
     const message = inWords(failure.message);
-    const again = failure.reload ? await read(chosen) : null;
-    if (mine !== left.current) return COMMAND_IDLE;
-    if (again === null || (again.landlord.managed && !again.other)) return { message, fields: [] };
-    if (again.landlord.managed) {
-      sayBesideOther(message);
-      return COMMAND_IDLE;
-    }
-    // No record to change any more: the form is gone, and the page may take this panel away too.
-    notify(message);
-    void reload();
+    const again = failure.reload && mine === left.current ? await read(chosen, about) : null;
+    if (page !== visit()) return COMMAND_IDLE;
+    // The form that asked is still there, for the same record.
+    if (shown.current === about && (again === null || again.landlord.managed?.[form])) return { message, fields: [] };
+    say(message, about);
+    // No record to change any more: the page may take this panel away too.
+    if (again !== null && !again.landlord.managed) void reload();
     return COMMAND_IDLE;
   };
 
   /** A correction answers the block: its new evidence waits, and what was read here is about the old one. */
   const correct = async (input: LandlordCorrectionInput): Promise<CommandState> => {
     const mine = left.current;
+    const page = visit();
+    const about = shown.current;
     notify(null);
     setDone(null);
-    const step = await runCommand({ send: () => correctLandlordEvidence(leadId, input), reload: async () => (mine === left.current ? reload() : undefined) });
-    if (mine !== left.current) return COMMAND_IDLE;
+    setProblem(null);
+    const step = await runCommand({ send: () => correctLandlordEvidence(leadId, input), reload: async () => (page === visit() ? reload() : undefined) });
+    if (page !== visit()) return COMMAND_IDLE;
     if (step.kind === "done") {
       newest.current += 1;
       setReading(false);
@@ -208,14 +225,15 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
       notify({ key: "correction.stored" }, "success");
       return COMMAND_IDLE;
     }
-    if (step.kind === "leave") lose({ key: "contact.failed.gone" });
-    const again = step.kind === "message" && step.reload ? await read(chosen) : null;
-    if (mine !== left.current) return COMMAND_IDLE;
+    if (step.kind === "leave") {
+      lose(null);
+      notify({ key: "contact.failed.gone" });
+      return COMMAND_IDLE;
+    }
+    if (step.kind === "message" && step.reload && mine === left.current) await read(chosen, about);
+    if (page !== visit()) return COMMAND_IDLE;
     const { state, notice } = commandOutcome(step);
-    if (notice === null) return state;
-    const said = inWords(notice.key === "errors.recheck-pending" ? { ...notice, key: "correction.noPhone" } : notice);
-    if (again?.other) sayBesideOther(said);
-    else notify(said);
+    if (notice !== null) say(inWords(notice.key === "errors.recheck-pending" ? { ...notice, key: "correction.noPhone" } : notice), about);
     return state;
   };
 
@@ -274,7 +292,7 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
           onChange={(change) => setTyped((before) => ({ ...before, contact: { ...before.contact, ...change } }))}
           confirmed={typed.change}
           onConfirm={(confirmed) => setTyped((before) => ({ ...before, change: confirmed }))}
-          send={(input) => send(() => changeLandlordContact(leadId, input), "contact.change.stored")}
+          send={(input) => send("change", () => changeLandlordContact(leadId, input), "contact.change.stored")}
         />
       )}
       {landlord !== null && managed?.release && (
@@ -286,7 +304,7 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
           onChange={(basis) => setTyped((before) => ({ ...before, basis }))}
           confirmed={typed.release}
           onConfirm={(confirmed) => setTyped((before) => ({ ...before, release: confirmed }))}
-          send={(input) => send(() => releaseLandlordPhone(leadId, input), "contact.release.stored")}
+          send={(input) => send("release", () => releaseLandlordPhone(leadId, input), "contact.release.stored")}
         />
       )}
       {landlord !== null && correction === "form" && (

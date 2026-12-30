@@ -2493,6 +2493,8 @@
         "changed": "Something changed in the landlord's record, so nothing was stored. Check the values, then save again.",
         "tooMany": "Too many contact changes in a short time. Wait, then try again.",
         "unsure": "It is not certain that this was stored. Look at the record above before you send it again.",
+        "notStored": "Something changed in the landlord's record, so nothing was stored.",
+        "unsureOther": "It is not certain that what you sent before was stored.",
         "gone": "The evidence no longer speaks for this landlord, so nothing was stored."
       }
     },

@@ -31,6 +31,7 @@ function renderStep() {
     apply: vi.fn(),
     leave: vi.fn(),
     notify: vi.fn(),
+    visit: () => 0,
   };
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">

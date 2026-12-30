@@ -50,6 +50,7 @@ function controllerFor(block: IntakeBlock, changes: Partial<IntakeController> = 
     apply: vi.fn(),
     leave: vi.fn(),
     notify: vi.fn(),
+    visit: () => 0,
     ...changes,
   };
 }

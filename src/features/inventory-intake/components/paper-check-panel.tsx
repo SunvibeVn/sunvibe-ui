@@ -66,7 +66,7 @@ const othersToRead = ({ otherEvidence, recheckOnly }: PaperCheckContext) =>
  */
 function PaperCheckBody() {
   const t = useTranslations("InventoryIntake");
-  const { leadId, block, apply, reload, leave, notify, busy } = useIntake();
+  const { leadId, block, apply, reload, leave, notify, visit: pageVisit, busy } = useIntake();
   const [read, setRead] = useState<Read>(NOTHING_READ);
   const [entries, setEntries] = useState(NO_ENTRIES);
   const [reading, setReading] = useState(false);
@@ -80,7 +80,7 @@ function PaperCheckBody() {
   const [choices, setChoices] = useState(0);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
-  /** How often the page was left: a command that answers after that reads nothing, because nobody asked for that look. */
+  /** How often this panel was left or taken away: a command that answers after that reads nothing, because nobody asked for it. */
   const left = useRef(0);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
@@ -176,16 +176,22 @@ function PaperCheckBody() {
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
     const visit = left.current;
+    const page = pageVisit();
     const again: { context: PaperCheckContext | null } = { context: null };
     let step = await runPaperCheck({
       send: command,
       reload: async () => {
-        if (visit === left.current) await reload();
+        if (page === pageVisit()) await reload();
       },
       reread: async () => {
         if (visit === left.current) again.context = await lookAt(chosen.current);
       },
-      evidenceGone: chosen.current === null ? undefined : () => choose(null),
+      evidenceGone:
+        chosen.current === null
+          ? undefined
+          : () => {
+              if (visit === left.current) choose(null);
+            },
     });
     if (step.kind === "done") {
       forget();
@@ -193,7 +199,7 @@ function PaperCheckBody() {
       notify({ key: done }, "success");
       return COMMAND_IDLE;
     }
-    if (visit !== left.current) return COMMAND_IDLE;
+    if (page !== pageVisit()) return COMMAND_IDLE;
     if (step.kind === "leave") leave();
     if (step.kind === "message") {
       const { key } = step.message;
@@ -207,32 +213,34 @@ function PaperCheckBody() {
       if (shown !== null && countsRecordPhone(shown) && key === "errors.phone-differs") step = { ...step, message: { ...step.message, key: "errors.recheck-pending" } };
     }
     const { state, notice } = commandOutcome(step);
-    if (notice !== null) notify(notice);
+    // The read of the page can take this panel away, and with it whatever stands at a field.
+    const told = notice ?? (visit === left.current ? null : state.message);
+    if (told !== null) notify(told);
     return state;
   };
 
   const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, finishes = false, onStored }) => {
     notify(null);
     const visit = left.current;
+    const page = pageVisit();
     const again: { context: PaperCheckContext | null } = { context: null };
     let gone = false;
     const step = await runPaperCheck({
       send: command,
       reload: async () => {
-        if (visit === left.current) await reload();
+        if (page === pageVisit()) await reload();
       },
       reread: async () => {
         if (visit === left.current) again.context = await lookAt(chosen.current);
       },
       // "Not found" can always speak of the evidence here: an acceptance that was cancelled meanwhile is none any more.
       evidenceGone: () => {
-        if (visit !== left.current) return;
         gone = true;
-        forget();
+        if (visit === left.current) forget();
       },
     });
     if (step.kind === "done") {
-      if (visit !== left.current) return COMMAND_IDLE;
+      if (page !== pageVisit()) return COMMAND_IDLE;
       onStored?.();
       notify({ key: done }, "success");
       await reload();
@@ -242,7 +250,7 @@ function PaperCheckBody() {
       else await lookAt(chosen.current);
       return COMMAND_IDLE;
     }
-    if (visit !== left.current) return COMMAND_IDLE;
+    if (page !== pageVisit()) return COMMAND_IDLE;
     if (step.kind === "message" && NO_RIGHT.has(step.message.key) && again.context === null) forget();
     // Nothing waits any more, so whoever may check the contact alone reads nothing: that is no fault of theirs.
     if (context?.recheckOnly === true) setRead((prev) => (prev.problem !== null && NO_RIGHT.has(prev.problem.key) ? { ...prev, problem: null } : prev));
