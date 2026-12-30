@@ -263,7 +263,7 @@ function PaperCheckBody() {
           <LandlordPhoneNotesSection context={context} />
           <PaperCheckOtherEvidenceList others={othersToRead(context)} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
           <Fragment key={choices}>
-            {offersTakeBack(context) && <PaperDroppedNumberForm key={context.proofId} context={context} send={sendLandlordCheck} />}
+            {offersTakeBack(context) && <PaperDroppedNumberForm key={`dropped-${context.proofId}`} context={context} send={sendLandlordCheck} />}
             {canAccept(context) && (
               <>
                 <PaperCheckScriptSection
