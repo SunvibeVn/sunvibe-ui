@@ -18,6 +18,7 @@ import {
   SurveySection,
   type SurveyState,
 } from "@/features/surveys/client";
+import { usePageHide } from "@/lib/use-page-hide";
 import { usePageRestore } from "@/lib/use-page-restore";
 
 import { add, isBusy, remove } from "../lib/command-lock";
@@ -51,6 +52,13 @@ type Loaded = { userId: string; leadId: string; lead: LeadDetail; readAt: number
 type Problem = { userId: string; leadId: string; error: LeadUiError };
 /** The survey block, for one user and one lead. */
 type SurveyLoaded = { userId: string; leadId: string; survey: SurveyState };
+
+/** What the list says of a landlord's withdrawal whose lead is gone. */
+const WITHDRAWAL_NOTICE = {
+  stored: "withdrawalStored",
+  notStored: "withdrawalNotStored",
+  unsure: "withdrawalUnsure",
+} as const satisfies Record<string, ListFlashKind>;
 
 const NO_ITEMS: readonly never[] = [];
 
@@ -164,8 +172,8 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory, forgetTyped]);
   const leaveToList = useCallback(() => leaveWith("leadNotFound"), [leaveWith]);
-  const leaveUnwithdrawn = useCallback(
-    (nothingStored: boolean) => leaveWith(nothingStored ? "withdrawalNotStored" : "leadNotFound"),
+  const leaveAfterWithdrawal = useCallback(
+    (withdrawal?: keyof typeof WITHDRAWAL_NOTICE) => leaveWith(withdrawal === undefined ? "leadNotFound" : WITHDRAWAL_NOTICE[withdrawal]),
     [leaveWith],
   );
 
@@ -307,7 +315,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
       live.current = null;
     };
   }, [userId, leadId, open]);
-  // The browser kept the page whole for Back: as below, and the lead is read as when the page opens.
+  // The browser may keep the page whole for Back: as below, and the lead is read as when the page opens. It goes on leaving,
+  // because the kept picture is on screen before anything runs.
+  usePageHide(forgetLead);
   usePageRestore(
     useCallback(() => {
       if (live.current === null) return;
@@ -490,7 +500,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
             <SurveySection />
           </LeadSurveyProvider>
         </SurveyPanelProvider>
-        <IntakeSection leadId={leadId} refreshKey={current.lead.version} onLeadGone={leaveUnwithdrawn} />
+        <IntakeSection leadId={leadId} refreshKey={current.lead.version} onLeadGone={leaveAfterWithdrawal} />
         <EligibilitySection leadId={leadId} refreshKey={current.lead.version} />
         <LeadHistory
           history={history}

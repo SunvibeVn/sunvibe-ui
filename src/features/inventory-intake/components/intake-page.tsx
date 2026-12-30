@@ -103,6 +103,9 @@ export function IntakePage({ leadId }: { leadId: string }) {
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
 
+  /** Whether a block is on screen, for an answer that would replace it. */
+  const shown = useRef(false);
+
   const notify = useCallback((message: Message | null, tone: "error" | "success" = "error") => {
     // A command that ends after the route was hidden leaves nothing to find on the way back.
     if (message !== null && live.current === null) return;
@@ -111,6 +114,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
 
   const leave = useCallback(() => {
     newest.current += 1;
+    shown.current = false;
     setLoaded(null);
     setProblem(null);
     setNotice(null);
@@ -146,6 +150,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         else if (error?.kind !== "signed-out" && error?.kind !== "unavailable") setProblem({});
         return;
       }
+      shown.current = true;
       setLoaded({ userId, leadId, block: view.block, facts: factsResult.data });
       setProblem(null);
       setGone(false);
@@ -162,6 +167,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
   }, [userId, leadId, load]);
 
   const forget = useCallback(() => {
+    shown.current = false;
     setLoaded(null);
     setNotice(null);
   }, []);
@@ -178,12 +184,17 @@ export function IntakePage({ leadId }: { leadId: string }) {
   const apply = useCallback(
     (block: IntakeBlock) => {
       if (live.current === null) return;
+      if (!shown.current) {
+        // Sent before the page was left. The read of the way back can be older than what was stored, so it is asked again.
+        void load();
+        return;
+      }
       // This answer is newer than any read still on its way.
       newest.current += 1;
       setEpoch((count) => count + 1);
       setLoaded((prev) => (prev !== null && prev.userId === userId && prev.leadId === leadId ? { ...prev, block } : prev));
     },
-    [userId, leadId],
+    [userId, leadId, load],
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;

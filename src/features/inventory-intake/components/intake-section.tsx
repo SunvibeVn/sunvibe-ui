@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 
 import { intakeRoute } from "../lib/intake-routes";
 import { READINESS_STATE_LABEL } from "../lib/labels";
+import type { WithdrawalEnd } from "../lib/landlord-withdrawal-model";
 import { statusKey } from "../lib/paper-owner-text";
 import { asksForWithdrawals, sectionAfter, type SectionView } from "../lib/section-visibility";
 import { getIntakeBlock } from "../services/intake-api";
@@ -23,7 +24,7 @@ type SectionProps = {
   /** The block is read again when this changes: the lead's version. */
   refreshKey: number | undefined;
   /** After a press on a withdrawal: this person can no longer see the lead, so nothing of it may stay. */
-  onLeadGone?(nothingStored: boolean): void;
+  onLeadGone?(withdrawal?: WithdrawalEnd): void;
 };
 
 /** `withdrawalAlone`: the block is a 404, so at most a landlord's withdrawal can still be recorded (PL-8). */

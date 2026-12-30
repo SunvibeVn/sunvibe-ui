@@ -6,10 +6,11 @@ import { type ReactNode, useCallback, useId, useLayoutEffect, useState } from "r
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import type { IntakeMessage as Message } from "../lib/intake-command";
 import { newWithdrawal, type WithdrawalProblems, type WithdrawalValues } from "../lib/landlord-withdrawal-form";
-import { isNotFound, stoppedLines, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
+import { isNotFound, stoppedLines, type WithdrawalEnd, withdrawalEnd, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
 import { recordLandlordWithdrawal } from "../services/landlord-api";
 import type { LandlordWithdrawalInput } from "../types";
 
@@ -19,7 +20,6 @@ import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
 import { LandlordWithdrawalsList } from "./landlord-withdrawals-list";
 import { StepCard } from "./step-card";
 import type { LandlordWithdrawalsState } from "./use-landlord-withdrawals";
-import { usePageHide } from "./use-page-hide";
 
 type LandlordWithdrawalPanelProps = {
   leadId: string;
@@ -27,10 +27,10 @@ type LandlordWithdrawalPanelProps = {
   /** Reads the block of the page around: a withdrawal was stored, may have been, or was refused because the lead moved. */
   reload(): unknown;
   /**
-   * The server knows no such lead for this person any more: the page around forgets it. `nothingStored` is false when the
-   * answer to the press itself does not say so. It can come after the page was left.
+   * After a press the server knows no such lead for this person any more: the page around forgets it, and says what became
+   * of the withdrawal when one was sent. It can come after the page was left.
    */
-  onLeadGone?(nothingStored: boolean): void;
+  onLeadGone?(withdrawal?: WithdrawalEnd): void;
 };
 
 /**
@@ -58,7 +58,7 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
     const refusal = result.ok ? null : withdrawalRefusal(result, everything);
     const leadGone = () => {
       if (mine === visit() && refusal?.kind === "message") say({ kind: "refused", message: refusal.message });
-      onLeadGone?.(notFound);
+      onLeadGone?.(withdrawalEnd(result));
     };
     // For one property this answer has no other cause, so the lead goes at once, and what was typed also behind a left page.
     if (notFound && !everything && onLeadGone !== undefined) {
@@ -70,8 +70,8 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
     if (result.ok) {
       setValues(null);
       say({ kind: "stopped", lines: stoppedLines(result.data, everything) });
-      void read();
       reload();
+      if ((await read()) && mine === visit()) leadGone();
       return {};
     }
     if (refusal === null || refusal.kind === "session") return {};
@@ -96,7 +96,7 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
       {failed !== null && (
         <div className="space-y-3">
           <FailedRead value={failed} />
-          <Button variant="secondary" onClick={() => void read()}>
+          <Button variant="secondary" onClick={() => void read().then((noLead) => (noLead ? onLeadGone?.() : undefined))}>
             {t("withdrawal.retry")}
           </Button>
         </div>

@@ -1,11 +1,10 @@
+import { usePageHide } from "@/lib/use-page-hide";
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { isNotFound, NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, type WithdrawalSaid } from "../lib/landlord-withdrawal-model";
 import { getLandlordWithdrawals } from "../services/landlord-api";
-
-import { usePageHide } from "./use-page-hide";
 
 export type LandlordWithdrawalsState = WithdrawalsAnswer & {
   /** Reads again; what is on screen stays until the answer. True when the server knows no such lead for this person. */

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { createCompletionGuard } from "../lib/completion-guard";
 import { COMMAND_IDLE, commandFailure, commandOutcome, type CommandState, type IntakeMessage as Message } from "../lib/intake-command";
@@ -15,7 +16,6 @@ import { useIntake, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { PreviewDetails } from "./preview-details";
 import { StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 type CompletionState = CommandState & { completed: boolean };
 
