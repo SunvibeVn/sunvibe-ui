@@ -16,7 +16,7 @@ describe("reasonText (brokerage-agreement E05-S1, spec section 6)", () => {
       [
         "OWNER",
         "eligibility.reasons.OWNER",
-        "The owner on record does not meet the conditions: one current owner, the declared owner, an individual whose account can sign in and holds no staff role.",
+        "The owner on record does not meet the conditions: one current owner, the same as the declared owner, an individual who is not staff.",
       ],
     ];
     for (const [group, key, text] of table) {

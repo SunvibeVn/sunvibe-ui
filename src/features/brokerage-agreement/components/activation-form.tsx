@@ -88,12 +88,13 @@ const REFUSAL_TEXT = {
  * "Activation" on the staff page (brokerage-agreement US-3 AC-1, AC-2, BR-6, BR-7, S6-D1, S6-D22; E05-S11, S11-D6,
  * S11-D16). For a version whose signed agreement was recorded: when it was recorded and until when it may be activated;
  * for a free fee, the line to check against the signed document; the record's values, read-only, to compare with the
- * original Sunvibe holds; the time the manager called the owner; the server's statement and its box. "Activate" stays
- * disabled until the box is ticked and sends one request per click with the statement version, the data version the
- * page read and the call time; "Refuse activation" opens the refusal dialog, and a hint says not to refuse an owner who
- * could not be reached. For a version the owner confirmed online before signed agreements were recorded: its line and
- * "Refuse activation" only. The browser checks only that the call time is there; every refusal is shown by its code. The
- * call time is private (BR-17): it lives in this form and its one request.
+ * original Sunvibe holds; which number the manager calls (E05-S12, S12-D12), in the same words for every owner; the time
+ * the manager called the owner; the server's statement and its box. "Activate" stays disabled until the box is ticked
+ * and sends one request per click with the statement version, the data version the page read and the call time; "Refuse
+ * activation" opens the refusal dialog, and a hint says not to refuse an owner who could not be reached. For a version
+ * the owner confirmed online before signed agreements were recorded: its line and "Refuse activation" only. The browser
+ * checks only that the call time is there; every refusal is shown by its code. The call time is private (BR-17): it
+ * lives in this form and its one request.
  */
 export function ActivationForm({
   agreementId,
@@ -257,6 +258,7 @@ export function ActivationForm({
             </div>
           )}
           <UnsureNotice ref={messageRef} answer={unsure} />
+          <p className="text-sm text-slate-600">{t("activation.numberToCall")}</p>
           <div className="max-w-xs">
             <FormField id={calledAtId} label={t("activation.calledAt")} error={calledAtError}>
               <Input
