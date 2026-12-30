@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME } from "@/features/workspace";
+import { usePageRestore } from "@/lib/use-page-restore";
 
 import { leadRoute } from "../lib/intake-routes";
 import { type IntakeStep, intakeSteps } from "../lib/intake-steps";
@@ -40,7 +41,6 @@ import { SelectionStep } from "./selection-step";
 import { SuspensionsPanel } from "./suspensions-panel";
 import { TargetStep } from "./target-step";
 import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
-import { usePageRestore } from "./use-page-restore";
 
 /** A read of the page, for one user and one lead. */
 type Loaded = { userId: string; leadId: string; block: IntakeBlock; facts: LeadFacts };
@@ -117,6 +117,11 @@ export function IntakePage({ leadId }: { leadId: string }) {
     setGone(true);
   }, []);
 
+  /** For an answer that can come after the page was left, or for the lead it showed before. */
+  const leaveIfShown = useCallback(() => {
+    if (live.current?.leadId === leadId) leave();
+  }, [leadId, leave]);
+
   const load = useCallback((): Promise<void> => {
     if (userId === null) return Promise.resolve();
     const mine = ++newest.current;
@@ -155,15 +160,19 @@ export function IntakePage({ leadId }: { leadId: string }) {
       live.current = null;
     };
   }, [userId, leadId, load]);
-  usePageRestore(load);
 
+  const forget = useCallback(() => {
+    setLoaded(null);
+    setNotice(null);
+  }, []);
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
-  useLayoutEffect(
-    () => () => {
-      setLoaded(null);
-      setNotice(null);
-    },
-    [],
+  useLayoutEffect(() => forget, [forget]);
+  // The browser kept the page for Back: what was typed about the older intake must not go out with the newer version.
+  usePageRestore(
+    useCallback(() => {
+      forget();
+      void load();
+    }, [forget, load]),
   );
 
   const apply = useCallback(
@@ -272,7 +281,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
-        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} />
+        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} onLeadGone={leaveIfShown} />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>

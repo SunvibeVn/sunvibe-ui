@@ -147,6 +147,18 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     expect(screen.getByText("You can't record this on this lead any more, so nothing was stored.")).toBeTruthy();
   });
 
+  it("intakePage_leadGone_leavesAlsoWhenTheIntakeCannotBeRead", async () => {
+    const api = fakeApi({ ...BLOCK, suspensions: [] }, { answers: { [READ_OFFER]: () => json(200, OFFER) } });
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("button", { name: OPEN });
+    api.answers[RECORD] = () => json(404, { code: "NOT_FOUND" });
+    for (const address of [READ_OFFER, READ_BLOCK]) api.answers[address] = () => json(500, { code: "INTERNAL_ERROR" });
+    await record();
+    expect(await screen.findByText("Inventory intake is not available for this lead.")).toBeTruthy();
+    expect(screen.getByText("You can't record this on this lead any more, so nothing was stored.")).toBeTruthy();
+  });
+
   it("intakeSection_failedBlock_asksNothingMore", async () => {
     const { api } = show({ [READ_BLOCK]: () => json(500, { code: "INTERNAL_ERROR" }), [READ_OFFER]: () => json(200, OFFER) });
     expect(await screen.findByText("The intake could not be read.")).toBeTruthy();
@@ -186,31 +198,42 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     expect(api.sent.filter(({ method }) => method === "POST").map(({ body }) => (body as { expectedVersion: number }).expectedVersion)).toEqual([3, 4]);
   });
 
-  it("restoredByTheBrowser_theSectionAndThePageReadAgain", async () => {
+  it("restoredByTheBrowser_thePageReadsAgain", async () => {
     const draft: IntakeBlock = { ...BLOCK, selection: { spaceIds: ["S1"] }, suspensions: [] };
-    const seen: unknown[] = [];
-    for (const [name, page] of [["section", <IntakeSection key="s" leadId="L1" refreshKey={1} />], ["page", <IntakePage key="p" leadId="L1" />]] as const) {
-      const api: FakeApi = fakeApi(draft, { answers: { [READ_OFFER]: () => json(200, { ...OFFER, version: api.block.version }) } });
-      serve(api);
-      const { unmount } = renderSignedIn(page);
-      await screen.findByRole("button", { name: OPEN });
-      const reads = () => asked(api).filter((address) => address === READ_BLOCK).length;
-      // Every page is shown once when it opens: that reads nothing a second time.
-      await restorePage(false);
-      await settle();
-      const first = reads();
-      // Somebody else moved the intake while the browser kept the page.
-      api.block = { ...draft, version: 9, status: "OWNER_CONFIRMED" };
-      hidePage();
-      await restorePage();
-      await waitFor(() => expect([name, reads()]).toEqual([name, first + 1]));
-      await screen.findByText("Owner confirmed");
-      await waitFor(() => expect(asked(api).at(-1)).toBe(READ_OFFER));
-      seen.push([name, first]);
-      await signOut();
-      unmount();
-    }
-    expect(seen).toEqual([["section", 1], ["page", 1]]);
+    const api: FakeApi = fakeApi(draft, { answers: { [READ_OFFER]: () => json(200, { ...OFFER, version: api.block.version }) } });
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("button", { name: OPEN });
+    const reads = () => asked(api).filter((address) => address === READ_BLOCK).length;
+    // Every page is shown once when it opens: that reads nothing a second time.
+    await restorePage(false);
+    await settle();
+    expect(reads()).toBe(1);
+    // Somebody else moved the intake while the browser kept the page.
+    api.block = { ...draft, version: 9, status: "OWNER_CONFIRMED" };
+    hidePage();
+    await restorePage();
+    await waitFor(() => expect(reads()).toBe(2));
+    await screen.findByText("Owner confirmed");
+    await waitFor(() => expect(asked(api).at(-1)).toBe(READ_OFFER));
+  });
+
+  it("restoredByTheBrowser_nothingTypedGoesWithTheNewerIntake", async () => {
+    // Another account confirmed while the browser kept the page: what was written about the first one is not said of it.
+    const waiting: IntakeBlock = { ...BLOCK, status: "OWNER_CONFIRMED", ownerCheck: "REQUIRED", selection: { spaceIds: ["S1"] }, suspensions: [] };
+    const account = (proofId: string, accountAddressMasked: string) => () => json(200, { proofId, accountAddressMasked });
+    const READ_CHECK = "GET /owner-check-context";
+    const api = fakeApi(waiting, { userId: "U-manager", roles: ["SALES_MANAGER"], answers: { [READ_CHECK]: account("PR1", "a***@example.com") } });
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByText("a***@example.com");
+    type(screen.getByLabelText(/^Basis/), "The first account is the owner");
+    hidePage();
+    api.block = { ...waiting, version: 7 };
+    api.answers[READ_CHECK] = account("PR2", "b***@example.com");
+    await restorePage();
+    await screen.findByText("b***@example.com");
+    expect(screen.getByLabelText<HTMLTextAreaElement>(/^Basis/).value).toBe("");
   });
 
   it("intakePage_evidenceRecordedFirst_theWithdrawalAppears", async () => {

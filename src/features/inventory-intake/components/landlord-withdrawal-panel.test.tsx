@@ -35,9 +35,11 @@ const reload = vi.fn();
 const reads = vi.mocked(getLandlordWithdrawals);
 const records = vi.mocked(recordLandlordWithdrawal);
 
+/** What the page around gives when it shows the lead itself. */
+const around: { onLeadGone?(nothingStored: boolean): void } = {};
 function Around() {
   const withdrawals = useLandlordWithdrawals("L1", true, null);
-  return <LandlordWithdrawalPanel leadId="L1" withdrawals={withdrawals} reload={reload} />;
+  return <LandlordWithdrawalPanel leadId="L1" withdrawals={withdrawals} reload={reload} onLeadGone={around.onLeadGone} />;
 }
 const show = (view: LandlordWithdrawals | ApiResult<never>, ...later: (LandlordWithdrawals | ApiResult<never>)[]) => {
   const answers = [view, ...later].map((item) => ("ok" in item ? item : answered(item)));
@@ -73,6 +75,7 @@ beforeEach(() => {
   reads.mockReset();
   records.mockReset();
   reload.mockReset();
+  delete around.onLeadGone;
   Element.prototype.scrollIntoView = () => undefined;
 });
 
@@ -283,6 +286,21 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
       expect(await screen.findByText(LAST)).toBeTruthy();
       unmount();
     }
+  });
+
+  it("withdrawalPanel_leadGoneAfterThePageWasLeft_stillTellsThePageAround", async () => {
+    // What was typed for the lead is dropped there, as after every other command (SV-158, SV-491).
+    const onLeadGone = vi.fn();
+    around.onLeadGone = onLeadGone;
+    let answer: (result: ApiResult<never>) => void = () => undefined;
+    records.mockReturnValue(new Promise((resolve) => void (answer = resolve)));
+    show(SALE);
+    await open();
+    fill();
+    await press(THIS);
+    await leaveOrReturn();
+    await act(async () => answer(refused(404, "NOT_FOUND")));
+    expect([onLeadGone.mock.calls, reads.mock.calls.length]).toEqual([[[true]], 1]);
   });
 
   it("withdrawalPanel_evidenceGoneMeanwhile_readsTheOfferAgain", async () => {

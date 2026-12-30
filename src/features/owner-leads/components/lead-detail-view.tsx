@@ -18,6 +18,7 @@ import {
   SurveySection,
   type SurveyState,
 } from "@/features/surveys/client";
+import { usePageRestore } from "@/lib/use-page-restore";
 
 import { add, isBusy, remove } from "../lib/command-lock";
 import { detailFailureAction } from "../lib/detail-failure";
@@ -163,7 +164,10 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory, forgetTyped]);
   const leaveToList = useCallback(() => leaveWith("leadNotFound"), [leaveWith]);
-  const leaveUnwithdrawn = useCallback(() => leaveWith("withdrawalNotStored"), [leaveWith]);
+  const leaveUnwithdrawn = useCallback(
+    (nothingStored: boolean) => leaveWith(nothingStored ? "withdrawalNotStored" : "leadNotFound"),
+    [leaveWith],
+  );
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
@@ -283,17 +287,34 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     return detail;
   }, [load, loadSurvey, endHistoryRead, refreshHistory]);
 
-  useEffect(() => {
-    if (userId === null) return;
-    live.current = { userId, leadId };
+  const open = useCallback(() => {
     void load();
     void loadSurvey();
     void endHistoryRead(openHistory());
     openOlderChanges();
+  }, [load, loadSurvey, endHistoryRead, openHistory, openOlderChanges]);
+  const forgetLead = useCallback(() => {
+    setLoaded(null);
+    setSurveyLoaded(null);
+    forgetHistory();
+  }, [forgetHistory]);
+
+  useEffect(() => {
+    if (userId === null) return;
+    live.current = { userId, leadId };
+    open();
     return () => {
       live.current = null;
     };
-  }, [userId, leadId, load, loadSurvey, endHistoryRead, openHistory, openOlderChanges]);
+  }, [userId, leadId, open]);
+  // The browser kept the page whole for Back: as below, and the lead is read as when the page opens.
+  usePageRestore(
+    useCallback(() => {
+      if (live.current === null) return;
+      forgetLead();
+      open();
+    }, [forgetLead, open]),
+  );
 
   // Next keeps this route hidden (Activity) after navigating away and shows it again on Back: forget what it showed,
   // so a lead reassigned meanwhile never shows its contact or appointment again while the new read runs (BR-1).
@@ -302,11 +323,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   useLayoutEffect(
     () => () => {
       live.current = null;
-      setLoaded(null);
-      setSurveyLoaded(null);
-      forgetHistory();
+      forgetLead();
     },
-    [forgetHistory],
+    [forgetLead],
   );
 
   const applySurveyResult = useCallback(

@@ -28,7 +28,10 @@ const json = (status: number, body: unknown = {}) =>
 const gone = () => json(404, { code: "OWNER_LEAD_NOT_FOUND" });
 
 /** `record` answers the withdrawal; `after` answers what can be recorded, once one was sent. */
-const server = { landlord: null as typeof LANDLORD | null, record: gone, after: gone, sent: 0 };
+type Answer = () => Response | Promise<Response>;
+const lead = () =>
+  json(200, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", contactName: OWNER, duplicateCandidates: [] });
+const server = { landlord: null as typeof LANDLORD | null, lead: lead as Answer, record: gone as Answer, after: gone as Answer, sent: 0 };
 
 async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -45,17 +48,14 @@ async function answer(request: Request): Promise<Response> {
   }
   if (pathname.endsWith("/inventory-intake")) return json(404, { code: "NOT_FOUND" });
   if (pathname.endsWith("/survey")) return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [] });
-  if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
-    return json(200, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", contactName: OWNER, duplicateCandidates: [] });
-  }
+  if (pathname.endsWith(`/owner-leads/${LEAD}`)) return server.lead();
   return json(200, { items: [] });
 }
 
 const press = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 const choose = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-/** Opens the lead and sends a withdrawal. */
-async function withdraw(send: string | RegExp): Promise<void> {
+async function openLead(): Promise<void> {
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <RequireSession texts={englishSessionTexts}>
@@ -65,6 +65,11 @@ async function withdraw(send: string | RegExp): Promise<void> {
   );
   await screen.findByRole("button", { name: en.InventoryIntake.withdrawal.open });
   expect(document.body.textContent).toContain(OWNER);
+}
+
+/** Opens the lead and sends a withdrawal. */
+async function withdraw(send: string | RegExp): Promise<void> {
+  await openLead();
   await press(en.InventoryIntake.withdrawal.open);
   choose(/^How 43space was told/, "PHONE_CALL");
   choose(/^Who said so/, "LANDLORD");
@@ -77,7 +82,7 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 beforeEach(() => {
-  Object.assign(server, { landlord: null, record: gone, after: gone, sent: 0 });
+  Object.assign(server, { landlord: null, lead, record: gone, after: gone, sent: 0 });
   router.replace.mockClear();
   tabDrafts.resetFor(null);
   listFlash.resetFor(null);
@@ -102,6 +107,21 @@ describe("LeadDetailView, a withdrawal the server refuses (SV-353)", { timeout: 
     expect(listFlash.take(USER)).toBe("withdrawalNotStored");
   });
 
+  it("withdrawal_leadGone_forgetsTheLeadWithoutAnotherRead", async () => {
+    server.after = () => new Promise(() => undefined);
+    await withdraw("Withdraw this property");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(document.body.textContent).not.toContain(OWNER);
+  });
+
+  it("withdrawal_perhapsStored_leadGone_leavesAndClaimsNothing", async () => {
+    server.record = () => json(503, { code: "CHANGE_IN_PROGRESS" });
+    await withdraw("Withdraw this property");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
+    expect(document.body.textContent).not.toContain(OWNER);
+    expect(listFlash.take(USER)).toBe("leadNotFound");
+  });
+
   it("withdrawal_ofEverything_onlyTheEvidenceGone_staysOnTheLead", async () => {
     server.landlord = LANDLORD;
     server.after = () => json(200, { scopes: ["PROPERTY"], version: 3, landlord: null, withdrawals: null });
@@ -114,6 +134,37 @@ describe("LeadDetailView, a withdrawal the server refuses (SV-353)", { timeout: 
     server.record = server.after = () => json(403, { code: "INTAKE_NOT_ASSIGNEE" });
     await withdraw("Withdraw this property");
     expect(await screen.findByText(en.InventoryIntake.withdrawal.failed.noRight)).toBeTruthy();
+    expect([router.replace.mock.calls, document.body.textContent?.includes(OWNER)]).toEqual([[], true]);
+  });
+});
+
+describe("LeadDetailView, kept whole by the browser for Back (SV-353)", { timeout: 60_000 }, () => {
+  const show = (persisted: boolean) => act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted })));
+
+  it("restoredByTheBrowser_theLeadIsForgottenAndReadAgain", async () => {
+    await openLead();
+    // Every page is shown once when it opens: that forgets and reads nothing.
+    let reads = 0;
+    let late = () => undefined as void;
+    server.lead = () => {
+      reads += 1;
+      return new Promise<Response>((resolve) => void (late = () => resolve(gone())));
+    };
+    await show(false);
+    expect([reads, document.body.textContent?.includes(OWNER)]).toEqual([0, true]);
+
+    // The lead went to somebody else meanwhile: its contact does not wait for the answer.
+    await show(true);
+    expect([reads, document.body.textContent?.includes(OWNER)]).toEqual([1, false]);
+    await act(async () => late());
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
+    expect(listFlash.take(USER)).toBe("leadNotFound");
+  });
+
+  it("restoredByTheBrowser_aLeadStillSeen_showsAgain", async () => {
+    await openLead();
+    await show(true);
+    await screen.findByRole("button", { name: en.InventoryIntake.withdrawal.open });
     expect([router.replace.mock.calls, document.body.textContent?.includes(OWNER)]).toEqual([[], true]);
   });
 });

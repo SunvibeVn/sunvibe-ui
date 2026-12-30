@@ -26,8 +26,11 @@ type LandlordWithdrawalPanelProps = {
   withdrawals: LandlordWithdrawalsState;
   /** Reads the block of the page around: a withdrawal was stored, may have been, or was refused because the lead moved. */
   reload(): unknown;
-  /** Given where the page around shows the lead: it forgets the lead and says itself that nothing was stored. */
-  onLeadGone?(): void;
+  /**
+   * The server knows no such lead for this person any more: the page around forgets it. `nothingStored` is false when the
+   * answer to the press itself does not say so. It can come after the page was left.
+   */
+  onLeadGone?(nothingStored: boolean): void;
 };
 
 /**
@@ -51,6 +54,17 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
     const everything = input.scope === "LANDLORD";
     say(null);
     const result = await recordLandlordWithdrawal(leadId, input);
+    const notFound = isNotFound(result);
+    const refusal = result.ok ? null : withdrawalRefusal(result, everything);
+    const leadGone = () => {
+      if (mine === visit() && refusal?.kind === "message") say({ kind: "refused", message: refusal.message });
+      onLeadGone?.(notFound);
+    };
+    // For one property this answer has no other cause, so the lead goes at once, and what was typed also behind a left page.
+    if (notFound && !everything && onLeadGone !== undefined) {
+      leadGone();
+      return {};
+    }
     // The page was left: each look at a lead is logged, and nobody asks for one now.
     if (mine !== visit()) return {};
     if (result.ok) {
@@ -60,15 +74,14 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
       reload();
       return {};
     }
-    const refusal = withdrawalRefusal(result, everything);
+    if (refusal === null || refusal.kind === "session") return {};
     if (refusal.kind === "day") return { toldOn: "invalid" };
-    if (refusal.kind === "session") return {};
     // First what can be recorded now: the button names it, and the next press sends it.
-    const leadGone = await read();
+    // Of a stop of everything "not found" can speak of the evidence alone: the read, which names none, tells the two apart.
+    const readNoLead = await read();
     if (mine !== visit()) return {};
-    // Of a stop of everything the same answer can speak of the evidence alone: the read, which names none, tells the two apart.
-    if (onLeadGone !== undefined && isNotFound(result) && (leadGone || !everything)) {
-      onLeadGone();
+    if (readNoLead && onLeadGone !== undefined) {
+      leadGone();
       return {};
     }
     say({ kind: "refused", message: refusal.message });

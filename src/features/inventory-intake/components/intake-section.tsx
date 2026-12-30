@@ -17,14 +17,13 @@ import { getIntakeBlock } from "../services/intake-api";
 import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
 import { Fact } from "./step-card";
 import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
-import { usePageRestore } from "./use-page-restore";
 
 type SectionProps = {
   leadId: string;
   /** The block is read again when this changes: the lead's version. */
   refreshKey: number | undefined;
-  /** A withdrawal was refused because this person can no longer see the lead: nothing was stored, and nothing of the lead may stay. */
-  onLeadGone?(): void;
+  /** After a press on a withdrawal: this person can no longer see the lead, so nothing of it may stay. */
+  onLeadGone?(nothingStored: boolean): void;
 };
 
 /** `withdrawalAlone`: the block is a 404, so at most a landlord's withdrawal can still be recorded (PL-8). */
@@ -54,7 +53,6 @@ export function IntakeSection({ leadId, refreshKey, onLeadGone }: SectionProps) 
       dropped = true;
     };
   }, [leadId, refreshKey, attempt]);
-  usePageRestore(again);
 
   // Next keeps this route hidden (Activity): what it showed is forgotten, as on the lead itself (BR-1).
   useLayoutEffect(() => () => setRead(NOTHING_READ), []);
