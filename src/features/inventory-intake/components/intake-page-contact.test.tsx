@@ -90,5 +90,18 @@ describe("IntakePage: the contact of an earlier landlord (PL-46)", () => {
     await waitFor(() => expect(withdrawalReads(api).at(-1)).toBe(""));
     await waitFor(() => expect(document.body.textContent).toContain("The landlord withdraws"));
     expect(document.body.textContent).not.toContain("the earlier landlord record that you opened above");
+
+    // Handed on to somebody else, found by a withdrawal that is refused: the choice of before does not come back with the panel.
+    api.answers["GET /owner-leads/L1"] = () => json(200, { id: "L1", version: 3, assignedUserId: "U-sale", requestCode: "SV-E2EA-AA2N" });
+    api.answers["GET /L1"] = api.answers["GET /owner-leads/L1"];
+    api.answers["POST /landlord-withdrawals"] = () => json(409, { code: "CONCURRENT_MODIFICATION" });
+    await press("Record that the landlord withdraws");
+    fireEvent.change(screen.getByLabelText(/^How 43space was told/), { target: { value: "PHONE_CALL" } });
+    fireEvent.change(screen.getByLabelText(/^Who said so/), { target: { value: "LANDLORD" } });
+    await press("Stop 1 property");
+    await screen.findByRole("button", { name: READ });
+    await press(READ);
+    await waitFor(() => expect(looks(api)).toHaveLength(3));
+    expect(looks(api).at(-1)).toBe("");
   });
 });

@@ -7,6 +7,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 
+import { SCRIPT_VERSION } from "../lib/paper-check-form";
 import type { IntakeBlock } from "../types";
 
 import { IntakePage } from "./intake-page";
@@ -27,6 +28,24 @@ const RECORD = {
   managed: { proofId: "PR1", landlordVersion: 4, affectedProperties: 1, change: { checkersLeft: 2, leadNumbersLeft: 1 }, release: null, otherLandlords: [], stops: NONE, withdrawals: NONE },
 };
 const OFFER = { scopes: ["LANDLORD"], version: 5, landlord: { proofId: "PR1", landlordVersion: 4, affectedProperties: 1 }, withdrawals: NONE };
+const ACCEPTABLE = {
+  proofId: "PR1",
+  version: 5,
+  landlordVersion: 4,
+  questionVersion: SCRIPT_VERSION,
+  accepted: false,
+  onCurrentIntake: true,
+  stopped: false,
+  recheckDue: false,
+  gateReady: true,
+  documentType: "SALE_CONTRACT",
+  storedName: "Trần Thị Bình",
+  nameAfterCheck: "Trần Thị Bình",
+  storedPhone: "+84905123456",
+  storedPhoneNotAccepted: false,
+  phoneDiffers: false,
+  leadPhoneUsable: true,
+};
 const text = () => document.body.textContent ?? "";
 const said = (words: string) => waitFor(() => expect(text()).toContain(words));
 
@@ -66,6 +85,20 @@ async function fillRefusal() {
   return api;
 }
 
+async function fillAcceptance() {
+  const api = await open({ ...BLOCK, paperOwner: { state: "CHECK_REQUIRED" } });
+  api.answers["GET /paper-check-context"] = () => json(200, ACCEPTABLE);
+  await screen.findByRole("button", { name: "Read the evidence" });
+  await press("Read the evidence");
+  const form = within(await screen.findByRole("form", { name: "Accept" }));
+  fireEvent.click(form.getByRole("radio", { name: "In person, with the original paper" }));
+  type(form.getByLabelText(/^Time of the meeting/), "2026-01-05T09:05");
+  type(form.getByLabelText(/^Who sent the lead/), "LANDLORD");
+  fireEvent.click(form.getByRole("checkbox", { name: /^The name on the paper is/ }));
+  type(form.getByLabelText(/^What you heard/), "Met at the home");
+  return api;
+}
+
 afterEach(signOut);
 
 describe("IntakePage: a refusal outlives the panel that asked (PU-8)", () => {
@@ -79,6 +112,18 @@ describe("IntakePage: a refusal outlives the panel that asked (PU-8)", () => {
     await press("Refuse the evidence");
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Read the evidence/ })).toBeNull());
     await said("Something changed on this intake. The page has been reloaded.");
+  });
+
+  it("intakePage_acceptanceRefusedAtAFieldThatIsGone_saysThatNothingWasStored", async () => {
+    const api = await fillAcceptance();
+    api.answers["POST /paper-check"] = () => {
+      api.block = { ...BLOCK, version: 6, ownerPath: "ACCOUNT", paperOwner: null };
+      api.answers["GET /paper-check-context"] = () => afterADraw(409, { code: "INTAKE_STATE" });
+      return json(400, { code: "PAPER_CHECK_INCOMPLETE", errors: [{ field: "contactedAt", message: "server text" }] });
+    };
+    await press("Accept the evidence");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Read the evidence/ })).toBeNull());
+    await said("The check was not stored: something changed on this lead meanwhile.");
   });
 
   it("intakePage_checkRefusedAfterLeaving_saysNothingOnTheWayBack", async () => {

@@ -82,10 +82,13 @@ function PaperCheckBody() {
   const newest = useRef(0);
   /** How often this panel was left or taken away: a command that answers after that reads nothing, because nobody asked for it. */
   const left = useRef(0);
+  /** How often the evidence went from the screen, with whatever stood at a field. */
+  const wiped = useRef(0);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
   const forget = useCallback(() => {
     newest.current += 1;
+    wiped.current += 1;
     chosen.current = null;
     setRead(NOTHING_READ);
     setEntries(NO_ENTRIES);
@@ -177,6 +180,7 @@ function PaperCheckBody() {
     notify(null);
     const visit = left.current;
     const page = pageVisit();
+    const before = wiped.current;
     const again: { context: PaperCheckContext | null } = { context: null };
     let step = await runPaperCheck({
       send: command,
@@ -213,9 +217,9 @@ function PaperCheckBody() {
       if (shown !== null && countsRecordPhone(shown) && key === "errors.phone-differs") step = { ...step, message: { ...step.message, key: "errors.recheck-pending" } };
     }
     const { state, notice } = commandOutcome(step);
-    // The read of the page can take this panel away, and with it whatever stands at a field.
-    const told = notice ?? (visit === left.current ? null : state.message);
-    if (told !== null) notify(told);
+    if (notice !== null) notify(notice);
+    // The reads can take the form away, and with it whatever stands at a field.
+    else if (state.message !== null && before !== wiped.current) notify({ ...state.message, key: "paperCheck.notStored" });
     return state;
   };
 
@@ -223,6 +227,7 @@ function PaperCheckBody() {
     notify(null);
     const visit = left.current;
     const page = pageVisit();
+    const before = wiped.current;
     const again: { context: PaperCheckContext | null } = { context: null };
     let gone = false;
     const step = await runPaperCheck({
@@ -257,6 +262,7 @@ function PaperCheckBody() {
     const { state, notice } = commandOutcome(step);
     const inWords = (message: Message): Message => ({ ...message, key: words[message.key] ?? CONTACT_WORDS[message.key] ?? message.key });
     if (notice !== null) notify(gone ? { ...notice, key: "contact.failed.gone" } : inWords(notice));
+    else if (state.message !== null && before !== wiped.current) notify({ ...state.message, key: "paperCheck.notStored" });
     return state.message === null ? state : { ...state, message: inWords(state.message) };
   };
 

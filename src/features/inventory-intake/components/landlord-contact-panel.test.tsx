@@ -270,6 +270,22 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     await waitFor(() => expect(text()).toContain("so what you typed is gone."));
   });
 
+  it("contactPanel_earlierEvidenceBackAgain_keepsNothingTypedBesideTheOther", async () => {
+    await open();
+    type(phone(), "0905000222");
+    let answer: (result: ApiResult<IntakeLandlord>) => void = () => undefined;
+    reads.mockImplementationOnce(() => new Promise((resolve) => void (answer = resolve))).mockResolvedValue(answered(RECORD));
+    await press(READ_AGAIN);
+    let refuse: (result: ApiResult<IntakeLandlord>) => void = () => undefined;
+    changes.mockImplementation(() => new Promise((resolve) => void (refuse = resolve)));
+    await press(SAVE);
+    await act(async () => answer(answered(managed({ proofId: "PR2" }, { fullName: "Lê Văn An", phone: "+84905777888" }))));
+    type(phone(), "0905000999");
+    await act(async () => refuse(refused(409, "CONCURRENT_MODIFICATION")));
+    await waitFor(() => expect(name().value).toBe("Trần Thị Bình"));
+    expect(phone().value).toBe("+84905123456");
+  });
+
   it("contactPanel_saved_showsWhatWaits", async () => {
     const { calls } = await open();
     changes.mockResolvedValue(answered(managed({ landlordVersion: 5, pendingPhone: "+84905000222", recheckSince: "2026-12-28T02:00:00Z" }, { state: "RECHECK_REQUIRED" })));
@@ -335,6 +351,16 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "errors.forbidden", correlationId: "c-1" }));
     // Without the choices nothing would say whom the next look is about.
     expect([screen.queryByRole("combobox"), document.querySelector("output")?.textContent]).toEqual([null, "now"]);
+  });
+
+  it("contactPanel_newLook_takesTheOldRefusalAway", async () => {
+    const { calls } = await open();
+    type(phone(), "0905000222");
+    changes.mockResolvedValue(refused(404, "NOT_FOUND"));
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.gone" }));
+    await press(READ);
+    expect(calls.notify).toHaveBeenLastCalledWith(null);
   });
 
   it("contactPanel_onlyReadingIsLeft_stillHearsOfTheRefusal", async () => {

@@ -312,6 +312,25 @@ describe("LandlordRecheckSection: saving (BR-29)", () => {
     expect([text().includes("Trần Thị Bình"), text().includes("You can't check this evidence")]).toEqual([false, false]);
   });
 
+  it("recheckSection_timeRefusedAndNothingLeftToRead_saysThatNothingWasStored", async () => {
+    checks.mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    const { calls } = await open({ ...ACCEPTED, recheckOnly: true });
+    fill();
+    reads.mockResolvedValue(refused(403, "OWNER_CHECK_NOT_ALLOWED"));
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.notStored", correlationId: "c-1" }));
+    expect(screen.queryByRole("form")).toBeNull();
+
+    // The evidence is still there: the field says it, and the page does not.
+    reads.mockResolvedValue(answered(ACCEPTED));
+    await press("Read the evidence");
+    fill();
+    calls.notify.mockClear();
+    await press(SAVE);
+    await waitFor(() => expect(form().getAllByText(/./).some((node) => node.getAttribute("aria-invalid") === "true") || field("Time of the call").getAttribute("aria-invalid") === "true").toBe(true));
+    expect(calls.notify.mock.calls.filter(([said]) => said !== null)).toEqual([]);
+  });
+
   it("recheckSection_timeRefused_standsAtItsField", async () => {
     await open();
     fill();

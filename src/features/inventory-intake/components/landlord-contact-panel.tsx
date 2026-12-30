@@ -45,6 +45,7 @@ const WITHOUT_THE_RECORD: Partial<Record<IntakeKey, IntakeKey>> = {
   "errors.homes-changed": "contact.failed.notStored",
   "errors.dead-end": "contact.failed.notStored",
   "contact.failed.unsure": "contact.failed.unsureOther",
+  "correction.noPhone": "contact.failed.notStored",
 };
 
 const inWords = (message: Message): Message => ({ ...message, key: WORDS[message.key] ?? message.key });
@@ -118,7 +119,9 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
     if (mine !== newest.current) return null;
     setReading(false);
     if (result.ok) {
-      const other = about !== undefined && about !== result.data.managed?.proofId;
+      const next = result.data.managed?.proofId;
+      // Beside the record that a command named, or beside one that another read brought meanwhile.
+      const other = [about, shown.current].some((proofId) => proofId !== undefined && proofId !== next);
       const said = other && Boolean(result.data.managed);
       // The forms are new ones, so the focus of the pressed button goes with the old: the record takes it.
       if (said) pressed.current = true;
@@ -143,6 +146,7 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
 
   const look = (proofId: string | null) => {
     pressed.current = true;
+    notify(null);
     setProblem(null);
     setDone(null);
     void read(proofId);
@@ -183,7 +187,9 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
       setReading(false);
       show(result.data);
       setTyped(NOTHING_TYPED);
-      setDone({ key: stored });
+      // A read of the page can have taken this panel away meanwhile.
+      if (mine === left.current) setDone({ key: stored });
+      else notify({ key: stored }, "success");
       void reload();
       return COMMAND_IDLE;
     }

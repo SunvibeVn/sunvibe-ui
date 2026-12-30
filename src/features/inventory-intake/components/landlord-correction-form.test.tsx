@@ -187,6 +187,15 @@ describe("LandlordCorrectionForm (US-10, BR-29, PL-5, PL-14)", () => {
     await waitFor(() => expect(calls.notify.mock.calls.at(-1)?.[0]).toMatchObject({ key: "correction.noPhone" }));
   });
 
+  it("correctionForm_numberGoneBesideOtherEvidence_saysNothingOfTheOther", async () => {
+    const { calls } = await open();
+    corrections.mockResolvedValue(refused(409, "LANDLORD_RECHECK_PENDING"));
+    reads.mockResolvedValue(answered({ ...RECORD, fullName: "Lê Văn An", managed: { ...RECORD.managed, proofId: "PR2" } }));
+    type(field("Landlord's name"), "Trần T. Bình");
+    await press(SUBMIT);
+    await waitFor(() => expect(calls.notify.mock.calls.at(-1)?.[0]).toMatchObject({ key: "contact.failed.notStored" }));
+  });
+
   it("correctionForm_lostReply_isNotCertain", async () => {
     const { calls } = await open();
     corrections.mockResolvedValue({ ok: false, kind: "network" });

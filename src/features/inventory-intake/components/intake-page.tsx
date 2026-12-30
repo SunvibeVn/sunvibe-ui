@@ -221,7 +221,9 @@ export function IntakePage({ leadId }: { leadId: string }) {
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
     [userId, roles, assignedUserId],
   );
-  // The panel to choose in is a checker's. For anybody else "this landlord" is the landlord of now, everywhere on the page.
+  // The panel to choose in is a checker's. For anybody else "this landlord" is the landlord of now, everywhere on the page, and
+  // a choice of before does not come back with the panel.
+  if (chosen !== null && viewer.checker !== true) setChosen(null);
   const chosenLandlord = viewer.checker === true && chosen !== null && chosen.leadId === leadId ? chosen.proofId : null;
   const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block, chosenLandlord ?? undefined);
 
