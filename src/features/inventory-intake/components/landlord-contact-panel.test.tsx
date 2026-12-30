@@ -238,6 +238,16 @@ describe("LandlordContactPanel: a new contact (BR-29, E-18, E-29)", () => {
     expect([phone().value, reads.mock.calls.length]).toEqual(["0905000222", 2]);
   });
 
+  it("contactPanel_recordNoLongerReadable_isSaidByThePage", async () => {
+    const { calls } = await open();
+    changes.mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    reads.mockResolvedValue(answered({ ...RECORD, managed: null }));
+    type(phone(), "0905000222");
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "contact.failed.changed", correlationId: "c-1" }));
+    expect(calls.reload).toHaveBeenCalledTimes(1);
+  });
+
   it("contactPanel_evidenceGone_forgetsTheRecordAndReadsThePage", async () => {
     const { calls } = await open();
     changes.mockResolvedValue(refused(404, "NOT_FOUND"));

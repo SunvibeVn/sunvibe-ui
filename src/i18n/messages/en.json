@@ -2237,6 +2237,7 @@
         "authorization": "An authorization can't be accepted yet. The evidence waits, or is refused with \"Out of scope\".",
         "phoneChanged": "The number recorded here is no longer the one in the landlord's record. Refuse it with \"The number changed since\".",
         "bound": "A manager's answer in a duplicate case tied this evidence to the landlord's record. As the landlord's own number, only the one in that record counts, not the one the Sale typed. Don't tell the Sale that number.",
+        "corrected": "A manager corrected this evidence. As the landlord's own number, the one in the record counts.",
         "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
         "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.",
         "refusalUsed": "You have used your refusal on this lead. Leave a refusal to another checker, unless one of the reasons still offered here is true."
@@ -2492,6 +2493,18 @@
         "unsure": "It is not certain that this was stored. Look at the record above before you send it again.",
         "gone": "The evidence no longer speaks for this landlord, so nothing was stored."
       }
+    },
+    "correction": {
+      "title": "Correct the evidence",
+      "noNumber": "The number stays. A new number is a change of the contact.",
+      "stops": {
+        "open": "The evidence stops now, and target and availability are cleared. Somebody else checks the new evidence. The landlord's other properties go on.",
+        "result": "The evidence and the result stop now, and the results of other leads on this property, if there are any. Somebody else checks the new evidence, then the Sale restores this result. The landlord's other properties go on."
+      },
+      "submit": "Save the corrected evidence",
+      "stored": "The corrected evidence is stored. Somebody else has to check it now.",
+      "noPhone": "The landlord has no number now, so nobody could check a correction. Enter a number first, and have it checked.",
+      "behindResult": "This evidence belongs to the completed result. It can be corrected when the newer selection is completed."
     },
     "withdrawal": {
       "title": "The landlord withdraws",

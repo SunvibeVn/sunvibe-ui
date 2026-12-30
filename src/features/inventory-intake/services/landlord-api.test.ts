@@ -7,6 +7,7 @@ import {
   cancelPaperAcceptance,
   getLandlord,
   changeLandlordContact,
+  correctLandlordEvidence,
   getLandlordWithdrawals,
   getPaperCheckContext,
   putLandlordEvidence,
@@ -140,6 +141,14 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
       { method: "PUT", path: `${base}/contact`, init: { params, body: contact } },
       { method: "POST", path: `${base}/phone-release`, init: { params, body: release } },
     ]);
+  });
+
+  it("landlordApi_correction_pathAndBody", async () => {
+    const { calls, deps } = fakeClient();
+    const body = { proofId: "PR1", landlordVersion: 2, expectedVersion: 7, fullName: "Tran Thi Mai", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", fileReference: "HS-2026-00012" } as const;
+    await correctLandlordEvidence("L1", body, deps);
+    const path = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections";
+    expect(calls).toEqual([{ method: "POST", path, init: { params: { path: { leadId: "L1" } }, body } }]);
   });
 
   it("landlordApi_nameAndPhone_areInNoAddress", async () => {

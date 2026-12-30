@@ -20,14 +20,14 @@ const PHONE = /^(?:0|\+84)[1-9][0-9]{8}$/;
 const FILE_REFERENCE = /^HS-20[0-9]{2}-[0-9]{5}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export type EvidenceValues = {
+export type PaperValues = {
   fullName: string;
-  phone: string;
   documentType: PaperDocumentType | "";
   /** `yyyy-MM-dd`, Vietnam. */
   documentDate: string;
   fileReference: string;
 };
+export type EvidenceValues = PaperValues & { phone: string };
 export type EvidenceField = keyof EvidenceValues;
 export type EvidenceProblem = "required" | "nameLength" | "nameDigits" | "invalid" | "phone" | "tooLate" | "tooEarly" | "reference";
 export type EvidenceProblems = Partial<Record<EvidenceField, EvidenceProblem>>;
@@ -60,16 +60,22 @@ export const phoneProblem = (value: string): EvidenceProblem | null => patternPr
 /** The nine digits that tell two Vietnamese numbers apart, whichever way they are written. */
 export const phoneDigits = (value: string): string => value.trim().replace(PHONE_MARKS, "").replace(/^(?:0|\+84)/, "");
 
-/** `{}` when the evidence can be sent; `today` is the day in Vietnam. */
-export function evidenceProblems(values: EvidenceValues, today: string): EvidenceProblems {
-  const found: Record<EvidenceField, EvidenceProblem | null> = {
+const problemsOf = (found: Record<string, EvidenceProblem | null>): EvidenceProblems =>
+  Object.fromEntries(Object.entries(found).filter(([, problem]) => problem !== null)) as EvidenceProblems;
+
+/** What is wrong with the paper itself, whoever's number goes with it; `today` is the day in Vietnam. */
+export function paperProblems(values: PaperValues, today: string): Omit<EvidenceProblems, "phone"> {
+  return problemsOf({
     fullName: nameProblem(values.fullName),
-    phone: phoneProblem(values.phone),
     documentType: values.documentType === "" ? "required" : null,
     documentDate: dateProblem(values.documentDate, today),
     fileReference: patternProblem(values.fileReference.trim(), FILE_REFERENCE, "reference"),
-  };
-  return Object.fromEntries(Object.entries(found).filter(([, problem]) => problem !== null)) as EvidenceProblems;
+  });
+}
+
+/** `{}` when the evidence can be sent; `today` is the day in Vietnam. */
+export function evidenceProblems(values: EvidenceValues, today: string): EvidenceProblems {
+  return { ...paperProblems(values, today), ...problemsOf({ phone: phoneProblem(values.phone) }) };
 }
 
 /** The body of checked values. */

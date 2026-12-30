@@ -9,24 +9,26 @@ import { FormField } from "@/components/ui/form-field";
 import { Select } from "@/components/ui/select";
 import { usePageHide } from "@/lib/use-page-hide";
 
-import { commandFailure, type IntakeMessage as Message } from "../lib/intake-command";
+import { commandFailure, commandOutcome, type IntakeMessage as Message, runCommand } from "../lib/intake-command";
 import type { IntakeKey } from "../lib/labels";
 import { type ContactValues, otherLandlords } from "../lib/landlord-contact-form";
-import { changeLandlordContact, getLandlord, releaseLandlordPhone } from "../services/landlord-api";
-import type { IntakeLandlord } from "../types";
+import { type CorrectionValues, correctionView } from "../lib/landlord-correction-form";
+import { changeLandlordContact, correctLandlordEvidence, getLandlord, releaseLandlordPhone } from "../services/landlord-api";
+import type { IntakeLandlord, LandlordCorrectionInput } from "../types";
 
 import { COMMAND_IDLE, type CommandState, useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordContactForm } from "./landlord-contact-form";
+import { LandlordCorrectionForm } from "./landlord-correction-form";
 import { LandlordRecordList } from "./landlord-record-list";
 import { LandlordReleaseForm } from "./landlord-release-form";
 import { LandlordWithdrawalsList } from "./landlord-withdrawals-list";
 import { StepCard } from "./step-card";
 
 /** What was typed and ticked about the record on screen. */
-type Typed = { contact: ContactValues; basis: string; change: boolean; release: boolean };
+type Typed = { contact: ContactValues; basis: string; change: boolean; release: boolean; correction: CorrectionValues };
 
-const NOTHING_TYPED: Typed = { contact: {}, basis: "", change: false, release: false };
+const NOTHING_TYPED: Typed = { contact: {}, basis: "", change: false, release: false, correction: {} };
 
 /** Words of this panel in place of the general ones, which speak of the intake. */
 const WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
@@ -35,6 +37,8 @@ const WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
   // A lost answer, or one that never came: the change may stand.
   "errors.retry": "contact.failed.unsure",
 };
+
+const inWords = (message: Message): Message => ({ ...message, key: WORDS[message.key] ?? message.key });
 
 type LandlordContactPanelProps = {
   /** The evidence that names an earlier landlord of this lead; null for the landlord of now. */
@@ -48,7 +52,7 @@ type LandlordContactPanelProps = {
  */
 export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelProps) {
   const t = useTranslations("InventoryIntake");
-  const { leadId, reload, notify, busy } = useIntake();
+  const { leadId, block, apply, reload, notify, busy } = useIntake();
   const [landlord, setLandlord] = useState<IntakeLandlord | null>(null);
   /** The other landlords, as the landlord of now names them: the answer about another one names others. */
   const [others, setOthers] = useState<readonly string[]>([]);
@@ -86,23 +90,24 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
     detailsRef.current?.focus();
   }, [landlord]);
 
-  /** Reads a record; what is on screen and what was typed stay until the answer. */
-  const read = async (proofId: string | null): Promise<void> => {
+  /** Reads a record, and answers it; what is on screen and what was typed stay until then. Null when nothing came. */
+  const read = async (proofId: string | null): Promise<IntakeLandlord | null> => {
     const mine = ++newest.current;
     setReading(true);
     const result = await getLandlord(leadId, undefined, proofId ?? undefined);
-    if (mine !== newest.current) return;
+    if (mine !== newest.current) return null;
     setReading(false);
     if (result.ok) {
       setLandlord(result.data);
       setTyped((before) => ({ ...before, change: false, release: false }));
       setProblem(null);
       if (proofId === null) setOthers(otherLandlords(result.data));
-      return;
+      return result.data;
     }
     const failure = commandFailure(result);
     if (failure.kind === "leave") lose({ key: "landlord.record.empty" });
     else if (failure.kind === "message") setProblem(failure.message);
+    return null;
   };
 
   const look = (proofId: string | null) => {
@@ -149,13 +154,43 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
       return COMMAND_IDLE;
     }
     if (failure.kind === "fields") return { message: failure.message ?? { key: "errors.validation" }, fields: failure.fields };
-    if (failure.reload) await read(chosen);
+    const message = inWords(failure.message);
+    const again = failure.reload ? await read(chosen) : null;
     if (mine !== left.current) return COMMAND_IDLE;
-    const { message } = failure;
-    return { message: { ...message, key: WORDS[message.key] ?? message.key }, fields: [] };
+    if (again === null || again.managed) return { message, fields: [] };
+    // No record to change any more: the form is gone, and the page may take this panel away too.
+    notify(message);
+    void reload();
+    return COMMAND_IDLE;
+  };
+
+  /** A correction answers the block: its new evidence waits, and what was read here is about the old one. */
+  const correct = async (input: LandlordCorrectionInput): Promise<CommandState> => {
+    const mine = left.current;
+    notify(null);
+    setDone(null);
+    const step = await runCommand({ send: () => correctLandlordEvidence(leadId, input), reload });
+    if (mine !== left.current) return COMMAND_IDLE;
+    if (step.kind === "done") {
+      newest.current += 1;
+      setReading(false);
+      setLandlord(null);
+      setTyped(NOTHING_TYPED);
+      apply(step.data);
+      notify({ key: "correction.stored" }, "success");
+      return COMMAND_IDLE;
+    }
+    if (step.kind === "leave") lose({ key: "contact.failed.gone" });
+    if (step.kind === "message" && step.reload) await read(chosen);
+    if (mine !== left.current) return COMMAND_IDLE;
+    const { state, notice } = commandOutcome(step);
+    if (notice !== null) notify(inWords(notice.key === "errors.recheck-pending" ? { ...notice, key: "correction.noPhone" } : notice));
+    return state;
   };
 
   const managed = landlord?.managed;
+  // The server corrects the evidence of the current selection: never that of an earlier landlord.
+  const correction = landlord === null || chosen !== null ? "none" : correctionView(block, landlord);
   return (
     <StepCard title={t("contact.title")}>
       {done !== null && <IntakeMessage value={done} tone="success" />}
@@ -220,6 +255,17 @@ export function LandlordContactPanel({ chosen, onChoose }: LandlordContactPanelP
           onConfirm={(confirmed) => setTyped((before) => ({ ...before, release: confirmed }))}
           send={(input) => send(() => releaseLandlordPhone(leadId, input), "contact.release.stored")}
         />
+      )}
+      {landlord !== null && correction === "form" && (
+        <LandlordCorrectionForm
+          landlord={landlord}
+          values={typed.correction}
+          onChange={(change) => setTyped((before) => ({ ...before, correction: { ...before.correction, ...change } }))}
+          send={correct}
+        />
+      )}
+      {(correction === "noPhone" || correction === "behindResult") && (
+        <p className="border-t border-slate-200 pt-3 text-sm text-slate-700">{t(`correction.${correction}`)}</p>
       )}
     </StepCard>
   );

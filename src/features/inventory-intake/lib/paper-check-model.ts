@@ -29,15 +29,20 @@ export type CheckHint =
   | "scriptChanged"
   /** No obstacle: a case answer tied the evidence to this record, so the record's number counts and the typed one does not (PL-40). */
   | "bound"
+  /** No obstacle either: a manager corrected accepted evidence, and nobody typed a number for it (BR-29, 4.4). */
+  | "corrected"
   | "refusalUsed";
+
+/** The typed number is not compared: an answer named the record, or a manager corrected the evidence without a number (4.4). */
+export const countsRecordPhone = ({ boundByAnswer, correction }: PaperCheckContext): boolean => boundByAnswer === true || correction === true;
 
 /** What keeps the evidence from being accepted now. A fact the server did not state counts as the closed one. */
 function obstacles(context: PaperCheckContext): CheckHint[] {
   if (context.onCurrentIntake !== true) return ["earlierIntake"];
   const stopped = context.stopped !== false;
   const storedPhone = context.storedPhoneNotAccepted !== false;
-  const bound = context.boundByAnswer === true;
-  // Bound evidence is accepted with the number of the record: without one, the contact has to be settled first.
+  const bound = countsRecordPhone(context);
+  // Such evidence is accepted with the number of the record: without one, the contact has to be settled first.
   const noPhone = bound && !context.storedPhone && !stopped && !storedPhone;
   const recheck = context.recheckDue !== false || noPhone;
   const { documentType } = context;
@@ -81,7 +86,7 @@ export function canCancel(context: PaperCheckContext, block: IntakeBlock, keptPr
 export function checkHints(context: PaperCheckContext, block: IntakeBlock, keptProofId: string | null = null): CheckHint[] {
   if (context.accepted === true) return [canCancel(context, block, keptProofId) ? "accepted" : "acceptedForGood"];
   const found = obstacles(context);
-  const hints: CheckHint[] = found.length === 0 && context.boundByAnswer === true ? ["bound"] : found;
+  const hints: CheckHint[] = found.length === 0 && countsRecordPhone(context) ? [context.correction === true ? "corrected" : "bound"] : found;
   return context.countingRefusalUsed === true ? [...hints, "refusalUsed"] : hints;
 }
 

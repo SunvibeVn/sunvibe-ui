@@ -9,7 +9,7 @@ import { usePageHide } from "@/lib/use-page-hide";
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
-import { canAccept, canCancel, checkHints, readsPaperCheck } from "../lib/paper-check-model";
+import { canAccept, canCancel, checkHints, countsRecordPhone, readsPaperCheck } from "../lib/paper-check-model";
 import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
@@ -185,9 +185,9 @@ function PaperCheckBody() {
       if (NO_RIGHT.has(key) && again.context === null) forget();
       // The page says it above the steps; the read after the command was refused for the same reason.
       setRead((prev) => (prev.problem?.key === key ? { ...prev, problem: null } : prev));
-      // Of bound evidence the server compares no typed number: its record has lost the phone, and nothing is to be refused.
-      const bound = (again.context ?? context)?.boundByAnswer === true;
-      if (bound && key === "errors.phone-differs") step = { ...step, message: { ...step.message, key: "errors.recheck-pending" } };
+      // Where no typed number is compared, the record has lost its phone, and nothing is to be refused.
+      const shown = again.context ?? context;
+      if (shown !== null && countsRecordPhone(shown) && key === "errors.phone-differs") step = { ...step, message: { ...step.message, key: "errors.recheck-pending" } };
     }
     const { state, notice } = commandOutcome(step);
     if (notice !== null) notify(notice);

@@ -4,6 +4,7 @@ import type {
   IntakeBlock,
   IntakeLandlord,
   LandlordContactInput,
+  LandlordCorrectionInput,
   LandlordEvidenceInput,
   LandlordReleaseInput,
   LandlordWithdrawalInput,
@@ -43,6 +44,13 @@ export function putLandlordEvidence(
 export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS, proofId?: string): Promise<ApiResult<IntakeLandlord>> {
   return deps.callApi((client) =>
     client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) } }),
+  );
+}
+
+/** POST what the paper of accepted evidence says after all; answers the block, whose new evidence waits for a check (BR-29). */
+export function correctLandlordEvidence(leadId: string, input: LandlordCorrectionInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeBlock>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections", { params: { path: { leadId } }, body: input }),
   );
 }
 
