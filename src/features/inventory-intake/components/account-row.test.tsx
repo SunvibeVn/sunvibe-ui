@@ -78,6 +78,22 @@ describe.each<[string, Partial<IntakeBlock>]>([
     expect(seen.map(([name, , word, steps]) => [name, word, steps])).toEqual(rows.map(([name, , word, steps]) => [name, word, steps]));
   });
 
+  it("intakePage_accountRow_hasNoPaperForm", async () => {
+    const rows: [IntakeBlock, string[]][] = [
+      [{ ...OPEN, status: "AWAITING_OWNER", ownerState: "WAITING" }, ["Parts", "Owner confirmation"]],
+      [{ ...OPEN, status: "OWNER_CONFIRMED", ...checked }, ["Parts", "Owner confirmation", "Owner check", "Target"]],
+    ];
+    for (const [row, steps] of rows) {
+      // Absent, and false as the server says while the paper path is off.
+      for (const word of [{}, { takesEvidence: false }]) {
+        const { close } = await open({ ...row, ...word });
+        expect([row.status, titles()]).toEqual([row.status, steps]);
+        expect(document.body.textContent).not.toMatch(/paper/i);
+        await close();
+      }
+    }
+  });
+
   it("accountRow_managerOfTheLead_hasTheOwnerCheckPanel", async () => {
     const answers = { "GET /owner-check-context": () => json(200, { proofId: "PR1", accountAddressMasked: "o***@example.com" }) };
     await open({ ...OPEN, status: "OWNER_CONFIRMED", ownerState: "CONFIRMED", ownerCheck: "REQUIRED" }, { ...MANAGER_ON_DUTY, answers });

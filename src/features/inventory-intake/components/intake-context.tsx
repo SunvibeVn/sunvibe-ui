@@ -40,6 +40,11 @@ const IntakeContext = createContext<IntakeController | null>(null);
 
 export const IntakeProvider = IntakeContext.Provider;
 
+/** The intake page around a panel that also stands on the lead's page, where there is none. */
+export function useIntakeAround(): IntakeController | null {
+  return useContext(IntakeContext);
+}
+
 export function useIntake(): IntakeController {
   const controller = useContext(IntakeContext);
   if (controller === null) throw new Error("useIntake must be used inside IntakePage");
@@ -68,12 +73,12 @@ export function useIntakeCommand() {
 
 /**
  * Holds the page's lock while a form action runs. Taken in a layout effect on `pending`, not inside the action: a state
- * update made inside an action commits only after the action finished.
+ * update made inside an action commits only after the action finished. Outside the intake page there is nothing to hold.
  */
 export function useIntakeLock(source: string, pending: boolean): void {
-  const { setBusy } = useIntake();
+  const setBusy = useIntakeAround()?.setBusy;
   useLayoutEffect(() => {
-    setBusy(source, pending);
+    setBusy?.(source, pending);
   }, [source, pending, setBusy]);
-  useLayoutEffect(() => () => setBusy(source, false), [source, setBusy]);
+  useLayoutEffect(() => () => setBusy?.(source, false), [source, setBusy]);
 }

@@ -52,7 +52,7 @@ const caseWith = (ownerAnswers: CaseOwnerAnswer[], second: CaseOwnerSide = other
   signal: "ADDRESS",
   version,
   intake: { intakeId: "I1", leadCode: "SV-AAAA-0001", parts: [] },
-  candidate: { kind: "INTAKE", code: "SV-BBBB-0002", intakeId: "I2", ownerMatches: false, units: [] },
+  candidate: { kind: "INTAKE", code: "SV-BBBB-0002", intakeId: "I2", ownerMatches: false, units: [], earlierRulings: [], surveyedPlaces: [] },
   outcome: "SAME_ASSET",
   basis: "Seen on the spot",
   decidedAt: "2026-12-20T02:05:00Z",
@@ -98,7 +98,7 @@ describe("CaseOwnerAnswerSection (PU-6, E-23)", { timeout: 60_000 }, () => {
       caseWith([]),
       // Two accounts, or one landlord on both sides: the server lists the owner, and nobody is asked about them.
       caseWith([entry()], other(null)),
-      { ...caseWith([entry()], other(null)), candidate: { kind: "INTAKE", code: "SV-BBBB-0002", intakeId: "I2", ownerMatches: true } },
+      { ...caseWith([entry()], other(null)), candidate: { kind: "INTAKE", code: "SV-BBBB-0002", intakeId: "I2", ownerMatches: true, earlierRulings: [], surveyedPlaces: [] } },
     ];
     for (const item of cases) {
       await open(item);

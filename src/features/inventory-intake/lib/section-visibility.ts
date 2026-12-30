@@ -3,6 +3,14 @@ import type { ApiResult } from "@/features/auth/client";
 import { toIntakeUiError } from "../services/intake-api";
 import type { IntakeBlock } from "../types";
 
+/**
+ * Whether the lead page asks if a landlord's withdrawal can be recorded although it shows nothing of the intake: after a
+ * 404 alone, because the intake may be off and a withdrawal is recorded all the same (BR-30, PL-8).
+ */
+export function asksForWithdrawals(result: ApiResult<IntakeBlock>): boolean {
+  return toIntakeUiError(result)?.kind === "not-found";
+}
+
 /** What a read of the block leaves on screen. */
 export type SectionView =
   | { kind: "ready"; block: IntakeBlock }

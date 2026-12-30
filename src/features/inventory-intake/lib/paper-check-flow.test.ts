@@ -30,6 +30,21 @@ describe("contextAnswer (paper owner 7.2)", () => {
     expect(contextAnswer(refused(500, "INTERNAL_ERROR"))).toMatchObject({ kind: "failed", message: { key: "errors.retry" } });
     expect(contextAnswer({ ok: false, kind: "network" })).toMatchObject({ kind: "failed" });
   });
+
+  it("contextAnswer_mayNotCheckTheEvidence_isRefusedAsBefore", () => {
+    // The server answers this person since the contact can be checked alone; every field about the evidence is null then.
+    const context: PaperCheckContext = { proofId: "PR1", recheckOnly: true, accepted: true, gateReady: null, signals: null };
+    expect(contextAnswer(answered(context))).toEqual({ kind: "failed", message: { key: "errors.check-not-allowed-paper" } });
+    expect(contextAnswer(answered({ ...context, recheckOnly: false }))).toMatchObject({ kind: "open" });
+  });
+
+  it("contextAnswer_partInEitherSide_hasThePanelsWords", () => {
+    // The words of today are those of the case page.
+    expect(contextAnswer(refused(403, "CASE_NOT_ALLOWED"))).toEqual({
+      kind: "failed",
+      message: { key: "paperCheck.cancelNotAllowed", correlationId: "c-1" },
+    });
+  });
 });
 
 describe("runPaperCheck (paper owner PU-8)", () => {
@@ -63,6 +78,32 @@ describe("runPaperCheck (paper owner PU-8)", () => {
     ]);
   });
 
+  it("runPaperCheck_refusedTime_readsTheEvidenceAgain", async () => {
+    // A stop recorded after the read is not on screen yet (P8-D18).
+    const { answer, order } = await run(refused(400, "PAPER_CHECK_INCOMPLETE", "numbersUsed", "contactedAt"));
+    expect([answer, order]).toEqual([
+      { kind: "fields", fields: ["numbersUsed", "contactedAt"], message: { key: "errors.check-incomplete", correlationId: "c-1" } },
+      ["send", "block", "context"],
+    ]);
+    // An unreadable time has nothing to do with a stop.
+    expect((await run(refused(400, "VALIDATION_FAILED", "contactedAt"))).order).toEqual(["send"]);
+  });
+
+  it("runPaperCheck_refusedAnswerAboutAStoppedHome_readsTheEvidenceAgain", async () => {
+    // A stop on another lead moves no version here: the server can ask for an answer that the form never showed.
+    for (const field of ["stillWantsAdvertising", "stoppedPropertyCode"]) {
+      const { answer, order } = await run(refused(400, "PAPER_CHECK_INCOMPLETE", field));
+      expect([field, answer.kind, order]).toEqual([field, "fields", ["send", "block", "context"]]);
+    }
+  });
+
+  it("runPaperCheck_agreementOpen_keepsTheForm", async () => {
+    expect(await run(refused(409, "LANDLORD_AGREEMENT_OPEN"))).toEqual({
+      answer: { kind: "message", message: { key: "errors.agreement-open", correlationId: "c-1" }, reload: false },
+      order: ["send"],
+    });
+  });
+
   it("runPaperCheck_contactNotAccepted_readsAgainAndSaysWhatToDo", async () => {
     const { answer, order } = await run(refused(400, "LANDLORD_CONTACT_NOT_ACCEPTED", "phone"));
     expect([answer, order]).toEqual([
@@ -83,5 +124,21 @@ describe("runPaperCheck (paper owner PU-8)", () => {
 
   it("runPaperCheck_gone_leavesWithoutAnotherRead", async () => {
     expect(await run(refused(404, "OWNER_LEAD_NOT_FOUND"))).toEqual({ answer: { kind: "leave" }, order: ["send"] });
+  });
+
+  it("runPaperCheck_chosenEvidenceGone_readsTheBlockAloneAndSaysSo", async () => {
+    // It was refused or cancelled meanwhile: the block alone tells whether the lead is gone.
+    const order: string[] = [];
+    const answer = await runPaperCheck({
+      send: async () => refused(404, "OWNER_LEAD_NOT_FOUND"),
+      reload: async () => void order.push("block"),
+      reread: async () => void order.push("context"),
+      evidenceGone: () => void order.push("forgotten"),
+    });
+    expect([answer, order]).toEqual([
+      { kind: "message", message: { key: "errors.stale", correlationId: "c-1" }, reload: true },
+      // The evidence that the server picks can be another landlord's: a person asks for that look.
+      ["block", "forgotten"],
+    ]);
   });
 });

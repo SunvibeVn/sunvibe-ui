@@ -164,6 +164,10 @@ export const hidePage = (): void => void act(() => void window.dispatchEvent(new
 /** The browser shows the page again that it kept for Back. */
 export const showPage = (): void => void act(() => void window.dispatchEvent(new Event("pageshow")));
 
+/** The browser shows the page as it kept it, whole, for Back; the first showing of a page is not `persisted`. */
+export const restorePage = (persisted = true): Promise<void> =>
+  act(async () => void window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted })));
+
 /** A route that Next keeps hidden after navigating inside the app; `leaveOrReturn` hides it and shows it again. */
 export function KeptRoute({ children }: { children: ReactNode }) {
   const [hidden, setHidden] = useState(false);

@@ -4,7 +4,7 @@ import type { ApiResult } from "@/features/auth/client";
 
 import type { IntakeBlock } from "../types";
 
-import { sectionAfter } from "./section-visibility";
+import { asksForWithdrawals, sectionAfter } from "./section-visibility";
 
 const http = (status: number, code: string, correlationId?: string): ApiResult<IntakeBlock> => ({
   ok: false,
@@ -13,6 +13,23 @@ const http = (status: number, code: string, correlationId?: string): ApiResult<I
   code,
   fieldErrors: [],
   correlationId,
+});
+
+describe("asksForWithdrawals", () => {
+  it("sectionVisibility_onlyA404_asksForWithdrawals", () => {
+    // A withdrawal is recorded while the intake is off too (BR-30, PL-8); no other answer asks one more question.
+    const rows: [string, ApiResult<IntakeBlock>, boolean][] = [
+      ["404", http(404, "NOT_FOUND"), true],
+      ["403", http(403, "FORBIDDEN"), false],
+      ["500", http(500, "INTERNAL_ERROR"), false],
+      ["409", http(409, "CONCURRENT_MODIFICATION"), false],
+      ["network", { ok: false, kind: "network" }, false],
+      ["signed out", { ok: false, kind: "signed-out" }, false],
+      ["unavailable", { ok: false, kind: "unavailable" }, false],
+      ["read", { ok: true, data: { status: "DRAFT" }, status: 200, replayed: false }, false],
+    ];
+    for (const [name, result, wanted] of rows) expect([name, asksForWithdrawals(result)]).toEqual([name, wanted]);
+  });
 });
 
 describe("sectionAfter", () => {

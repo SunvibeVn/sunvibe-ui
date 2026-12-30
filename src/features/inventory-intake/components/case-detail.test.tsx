@@ -45,6 +45,8 @@ const OPEN_CASE: InventoryCase = {
     ownerMatches: null,
     boundary: { assetType: "HOUSE", layout: "WHOLE", wardName: "Thanh Khe", addressText: "12 Example street" },
     units: [{ code: "U1", location: null }],
+    earlierRulings: [],
+    surveyedPlaces: [],
   },
   outcome: null,
   basis: null,
@@ -78,7 +80,7 @@ const ASKED: InventoryCase = {
 /** The other side is a home that somebody with an account owns. */
 const ASKED_HOME: InventoryCase = {
   ...ASKED,
-  candidate: { ...OPEN_CASE.candidate, kind: "PROPERTY", code: "SV-HOU-001", intakeId: null, ownerMatches: false },
+  candidate: { ...OPEN_CASE.candidate, kind: "PROPERTY", code: "SV-HOU-001", intakeId: null, ownerMatches: false, earlierRulings: [], surveyedPlaces: [] },
   ownerSides: [asks("I1", "PR1", BINH), asks(null, null, ACCOUNT, false)],
 };
 
@@ -90,7 +92,7 @@ const UNASKED = {
   waitingIntakeId: "I1",
   ownerAnswers: [{ proofId: "PR1", answer: null, answeredAt: null, due: false, mayAnswer: false, owner: null, otherOwner: null }],
 };
-const withOneLandlord = (item: InventoryCase): InventoryCase => ({ ...item, candidate: { ...item.candidate, ownerMatches: true } });
+const withOneLandlord = (item: InventoryCase): InventoryCase => ({ ...item, candidate: { ...item.candidate, ownerMatches: true, earlierRulings: [], surveyedPlaces: [] } });
 
 const CASES = [
   { name: "a server without answers", open: OPEN_CASE, decided: { ...OPEN_CASE, ...DECISION }, sameOwner: "No checked confirmation yet" },

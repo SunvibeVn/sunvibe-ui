@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
+import en from "@/i18n/messages/en.json";
 
 import type { IntakeViewer } from "../lib/intake-viewer";
 import { SCRIPT_VERSION } from "../lib/paper-check-form";
@@ -282,6 +283,44 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
     expect(button(READ)).toBeTruthy();
   });
 
+  it("paperCheckPanel_noStop_asksNoQuestionAboutAdvertising", async () => {
+    // Without the fields, and as the server sends them when nothing ever stopped.
+    const nothingStopped: Partial<PaperCheckContext> = {
+      earliestContactAfter: null,
+      latestStopOnAnyHome: null,
+      accountWithdrawnAt: null,
+      withdrawals: { newest: [], total: 0 },
+      landlordStoppedBefore: false,
+      returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes: [] },
+      otherEvidence: [],
+    };
+    for (const change of [{}, nothingStopped]) {
+      vi.mocked(acceptPaper).mockReset().mockResolvedValue(answered({ ...block, version: 5, paperOwner: { state: "CHECKED" } }));
+      const { unmount } = await open({ ...CONTEXT, ...change });
+      expect(missing()).toBe("Still needed: how you spoke, the time, who sent the lead, the name on the paper, what you heard.");
+      expect(within(screen.getByRole("list", { name: "Ask the landlord:" })).getAllByRole("listitem")).toHaveLength(6);
+      expect([screen.getAllByRole("radio").length, form("Accept").getAllByRole("combobox").length]).toEqual([2, 1]);
+      expect(document.body.textContent).not.toMatch(/advertis|stopped|counts there|\bwithdrew\b|other evidence/i);
+      fillCall();
+      expect(missing()).toBeUndefined();
+      await press(ACCEPT);
+      await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+      expect(Object.keys(vi.mocked(acceptPaper).mock.calls[0][1])).toEqual([
+        "proofId",
+        "expectedVersion",
+        "landlordVersion",
+        "questionVersion",
+        "method",
+        "contactedAt",
+        "leadSentBy",
+        "numbersUsed",
+        "nameMatchesPaper",
+        "basis",
+      ]);
+      unmount();
+    }
+  });
+
   it("paperCheckPanel_staffSentTheLead_leadPhoneCannotBeTicked", async () => {
     await open();
     fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
@@ -406,6 +445,215 @@ describe("PaperCheckPanel: accept (paper owner 4.4)", () => {
     await press(ACCEPT);
     expect((await screen.findByRole("alert")).textContent).toContain("Nothing is known about the lead's phone right now");
     expect(field("Accept", "What you heard").value).toBe("Said the flat is hers");
+  });
+});
+
+describe("PaperCheckPanel: after a withdrawal (BR-26 (e), PL-31)", () => {
+  const ASK = "Do you still want this property advertised?";
+  const WANTED = "Does the landlord still want this property advertised?";
+  const WHICH = "Is this paper for one of these stopped properties?";
+  const STOP = "2026-12-26T02:10:30Z";
+  const own: Partial<PaperCheckContext> = { earliestContactAfter: STOP, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } };
+  const homes: Partial<PaperCheckContext> = { returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes: ["SV-1", "SV-2"] } };
+  const completed: IntakeBlock = { ...block, status: "COMPLETED", result: { propertyCode: "SV-1" }, readiness: { state: "SUSPENDED" } };
+  const accepted: ApiResult<IntakeBlock> = answered({ ...block, version: 5, paperOwner: { state: "CHECKED" } });
+  const questions = () => within(screen.getByRole("list", { name: "Ask the landlord:" })).getAllByRole("listitem").map((item) => item.textContent);
+  const wanted = (answer: "Yes" | "No") => within(screen.getByRole("group", { name: new RegExp(`^${WANTED.replace("?", "\\?")}`) })).getByRole<HTMLInputElement>("radio", { name: answer });
+  const asked = () => screen.queryByRole("group", { name: new RegExp(`^${WANTED.replace("?", "\\?")}`) }) !== null;
+  const which = () => screen.queryByLabelText<HTMLSelectElement>(new RegExp(`^${WHICH.replace("?", "\\?")}`));
+  const sent = () => {
+    const { stillWantsAdvertising, stoppedPropertyCode } = vi.mocked(acceptPaper).mock.calls[0][1];
+    return [stillWantsAdvertising, stoppedPropertyCode];
+  };
+
+  it("paperCheckPanel_afterAWithdrawal_asksAboutThisHome", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(accepted);
+    await open({ ...CONTEXT, ...own }, { block: completed });
+    const time = screen.getByText("Only a call or a meeting after 26/12/2026 09:10 counts.");
+    expect(time.compareDocumentPosition(screen.getByRole("list", { name: "Ask the landlord:" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It says when, and not why: it can be a correction as well as a stop.
+    expect(time.closest('[role="status"]')?.textContent).toBe(time.textContent);
+    expect([questions().length, questions().includes(ASK), which()]).toEqual([7, true, null]);
+    fillCall();
+    expect(missing()).toBe("Still needed: whether the landlord wants it advertised.");
+    fireEvent.click(wanted("Yes"));
+    expect(missing()).toBeUndefined();
+    for (const [at, passes] of [["2026-12-26T09:05", false], ["2026-12-26T09:10", false], ["2026-12-26T09:11", true]] as const) {
+      type(field("Accept", "Time of the call"), at);
+      await press(ACCEPT);
+      if (!passes) expect(await screen.findByText("The time has to be after 26/12/2026 09:10.")).toBeTruthy();
+      await waitFor(() => expect([at, vi.mocked(acceptPaper).mock.calls.length]).toEqual([at, passes ? 1 : 0]));
+    }
+    expect(sent()).toEqual([true, undefined]);
+  });
+
+  it("paperCheckPanel_stoppedHomesOfTheRecord_asksWhichOneFirst", async () => {
+    for (const [choice, codeSent] of [["SV-2", "SV-2"], ["None of them", undefined]] as const) {
+      vi.mocked(acceptPaper).mockReset().mockResolvedValue(accepted);
+      const { unmount } = await open({ ...CONTEXT, ...homes });
+      fillCall();
+      expect([missing(), asked()]).toEqual(["Still needed: which property the paper is for.", false]);
+      const select = which()!;
+      expect([...select.options].map((option) => option.textContent)).toEqual(["Choose one", "SV-1", "SV-2", "None of them"]);
+      type(select, [...select.options].find((option) => option.textContent === choice)!.value);
+      expect([choice, asked(), questions().includes(ASK)]).toEqual([choice, codeSent !== undefined, codeSent !== undefined]);
+      if (codeSent !== undefined) fireEvent.click(wanted("No"));
+      expect(missing()).toBeUndefined();
+      await press(ACCEPT);
+      await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+      expect(sent()).toEqual([codeSent === undefined ? undefined : false, codeSent]);
+      unmount();
+    }
+  });
+
+  it("paperCheckPanel_accountWithdrew_saysWhenAndSendsNoAnswer", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(accepted);
+    const { unmount } = await open({ ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" });
+    expect(screen.getByText("The owner's account withdrew on this lead: 20/12/2026 09:00.")).toBeTruthy();
+    expect([questions().includes(ASK), asked()]).toEqual([true, false]);
+    fillCall();
+    expect(missing()).toBeUndefined();
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+    expect(sent()).toEqual([undefined, undefined]);
+    unmount();
+    // It stays in the context for good: with a result, the server says when the home is asked about.
+    await open({ ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" }, { block: completed });
+    expect(questions().includes(ASK)).toBe(false);
+  });
+
+  it("paperCheckPanel_staffRecordedOnALeadWithoutAResult_asksWithoutAField", async () => {
+    await open({
+      ...CONTEXT,
+      withdrawals: { total: 1, newest: [{ toldOn: "2026-12-19", channel: "IN_PERSON", informant: "OTHER_PERSON", recordedAt: "2026-12-20T02:00:00Z", recordedByName: "Test Sale" }] },
+    });
+    const list = within(screen.getByRole("list", { name: "Withdrawals of this property on this lead" })).getAllByRole("listitem");
+    expect(list.map((row) => row.textContent)).toEqual(["Told on 19/12/2026 by somebody else. In person. Recorded 20/12/2026 09:00 by Test Sale."]);
+    expect([questions().includes(ASK), asked(), which()]).toEqual([true, false, null]);
+  });
+
+  it("paperCheckPanel_landlordStoppedBefore_saysToAskWhatTheyWantNow", async () => {
+    await open({ ...CONTEXT, landlordStoppedBefore: true });
+    expect(screen.getByText("This landlord stopped everything before. Ask what they want now.")).toBeTruthy();
+    // By itself it asks nothing that has to be answered.
+    fillCall();
+    expect([missing(), asked(), which()]).toEqual([undefined, false, null]);
+  });
+
+  it("paperCheckPanel_laterStopOnAnotherHome_namesTheTimeForALink", async () => {
+    await open({ ...CONTEXT, earliestContactAfter: STOP, latestStopOnAnyHome: "2026-12-26T02:40:00Z" });
+    expect(
+      screen.getByText("Another property of this landlord was stopped. If this lead goes to that property, only a call after 26/12/2026 09:40 counts there."),
+    ).toBeTruthy();
+  });
+
+  it("paperCheckPanel_stopRecordedAfterTheRead_namesBothCauses", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, earliestContactAfter: STOP }));
+    await press(ACCEPT);
+    expect(await screen.findByText("The time has to be after 26/12/2026 09:10 and can't be in the future.")).toBeTruthy();
+    expect(getPaperCheckContext).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Only a call or a meeting after 26/12/2026 09:10 counts.")).toBeTruthy();
+    expect(kept()).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]);
+  });
+
+  it("paperCheckPanel_questionCameUpMeanwhile_isAskedBeforeTheWords", async () => {
+    vi.mocked(acceptPaper).mockResolvedValueOnce(refused(400, "PAPER_CHECK_INCOMPLETE", "stillWantsAdvertising")).mockResolvedValue(accepted);
+    await open(CONTEXT, { block: completed });
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } }));
+    await press(ACCEPT);
+    expect(await screen.findByText("This has to be asked now. Ask the landlord, then answer.")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(wanted("Yes")));
+    expect(screen.queryByText(/Check the marked parts/)).toBeNull();
+    fireEvent.click(wanted("Yes"));
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(acceptPaper).mock.calls[1][1]).toMatchObject({ stillWantsAdvertising: true });
+  });
+
+  it("paperCheckPanel_homeNoLongerStopped_dropsTheAnswerAndSaysSo", async () => {
+    vi.mocked(acceptPaper).mockResolvedValueOnce(refused(400, "PAPER_CHECK_INCOMPLETE", "stoppedPropertyCode")).mockResolvedValue(accepted);
+    await open({ ...CONTEXT, ...homes });
+    fillCall();
+    type(which()!, "SV-2");
+    fireEvent.click(wanted("Yes"));
+    // Another lead's check brought the home back.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered(CONTEXT));
+    await press(ACCEPT);
+    expect((await screen.findByRole("alert")).textContent).toContain("What is asked about stopped properties has changed. Check the form, then accept again.");
+    expect([which(), asked(), missing()]).toEqual([null, false, undefined]);
+    await press(ACCEPT);
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(acceptPaper).mock.calls[1][1]).not.toHaveProperty("stoppedPropertyCode");
+  });
+
+  it("paperCheckPanel_agreementOpen_keepsEverythingTyped", async () => {
+    vi.mocked(acceptPaper).mockResolvedValue(refused(409, "LANDLORD_AGREEMENT_OPEN"));
+    const { calls } = await open({ ...CONTEXT, returnAfterWithdrawal: own.returnAfterWithdrawal }, { block: completed });
+    fillCall();
+    fireEvent.click(wanted("No"));
+    await press(ACCEPT);
+    expect((await screen.findByRole("alert")).textContent).toContain("A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.");
+    expect([...kept(), wanted("No").checked]).toEqual(["Said the flat is hers", "2026-12-26T09:05", "LANDLORD", true]);
+    expect([calls.reload.mock.calls.length, vi.mocked(getPaperCheckContext).mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it("paperCheckPanel_recheckDue_stillWaits", async () => {
+    // This page shows no question of a recheck yet, so it accepts nothing while one is due (P8-D19).
+    await open({ ...CONTEXT, ...own, recheckDue: true });
+    expect(screen.getByText("The landlord's contact has to be checked again first. The evidence waits.")).toBeTruthy();
+    expect([button(ACCEPT), screen.queryByRole("list", { name: "Ask the landlord:" })]).toEqual([null, null]);
+  });
+
+  it("paperCheckPanel_stoppedAfterTheEvidence_saysToRecordThePaperAgain", async () => {
+    await open({ ...CONTEXT, stopped: true, landlordStoppedBefore: true, earliestContactAfter: STOP });
+    expect(
+      screen.getByText(
+        'The landlord stopped everything after this evidence was recorded, so nobody can accept it. Don\'t call. Refuse it with "Out of scope"; if the landlord comes back, the Sale records the paper again.',
+      ),
+    ).toBeTruthy();
+    // "Don't call" stands alone: no time to call after, and no question.
+    expect([screen.queryByText(/^Only a call/), screen.queryByText(/^This landlord stopped everything before/), button(ACCEPT)]).toEqual([null, null, null]);
+  });
+
+  it("paperCheckPanel_partInEitherSide_forgetsAndSaysWho", async () => {
+    const WHO = "A decided case names this intake. Somebody who had no part in either side has to do this.";
+    const notAllowed = refused(403, "CASE_NOT_ALLOWED");
+    const message = { key: "paperCheck.cancelNotAllowed", correlationId: "c-1" };
+    expect(en.InventoryIntake.paperCheck.cancelNotAllowed).toBe(WHO);
+
+    // At the read.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(notAllowed);
+    const first = renderStep(<PaperCheckPanel />, { block, viewer: CHECKER });
+    await press(READ);
+    expect((await screen.findByRole("alert")).textContent).toContain(WHO);
+    expect(screen.queryByRole("form")).toBeNull();
+    first.unmount();
+
+    // At an acceptance, whose next read is refused as well.
+    vi.mocked(acceptPaper).mockResolvedValue(notAllowed);
+    const second = await open();
+    fillCall();
+    vi.mocked(getPaperCheckContext).mockResolvedValue(notAllowed);
+    await press(ACCEPT);
+    await waitFor(() => expect(second.calls.notify).toHaveBeenLastCalledWith(message));
+    expect([document.body.textContent?.includes("Bình"), screen.queryByRole("form")]).toEqual([false, null]);
+    second.unmount();
+
+    // A cancellation asks about more pairs than the read does (PL-17), so the read alone says what stays.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(notAllowed);
+    for (const [answer, stays] of [[notAllowed, false], [answered({ ...CONTEXT, accepted: true }), true]] as const) {
+      const { calls, unmount } = await open({ ...CONTEXT, accepted: true });
+      type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+      vi.mocked(getPaperCheckContext).mockResolvedValue(answer);
+      await press("Cancel the acceptance");
+      await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith(message));
+      expect([stays, document.body.textContent?.includes("Bình"), screen.queryByRole("form") !== null]).toEqual([stays, stays, stays]);
+      unmount();
+    }
   });
 });
 
@@ -600,6 +848,144 @@ describe("PaperCheckPanel: refuse and cancel (paper owner 4.4)", () => {
     await open({ ...CONTEXT, onCurrentIntake: false, gateReady: false }, { block: { ...block, gate: { ready: false }, status: null, paperOwner: { state: "NONE" } } });
     expect(screen.getByText("This evidence belongs to an earlier intake of the lead, so it can't be accepted.")).toBeTruthy();
     expect([button(ACCEPT), button(REFUSE)?.disabled]).toEqual([null, false]);
+  });
+});
+
+describe("PaperCheckPanel: other evidence of the lead (gaps of P7)", () => {
+  const OTHERS: PaperCheckContext = {
+    ...CONTEXT,
+    otherEvidence: [
+      { proofId: "PR0", accepted: true, onCurrentIntake: false },
+      { proofId: "PR2", accepted: false, onCurrentIntake: true },
+    ],
+  };
+  const DEAD: PaperCheckContext = {
+    ...CONTEXT,
+    proofId: "PR0",
+    version: 9,
+    landlordVersion: 5,
+    accepted: true,
+    onCurrentIntake: false,
+    typedName: "Lê Văn Cường",
+    otherEvidence: [{ proofId: "PR1", accepted: false, onCurrentIntake: true }],
+  };
+  const items = () => within(screen.getByRole("list", { name: "Other evidence of this lead" })).getAllByRole("listitem");
+  const words = () => items().map((item) => item.querySelector("span")?.textContent);
+  const reads = () => vi.mocked(getPaperCheckContext).mock.calls;
+  /** Reads the evidence at this place of the list, with this answer. */
+  async function readOther(index: number, answer: ApiResult<PaperCheckContext>): Promise<void> {
+    vi.mocked(getPaperCheckContext).mockResolvedValueOnce(answer);
+    await act(async () => void fireEvent.click(within(items()[index]).getByRole("button", { name: "Read this evidence" })));
+  }
+
+  it("paperCheckPanel_otherEvidence_readsItByAPress", async () => {
+    const { unmount } = await open(OTHERS);
+    expect(words()).toEqual(["Accepted, of an earlier intake", "Waiting for a check, of this intake"]);
+    // Two equal buttons: each is told apart by the words beside it.
+    expect(within(items()[0]).getByRole("button").getAttribute("aria-describedby")).toBe(items()[0].querySelector("span")?.id);
+    // Each look is logged, so nothing is read by itself.
+    expect(reads()).toEqual([["L1"]]);
+    fillCall();
+    await readOther(1, answered({ ...CONTEXT, proofId: "PR2", typedName: "Lê Văn Cường" }));
+    expect(reads()).toEqual([["L1"], ["L1", undefined, "PR2"]]);
+    expect(screen.getByText("Lê Văn Cường")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("The evidence"));
+    // A note about the first one does not stand beside the second: it can be another landlord's.
+    fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
+    expect(kept()).toEqual(["", "", ""]);
+    unmount();
+    await open();
+    expect(screen.queryByText("Other evidence of this lead")).toBeNull();
+  });
+
+  it("paperCheckPanel_deadAcceptance_isCancelledByItsOwnId", async () => {
+    vi.mocked(cancelPaperAcceptance).mockResolvedValueOnce(refused(409, "CONCURRENT_MODIFICATION")).mockResolvedValue(answered(block));
+    const { calls } = await open(OTHERS);
+    await readOther(0, answered(DEAD));
+    expect(screen.queryByRole("form", { name: "Accept" })).toBeNull();
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    // A conflict reads the one on screen again, not the one that waits.
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...DEAD, version: 10 }));
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(reads()).toEqual([["L1"], ["L1", undefined, "PR0"], ["L1", undefined, "PR0"]]));
+    expect(field("Cancel the acceptance", "Why it was wrong").value).toBe("Tied to the brother");
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(calls.notify).toHaveBeenLastCalledWith({ key: "paperCheck.cancelled" }, "success"));
+    expect(vi.mocked(cancelPaperAcceptance).mock.calls[1]).toEqual(["L1", { proofId: "PR0", expectedVersion: 10, landlordVersion: 5, basis: "Tied to the brother" }]);
+    // The next press is about what the lead has now.
+    await press(READ);
+    expect(reads().at(-1)).toEqual(["L1"]);
+  });
+
+  it("paperCheckPanel_cancellationNote_staysWithItsEvidence", async () => {
+    await open({ ...DEAD, proofId: "PR3", otherEvidence: [{ proofId: "PR0", accepted: true, onCurrentIntake: false }] });
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    await readOther(0, answered(DEAD));
+    expect(field("Cancel the acceptance", "Why it was wrong").value).toBe("");
+  });
+
+  it("paperCheckPanel_anotherAcceptanceAfterAConflict_dropsTheNoteAboutTheFirst", async () => {
+    // It would end the acceptance of somebody else for a reason that is not about them.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    await open({ ...CONTEXT, accepted: true });
+    type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, proofId: "PR7", accepted: true }));
+    await press("Cancel the acceptance");
+    await waitFor(() => expect(reads()).toHaveLength(2));
+    await waitFor(() => expect(field("Cancel the acceptance", "Why it was wrong").value).toBe(""));
+  });
+
+  it("paperCheckPanel_otherEvidenceGone_staysAndSaysSo", async () => {
+    const gone = refused(404, "OWNER_LEAD_NOT_FOUND");
+    const stale = { key: "errors.stale", correlationId: "c-1" };
+
+    // At its read: the evidence on screen stays with what was typed, and what is gone is not offered again. What the server
+    // picks can be another landlord's, so nothing is read that nobody asked for (P7-D5).
+    const first = await open(OTHERS);
+    await waitFor(() => expect(document.activeElement?.textContent).toContain("The evidence"));
+    fillCall();
+    field("Accept", "What you heard").focus();
+    await readOther(1, gone);
+    await waitFor(() => expect(first.calls.notify).toHaveBeenLastCalledWith(stale));
+    expect([first.calls.reload.mock.calls.length, first.calls.leave.mock.calls.length, reads().length]).toEqual([1, 0, 2]);
+    expect([words(), field("Accept", "What you heard").value]).toEqual([["Accepted, of an earlier intake"], "Said the flat is hers"]);
+    // The message above the steps has the focus, not the evidence as after a read that brought some.
+    await waitFor(() => expect(document.activeElement).toBe(field("Accept", "What you heard")));
+    first.unmount();
+
+    // At another read of the one on screen, and at a command about it: nothing of it stays.
+    vi.mocked(cancelPaperAcceptance).mockResolvedValue(gone);
+    for (const way of ["Read the evidence again", "Cancel the acceptance"]) {
+      vi.mocked(getPaperCheckContext).mockReset();
+      const second = await open(OTHERS);
+      await readOther(0, answered(DEAD));
+      type(field("Cancel the acceptance", "Why it was wrong"), "Tied to the brother");
+      vi.mocked(getPaperCheckContext).mockResolvedValue(gone);
+      await press(way);
+      await waitFor(() => expect(second.calls.notify).toHaveBeenLastCalledWith(stale));
+      expect([way, second.calls.reload.mock.calls.length, second.calls.leave.mock.calls.length]).toEqual([way, 1, 0]);
+      expect([way, reads().length]).toEqual([way, way === "Cancel the acceptance" ? 2 : 3]);
+      expect([way, document.body.textContent?.includes("Cường"), screen.queryByRole("form")]).toEqual([way, false, null]);
+      vi.mocked(getPaperCheckContext).mockResolvedValue(answered(CONTEXT));
+      await press(READ);
+      expect([way, reads().at(-1)]).toEqual([way, ["L1"]]);
+      second.unmount();
+    }
+
+    // The lead is gone too: the read of the block leaves the page.
+    const third = await open(OTHERS);
+    third.calls.reload.mockImplementation(async () => hidePage());
+    const before = reads().length;
+    await readOther(1, gone);
+    expect([reads().length, document.body.textContent?.includes("Bình")]).toEqual([before + 1, false]);
+    third.unmount();
+
+    // Evidence that nobody chose: a 404 is the lead's, as before.
+    const fourth = await open(OTHERS);
+    vi.mocked(getPaperCheckContext).mockResolvedValue(gone);
+    await press("Read the evidence again");
+    await waitFor(() => expect(fourth.calls.leave).toHaveBeenCalledTimes(1));
+    expect(fourth.calls.reload).not.toHaveBeenCalled();
   });
 });
 

@@ -40,7 +40,9 @@ export function PreviewDetails({ view }: { view: PreviewView }) {
         ) : (
           <>
             <Fact label={t("preview.landlord")}>{landlord.name ?? none}</Fact>
-            <Fact label={t("preview.paper")}>{t(landlord.checked ? "landlord.status.checked" : "landlord.status.waiting")}</Fact>
+            <Fact label={t("preview.paper")}>
+              {t(landlord.paused ? "preview.propertyPaused" : landlord.checked ? "landlord.status.checked" : "landlord.status.waiting")}
+            </Fact>
             <Fact label={t("preview.document")}>{landlord.documentType === null ? none : t(landlord.documentType)}</Fact>
             <Fact label={t("preview.documentDate")}>{landlord.documentDate === null ? none : formatDate(landlord.documentDate)}</Fact>
           </>

@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME } from "@/features/workspace";
+import { usePageRestore } from "@/lib/use-page-restore";
 
 import { leadRoute } from "../lib/intake-routes";
 import { type IntakeStep, intakeSteps } from "../lib/intake-steps";
@@ -26,16 +27,20 @@ import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordStep } from "./landlord-step";
+import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
+import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
 import { OwnerCheckPanel } from "./owner-check-panel";
 import { OwnerCheckStatus } from "./owner-check-status";
 import { OwnerStep } from "./owner-step";
 import { PaperCheckPanel } from "./paper-check-panel";
+import { PaperOfferSection } from "./paper-offer-section";
 import { PreviewStep } from "./preview-step";
 import { RestorationStep } from "./restoration-step";
 import { ResultPanel } from "./result-panel";
 import { SelectionStep } from "./selection-step";
 import { SuspensionsPanel } from "./suspensions-panel";
 import { TargetStep } from "./target-step";
+import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
 
 /** A read of the page, for one user and one lead. */
 type Loaded = { userId: string; leadId: string; block: IntakeBlock; facts: LeadFacts };
@@ -51,6 +56,8 @@ function Step({ step }: { step: IntakeStep }) {
       return <OwnerCheckStatus />;
     case "landlord":
       return <LandlordStep mode={step.mode} />;
+    case "paperOffer":
+      return <PaperOfferSection />;
     case "target":
       return <TargetStep mode={step.mode} />;
     case "availability":
@@ -110,6 +117,11 @@ export function IntakePage({ leadId }: { leadId: string }) {
     setGone(true);
   }, []);
 
+  /** For an answer that can come after the page was left, or for the lead it showed before. */
+  const leaveIfShown = useCallback(() => {
+    if (live.current?.leadId === leadId) leave();
+  }, [leadId, leave]);
+
   const load = useCallback((): Promise<void> => {
     if (userId === null) return Promise.resolve();
     const mine = ++newest.current;
@@ -149,13 +161,18 @@ export function IntakePage({ leadId }: { leadId: string }) {
     };
   }, [userId, leadId, load]);
 
+  const forget = useCallback(() => {
+    setLoaded(null);
+    setNotice(null);
+  }, []);
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
-  useLayoutEffect(
-    () => () => {
-      setLoaded(null);
-      setNotice(null);
-    },
-    [],
+  useLayoutEffect(() => forget, [forget]);
+  // The browser kept the page for Back: what was typed about the older intake must not go out with the newer version.
+  usePageRestore(
+    useCallback(() => {
+      forget();
+      void load();
+    }, [forget, load]),
   );
 
   const apply = useCallback(
@@ -170,6 +187,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
+  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block);
   const assignedUserId = current?.facts.assignedUserId ?? null;
   const viewer = useMemo(
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
@@ -182,6 +200,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
     return (
       <div className="space-y-4">
         <Alert>{t("page.gone")}</Alert>
+        {withdrawals.said !== null && <LandlordWithdrawalNotice said={withdrawals.said} />}
         <Link href={WORKSPACE_HOME} prefetch={false} className={backClass}>
           <ArrowLeftIcon size={16} />
           {t("page.leads")}
@@ -262,6 +281,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
+        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} onLeadGone={leaveIfShown} />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>
