@@ -85,6 +85,23 @@ describe("toIntakeUiError", () => {
     expect(toIntakeUiError(http(503, "CHANGE_IN_PROGRESS"))).toEqual({ kind: "retry", correlationId: "c-1" });
   });
 
+  it("api_contactCodes_haveTheirOwnKinds", () => {
+    const at = (...fields: string[]) => fields.map((field) => ({ field, message: "secret text" }));
+    const table: [number, string, string[], string][] = [
+      // Whether the other landlord uses the number decides who can free it; at the same moment nobody can say.
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone", "holder.USED"], "number-used"],
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone", "holder.UNUSED"], "number-waiting"],
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone"], "number-taken"],
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone", "holder.SOMETHING_NEW"], "number-taken"],
+      [400, "LANDLORD_UNCHANGED", [], "unchanged"],
+      [409, "LANDLORD_DEAD_END", ["checkersLeft", "leadNumbersLeft"], "dead-end"],
+      [409, "LANDLORD_RECHECK_STATE", [], "recheck-state"],
+    ];
+    for (const [status, code, fields, kind] of table) {
+      expect([code, fields, toIntakeUiError(http(status, code, at(...fields)))]).toEqual([code, fields, { kind, correlationId: "c-1" }]);
+    }
+  });
+
   it("api_paperCodesOfFields_keepTheirFields", () => {
     const at = (...fields: string[]) => fields.map((field) => ({ field, message: "secret text" }));
     expect(toIntakeUiError(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", at("phone")))).toEqual({
