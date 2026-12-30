@@ -17,6 +17,7 @@ import { getIntakeBlock } from "../services/intake-api";
 import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
 import { Fact } from "./step-card";
 import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
+import { usePageRestore } from "./use-page-restore";
 
 type SectionProps = {
   leadId: string;
@@ -51,6 +52,7 @@ export function IntakeSection({ leadId, refreshKey }: SectionProps) {
       dropped = true;
     };
   }, [leadId, refreshKey, attempt]);
+  usePageRestore(again);
 
   // Next keeps this route hidden (Activity): what it showed is forgotten, as on the lead itself (BR-1).
   useLayoutEffect(() => () => setRead(NOTHING_READ), []);

@@ -40,6 +40,7 @@ import { SelectionStep } from "./selection-step";
 import { SuspensionsPanel } from "./suspensions-panel";
 import { TargetStep } from "./target-step";
 import { useLandlordWithdrawals } from "./use-landlord-withdrawals";
+import { usePageRestore } from "./use-page-restore";
 
 /** A read of the page, for one user and one lead. */
 type Loaded = { userId: string; leadId: string; block: IntakeBlock; facts: LeadFacts };
@@ -154,6 +155,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
       live.current = null;
     };
   }, [userId, leadId, load]);
+  usePageRestore(load);
 
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
   useLayoutEffect(

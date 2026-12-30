@@ -10,7 +10,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 import { IntakePage } from "./intake-page";
-import { type FakeApi, fakeApi, json, press, renderSignedIn, serve, signOut, titles, type } from "./intake-page.test-support";
+import { type FakeApi, fakeApi, hidePage, json, press, renderSignedIn, restorePage, serve, signOut, titles, type } from "./intake-page.test-support";
 import { IntakeSection } from "./intake-section";
 
 configure({ asyncUtilTimeout: 10_000 });
@@ -184,6 +184,33 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     await waitFor(() => expect(asked(api).filter((address) => address === READ_OFFER).length).toBeGreaterThan(1));
     await record();
     expect(api.sent.filter(({ method }) => method === "POST").map(({ body }) => (body as { expectedVersion: number }).expectedVersion)).toEqual([3, 4]);
+  });
+
+  it("restoredByTheBrowser_theSectionAndThePageReadAgain", async () => {
+    const draft: IntakeBlock = { ...BLOCK, selection: { spaceIds: ["S1"] }, suspensions: [] };
+    const seen: unknown[] = [];
+    for (const [name, page] of [["section", <IntakeSection key="s" leadId="L1" refreshKey={1} />], ["page", <IntakePage key="p" leadId="L1" />]] as const) {
+      const api: FakeApi = fakeApi(draft, { answers: { [READ_OFFER]: () => json(200, { ...OFFER, version: api.block.version }) } });
+      serve(api);
+      const { unmount } = renderSignedIn(page);
+      await screen.findByRole("button", { name: OPEN });
+      const reads = () => asked(api).filter((address) => address === READ_BLOCK).length;
+      // Every page is shown once when it opens: that reads nothing a second time.
+      await restorePage(false);
+      await settle();
+      const first = reads();
+      // Somebody else moved the intake while the browser kept the page.
+      api.block = { ...draft, version: 9, status: "OWNER_CONFIRMED" };
+      hidePage();
+      await restorePage();
+      await waitFor(() => expect([name, reads()]).toEqual([name, first + 1]));
+      await screen.findByText("Owner confirmed");
+      await waitFor(() => expect(asked(api).at(-1)).toBe(READ_OFFER));
+      seen.push([name, first]);
+      await signOut();
+      unmount();
+    }
+    expect(seen).toEqual([["section", 1], ["page", 1]]);
   });
 
   it("intakePage_evidenceRecordedFirst_theWithdrawalAppears", async () => {
