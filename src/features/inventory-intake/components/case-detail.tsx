@@ -421,7 +421,6 @@ function DecisionForm({ item, reload, onDecided, onGone, onNotice }: DecisionFor
               id={basisId}
               rows={3}
               autoComplete="off"
-              spellCheck={false}
               maxLength={REASON_MAX * 2}
               value={form.basis}
               invalid={basisError !== undefined}

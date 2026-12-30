@@ -17,7 +17,8 @@ import { Fact } from "./step-card";
 export function PaperCheckEvidenceSection({ context }: { context: PaperCheckContext }) {
   const t = useTranslations("InventoryIntake");
   const refusalsId = useId();
-  const { documentType, documentDate, fileReference, recordedAt, pendingName, pendingPhone, refusals = [] } = context;
+  const { documentType, documentDate, fileReference, recordedAt, pendingName, pendingPhone } = context;
+  const refusals = context.refusals ?? [];
   const compared = [
     { key: "name", typed: context.typedName, stored: context.storedName, differs: context.nameDiffers },
     { key: "phone", typed: context.typedPhone, stored: context.storedPhone, differs: context.phoneDiffers },

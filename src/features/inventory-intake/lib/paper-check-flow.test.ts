@@ -31,6 +31,13 @@ describe("contextAnswer (paper owner 7.2)", () => {
     expect(contextAnswer({ ok: false, kind: "network" })).toMatchObject({ kind: "failed" });
   });
 
+  it("contextAnswer_mayNotCheckTheEvidence_isRefusedAsBefore", () => {
+    // The server answers this person since the contact can be checked alone; every field about the evidence is null then.
+    const context: PaperCheckContext = { proofId: "PR1", recheckOnly: true, accepted: true, gateReady: null, signals: null };
+    expect(contextAnswer(answered(context))).toEqual({ kind: "failed", message: { key: "errors.check-not-allowed-paper" } });
+    expect(contextAnswer(answered({ ...context, recheckOnly: false }))).toMatchObject({ kind: "open" });
+  });
+
   it("contextAnswer_partInEitherSide_hasThePanelsWords", () => {
     // The words of today are those of the case page.
     expect(contextAnswer(refused(403, "CASE_NOT_ALLOWED"))).toEqual({

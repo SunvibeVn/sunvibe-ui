@@ -258,6 +258,17 @@ describe("SubmitPanel sends what is typed first (survey-checklist AS-D11)", () =
     expect(button().getAttribute("aria-busy")).not.toBe("true");
   });
 
+  it("dialogOpen_theSessionIsLostWithATextToSave_theDialogClosesAndSaysWhy", async () => {
+    const sendReady = () => Promise.resolve<Ready>({ kind: "sent", view: VIEW });
+    const shows = (groups: Autosave["groups"]) => inPage(page({ autosave: { ...NO_AUTOSAVE, sendReady, groups } }));
+    const { rerender } = render(shows({}));
+    await pressSubmit();
+    expect(dialog()).not.toBeNull();
+    rerender(shows({ dimensions: { state: "session", held: null } }));
+    expect(dialog()).toBeNull();
+    expect(screen.queryByText(/^Not saved\. We couldn't/)).not.toBeNull();
+  });
+
   it("submitConfirmed_noNetwork_isGivenUp_andNotSentLater", async () => {
     const submit = vi.fn(() => Promise.resolve<CommandOutcome>({ kind: "failed", error: { kind: "retry" } }));
     const { end } = openWith({ submit });

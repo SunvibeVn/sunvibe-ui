@@ -112,7 +112,6 @@ export function PaperRefusalForm({ context, values, onChange, send }: PaperRefus
             id={id("basis")}
             rows={3}
             autoComplete="off"
-            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={values.basis}
             invalid={basisError !== undefined}

@@ -5,17 +5,32 @@ import { useTranslations } from "next-intl";
 import { formatPrice, intentLabelKey, type LeadDetail } from "@/features/lead-shared";
 import { formatDate, formatDateTime } from "@/lib/format/vietnam-time";
 
+import { RequirementChangesPagingPanel } from "./requirement-changes-paging-panel";
+import type { OlderRequirementChanges } from "./survey-panel-context";
+
 type IntentChange = NonNullable<LeadDetail["intentChanges"]>[number];
 type Price = IntentChange["fromAskingPrice"] | null;
 
+type RequirementChangesProps = {
+  /** The changes in the lead, oldest first: its newest ones. */
+  changes: readonly (IntentChange | null)[];
+  /** How many changes the lead has in all; without it only `changes` are shown. */
+  total?: number;
+  older?: OlderRequirementChanges;
+  onOlder?(): void;
+};
+
 /**
  * The lead's requirement changes, newest first (spec 6.1, A-18): old → new requirement and price, reason, the owner's
- * agreement and who recorded it when. The owner's own submission is never changed (US-5).
+ * agreement and who recorded it when. The owner's own submission is never changed (US-5). When the lead has more changes
+ * than it holds, the older ones follow a page at a time (acquisition-owner-lead-queue IC-10, IC-11).
  */
-export function RequirementChanges({ changes }: { changes: readonly (IntentChange | null)[] }) {
+export function RequirementChanges({ changes, total = 0, older, onOlder }: RequirementChangesProps) {
   const t = useTranslations("OwnerLeads");
-  const list = changes.filter((change): change is IntentChange => change !== null).reverse();
-  if (list.length === 0) return null;
+  const newest = changes.filter((change): change is IntentChange => change !== null).reverse();
+  if (newest.length === 0) return null;
+  const paged = older !== undefined && onOlder !== undefined && total > changes.length;
+  const list = paged ? [...newest, ...older.changes] : newest;
   const intent = (value: string | null | undefined) => {
     const key = intentLabelKey(value);
     return key === null ? "—" : t(key);
@@ -67,6 +82,9 @@ export function RequirementChanges({ changes }: { changes: readonly (IntentChang
           </li>
         ))}
       </ol>
+      {paged && (
+        <RequirementChangesPagingPanel shown={list.length} total={total} hasOlder={older.hasOlder} older={older.older} onOlder={onOlder} />
+      )}
     </section>
   );
 }

@@ -1954,6 +1954,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct accepted evidence of the same landlord; the home of the lead's result stops until somebody else has checked the new evidence and the assignee has restored */
+        post: operations["correctLandlordEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals": {
         parameters: {
             query?: never;
@@ -1966,6 +1983,74 @@ export interface paths {
         put?: never;
         /** Record that the landlord withdrew the home of this lead, or stopped all of their homes; it is stored while the intake or the paper path is off, and as often as it is said */
         post: operations["recordWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change the name or phone of a landlord whose evidence was accepted; the new value waits, and every home of the landlord pauses, until somebody else has checked the contact. Also on a closed lead */
+        put: operations["changeContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say that the landlord was reached after the contact changed, and which contact is right; every home whose evidence still stands goes on, and nothing has to be restored. Or keep only that staff sent this lead. For a checker who had no part in the landlord's record */
+        post: operations["checkContact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/lead-phone-restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Let the own phone of this lead count as an independent number again, after a release of the landlord's phone had taken it away. For a checker who had no part in the landlord's record and did not release the phone; the contact goes on waiting for its check */
+        post: operations["restoreLeadPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/phone-release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give up the phone of a landlord whose evidence was accepted, so that another landlord can have it; every home of the landlord pauses until somebody else has checked a new contact. Also on a closed lead */
+        post: operations["releasePhone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3779,7 +3864,7 @@ export interface components {
              * @description The date the owner said it, a calendar date in Vietnam
              */
             reportedOn?: string;
-            /** @description Who said it and how it was checked; private */
+            /** @description Private: who gave the owner's word and how; recorded as staff entered it, without a check */
             source?: string;
             /**
              * @description What the owner no longer allows. INTERIOR: photos of the interior and common areas; EXTERIOR: photos of the exterior; BOTH: neither
@@ -3806,7 +3891,7 @@ export interface components {
              * @description The date the owner said it, a calendar date in Vietnam from 2000-01-01 to today
              */
             reportedOn: string;
-            /** @description Private: who said it and how it was checked; at most 500 characters as sent, trimmed, not blank; no control or bidirectional formatting character */
+            /** @description Private: who gave the owner's word and how; recorded as staff entered it, without a check; at most 500 characters as sent, trimmed, not blank; no control or bidirectional formatting character */
             source: string;
             /**
              * @description What the owner no longer allows. INTERIOR: photos of the interior and common areas; EXTERIOR: photos of the exterior; BOTH: neither
@@ -6843,12 +6928,25 @@ export interface components {
         InventoryCaseCandidate: {
             boundary?: components["schemas"]["InventoryCaseBoundary"];
             code?: string;
+            /** @description The other decisions made before this one on this intake and this home, or on this intake and one that completed on this home, the oldest first. */
+            earlierRulings: components["schemas"]["InventoryCaseEarlierRuling"][];
             intakeId?: string | null;
             /** @enum {string} */
             kind?: "PROPERTY" | "INTAKE";
             /** @description Null when one of the two owners is not known */
             ownerMatches?: boolean | null;
+            /** @description The places at which completed links to this home were surveyed, by intake id; empty when there is none or the candidate is an intake. */
+            surveyedPlaces: components["schemas"]["InventoryCaseSurveyedPlace"][];
             units?: components["schemas"]["OwnerRequestPart"][];
+        };
+        InventoryCaseEarlierRuling: {
+            caseId: string;
+            /** Format: date-time */
+            decidedAt: string;
+            /** @enum {string} */
+            outcome: "DIFFERENT_ASSET" | "SAME_ASSET";
+            /** @enum {string} */
+            signal: "ADDRESS" | "PIN" | "INTAKE" | "LINK_PLACE";
         };
         InventoryCaseIntake: {
             intakeId?: string;
@@ -6905,6 +7003,19 @@ export interface components {
             /** Format: int64 */
             totalElements?: number;
         };
+        InventoryCaseSurveyedPlace: {
+            addressText: string;
+            /** @description Whether this place matches the place of the intake that asks. */
+            atIntakePlace: boolean;
+            codes: string[];
+            leadCode: string;
+            /** @description Whether this survey is marked as being of another asset. */
+            markedWrongAsset: boolean;
+            /** @description Whether a manager ruled a later intake of this lead to be a different asset from the home. */
+            ruledOut: boolean;
+            /** @description Whether the lead still stands on this survey. When false, the survey cannot be marked any more. True does not say that it can be: a closed lead takes no mark. */
+            surveyCurrent: boolean;
+        };
         InventoryCaseView: {
             /** @description Null until a decision. Once an answer about the owners is stored, null whenever the owners are not shown: people write names there */
             basis?: string | null;
@@ -6951,6 +7062,110 @@ export interface components {
             unitCode?: string;
             unitId?: string;
         };
+        /** @description When one of the two is 0, the command wants deadEndConfirmed */
+        LandlordCheckLeft: {
+            /**
+             * Format: int32
+             * @description Managers who would have no part in the landlord's record
+             */
+            checkersLeft?: number;
+            /**
+             * Format: int32
+             * @description Leads whose own phone could be called as an independent number
+             */
+            leadNumbersLeft?: number;
+        };
+        LandlordContactCheckRequest: {
+            /** @description What was heard, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: date-time
+             * @description When they spoke: after the last change of the contact, now at the latest. Needed, but for STAFF_SENT_LEAD
+             */
+            contactedAt?: string | null;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record as the caller read it
+             */
+            landlordVersion: number;
+            /**
+             * @description Who sent the lead, as the landlord said. Needed, but for STAFF_SENT_LEAD
+             * @enum {string|null}
+             */
+            leadSentBy?: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF" | null;
+            /**
+             * @description Needed, but for STAFF_SENT_LEAD
+             * @enum {string|null}
+             */
+            method?: "CALL" | "IN_PERSON" | null;
+            /** @description The name that is in use after this check is the one on the paper of every home; must be true. Needed, but for STAFF_SENT_LEAD */
+            nameMatchesPaper?: boolean | null;
+            /** @description The numbers called; absent for a check in person. LANDLORD_PHONE is the phone that is in use after this check */
+            numbersUsed?: ("LEAD_PHONE" | "LANDLORD_PHONE" | "ORIGINAL_DOCUMENT_PHONE")[] | null;
+            /**
+             * @description NEW_CONTACT: what waits is right and is used from now on. CHECKED_CONTACT: the contact in use is right and what waits is dropped. STAFF_SENT_LEAD: no check, only that staff sent this lead; of the other fields it takes proofId, landlordVersion and basis alone
+             * @enum {string}
+             */
+            outcome: "NEW_CONTACT" | "CHECKED_CONTACT" | "STAFF_SENT_LEAD";
+            /** @description Accepted evidence of this lead that names the landlord */
+            proofId: string;
+            /**
+             * @description The version of the questions that were asked. Needed, but for STAFF_SENT_LEAD
+             * @example landlord-check-2027-01
+             */
+            questionVersion?: string | null;
+        };
+        LandlordContactRequest: {
+            /**
+             * Format: int32
+             * @description The number of homes that pause, as it was read
+             */
+            affectedProperties: number;
+            /** @description The caller was shown that nobody, or no lead's number, would be left for the check, and goes on */
+            deadEndConfirmed: boolean;
+            /** @description 2 to 100 characters without a digit. The stored name takes a waiting one back; null leaves the name, and one that waits, as they are */
+            fullName?: string | null;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record as the caller read it
+             */
+            landlordVersion: number;
+            /**
+             * @description A Vietnamese phone number of 10 digits. The stored phone takes a waiting one back; null leaves the phone, and one that waits, as they are
+             * @example +84900000000
+             */
+            phone?: string | null;
+            /** @description Accepted evidence of this lead that names the landlord */
+            proofId: string;
+        };
+        LandlordCorrectionRequest: {
+            /**
+             * Format: date
+             * @description The date on the document, today at the latest
+             */
+            documentDate: string;
+            /** @enum {string} */
+            documentType: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
+            /**
+             * Format: int64
+             * @description The version of the block
+             */
+            expectedVersion: number;
+            /**
+             * @description The code of the paper file: HS, the year and five digits
+             * @example HS-2026-00012
+             */
+            fileReference: string;
+            /** @description The landlord's name as on the paper, 2 to 100 characters without a digit */
+            fullName: string;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record as the caller read it
+             */
+            landlordVersion: number;
+            /** @description The accepted evidence that is corrected */
+            proofId: string;
+        };
         LandlordEvidenceRequest: {
             /**
              * Format: date
@@ -6977,14 +7192,29 @@ export interface components {
              */
             phone: string;
         };
+        LandlordLeadPhoneRequest: {
+            /** @description Why the number is the lead's own after all, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record as the caller read it
+             */
+            landlordVersion: number;
+            /** @description Evidence on paper of this lead that names the landlord, accepted or not */
+            proofId: string;
+        };
         LandlordManaged: {
             /**
              * Format: int32
              * @description How many homes of the landlord there are; a command about all of them sends it back
              */
             affectedProperties?: number;
+            /** @description After a change of the name or phone; null for a SALE_LEADER, who changes neither */
+            change?: components["schemas"]["LandlordCheckLeft"] | null;
             /** Format: int64 */
             landlordVersion?: number;
+            /** @description The other landlords that this lead spoke for, the last accepted first; empty for a lead with one */
+            otherLandlords?: components["schemas"]["LandlordOtherRecord"][];
             pendingName?: string | null;
             pendingPhone?: string | null;
             proofId?: string;
@@ -6995,10 +7225,33 @@ export interface components {
             recheckSince?: string | null;
             /** @enum {string} */
             recordState?: "ACTIVE" | "STOPPED";
+            /** @description After a release of the phone; null for a SALE_LEADER, and when the landlord has no phone */
+            release?: components["schemas"]["LandlordCheckLeft"] | null;
             /** @description When the landlord stopped everything, on whatever lead it was recorded */
             stops?: components["schemas"]["LandlordStopEntries"];
             /** @description The withdrawals that staff recorded on this lead */
             withdrawals?: components["schemas"]["LandlordStopEntries"];
+        };
+        LandlordOtherRecord: {
+            proofId?: string;
+        };
+        LandlordPhoneReleaseRequest: {
+            /**
+             * Format: int32
+             * @description The number of homes that pause, as it was read
+             */
+            affectedProperties: number;
+            /** @description Why the number is not the landlord's any more, at most 2000 characters and without an identity number */
+            basis: string;
+            /** @description The caller was shown that nobody, or no lead's number, would be left for the check, and goes on */
+            deadEndConfirmed: boolean;
+            /**
+             * Format: int64
+             * @description The version of the landlord's record as the caller read it
+             */
+            landlordVersion: number;
+            /** @description Accepted evidence of this lead that names the landlord */
+            proofId: string;
         };
         LandlordStopEntries: {
             /** @description The latest 50 of them, the latest first */
@@ -8913,86 +9166,160 @@ export interface components {
             accepted?: boolean;
             /**
              * Format: date-time
-             * @description When an account last withdrew its own confirmation on this lead
+             * @description When an account last withdrew its own confirmation on this lead. Null when recheckOnly, whether or not one did
              */
             accountWithdrawnAt?: string | null;
-            /** @description True: a manager said that the lead's landlord is the person of this record, so a typed number that differs does not hold the acceptance; a call has to reach the stored phone */
-            boundByAnswer?: boolean;
-            /** @description A hint: this caller has used their one counting refusal on this lead */
-            countingRefusalUsed?: boolean;
+            /** @description True: a manager said that the lead's landlord is the person of this record, so a typed number that differs does not hold the acceptance; a call has to reach the stored phone. Null when recheckOnly */
+            boundByAnswer?: boolean | null;
+            /** @description True: a manager typed this evidence over an accepted one. Nobody typed a phone for it, so phoneDiffers does not hold the acceptance; it waits for the recheck when the contact changed. Null when recheckOnly */
+            correction?: boolean | null;
+            /** @description A hint: this caller has used their one counting refusal on this lead. Null when recheckOnly */
+            countingRefusalUsed?: boolean | null;
             /** Format: date */
             documentDate?: string;
             /** @enum {string} */
             documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
             /**
              * Format: date-time
-             * @description A call or a meeting counts only when it came after this time, the last stop of the lead's home, of the lead or of everything the landlord has; null when nothing ever stopped
+             * @description A call or a meeting counts only when it came after this time, the last stop of the lead's home, of the lead or of everything the landlord has; null when nothing ever stopped, and when recheckOnly: the time in recheck counts then
              */
             earliestContactAfter?: string | null;
             fileReference?: string;
-            gateReady?: boolean;
-            /** @description True: the landlord has stopped everything at least once */
-            landlordStoppedBefore?: boolean;
+            /** @description Null when recheckOnly */
+            gateReady?: boolean | null;
+            /** @description True: the landlord has stopped everything at least once. Null when recheckOnly */
+            landlordStoppedBefore?: boolean | null;
             /** Format: int64 */
             landlordVersion?: number;
             /**
              * Format: date-time
-             * @description The last stop on any home of the landlord, for a lead without a result: linked to such a home, it needs a call or a meeting after that stop too. Null with a result or without such a stop
+             * @description The last stop on any home of the landlord, for a lead without a result: linked to such a home, it needs a call or a meeting after that stop too. Null with a result or without such a stop, and when recheckOnly
              */
             latestStopOnAnyHome?: string | null;
             /**
-             * @description Only when the lead's phone never counts
+             * @description Only when the lead's phone never counts. NO_EARLIER_EVIDENCE is said in recheck alone
              * @enum {string|null}
              */
-            leadPhoneReason?: "NO_ANSWER" | "STAFF_PHONE" | "STAFF_SENT_LEAD" | "DROPPED" | null;
-            /** @description The lead's phone may serve as the independent number when the landlord sent the lead */
-            leadPhoneUsable?: boolean;
-            /** @description The name to compare with the paper: the stored one of a record in use, else the typed one */
+            leadPhoneReason?: "NO_ANSWER" | "STAFF_PHONE" | "STAFF_SENT_LEAD" | "DROPPED" | "NO_EARLIER_EVIDENCE" | null;
+            /** @description The lead's phone may serve as the independent number when the landlord sent the lead. Null when recheckOnly: the one in recheck counts then */
+            leadPhoneUsable?: boolean | null;
+            /** @description The name to compare with the paper: the stored one of a record in use, else the typed one. Null when recheckOnly */
             nameAfterCheck?: string | null;
-            nameDiffers?: boolean;
+            /** @description Null when recheckOnly */
+            nameDiffers?: boolean | null;
             /** @description False: the evidence stands on an earlier intake of the lead and can only be refused or cancelled */
             onCurrentIntake?: boolean;
             /** @description The lead's other evidence that waits or was accepted and not cancelled; proofId of the query shows it */
             otherEvidence?: components["schemas"]["PaperCheckEvidence"][];
             pendingName?: string | null;
             pendingPhone?: string | null;
-            phoneDiffers?: boolean;
+            /** @description A hint: a recheck would refuse the phone that waits; false when none waits */
+            pendingPhoneNotAccepted?: boolean;
+            /** @description Null when recheckOnly */
+            phoneDiffers?: boolean | null;
+            /** @description When the landlord's record gave up its phone, on whatever lead */
+            phoneReleases?: components["schemas"]["PaperCheckPhoneNotes"];
+            /** @description When the own phone of a lead was let count again for this landlord */
+            phoneRestorations?: components["schemas"]["PaperCheckPhoneNotes"];
             proofId?: string;
             /** @description The version of the questions to ask; an acceptance sends it back */
             questionVersion?: string;
+            /** @description What a check of the landlord's contact needs; null while the contact waits for none */
+            recheck?: components["schemas"]["PaperCheckRecheck"] | null;
             /** @description True: the landlord's contact waits for a check of its own, which comes first */
             recheckDue?: boolean;
-            /** @description True: the landlord's record was accepted before, so its name stands and is not taken from the paper */
-            recordInUse?: boolean;
-            /** Format: date-time */
-            recordedAt?: string;
-            refusals?: components["schemas"]["PaperCheckRefusal"][];
-            /** @description The stopped homes that an acceptance has to speak of */
-            returnAfterWithdrawal?: components["schemas"]["PaperCheckReturn"];
+            /** @description True: this caller may not check the evidence, only the landlord's contact, and every field that says so is null. Before the contact changed, and for evidence that waits, they get no answer */
+            recheckOnly?: boolean;
+            /** @description True: the landlord's record was accepted before, so its name stands and is not taken from the paper. Null when recheckOnly */
+            recordInUse?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Null when recheckOnly
+             */
+            recordedAt?: string | null;
+            /** @description The earlier refusals on this lead. Null when recheckOnly, whether or not there are any */
+            refusals?: components["schemas"]["PaperCheckRefusal"][] | null;
+            /** @description The stopped homes that an acceptance has to speak of. Null when recheckOnly */
+            returnAfterWithdrawal?: components["schemas"]["PaperCheckReturn"] | null;
             /** @description The landlord's stored phone is the lead's phone */
             sameAsLeadPhone?: boolean;
-            signals?: components["schemas"]["PaperCheckSignals"];
-            /** @description True: the landlord stopped everything after this evidence was recorded, so it can only be refused or cancelled, and the landlord's paper is recorded again */
-            stopped?: boolean;
+            /** @description Null when recheckOnly */
+            signals?: components["schemas"]["PaperCheckSignals"] | null;
+            /** @description True: the landlord stopped everything after this evidence was recorded, so it can only be refused or cancelled, and the landlord's paper is recorded again. Null when recheckOnly */
+            stopped?: boolean | null;
             storedName?: string | null;
             /** @description Null after the landlord's record gave up its phone */
             storedPhone?: string | null;
-            /** @description A hint: an acceptance would refuse the landlord's stored phone */
+            /** @description A hint: an acceptance would refuse the landlord's stored phone, and so would a recheck that keeps it */
             storedPhoneNotAccepted?: boolean;
-            /** @description Null once it is no longer kept */
+            /** @description Null once it is no longer kept, and when recheckOnly */
             typedName?: string | null;
-            /** @description Null once it is no longer kept */
+            /** @description Null once it is no longer kept, and when recheckOnly */
             typedPhone?: string | null;
             /** Format: int64 */
             version?: number;
-            /** @description The withdrawals that staff recorded on this lead */
-            withdrawals?: components["schemas"]["LandlordStopEntries"];
+            /** @description The withdrawals that staff recorded on this lead. Null when recheckOnly */
+            withdrawals?: components["schemas"]["LandlordStopEntries"] | null;
         };
         PaperCheckEvidence: {
             /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
             accepted?: boolean;
             onCurrentIntake?: boolean;
             proofId?: string;
+            /** @description True: it is of the same landlord as the evidence that is shown */
+            sameRecord?: boolean;
+        };
+        PaperCheckPaper: {
+            /** Format: date */
+            documentDate?: string;
+            /** @enum {string} */
+            documentType?: "TITLE_CERTIFICATE" | "SALE_CONTRACT" | "AUTHORIZATION";
+            fileReference?: string;
+        };
+        PaperCheckPapers: {
+            /** @description The latest 250 of them, the last accepted first */
+            newest?: components["schemas"]["PaperCheckPaper"][];
+            /**
+             * Format: int64
+             * @description How many there are
+             */
+            total?: number;
+        };
+        PaperCheckPhoneNote: {
+            basis?: string;
+            /** @description True: it was recorded on this lead */
+            ofThisLead?: boolean;
+            /** Format: date-time */
+            recordedAt?: string;
+        };
+        PaperCheckPhoneNotes: {
+            /** @description The latest 50 of them, the latest first */
+            newest?: components["schemas"]["PaperCheckPhoneNote"][];
+            /**
+             * Format: int64
+             * @description How many there are
+             */
+            total?: number;
+        };
+        PaperCheckRecheck: {
+            /**
+             * Format: date-time
+             * @description A call or a meeting counts only when it came after this time: the last stop, or the last change of the contact
+             */
+            earliestContactAfter?: string | null;
+            /** @description The papers that a new name is compared with; null when no name waits */
+            evidences?: components["schemas"]["PaperCheckPapers"] | null;
+            /**
+             * @description Only when the lead's phone never counts for this check
+             * @enum {string|null}
+             */
+            leadPhoneReason?: "NO_ANSWER" | "STAFF_PHONE" | "STAFF_SENT_LEAD" | "DROPPED" | "NO_EARLIER_EVIDENCE" | null;
+            /** @description The lead's phone may serve as the independent number of this check when the landlord sent the lead */
+            leadPhoneUsable?: boolean;
+            /** @description This caller had no part in the landlord's record, so they may send the check */
+            mayRecheck?: boolean;
+            /** @description The phone that waits is the lead's phone; null when no phone waits */
+            newPhoneSameAsLeadPhone?: boolean | null;
         };
         PaperCheckRefusal: {
             basis?: string;
@@ -18952,6 +19279,97 @@ export interface operations {
             };
         };
     };
+    correctLandlordEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The block; the new evidence waits for its check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, or MALFORMED_REQUEST. A phone is no field of it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or its evidence does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description INTAKE_STATE when the current intake has no accepted evidence in force, INTAKE_GATE_FAILED, CONCURRENT_MODIFICATION, or LANDLORD_RECHECK_PENDING while the landlord has no phone */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     readWithdrawals: {
         parameters: {
             query?: {
@@ -19101,6 +19519,388 @@ export interface operations {
                 };
             };
             /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    changeContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordContactRequest"];
+            };
+        };
+        responses: {
+            /** @description What the read of the landlord answers this caller, after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeLandlord"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, MALFORMED_REQUEST, LANDLORD_UNCHANGED, or LANDLORD_CONTACT_NOT_ACCEPTED on phone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, it has no such accepted evidence, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION; AFFECTED_PROPERTIES_CHANGED: another number of homes would pause; LANDLORD_NUMBER_TAKEN, with the entries phone and holder.USED or holder.UNUSED when the holder is known; or LANDLORD_DEAD_END, with the entries checkersLeft and leadNumbersLeft for whichever is 0, until deadEndConfirmed is true */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LANDLORD_EVIDENCE_LIMIT: too many attempts by this caller */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; no contact was stored, but the attempt may count for the limit; send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordContactCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description What the read of the landlord answers this caller, after the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeLandlord"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, also for a field that the outcome needs or does not take; MALFORMED_REQUEST; PAPER_CHECK_INCOMPLETE with the fields that keep the check from being enough; or LANDLORD_CONTACT_NOT_ACCEPTED: the phone that would be in use is a staff phone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is no SALES_MANAGER or ADMIN, or OWNER_CHECK_NOT_ALLOWED: they had a part in the landlord's record */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, it has no such accepted evidence, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LANDLORD_RECHECK_STATE: the contact waits for no check, no new value waits, or the landlord would have no phone; LANDLORD_NUMBER_TAKEN on phone: another landlord has the new number all the same; or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored; send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restoreLeadPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordLeadPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description What the read of the landlord answers this caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeLandlord"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, or MALFORMED_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is no SALES_MANAGER or ADMIN, or OWNER_CHECK_NOT_ALLOWED: they had a part in the landlord's record or released its phone */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, it has no such evidence on paper, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LANDLORD_RECHECK_STATE: no release of this landlord's phone took the number of the lead away, or it counts again already; or CONCURRENT_MODIFICATION */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored; send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    releasePhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LandlordPhoneReleaseRequest"];
+            };
+        };
+        responses: {
+            /** @description What the read of the landlord answers this caller, after the release */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeLandlord"];
+                };
+            };
+            /** @description VALIDATION_FAILED with its fields, MALFORMED_REQUEST, or LANDLORD_UNCHANGED: the landlord has no phone */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead does not exist or is not visible, it has no such accepted evidence, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CONCURRENT_MODIFICATION; AFFECTED_PROPERTIES_CHANGED: another number of homes would pause; or LANDLORD_DEAD_END, with the entries checkersLeft and leadNumbersLeft for whichever is 0, until deadEndConfirmed is true */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description LANDLORD_EVIDENCE_LIMIT: too many attempts by this caller */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; the phone was not released, but the attempt may count for the limit; send the same request again */
             503: {
                 headers: {
                     /** @description Seconds to wait */

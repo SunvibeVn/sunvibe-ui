@@ -22,8 +22,17 @@ const present = (value: string | null | undefined): value is string => typeof va
  * the date and the time: a record without one of them is not shown, since its line would hold an empty value.
  */
 function recordLine(record: BrokerageAgreementPhotoConsentWithdrawal): PhotoConsentLine | null {
-  const { type, reportedOn, channel, source, recordedAt } = record;
+  const { reportedOn, recordedAt } = record;
   if (!present(reportedOn) || !present(recordedAt)) return null;
+  return photoConsentLine({ ...record, reportedOn }, vietnamTimeText(recordedAt));
+}
+
+/** The line of a withdrawal with its recording time as text: a record of the answer, or one a form has sent. */
+export function photoConsentLine(
+  record: Pick<BrokerageAgreementPhotoConsentWithdrawal, "type" | "channel" | "source"> & { reportedOn: string },
+  recordedAt: string,
+): PhotoConsentLine {
+  const { type, reportedOn, channel, source } = record;
   return {
     phrase: {
       key: "photoConsent.item",
@@ -31,7 +40,7 @@ function recordLine(record: BrokerageAgreementPhotoConsentWithdrawal): PhotoCons
         scope: { key: photoConsentScopeText(type) },
         channel: { key: channelText(channel) },
         date: calendarDateText(reportedOn),
-        recordedAt: vietnamTimeText(recordedAt),
+        recordedAt,
       },
     },
     source: present(source) ? source : null,

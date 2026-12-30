@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -30,19 +30,31 @@ const LOADING: EligibilityModel = { kind: "loading" };
  * of the old direct property form and survey parts left out of an intake are not listed (brokerage-agreement E-1,
  * S3-D19). The assigned Sale drafts an agreement on an eligible unit without one; a unit with an agreement in progress
  * says so, with a link when the agreement rests on this lead (brokerage-agreement E05-S2, S2-D14). The section itself
- * calls no router hook.
+ * calls no router hook. After a draft whose outcome nobody knows the units are read again behind the dialog (SV-523): it
+ * stays with its dates while the unit may still get a draft, and goes otherwise, the section saying why.
  */
 export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
   const t = useTranslations("BrokerageAgreement");
   const [model, setModel] = useState<EligibilityModel>(LOADING);
   const [attempt, setAttempt] = useState(0);
   const [draftFor, setDraftFor] = useState<EligibilityRow | null>(null);
+  /** A draft whose outcome nobody knows, on a unit that can no longer get one: the section says to check it. */
+  const [unsure, setUnsure] = useState(false);
+  const unsureRef = useRef<HTMLDivElement>(null);
+  /** Counts what makes the answer of a read behind the dialog late: another read, or a route that Next hid. */
+  const reads = useRef(0);
+  /** A read behind the dialog failed: the list is the one from before a draft whose outcome nobody knows. */
+  const unread = useRef(false);
+  /** Next hides the route: an answer that comes meanwhile reads and keeps nothing. */
+  const hidden = useRef(false);
   const headingId = useId();
 
   useEffect(() => {
     let dropped = false;
+    reads.current += 1;
+    const read = reads.current;
     void getEligibility(leadId).then((result) => {
-      if (!dropped) setModel(eligibilityAfter(result));
+      if (!dropped && read === reads.current) setModel(eligibilityAfter(result));
     });
     return () => {
       dropped = true;
@@ -50,22 +62,72 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
   }, [leadId, refreshKey, attempt]);
 
   // Next keeps this route hidden (Activity): what it showed is forgotten, and the next read starts as the first one.
-  useLayoutEffect(() => () => setModel(LOADING), []);
+  useLayoutEffect(() => {
+    hidden.current = false;
+    return () => {
+      hidden.current = true;
+      reads.current += 1;
+      unread.current = false;
+      setModel(LOADING);
+      setUnsure(false);
+    };
+  }, []);
 
-  if (model.kind === "hidden") return null;
+  // It tells the person to check what was read again: only beside the answer of that read, never while it loads or failed.
+  const unsureShown = unsure && model.kind !== "loading" && model.kind !== "error";
+  // The dialog and the button that opened it are gone: the sentence that says why takes the focus.
+  useEffect(() => {
+    if (unsureShown) unsureRef.current?.focus();
+  }, [unsureShown]);
+
+  if (model.kind === "hidden" && !unsure) return null;
 
   const retry = () => {
     setModel(LOADING);
     setAttempt((count) => count + 1);
   };
+  const openDraft = (row: EligibilityRow) => {
+    setUnsure(false);
+    setDraftFor(row);
+  };
   // A refused draft: read again, keeping the list on screen until the answer arrives.
   const reread = () => setAttempt((count) => count + 1);
+  // The dialog closed: over a list from before a draft whose outcome nobody knows, the section reads first and says so.
+  const closeDraft = () => {
+    setDraftFor(null);
+    if (!unread.current) return;
+    unread.current = false;
+    setUnsure(true);
+    retry();
+  };
+  // Nobody knows whether the draft was created. Answers whether the units could be read again.
+  const rereadFor = async (unitId: string): Promise<boolean> => {
+    if (hidden.current) return false;
+    unread.current = true;
+    reads.current += 1;
+    const read = reads.current;
+    const result = await getEligibility(leadId);
+    const after = eligibilityAfter(result);
+    if (read !== reads.current || after.kind === "error" || (!result.ok && result.kind !== "http")) return false;
+    unread.current = false;
+    if (after.kind !== "ready" || !after.rows.some((row) => row.unitId === unitId && row.canDraft)) {
+      setDraftFor(null);
+      setUnsure(true);
+    }
+    setModel(after);
+    return true;
+  };
 
   return (
     <section aria-labelledby={headingId} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
       <h2 id={headingId} className="text-base font-semibold text-slate-900">
         {t("eligibility.title")}
       </h2>
+      {unsureShown && (
+        <div ref={unsureRef} tabIndex={-1} className="outline-none">
+          <Alert tone="info">{t("unsure.unknown")}</Alert>
+        </div>
+      )}
       {model.kind === "loading" && (
         <p role="status" className="text-sm text-slate-500">
           {t("eligibility.loading")}
@@ -129,7 +191,7 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
                 )}
                 {row.canDraft && (
                   <div className="pt-1">
-                    <Button variant="secondary" className="px-4 py-2" onClick={() => setDraftFor(row)}>
+                    <Button variant="secondary" className="px-4 py-2" onClick={() => openDraft(row)}>
                       {t("eligibility.draft")}
                     </Button>
                   </div>
@@ -140,14 +202,15 @@ export function EligibilitySection({ leadId, refreshKey }: SectionProps) {
           {model.assignedOnly && <p className="text-sm text-slate-600">{t("eligibility.assignedOnly")}</p>}
         </>
       )}
-      <p className="text-sm text-slate-600">{t("eligibility.notListed")}</p>
+      {model.kind !== "hidden" && <p className="text-sm text-slate-600">{t("eligibility.notListed")}</p>}
       {draftFor !== null && (
         <AgreementDraftDialog
           leadId={leadId}
           unitId={draftFor.unitId}
           unitCode={draftFor.unitCode}
-          onClose={() => setDraftFor(null)}
+          onClose={closeDraft}
           onRefused={reread}
+          onUnknown={() => rereadFor(draftFor.unitId)}
         />
       )}
     </section>

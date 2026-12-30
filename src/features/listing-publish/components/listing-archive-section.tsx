@@ -5,13 +5,17 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import type { UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import type { ArchiveOutcome } from "../lib/archive-flow";
 import { type ArchiveModel, archiveModel } from "../lib/archive-model";
 import type { ListingKey } from "../lib/revision-text";
+import { pageRead } from "../lib/unsure-state";
 import { getListingArchive } from "../services/archive-api";
 
 import { ArchiveDialog } from "./archive-dialog";
+import { UnsureNotice } from "./unsure-notice";
 
 /** An instant on the staff page, as the listing page formats its times (the workspace provider sets the zone). */
 const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
@@ -26,7 +30,9 @@ type Shown = { model: ArchiveModel; read: string };
  * version. It reads on mount, on "Try again" and on each re-read of the page (`refresh`), keeping what it shows until the
  * answer, and holds the command while the page reads the listing again. After a 200 the page reads again; a 403, 404 or
  * 409 `LISTING_ARCHIVED` closes the dialog with its sentence and reads again; a 409 `CONCURRENT_MODIFICATION` keeps the
- * dialog with its values and reads again. No text is a bare state label (E06S8-D14). The server decides the archive.
+ * dialog with its values and reads again. After an outcome nobody knows the page reads again before another send, and the
+ * dialog goes with a sentence when the archive is no longer offered (SV-523). No text is a bare state label
+ * (E06S8-D14). The server decides the archive.
  */
 export function ListingArchiveSection({
   listingId,
@@ -34,6 +40,7 @@ export function ListingArchiveSection({
   listingRereading,
   refresh,
   onListingChanged,
+  onUnknown,
 }: {
   listingId: string;
   /** The listing read's data version; the archive sends it back (listing BR-3). */
@@ -44,6 +51,8 @@ export function ListingArchiveSection({
   refresh: number;
   /** The page reads the listing again (`reread("revision")`). */
   onListingChanged: () => void;
+  /** After an outcome nobody knows: the page reads again, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 }) {
   const t = useTranslations("ListingPublish");
   const format = useFormatter();
@@ -54,10 +63,14 @@ export function ListingArchiveSection({
   /** The sentence of the last refusal that closed the dialog, until a re-read the section did not ask for. */
   const [answerKey, setAnswerKey] = useState<ListingKey | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  /** The dialog was closed while nobody knew its outcome and the page could not be read: held until "Reload" has read. */
+  const [leftUnread, setLeftUnread] = useState<UnsureOutcome | null>(null);
   /** Set when this section asked for the next read, whose answer then keeps the refusal's sentence on screen. */
   const asked = useRef(false);
   /** Whether the read on its way leaves the answer on screen: this section asked for it, or a command answered after it began. */
   const keepAnswer = useRef(false);
+  /** Nobody knows the outcome of the last archive, and this section has not been read since. */
+  const unsureArchive = useRef(false);
   const answerRef = useRef<HTMLDivElement>(null);
   const requested = `${refresh}:${attempt}`;
 
@@ -78,7 +91,17 @@ export function ListingArchiveSection({
           : { model: next, read },
       );
       if (!keepAnswer.current) setAnswerKey(null);
-      if (next.kind === "none" || next.kind === "archived" || (next.kind === "unarchived" && !next.mayArchive)) setDialogOpen(false);
+      if (next.kind === "error") return;
+      setLeftUnread(keepAnswer.current ? pageRead : null);
+      if (next.kind === "none" || next.kind === "archived" || (next.kind === "unarchived" && !next.mayArchive)) {
+        setDialogOpen(false);
+        if (unsureArchive.current) {
+          keepAnswer.current = true;
+          setLeftUnread(null);
+          setAnswerKey("unsure.unknown");
+        }
+      }
+      unsureArchive.current = false;
     });
     return () => {
       dropped = true;
@@ -90,16 +113,26 @@ export function ListingArchiveSection({
     if (answerKey !== null) answerRef.current?.focus();
   }, [answerKey]);
 
-  const model: ArchiveModel = shown?.model ?? { kind: "loading" };
-  if (model.kind === "none" || (model.kind === "unarchived" && !model.mayArchive && answerKey === null)) return null;
-
-  const rereading = shown === null || shown.read !== requested;
-  const held = rereading || listingRereading;
-
   const askListing = () => {
     asked.current = true;
     onListingChanged();
   };
+  const rereadUnknown = () => {
+    unsureArchive.current = true;
+    asked.current = true;
+    return onUnknown();
+  };
+  const unsure = useUnsureAnswer(leftUnread, rereadUnknown);
+  useEffect(() => {
+    if (leftUnread !== null) answerRef.current?.focus();
+  }, [leftUnread]);
+
+  const model: ArchiveModel = shown?.model ?? { kind: "loading" };
+  if (model.kind === "none" || (model.kind === "unarchived" && !model.mayArchive && answerKey === null)) return null;
+
+  const rereading = shown === null || shown.read !== requested;
+  const held = rereading || listingRereading || unsure.held;
+
   /** Says a command's answer: a re-read drawn before it does not take it away. */
   const say = (next: ListingKey) => {
     keepAnswer.current = true;
@@ -129,6 +162,12 @@ export function ListingArchiveSection({
       default:
         break;
     }
+  };
+  const closeDialog = () => {
+    setDialogOpen(false);
+    if (!unsureArchive.current) return;
+    setAnswerKey(null);
+    setLeftUnread({ kind: "unknown", read: false });
   };
   const time = (instant: string) => format.dateTime(new Date(instant), TIME_FORMAT);
 
@@ -183,7 +222,15 @@ export function ListingArchiveSection({
     case "unarchived":
       body = model.mayArchive && (
         <div>
-          <Button variant="secondary" className="px-4 py-2" disabled={held} onClick={() => setDialogOpen(true)}>
+          <Button
+            variant="secondary"
+            className="px-4 py-2"
+            disabled={held}
+            onClick={() => {
+              setLeftUnread(null);
+              setDialogOpen(true);
+            }}
+          >
             {t("archive.open")}
           </Button>
           {dialogOpen && (
@@ -192,8 +239,9 @@ export function ListingArchiveSection({
               dataVersion={dataVersion}
               held={held}
               open
-              onClose={() => setDialogOpen(false)}
+              onClose={closeDialog}
               onDone={answered}
+              onUnknown={rereadUnknown}
             />
           )}
         </div>
@@ -213,6 +261,7 @@ export function ListingArchiveSection({
           </Alert>
         </div>
       )}
+      {answerKey === null && <UnsureNotice ref={answerRef} answer={unsure} />}
       {body}
     </section>
   );

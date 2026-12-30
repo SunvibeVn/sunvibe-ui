@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { submitDraft } from "../services/agreement-api";
 import type { BrokerageAgreementDraftSubmissionRequest } from "../types";
@@ -46,14 +47,19 @@ export function feeNamePositions(fields: readonly string[]): number[] {
  * `AGREEMENT_NOT_ELIGIBLE` → `notEligible` with the group texts; 409 `AGREEMENT_NOT_DRAFT` → `notDraft`; 409
  * `CONCURRENT_MODIFICATION`, a stale data version or a lost race alike → `stale`; 409 `AGREEMENT_SENDING_NOT_AVAILABLE`
  * (BR-19's switch off) → `sendingOff`; 403 `AGREEMENT_NOT_ASSIGNEE` → `notAssignee`; 404 and 403 `FORBIDDEN` →
- * `notFound`; any other answer (400, 500, no answer, no session) → `failed` with its support code.
+ * `notFound`; a busy server or an unknown outcome as `runWrite` reads it; any other answer (400, no session) → `failed`
+ * with its support code.
  */
 export async function sendDraft(
   agreementId: string,
   dataVersion: number,
   deps: DraftSendFlowDeps = DEFAULT_DEPS,
-): Promise<DraftSendOutcome> {
-  const result = await deps.submitDraft(agreementId, { expectedDataVersion: dataVersion });
+): Promise<DraftSendOutcome | UnsureOutcome> {
+  return runWrite(() => deps.submitDraft(agreementId, { expectedDataVersion: dataVersion }), sendOutcomeOf);
+}
+
+/** Reads an answer that says what became of the request. */
+function sendOutcomeOf(result: ApiResult<undefined>): DraftSendOutcome {
   if (result.ok) return { kind: "sent" };
   if (result.kind !== "http") return { kind: "failed" };
 

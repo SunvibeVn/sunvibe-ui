@@ -31,6 +31,11 @@ describe.each([
     expect(box().value).toBe("Two rooms");
   });
 
+  it("textField_hasTheAttributesOfTheOtherTextFields", () => {
+    render(field("", rows));
+    expect(["autocomplete", "spellcheck"].map((name) => box().getAttribute(name))).toEqual(["off", "false"]);
+  });
+
   it("textField_valueChangedFromOutside_isShown", () => {
     const { rerender } = render(field("Two rooms", rows));
     rerender(field("Three rooms", rows));

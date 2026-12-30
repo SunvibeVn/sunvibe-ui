@@ -92,6 +92,7 @@ describe("useRevisionCommand", () => {
           panel={{ openRevisionNo: 1, dataVersion: 4, viewerMayDraft: true }}
           listingRereading={false}
           onListingChanged={() => undefined}
+          onUnknown={async () => true}
         />
       </NextIntlClientProvider>,
     );

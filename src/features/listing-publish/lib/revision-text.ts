@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { unsureOf } from "@/features/lead-shared";
 import type en from "@/i18n/messages/en.json";
 
 import type { ListingFeatures, ListingFee, ListingTermsSnapshot, ListingUnitSnapshot } from "../types";
@@ -152,7 +153,7 @@ export function wholeVnd(amount: number): string {
 // The answers of a command (spec section 6, the answer table). Read by status, `code` and the entries' `field`, never
 // by message (ADR-010).
 
-/** The answers that show a sentence in the panel's alert: twelve rows and the 422's lead sentence. */
+/** The answers that show a sentence in the panel's alert: fourteen rows and the 422's lead sentence. */
 export const REVISION_ANSWERS = [
   "validationTitle",
   "validationDescription",
@@ -167,6 +168,8 @@ export const REVISION_ANSWERS = [
   "termsAbsent",
   "notSubmittable",
   "failed",
+  "busy",
+  "unknown",
 ] as const;
 
 export type RevisionAnswer = (typeof REVISION_ANSWERS)[number];
@@ -185,6 +188,8 @@ const ANSWER_KEYS: Record<RevisionAnswer, ListingKey> = {
   termsAbsent: "revision.answers.termsAbsent",
   notSubmittable: "revision.answers.notSubmittable",
   failed: "revision.answers.failed",
+  busy: "unsure.busy",
+  unknown: "unsure.unknown",
 };
 
 /** The 409 codes of the five commands (spec section 4) and their answers; another 409 code is a failure. */
@@ -206,10 +211,13 @@ export function answerKey(answer: RevisionAnswer): ListingKey {
  * The answer of a command's result (spec section 6): null for a success and for the session answers (signed out,
  * unavailable), which show nothing, as E06-S1's view (E06S1-P8). A 400 reads its entries: on a save, the `title` entry
  * and then the `description` entry have their own sentences; any other 400 reads "Reload the page". 403 and 404 by
- * status; 409 by `code`; 422 `REVISION_NOT_SUBMITTABLE`; anything else, no answer included, "Something went wrong".
+ * status; 409 by `code`; 422 `REVISION_NOT_SUBMITTABLE`; a busy server, which stored nothing; no answer or another 5xx,
+ * after which nobody knows (SV-523); anything else, "Something went wrong".
  */
 export function answerOf(result: ApiResult<unknown>, command: "save" | "other"): RevisionAnswer | null {
   if (result.ok || result.kind === "signed-out" || result.kind === "unavailable") return null;
+  const unsure = unsureOf(result);
+  if (unsure !== null) return unsure.kind;
   if (result.kind !== "http") return "failed";
   switch (result.status) {
     case 400: {

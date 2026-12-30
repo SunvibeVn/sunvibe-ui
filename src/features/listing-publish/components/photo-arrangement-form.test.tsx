@@ -41,7 +41,7 @@ const TILES = [tile("A", 1, "photos.labels.LIVING_ROOM", "Phòng khách"), tile(
 const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
 
 function renderForm(coverPhotoId: string | null = null) {
-  const ends = { onSaved: vi.fn<() => void>(), onListChanged: vi.fn<() => void>(), onCancel: vi.fn<() => void>() };
+  const ends = { onSaved: vi.fn<() => void>(), onListChanged: vi.fn<() => void>(), onCancel: vi.fn<() => void>(), onUnknown: vi.fn<() => void>() };
   const form = (tiles: readonly PhotoTile[], cover: string | null) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
       <PhotoArrangementForm
@@ -134,10 +134,10 @@ describe("PhotoArrangementForm (listing-publish E06-S13, spec section 6, E06S13-
 
   it("photoArrangementForm_otherRefusal_sentenceValuesKept: any other refusal reads its sentence, which takes the focus, and keeps the order and the cover for the next Save", async () => {
     vi.mocked(arrangeListingPhotos).mockResolvedValueOnce(http(409, "REVISION_NOT_DRAFT")).mockResolvedValueOnce({ ok: false, kind: "network" });
-    const { onSaved, onListChanged } = renderForm();
+    const { onSaved, onListChanged, onUnknown } = renderForm();
     fireEvent.click(button("Move up: Kitchen, photo 2"));
     fireEvent.click(radio("Cover: Balcony, photo 3"));
-    for (const sentence of ["This revision is no longer a draft.", "Something went wrong. Try again."]) {
+    for (const sentence of ["This revision is no longer a draft.", "We could not tell whether the change was saved. Check the page before you try again."]) {
       fireEvent.click(button("Save"));
       await settle();
       const alert = screen.getByRole("alert");
@@ -148,7 +148,8 @@ describe("PhotoArrangementForm (listing-publish E06-S13, spec section 6, E06S13-
     fireEvent.click(button("Save"));
     await settle();
     expect(sent().map(([, , body]) => body)).toEqual(Array.from({ length: 3 }, () => ({ photoIds: ["B", "A", "C"], coverPhotoId: "C" })));
-    expect([onSaved.mock.calls.length, onListChanged.mock.calls.length]).toEqual([1, 0]);
+    // Only the answer that never came asks for the list again (SV-523).
+    expect([onSaved.mock.calls.length, onListChanged.mock.calls.length, onUnknown.mock.calls.length]).toEqual([1, 0, 1]);
   });
 
   it("photoArrangementForm_noCoverChosen_savesNull: an order can be saved before a cover is chosen", async () => {

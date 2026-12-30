@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { terminateAgreement } from "../services/agreement-api";
 import type { BrokerageAgreementTerminationRequest } from "../types";
@@ -20,6 +21,6 @@ export async function terminate(
   agreementId: string,
   body: BrokerageAgreementTerminationRequest,
   deps: TerminationFlowDeps = DEFAULT_DEPS,
-): Promise<StopOutcome> {
-  return stopOutcomeOf(await deps.terminateAgreement(agreementId, body));
+): Promise<StopOutcome | UnsureOutcome> {
+  return runWrite(() => deps.terminateAgreement(agreementId, body), stopOutcomeOf);
 }

@@ -64,8 +64,6 @@ const PHOTO_CONSENT_KEYS = [
   "dialog.scopeNote",
   "dialog.submit",
   "dialog.cancel",
-  "dialog.busy",
-  "dialog.unknown",
   "fieldErrors.type",
   "fieldErrors.source",
 ];
@@ -88,5 +86,17 @@ describe("BrokerageAgreement texts, the photo permission and the fee names (brok
     expect(texts.filter(([, text]) => text.trim() === "")).toEqual([]);
     expect(texts.filter(([, text]) => /sun[\s-]?vibe/i.test(text))).toEqual([]);
     expect(Object.fromEntries(section)["photoConsent.intro"]).toContain("43space");
+  });
+});
+
+describe("BrokerageAgreement texts, an outcome nobody knows (SV-523)", () => {
+  it("unsureTexts_neverSayNothingWasSaved: they say what is not known and to look at the page; the busy text reads as everywhere else", () => {
+    const { busy, unknown, unread } = en.BrokerageAgreement.unsure;
+    expect(busy).toBe(en.OwnerLeads.errors.busy);
+    for (const text of [unknown, unread]) {
+      expect(text).toMatch(/^We could not tell whether the change was saved[.,]/);
+      expect(text).toMatch(/before you try again\.$/);
+      expect(text).not.toMatch(/could not be saved|was not saved/);
+    }
   });
 });

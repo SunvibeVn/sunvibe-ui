@@ -9,9 +9,13 @@ import { Dialog } from "@/components/ui/dialog";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Textarea } from "@/components/ui/textarea";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type NotSignedOutcome, submitNotSigned } from "../lib/not-signed-flow";
 import type { EligibilityKey } from "../lib/reason-text";
+
+import { UnsureNotice } from "./unsure-notice";
 
 type NotSignedDialogProps = {
   agreementId: string;
@@ -25,16 +29,19 @@ type NotSignedDialogProps = {
   onRecorded: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
-/** What one press sends: the values of the render on screen, and where a 204 goes. */
+/** What one press sends: the values of the render on screen, and where a 204 or an unknown outcome goes. */
 type Press = {
   input: { agreementId: string; versionNo: number; dataVersion: number; reasonText: string };
   onRecorded: () => void;
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last record left on screen. */
-type NotSignedState = { outcome: NotSignedOutcome | null; round: number };
+type NotSignedState = { outcome: NotSignedOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: NotSignedState = { outcome: null, round: 0 };
 
@@ -51,7 +58,15 @@ const REFUSAL_TEXT = {
  * stays in the dialog, read by its code (UF-8); a change made meanwhile offers "Reload". A 204 hands back, so the page
  * reads the agreement again and the assigned Sale may open a new draft.
  */
-export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, onRecorded, onReload }: NotSignedDialogProps) {
+export function NotSignedDialog({
+  agreementId,
+  versionNo,
+  dataVersion,
+  onClose,
+  onRecorded,
+  onReload,
+  onUnknown,
+}: NotSignedDialogProps) {
   const t = useTranslations("BrokerageAgreement");
   const reasonId = useId();
   const [reason, setReason] = useState("");
@@ -66,7 +81,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
     const round = prev.round + 1;
     try {
       const { agreementId: id, ...input } = press.input;
-      const outcome = await submitNotSigned(id, input);
+      const outcome = await rereadAfter(await submitNotSigned(id, input), press.onUnknown);
       if (outcome.kind === "recorded") press.onRecorded();
       return { outcome, round };
     } catch {
@@ -76,12 +91,14 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+
   // A press sends the values of the render on screen: `dispatch` runs the action React stored in a passive effect, which
   // a press right after a render would find old, while the form's `action` is the committed render's.
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "recorded") return;
+    if (sending.current || state.outcome?.kind === "recorded" || unsure.held) return;
     sending.current = true;
-    dispatch({ input: { agreementId, versionNo, dataVersion, reasonText: reason }, onRecorded });
+    dispatch({ input: { agreementId, versionNo, dataVersion, reasonText: reason }, onRecorded, onUnknown });
   };
 
   // After a refusal its message takes the focus; else the reason, whose error shows on its field.
@@ -95,7 +112,10 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
   const { outcome } = state;
   const busy = pending || outcome?.kind === "recorded";
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
   let reasonError: string | undefined;
   if (outcome?.kind === "refused" && outcome.reason === "badReason") reasonError = t("notSigned.errors.badReason");
@@ -139,6 +159,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
             {message}
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <p className="text-slate-800">{t("notSigned.body", { number: versionNo })}</p>
         <FormField id={reasonId} label={t("notSigned.reason")} optional error={reasonError}>
           <Textarea
@@ -155,7 +176,7 @@ export function NotSignedDialog({ agreementId, versionNo, dataVersion, onClose, 
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("notSigned.keep")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy}>
+          <SubmitButton fullWidth={false} disabled={busy || unsure.held}>
             {t("notSigned.submit")}
           </SubmitButton>
         </div>

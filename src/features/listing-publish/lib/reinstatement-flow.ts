@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { runWrite, type UnsureOutcome } from "@/features/lead-shared";
 
 import { reinstatementSchema } from "../schemas/reinstatement.schema";
 import type { ReinstatementBody } from "../services/stop-api";
@@ -18,8 +19,8 @@ export type ReinstatementFlowDeps = { reinstate(listingId: string, body: Reinsta
 export async function runReinstatement(
   deps: ReinstatementFlowDeps,
   input: { listingId: string; values: ReinstatementValues; dataVersion: number },
-): Promise<StopOutcome> {
+): Promise<StopOutcome | UnsureOutcome> {
   const parsed = reinstatementSchema.safeParse(input.values);
   if (!parsed.success) return { kind: "fields", fieldErrors: fieldErrorsOf(parsed.error) };
-  return stopOutcomeOf(await deps.reinstate(input.listingId, reinstatementRequestBody(parsed.data, input.dataVersion)));
+  return runWrite(() => deps.reinstate(input.listingId, reinstatementRequestBody(parsed.data, input.dataVersion)), stopOutcomeOf);
 }

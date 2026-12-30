@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type { ApiResult } from "@/features/auth/client";
 import type { LeadActivity } from "@/features/lead-shared";
 
-import { detailFailureAction } from "../lib/detail-failure";
+import { isRefusal, isSession } from "../lib/detail-failure";
 import { addEntry, countOf, fits, type HeldHistory, newestPage, olderPage } from "../lib/history-state";
 import { type LeadUiError, toLeadUiError } from "../lib/lead-ui-error";
 import { getLeadHistory, readHistoryPage } from "../services/owner-leads-api";
@@ -22,11 +22,6 @@ export type LeadHistoryState = {
 
 /** The answer of a read: why it failed, or null when it was applied or is no longer wanted. */
 type Read = Promise<LeadUiError | null>;
-
-const isSession = (error: LeadUiError): boolean => detailFailureAction(error) === "session";
-
-/** A 403 or a 404: the page no longer shows the lead. */
-const isRefusal = (error: LeadUiError): boolean => ["forbidden", "leave-to-list"].includes(detailFailureAction(error));
 
 /**
  * Reads a lead's History in pages (SV-055). Nothing is read ahead: every read writes an access-log row. `open` starts with

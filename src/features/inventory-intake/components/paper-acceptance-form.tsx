@@ -111,7 +111,7 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
 
   const leadCounts = leadPhoneCounts(values.leadSentBy, context);
   const reason = context.leadPhoneReason;
-  const leadPhoneNote = leadCounts ? null : reason && reason !== "NO_ANSWER" ? reason : "sender";
+  const leadPhoneNote = leadCounts ? null : reason && reason !== "NO_ANSWER" && reason !== "NO_EARLIER_EVIDENCE" ? reason : "sender";
   const isTicked = (name: CheckNumber) => (name === "LEAD_PHONE" ? leadPhoneServes(values, context) : values.numbers.includes(name));
 
   return (
@@ -301,7 +301,6 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
             id={id("basis")}
             rows={3}
             autoComplete="off"
-            spellCheck={false}
             maxLength={REASON_MAX * 2}
             value={values.basis}
             invalid={basisError !== undefined}

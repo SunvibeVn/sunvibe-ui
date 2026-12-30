@@ -1,4 +1,5 @@
 import type { ApiResult } from "@/features/auth/client";
+import { unsureOf } from "@/features/lead-shared";
 
 import { reviewDecisionSchema } from "../schemas/review-decision.schema";
 import type { decideListingRevision } from "../services/review-api";
@@ -24,12 +25,14 @@ export type ReviewDecisionAnswer =
   | "failed"
   | "handlingMismatch"
   | "handlingNoteInvalid"
-  | "photoNotInRevision";
+  | "photoNotInRevision"
+  | "busy"
+  | "unknown";
 
 /**
  * A decision's outcome: `decided`; `invalid` when the schema refuses the values and nothing is sent; `refused` with its
- * sentence; `reread` for a 403 `REVIEWER_NOT_INDEPENDENT` and every 409, after which the page reads the review and the
- * revision again in place; `silent` for a session answer, which shows nothing (E06S1-P8).
+ * sentence; `reread` for a 403 `REVIEWER_NOT_INDEPENDENT`, every 409 and an outcome nobody knows (SV-523), after which
+ * the page reads the review and the revision again in place; `silent` for a session answer, which shows nothing (E06S1-P8).
  */
 export type ReviewDecisionOutcome =
   | { kind: "decided" }
@@ -64,6 +67,8 @@ export const DECISION_ANSWER_KEYS: Record<ReviewDecisionAnswer, ListingKey> = {
   handlingMismatch: HANDLING_MISMATCH_KEY,
   handlingNoteInvalid: "review.decision.answers.handlingNoteInvalid",
   photoNotInRevision: "review.decision.answers.photoNotInRevision",
+  busy: "unsure.busy",
+  unknown: "unsure.unknown",
 };
 
 /**
@@ -88,7 +93,9 @@ function invalidAnswer(fields: readonly string[]): ReviewDecisionAnswer {
 /** The answer of a refused decision, mapped by status and code, never by its text. */
 function outcomeOfRefusal(result: Exclude<ApiResult<ListingRevisionChange>, { ok: true }>): ReviewDecisionOutcome {
   if (result.kind === "signed-out" || result.kind === "unavailable") return { kind: "silent" };
-  if (result.kind === "network") return { kind: "refused", answer: "failed", reasonKeys: [] };
+  const unsure = unsureOf(result);
+  if (unsure?.kind === "busy") return { kind: "refused", answer: "busy", reasonKeys: [] };
+  if (unsure !== null || result.kind === "network") return { kind: "reread", answer: "unknown", reasonKeys: [] };
   const fields = result.fieldErrors.map((entry) => entry.field);
   // The handling reason's own entry is shown under its field (E06S9-D14); the cross-field rule still comes first.
   if (result.status === 400 && fields.includes("handlingNote") && !fields.includes("decisionMatchesOutcome")) {

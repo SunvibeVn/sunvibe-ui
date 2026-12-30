@@ -45,6 +45,13 @@ describe("reinstatement flow (listing-publish E06-S8, spec sections 4.4 and 6, E
     expect(reinstate).not.toHaveBeenCalled();
   });
 
+  it("reinstatementFlow_unsure_busyOrUnknown: a busy server stored nothing; no answer and any other 5xx leave the outcome unknown, not yet read again (SV-523)", async () => {
+    expect((await outcomeOf(http(503, "CHANGE_IN_PROGRESS"))).outcome).toMatchObject({ kind: "busy" });
+    for (const result of [http(500, "INTERNAL_ERROR"), http(503, "SERVICE_UNAVAILABLE"), { ok: false, kind: "network" }] as ApiResult<ListingStateChange>[]) {
+      expect((await outcomeOf(result)).outcome).toEqual({ kind: "unknown", read: false });
+    }
+  });
+
   it("reinstatementFlow_notIndependent_reasonsInOrder: 403 REVIEWER_NOT_INDEPENDENT lists its reasons.<R> entries in the answer's order, by code, never by its message", async () => {
     const both = (await outcomeOf(http(403, "REVIEWER_NOT_INDEPENDENT", ["reasons.AUTHOR", "reasons.ASSIGNED_SALE"]))).outcome;
     expect(both).toEqual({ kind: "notIndependent", reasonKeys: ["stops.notEligibleReasons.AUTHOR", "stops.notEligibleReasons.ASSIGNED_SALE"] });

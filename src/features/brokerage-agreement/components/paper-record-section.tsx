@@ -19,6 +19,8 @@ type PaperRecordSectionProps = {
   onRecorded: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: the page reads the agreement again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** An instant on the staff page, as the version list formats its times (the page's provider sets the zone). */
@@ -30,7 +32,7 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * until when the signed agreement may be recorded and either records it ("Record the signed agreement") or records that
  * the owner did not sign. Any other reader sees nothing of it. Each button opens its dialog; a record reads the page again.
  */
-export function PaperRecordSection({ part, viewerIsAssignedSale, onRecorded, onReload }: PaperRecordSectionProps) {
+export function PaperRecordSection({ part, viewerIsAssignedSale, onRecorded, onReload, onUnknown }: PaperRecordSectionProps) {
   const t = useTranslations("BrokerageAgreement");
   const format = useFormatter();
   const titleId = useId();
@@ -57,7 +59,9 @@ export function PaperRecordSection({ part, viewerIsAssignedSale, onRecorded, onR
           {t("notSigned.open")}
         </Button>
       </div>
-      {open === "record" && <PaperRecordDialog part={part} onClose={close} onRecorded={onRecorded} onReload={onReload} />}
+      {open === "record" && (
+        <PaperRecordDialog part={part} onClose={close} onRecorded={onRecorded} onReload={onReload} onUnknown={onUnknown} />
+      )}
       {open === "notSigned" && (
         <NotSignedDialog
           agreementId={part.agreementId}
@@ -66,6 +70,7 @@ export function PaperRecordSection({ part, viewerIsAssignedSale, onRecorded, onR
           onClose={close}
           onRecorded={onRecorded}
           onReload={onReload}
+          onUnknown={onUnknown}
         />
       )}
     </section>

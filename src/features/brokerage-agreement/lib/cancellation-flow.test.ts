@@ -41,7 +41,8 @@ describe("cancel (brokerage-agreement E05-S8, S8-D7, S8-D12, E05S8-P13)", () => 
       fields: ["expectedDataVersion"],
     });
     expect(await run(http(404, "NOT_FOUND"))).toEqual({ kind: "notFound" });
-    expect(await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "failed", correlationId: "c-9" });
-    expect(await run({ ok: false, kind: "network" })).toStrictEqual({ kind: "failed" });
+    expect(await run(http(500, "INTERNAL_ERROR", { correlationId: "c-9" }))).toEqual({ kind: "unknown", read: false, correlationId: "c-9" });
+    expect(await run({ ok: false, kind: "network" })).toStrictEqual({ kind: "unknown", read: false });
+    expect(await run({ ok: false, kind: "signed-out" })).toStrictEqual({ kind: "failed" });
   });
 });

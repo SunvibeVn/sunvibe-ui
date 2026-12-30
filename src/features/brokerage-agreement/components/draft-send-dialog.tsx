@@ -7,9 +7,13 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { rereadAfter, type UnsureOutcome } from "@/features/lead-shared";
+import { useUnsureAnswer } from "@/features/lead-shared/client";
 
 import { type DraftSendOutcome, sendDraft } from "../lib/draft-send-flow";
 import type { EligibilityKey } from "../lib/reason-text";
+
+import { UnsureNotice } from "./unsure-notice";
 
 type DraftSendDialogProps = {
   agreementId: string;
@@ -23,10 +27,12 @@ type DraftSendDialogProps = {
   onSent: () => void;
   /** "Reload" after a change made meanwhile: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: reads the page again in place, and answers whether it could (SV-523). */
+  onUnknown: () => Promise<boolean>;
 };
 
 /** What the last send left on screen. */
-type SendState = { outcome: DraftSendOutcome | null; round: number };
+type SendState = { outcome: DraftSendOutcome | UnsureOutcome | null; round: number };
 
 const INITIAL: SendState = { outcome: null, round: 0 };
 
@@ -45,7 +51,15 @@ const REFUSAL_TEXT = {
  * rename in Vietnamese (D9-20), the reason groups, a change made meanwhile with "Reload", locking switched off on this
  * server (BR-19). A locked version closes it.
  */
-export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, onSent, onReload }: DraftSendDialogProps) {
+export function DraftSendDialog({
+  agreementId,
+  versionNo,
+  dataVersion,
+  onClose,
+  onSent,
+  onReload,
+  onUnknown,
+}: DraftSendDialogProps) {
   const t = useTranslations("BrokerageAgreement");
 
   /** Set when "Send" is pressed, cleared when its action ends: a click meanwhile is not even queued. */
@@ -55,7 +69,7 @@ export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, 
   const [state, dispatch, pending] = useActionState(async (prev: SendState): Promise<SendState> => {
     const round = prev.round + 1;
     try {
-      const outcome = await sendDraft(agreementId, dataVersion);
+      const outcome = await rereadAfter(await sendDraft(agreementId, dataVersion), onUnknown);
       if (outcome.kind === "sent") onSent();
       return { outcome, round };
     } catch {
@@ -65,8 +79,10 @@ export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, 
     }
   }, INITIAL);
 
+  const unsure = useUnsureAnswer(state.outcome, onUnknown);
+
   const submit = () => {
-    if (sending.current || state.outcome?.kind === "sent") return;
+    if (sending.current || state.outcome?.kind === "sent" || unsure.held) return;
     sending.current = true;
     dispatch();
   };
@@ -79,7 +95,10 @@ export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, 
   const { outcome } = state;
   const busy = pending || outcome?.kind === "sent";
   const close = () => {
-    if (!busy) onClose();
+    if (busy) return;
+    // The page still shows what it read before the command: leaving the form reads it, so that nothing is sent on it.
+    if (unsure.held) onReload();
+    else onClose();
   };
 
   let message: ReactNode = null;
@@ -141,12 +160,13 @@ export function DraftSendDialog({ agreementId, versionNo, dataVersion, onClose, 
             {message}
           </div>
         )}
+        <UnsureNotice ref={messageRef} answer={unsure} />
         <p className="text-slate-800">{t("send.body", { number: versionNo })}</p>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="secondary" disabled={busy} onClick={close}>
             {t("send.keepEditing")}
           </Button>
-          <SubmitButton fullWidth={false} disabled={busy}>
+          <SubmitButton fullWidth={false} disabled={busy || unsure.held}>
             {t("send.submit")}
           </SubmitButton>
         </div>

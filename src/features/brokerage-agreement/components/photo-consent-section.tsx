@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import type { PhotoConsentModel } from "../lib/photo-consent-model";
 import { phraseText } from "../lib/version-terms-model";
+import type { BrokerageAgreementPhotoConsentWithdrawalRequest } from "../types";
 
 import { PhotoConsentWithdrawalDialog } from "./photo-consent-withdrawal-dialog";
 
@@ -19,6 +20,8 @@ type PhotoConsentSectionProps = {
   onChanged: (code: string) => void;
   /** "Reload" in the dialog: the page reads the agreement again. */
   onReload: () => void;
+  /** After an outcome nobody knows: the page reads the agreement again in place, and answers whether it could (SV-523). */
+  onUnknown: (sent: BrokerageAgreementPhotoConsentWithdrawalRequest) => Promise<boolean>;
 };
 
 /**
@@ -28,7 +31,7 @@ type PhotoConsentSectionProps = {
  * opens the dialog. The records stay after the agreement ended. The section makes no call of its own on mount: it is a part
  * of the detail and loads, fails and reloads with it.
  */
-export function PhotoConsentSection({ agreementId, model, onDone, onChanged, onReload }: PhotoConsentSectionProps) {
+export function PhotoConsentSection({ agreementId, model, onDone, onChanged, onReload, onUnknown }: PhotoConsentSectionProps) {
   const t = useTranslations("BrokerageAgreement");
   const titleId = useId();
   const [open, setOpen] = useState(false);
@@ -78,6 +81,7 @@ export function PhotoConsentSection({ agreementId, model, onDone, onChanged, onR
             close();
             onReload();
           }}
+          onUnknown={onUnknown}
         />
       )}
     </section>

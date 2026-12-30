@@ -77,6 +77,7 @@ export function InventorySearch({ startCode, pickedId, onPick }: SearchProps) {
               id={codeId}
               value={propertyCode}
               autoComplete="off"
+              spellCheck={false}
               maxLength={64}
               invalid={codeError !== undefined}
               aria-describedby={describedBy(codeId, codeError)}
@@ -89,6 +90,7 @@ export function InventorySearch({ startCode, pickedId, onPick }: SearchProps) {
               id={textId}
               value={q}
               autoComplete="off"
+              spellCheck={false}
               maxLength={QUERY_MAX * 2}
               invalid={textError !== undefined}
               aria-describedby={describedBy(textId, textError)}

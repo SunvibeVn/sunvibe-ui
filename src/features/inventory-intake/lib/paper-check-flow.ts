@@ -27,7 +27,11 @@ const CHECKER_WORDS: Partial<Record<IntakeKey, IntakeKey>> = {
 const inCheckerWords = (message: IntakeMessage): IntakeMessage => ({ ...message, key: CHECKER_WORDS[message.key] ?? message.key });
 
 export function contextAnswer(result: ApiResult<PaperCheckContext>): ContextAnswer {
-  if (result.ok) return { kind: "open", context: result.data };
+  if (result.ok) {
+    // This person may check the landlord's contact alone, and every field about the evidence is null: null is not "none".
+    if (result.data.recheckOnly === true) return { kind: "failed", message: { key: "errors.check-not-allowed-paper" } };
+    return { kind: "open", context: result.data };
+  }
   const kind = toIntakeUiError(result)?.kind;
   if (kind === "state" || kind === "path-closed") return { kind: "nothing" };
   const failure = commandFailure(result);

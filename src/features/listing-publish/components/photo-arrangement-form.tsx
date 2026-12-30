@@ -9,7 +9,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { type ArrangementValues, movePhoto } from "../lib/photo-arrangement-form";
 import type { PhotoTile } from "../lib/photo-model";
 import { photoRefusalKeys } from "../lib/photo-text";
-import type { ListingKey } from "../lib/revision-text";
+import { answerKey, type ListingKey } from "../lib/revision-text";
 import { arrangeListingPhotos } from "../services/photo-api";
 
 import { PhotoAnswerNotice } from "./photo-answer-notice";
@@ -26,6 +26,8 @@ type PhotoArrangementFormProps = {
   onSaved: () => void;
   /** The Draft's photos are not these any more: the section closes the form and says so. */
   onListChanged: () => void;
+  /** Nobody knows whether the arrangement was saved (SV-523): the section reads its list again. */
+  onUnknown: () => void;
   /** "Cancel": the section closes the form; nothing is sent. */
   onCancel: () => void;
 };
@@ -43,9 +45,18 @@ const CHOICE_CLASS = "mt-0.5 h-4 w-4 shrink-0 accent-violet-600 focus-visible:ou
  * "Cover and order" of a Draft (listing-publish E06-S13, US-3 AC-4, spec section 6): the photos in their order, each with
  * "Move up", "Move down" and the one choice of the cover, sent once as a whole list by "Save". It arranges the photos it
  * opened with, so a list read meanwhile never moves a row under the pointer; the server refuses a list that is not the
- * Draft's any more. Any other refusal reads its sentence and keeps what was arranged.
+ * Draft's any more. Any other refusal reads its sentence and keeps what was arranged; the same arrangement may go twice.
  */
-export function PhotoArrangementForm({ listingId, revisionNo, tiles, initial, onSaved, onListChanged, onCancel }: PhotoArrangementFormProps) {
+export function PhotoArrangementForm({
+  listingId,
+  revisionNo,
+  tiles,
+  initial,
+  onSaved,
+  onListChanged,
+  onUnknown,
+  onCancel,
+}: PhotoArrangementFormProps) {
   const t = useTranslations("ListingPublish");
   const baseId = useId();
   const moveId = (direction: Direction, photoId: string) => `${baseId}-${direction}-${photoId}`;
@@ -71,7 +82,12 @@ export function PhotoArrangementForm({ listingId, revisionNo, tiles, initial, on
         onListChanged();
         return INITIAL;
       }
-      return { messageKeys: photoRefusalKeys(answer) };
+      const messageKeys = photoRefusalKeys(answer);
+      if (messageKeys.includes(answerKey("unknown"))) onUnknown();
+      return { messageKeys };
+    } catch {
+      onUnknown();
+      return { messageKeys: [answerKey("unknown")] };
     } finally {
       sending.current = false;
     }

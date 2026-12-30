@@ -90,3 +90,16 @@ export function stopModel(result: ApiResult<ListingStops> | null): StopModel {
       return result.status === 404 ? { kind: "none" } : { kind: "error" };
   }
 }
+
+/**
+ * Whether the dialog of a command nobody knows the outcome of still stands on the controls read since (SV-523): what it
+ * asks for can still be done. A listing that may no longer be reinstated by the viewer keeps that dialog (SV-342); one
+ * unpublished again since does not, as its facts are another takedown's.
+ */
+export function dialogStands(before: StopModel, model: StopModel, dialog: "pause" | "takedown" | "reinstate"): boolean {
+  if (model.kind !== "ready") return false;
+  if (dialog === "reinstate") {
+    return model.takedown !== null && before.kind === "ready" && before.takedown?.takenDownAt === model.takedown.takenDownAt;
+  }
+  return dialog === "pause" ? model.mayPause : model.mayTakeDown;
+}

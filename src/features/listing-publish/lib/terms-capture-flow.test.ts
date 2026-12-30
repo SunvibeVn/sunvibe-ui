@@ -46,14 +46,15 @@ describe("runTermsCapture (listing-publish US-2 AC-2, spec section 6)", () => {
     expect(notDraft.rereadSources).not.toHaveBeenCalled();
   });
 
-  it("runTermsCapture_noAnswer_failed: no answer and a 500 read 'Something went wrong'; the panel reads again; a session answer is silent", async () => {
+  it("runTermsCapture_noAnswer_unknown: after no answer and a 500 nobody knows; the panel reads again, told so (SV-523); a session answer is silent", async () => {
     for (const answer of [
       { ok: false, kind: "network" },
       { ok: false, kind: "http", status: 500, code: "INTERNAL_ERROR", fieldErrors: [] },
     ] as ApiResult<ListingRevisionChange>[]) {
       const d = deps(answer);
-      expect(await runTermsCapture(LISTING_ID, 1, 4, "IN_EFFECT", d)).toEqual({ kind: "refused", answer: "failed", problems: [] });
+      expect(await runTermsCapture(LISTING_ID, 1, 4, "IN_EFFECT", d)).toEqual({ kind: "refused", answer: "unknown", problems: [] });
       expect(d.reread).toHaveBeenCalledTimes(1);
+      expect(d.reread).toHaveBeenCalledWith({ kind: "refused", answer: "unknown", problems: [] });
       expect(d.rereadSources).not.toHaveBeenCalled();
     }
 
