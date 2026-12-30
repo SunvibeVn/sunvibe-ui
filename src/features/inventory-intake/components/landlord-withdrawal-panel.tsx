@@ -9,7 +9,7 @@ import { todayInVietnam } from "@/lib/format/vietnam-time";
 
 import type { IntakeMessage as Message } from "../lib/intake-command";
 import { newWithdrawal, type WithdrawalProblems, type WithdrawalValues } from "../lib/landlord-withdrawal-form";
-import { stoppedLines, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
+import { isNotFound, stoppedLines, withdrawalRefusal } from "../lib/landlord-withdrawal-model";
 import { recordLandlordWithdrawal } from "../services/landlord-api";
 import type { LandlordWithdrawalInput } from "../types";
 
@@ -26,13 +26,15 @@ type LandlordWithdrawalPanelProps = {
   withdrawals: LandlordWithdrawalsState;
   /** Reads the block of the page around: a withdrawal was stored, may have been, or was refused because the lead moved. */
   reload(): unknown;
+  /** Given where the page around shows the lead: it forgets the lead and says itself that nothing was stored. */
+  onLeadGone?(): void;
 };
 
 /**
  * Staff record that a landlord withdraws (BR-30, PU-5), on the intake page and in the lead's section, also while the intake
  * is off. It is not there for whoever may record nothing; after a refusal it still says what became of the press.
  */
-export function LandlordWithdrawalPanel({ leadId, withdrawals, reload }: LandlordWithdrawalPanelProps) {
+export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGone }: LandlordWithdrawalPanelProps) {
   const t = useTranslations("InventoryIntake");
   const busy = useIntakeAround()?.busy === true;
   const { offer, failed, read, said, say, visit } = withdrawals;
@@ -62,8 +64,13 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload }: Landlor
     if (refusal.kind === "day") return { toldOn: "invalid" };
     if (refusal.kind === "session") return {};
     // First what can be recorded now: the button names it, and the next press sends it.
-    await read();
+    const leadGone = await read();
     if (mine !== visit()) return {};
+    // Of a stop of everything the same answer can speak of the evidence alone: the read, which names none, tells the two apart.
+    if (onLeadGone !== undefined && isNotFound(result) && (leadGone || !everything)) {
+      onLeadGone();
+      return {};
+    }
     say({ kind: "refused", message: refusal.message });
     reload();
     return {};

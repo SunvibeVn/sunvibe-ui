@@ -9,7 +9,7 @@ import { useSession } from "@/features/auth/client";
 import { EligibilitySection } from "@/features/brokerage-agreement";
 import { IntakeSection } from "@/features/inventory-intake";
 import { type LeadDetail, type LeadSummary, LIST_PATH } from "@/features/lead-shared";
-import { lastListUrl, listFlash, ReadFailureNotice, tabDrafts, useFocusHandover } from "@/features/lead-shared/client";
+import { lastListUrl, listFlash, type ListFlashKind, ReadFailureNotice, tabDrafts, useFocusHandover } from "@/features/lead-shared/client";
 import { type ChecklistStarted, type SurveyCommandResult, toSurveyUiError } from "@/features/surveys";
 import {
   forgetLeadDrafts,
@@ -141,9 +141,9 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
   /**
    * A 404 of a read or a command: the lead is gone for this user. A command may be answered after the page stopped
    * showing the lead (hidden by Next, or after a 403): only what was typed goes then, and whoever went on to another
-   * page stays there (SV-491).
+   * page stays there (SV-491). `notice` is what the list then says.
    */
-  const leaveToList = useCallback(() => {
+  const leaveWith = useCallback((notice: ListFlashKind) => {
     if (userId === null) return;
     const now = live.current;
     if (now === null || now.userId !== userId || now.leadId !== leadId) {
@@ -159,9 +159,11 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
     forgetHistory();
     forgetTyped({ kind: "not-found" });
     // In memory, before the redirect: the address bar keeps no lead id and the list shows the notice once.
-    listFlash.set(userId, "leadNotFound");
+    listFlash.set(userId, notice);
     router.replace(LIST_PATH);
   }, [userId, leadId, router, forgetHistory, forgetTyped]);
+  const leaveToList = useCallback(() => leaveWith("leadNotFound"), [leaveWith]);
+  const leaveUnwithdrawn = useCallback(() => leaveWith("withdrawalNotStored"), [leaveWith]);
 
   /**
    * Shows the forbidden notice: the user's role no longer opens leads. The reasons typed for a requalification cannot
@@ -469,7 +471,7 @@ export function LeadDetailView({ leadId }: { leadId: string }) {
             <SurveySection />
           </LeadSurveyProvider>
         </SurveyPanelProvider>
-        <IntakeSection leadId={leadId} refreshKey={current.lead.version} />
+        <IntakeSection leadId={leadId} refreshKey={current.lead.version} onLeadGone={leaveUnwithdrawn} />
         <EligibilitySection leadId={leadId} refreshKey={current.lead.version} />
         <LeadHistory
           history={history}

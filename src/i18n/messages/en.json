@@ -389,6 +389,7 @@
       "retry": "Try again",
       "supportCode": "Support code: {correlationId}",
       "leadNotFound": "Lead not found, or you can no longer see it.",
+      "withdrawalNotStored": "The landlord's withdrawal was not stored. You can no longer see this lead.",
       "invalidTransition": "The lead cannot move to this status.",
       "concurrent": "Someone else just updated this lead. The lead has been reloaded. Your text is kept.",
       "noteStillSaving": "This note is still being saved from your first try. Wait a moment, then press Save again: it is not added twice.",

@@ -23,6 +23,8 @@ type SectionProps = {
   leadId: string;
   /** The block is read again when this changes: the lead's version. */
   refreshKey: number | undefined;
+  /** A withdrawal was refused because this person can no longer see the lead: nothing was stored, and nothing of the lead may stay. */
+  onLeadGone?(): void;
 };
 
 /** `withdrawalAlone`: the block is a 404, so at most a landlord's withdrawal can still be recorded (PL-8). */
@@ -34,7 +36,7 @@ const NOTHING_READ: Read = { view: { kind: "hidden" }, withdrawalAlone: false };
  * The intake on the lead detail, with the link to its page. A 404 hides it (U-7): nothing of the intake shows while the
  * switch is off, and the section then stands only where a landlord's withdrawal can be recorded (BR-30, PU-5).
  */
-export function IntakeSection({ leadId, refreshKey }: SectionProps) {
+export function IntakeSection({ leadId, refreshKey, onLeadGone }: SectionProps) {
   const t = useTranslations("InventoryIntake");
   const [read, setRead] = useState(NOTHING_READ);
   const { view, withdrawalAlone } = read;
@@ -102,7 +104,7 @@ export function IntakeSection({ leadId, refreshKey }: SectionProps) {
           </Link>
         </>
       ) : null}
-      <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={again} />
+      <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={again} onLeadGone={onLeadGone} />
     </section>
   );
 }

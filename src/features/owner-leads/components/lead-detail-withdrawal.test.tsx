@@ -1,0 +1,119 @@
+import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { englishSessionTexts, RequireSession } from "@/features/auth/client";
+import { listFlash, tabDrafts } from "@/features/lead-shared/client";
+import en from "@/i18n/messages/en.json";
+
+// Only the network, the router and the agreement's part are fakes: the lead page and its intake section are the real ones.
+const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => router,
+}));
+vi.mock("@/features/brokerage-agreement", () => ({ EligibilitySection: () => null }));
+
+import { LeadDetailView } from "./lead-detail-view";
+
+// The whole page takes seconds to draw on a busy machine.
+configure({ asyncUtilTimeout: 10_000 });
+
+const USER = "01JE2EUSERA0000000000000AA";
+const LEAD = "01JE2EHEAD0000000000000013";
+const OWNER = "Owner of the lead";
+const LANDLORD = { proofId: "PR1", landlordVersion: 2, affectedProperties: 3 };
+const json = (status: number, body: unknown = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const gone = () => json(404, { code: "OWNER_LEAD_NOT_FOUND" });
+
+/** `record` answers the withdrawal; `after` answers what can be recorded, once one was sent. */
+const server = { landlord: null as typeof LANDLORD | null, record: gone, after: gone, sent: 0 };
+
+async function answer(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  if (pathname.endsWith("/auth/session/refresh")) {
+    return json(200, { accessToken: "at", expiresIn: 900, tokenType: "Bearer", user: { userId: USER, fullName: "Anh Sale", roles: ["SALES_MANAGER"] } });
+  }
+  if (pathname.endsWith("/landlord-withdrawals")) {
+    if (request.method === "POST") {
+      server.sent += 1;
+      return server.record();
+    }
+    const scopes = server.landlord === null ? ["PROPERTY"] : ["LANDLORD"];
+    return server.sent > 0 ? server.after() : json(200, { scopes, version: 3, landlord: server.landlord, withdrawals: null });
+  }
+  if (pathname.endsWith("/inventory-intake")) return json(404, { code: "NOT_FOUND" });
+  if (pathname.endsWith("/survey")) return json(200, { leadId: LEAD, intentCycle: 1, appointments: [], resumptions: [] });
+  if (pathname.endsWith(`/owner-leads/${LEAD}`)) {
+    return json(200, { id: LEAD, version: 1, requestCode: "SV-E2EA-AA2N", status: "QUALIFIED", intent: "LONG_TERM_RENT", contactName: OWNER, duplicateCandidates: [] });
+  }
+  return json(200, { items: [] });
+}
+
+const press = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+const choose = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+/** Opens the lead and sends a withdrawal. */
+async function withdraw(send: string | RegExp): Promise<void> {
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+      <RequireSession texts={englishSessionTexts}>
+        <LeadDetailView leadId={LEAD} />
+      </RequireSession>
+    </NextIntlClientProvider>,
+  );
+  await screen.findByRole("button", { name: en.InventoryIntake.withdrawal.open });
+  expect(document.body.textContent).toContain(OWNER);
+  await press(en.InventoryIntake.withdrawal.open);
+  choose(/^How 43space was told/, "PHONE_CALL");
+  choose(/^Who said so/, "LANDLORD");
+  await press(send);
+  await waitFor(() => expect(server.sent).toBe(1));
+}
+
+beforeAll(() => {
+  // jsdom lays nothing out: it has no scrollIntoView.
+  Element.prototype.scrollIntoView = () => undefined;
+});
+beforeEach(() => {
+  Object.assign(server, { landlord: null, record: gone, after: gone, sent: 0 });
+  router.replace.mockClear();
+  tabDrafts.resetFor(null);
+  listFlash.resetFor(null);
+  vi.stubGlobal("fetch", vi.fn(answer));
+  document.cookie = "sv_signed_in=gen-1; path=/";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("LeadDetailView, a withdrawal the server refuses (SV-353)", { timeout: 60_000 }, () => {
+  it("withdrawal_leadGone_forgetsTheLeadAndSaysOnTheListThatNothingWasStored", async () => {
+    await withdraw("Withdraw this property");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/workspace/owner-leads"));
+    expect(document.body.textContent).not.toContain(OWNER);
+    expect(listFlash.take(USER)).toBe("withdrawalNotStored");
+  });
+
+  it("withdrawal_ofEverything_leadGone_leavesToo", async () => {
+    server.landlord = LANDLORD;
+    await withdraw("Stop 3 properties");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(document.body.textContent).not.toContain(OWNER);
+    expect(listFlash.take(USER)).toBe("withdrawalNotStored");
+  });
+
+  it("withdrawal_ofEverything_onlyTheEvidenceGone_staysOnTheLead", async () => {
+    server.landlord = LANDLORD;
+    server.after = () => json(200, { scopes: ["PROPERTY"], version: 3, landlord: null, withdrawals: null });
+    await withdraw("Stop 3 properties");
+    expect(await screen.findByText(en.InventoryIntake.withdrawal.failed.evidenceGone)).toBeTruthy();
+    expect([router.replace.mock.calls, document.body.textContent?.includes(OWNER)]).toEqual([[], true]);
+  });
+
+  it("withdrawal_refusedOnALeadStillSeen_staysOnTheLead", async () => {
+    server.record = server.after = () => json(403, { code: "INTAKE_NOT_ASSIGNEE" });
+    await withdraw("Withdraw this property");
+    expect(await screen.findByText(en.InventoryIntake.withdrawal.failed.noRight)).toBeTruthy();
+    expect([router.replace.mock.calls, document.body.textContent?.includes(OWNER)]).toEqual([[], true]);
+  });
+});

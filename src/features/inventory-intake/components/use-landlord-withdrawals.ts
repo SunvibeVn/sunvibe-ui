@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, type WithdrawalSaid } from "../lib/landlord-withdrawal-model";
+import { isNotFound, NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, type WithdrawalSaid } from "../lib/landlord-withdrawal-model";
 import { getLandlordWithdrawals } from "../services/landlord-api";
 
 import { usePageHide } from "./use-page-hide";
 
 export type LandlordWithdrawalsState = WithdrawalsAnswer & {
-  /** Reads again; what is on screen stays until the answer. */
-  read(): Promise<void>;
+  /** Reads again; what is on screen stays until the answer. True when the server knows no such lead for this person. */
+  read(): Promise<boolean>;
   /** What became of the last press. It outlives the offer: a lead that went to somebody else still answers the press. */
   said: WithdrawalSaid | null;
   say(said: WithdrawalSaid | null): void;
@@ -35,10 +35,11 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
   }, []);
   usePageHide(forget);
 
-  const read = useCallback(async (): Promise<void> => {
+  const read = useCallback(async (): Promise<boolean> => {
     const mine = ++newest.current;
     const result = await getLandlordWithdrawals(leadId);
     if (mine === newest.current) setAnswer((before) => withdrawalsAfter(result, before));
+    return isNotFound(result);
   }, [leadId]);
   // Another lead, or a route that Next keeps hidden (Activity) after navigating away: nobody finds what was said there.
   useLayoutEffect(() => forget, [forget, read]);

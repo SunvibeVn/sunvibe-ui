@@ -75,6 +75,8 @@ export function stoppedLines(result: LandlordWithdrawalResult, everything: boole
   return result.propertyStoppedForOtherLeads ? [...ran, { key: "withdrawal.stopped.otherLeads" }] : ran;
 }
 
+export const isNotFound = (result: ApiResult<unknown>): boolean => toIntakeUiError(result)?.kind === "not-found";
+
 /** What a refused withdrawal means: the session screens answer, the day is not accepted, or words above the form. */
 export type WithdrawalRefusal = { kind: "session" } | { kind: "day" } | { kind: "message"; message: IntakeMessage };
 
