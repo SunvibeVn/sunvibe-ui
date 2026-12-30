@@ -1,17 +1,38 @@
 import type { PaperCheckContext } from "../types";
 
-import { type AcceptanceValues, EMPTY_ACCEPTANCE, EMPTY_REFUSAL, type RefusalValues } from "./paper-check-form";
+import { type AcceptanceValues, EMPTY_ACCEPTANCE, EMPTY_REFUSAL, type RefusalValues, stoppedCodes } from "./paper-check-form";
 import { canAccept } from "./paper-check-model";
 
 // What a checker has typed (property-create paper owner PU-8, P7-D10). It outlives its forms, because an obstacle that a
 // new read shows takes the form of the acceptance away. In memory alone, and gone with the page.
 
-/** Which evidence and which state of the landlord's record the entries were made about. */
-type About = Pick<PaperCheckContext, "proofId" | "landlordVersion"> & { acceptable: boolean };
+/** Which evidence, which state of the landlord's record and which stops the entries were made about. */
+type About = Pick<PaperCheckContext, "proofId" | "landlordVersion"> & {
+  acceptable: boolean;
+  /** The stopped homes that were asked about; absent when none was. */
+  stoppedHomes?: string;
+  /** The time before which no call counts; absent when nothing ever stopped. */
+  stoppedAt?: string;
+};
 
 export type CheckEntries = { acceptance: AcceptanceValues; refusal: RefusalValues; about: About | null };
 
 export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal: EMPTY_REFUSAL, about: null };
+
+function stopsOf(context: PaperCheckContext): Pick<About, "stoppedHomes" | "stoppedAt"> {
+  const homes = context.returnAfterWithdrawal?.ownHome === true ? "own" : [...stoppedCodes(context)].sort().join(" ");
+  return {
+    ...(homes === "" ? {} : { stoppedHomes: homes }),
+    ...(context.earliestContactAfter ? { stoppedAt: context.earliestContactAfter } : {}),
+  };
+}
+
+/** Other stopped homes take both answers about them; a newer stop alone takes what the landlord wanted before it. */
+function withoutOldAnswers(acceptance: AcceptanceValues, before: About, about: About): AcceptanceValues {
+  const otherHomes = before.stoppedHomes !== about.stoppedHomes;
+  if (!otherHomes && before.stoppedAt === about.stoppedAt) return acceptance;
+  return { ...acceptance, stillWanted: undefined, stoppedCode: otherHomes ? undefined : acceptance.stoppedCode };
+}
 
 /**
  * The entries beside a new read. A note stays while a form can still send it. Beside other evidence the rest goes, because the call was about the
@@ -20,7 +41,7 @@ export const NO_ENTRIES: CheckEntries = { acceptance: EMPTY_ACCEPTANCE, refusal:
  */
 export function entriesAfterRead(entries: CheckEntries, context: PaperCheckContext): CheckEntries {
   const { proofId, landlordVersion } = context;
-  const about: About = { proofId, landlordVersion, acceptable: canAccept(context) };
+  const about: About = { proofId, landlordVersion, acceptable: canAccept(context), ...stopsOf(context) };
   // Accepted meanwhile: neither form is on screen, so nothing is kept in them.
   if (context.accepted === true) return { ...NO_ENTRIES, about };
   const before = entries.about;
@@ -30,8 +51,9 @@ export function entriesAfterRead(entries: CheckEntries, context: PaperCheckConte
   if (!sameEvidence) {
     acceptance = { ...EMPTY_ACCEPTANCE, basis: acceptance.basis };
     refusal = { ...EMPTY_REFUSAL, basis: refusal.basis };
-  } else if (before.landlordVersion !== landlordVersion) {
-    acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
+  } else {
+    acceptance = withoutOldAnswers(acceptance, before, about);
+    if (before.landlordVersion !== landlordVersion) acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
   }
   if (sameEvidence && before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
   else if (!before.acceptable && (about.acceptable || !sameEvidence) && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };

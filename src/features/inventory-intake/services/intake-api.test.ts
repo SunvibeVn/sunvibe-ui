@@ -72,10 +72,17 @@ describe("toIntakeUiError", () => {
       [409, "LANDLORD_RECHECK_PENDING", "recheck-pending"],
       [429, "LANDLORD_EVIDENCE_LIMIT", "evidence-limit"],
       [400, "PAPER_CHECK_INCOMPLETE", "check-unanswered"],
+      [409, "LANDLORD_AGREEMENT_OPEN", "agreement-open"],
     ];
     for (const [status, code, kind] of table) {
       expect(toIntakeUiError(http(status, code))).toEqual({ kind, correlationId: "c-1" });
     }
+  });
+
+  it("api_withdrawalCodes_haveTheirOwnKinds", () => {
+    expect(toIntakeUiError(http(409, "NOTHING_TO_WITHDRAW"))).toEqual({ kind: "nothing-to-withdraw", correlationId: "c-1" });
+    expect(toIntakeUiError(http(409, "AFFECTED_PROPERTIES_CHANGED"))).toEqual({ kind: "homes-changed", correlationId: "c-1" });
+    expect(toIntakeUiError(http(503, "CHANGE_IN_PROGRESS"))).toEqual({ kind: "retry", correlationId: "c-1" });
   });
 
   it("api_paperCodesOfFields_keepTheirFields", () => {

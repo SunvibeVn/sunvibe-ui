@@ -1,7 +1,7 @@
 import type { IntakeBlock, PaperDocumentType, PaperOwnerState, PaperRefusalReason } from "../types";
 
 import type { IntakeMessage } from "./intake-command";
-import { paperState } from "./intake-steps";
+import { paperState, takesEvidence } from "./intake-steps";
 import { INTAKE_STATUS_LABEL, type IntakeKey, labelOf, READINESS_REASON_LABEL } from "./labels";
 
 // The words of the paper path (property-create paper owner 5.3, US-11 AC-4). The account path keeps its own: every function
@@ -75,9 +75,22 @@ export function paperStateText(block: IntakeBlock): PaperStateText {
   return block.gate?.ready === true || OFFERS_NOTHING.has(text.next) ? text : { ...text, next: "landlord.next.gateClosed" };
 }
 
+/**
+ * The evidence has to be recorded again although its state alone says something else (P8-D17). No text says why: the
+ * assignee must not learn it (PL-31). A paused home stays "may also wait" unless its own evidence ended (PL-48).
+ */
+function saysRecordAgain(block: IntakeBlock): boolean {
+  // Asked as if the gate were open: `paperStateText` says by itself that nothing can be done behind a closed one.
+  if (!takesEvidence({ ...block, gate: { ready: true } })) return false;
+  const state = paperState(block);
+  if (state === "CHECKED" || state === "RECHECK_REQUIRED") return true;
+  return state === "PROPERTY_PAUSED" && block.status === "COMPLETED" && (block.readiness?.reasons ?? []).includes("OWNER_NOT_CONFIRMED");
+}
+
 function textOfState(block: IntakeBlock): PaperStateText {
   const state = paperState(block);
   const label = STATE_LABEL[state];
+  if (saysRecordAgain(block)) return { label, detail: state === "CHECKED" ? "landlord.checkedMeans" : null, next: "landlord.next.again" };
   if (state === "REFUSED") {
     const reason = block.paperOwner?.refusalReason ?? "";
     // A reason this UI does not know yet reads as one without words.
@@ -114,5 +127,5 @@ export function readinessReasonKey(reason: string, block: Pick<IntakeBlock, "own
 /** The words of a refusal beside the block as it reads now: the refusal read it again, and what it says depends on it. */
 export function messageKey(message: IntakeMessage, block: IntakeBlock): IntakeKey {
   if (block.ownerPath !== "PAPER" || message.key !== "errors.proof-required") return message.key;
-  return paperState(block) === "CHECKED" ? "errors.proof-required-manager" : "errors.proof-required-paper";
+  return paperState(block) === "CHECKED" && !takesEvidence(block) ? "errors.proof-required-manager" : "errors.proof-required-paper";
 }

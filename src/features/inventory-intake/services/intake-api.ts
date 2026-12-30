@@ -63,6 +63,9 @@ export type IntakeUiErrorKind =
   | "evidence-limit"
   | "answer-required"
   | "other-case"
+  | "nothing-to-withdraw"
+  | "homes-changed"
+  | "agreement-open"
   | "retry";
 
 export type IntakeUiError = {
@@ -102,6 +105,9 @@ const BY_CODE: Readonly<Record<string, IntakeUiErrorKind>> = {
   LANDLORD_PHONE_DIFFERS: "phone-differs",
   LANDLORD_RECHECK_PENDING: "recheck-pending",
   LANDLORD_EVIDENCE_LIMIT: "evidence-limit",
+  NOTHING_TO_WITHDRAW: "nothing-to-withdraw",
+  AFFECTED_PROPERTIES_CHANGED: "homes-changed",
+  LANDLORD_AGREEMENT_OPEN: "agreement-open",
   // Without the field it names: the case is read again, so that the question shows.
   OWNER_ANSWER_REQUIRED: "answer-required",
 };

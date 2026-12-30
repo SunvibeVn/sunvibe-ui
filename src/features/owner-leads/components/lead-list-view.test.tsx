@@ -3,7 +3,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult, SessionSnapshot } from "@/features/auth/client";
 import type { EligibleAssignee, LeadSummary } from "@/features/lead-shared";
-import { tabDrafts } from "@/features/lead-shared/client";
+import { listFlash, tabDrafts } from "@/features/lead-shared/client";
 import en from "@/i18n/messages/en.json";
 
 import { parseListState, serializeListState } from "../lib/list-url-state";
@@ -204,6 +204,14 @@ describe("LeadListView bulk assignment (acquisition-owner-lead-bulk-assign spec 
     fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
     expect(screen.queryByText(/leads? selected$/)).toBeNull();
     expect(boxOf("SV-E2EA-L009").checked).toBe(false);
+  });
+
+  it("says once that a withdrawal was not stored, after its lead is gone", async () => {
+    showAs(["SALE"], "scope=mine");
+    listFlash.set("u-leader", "withdrawalNotStored");
+    renderList();
+    expect(await screen.findByText("The landlord's withdrawal was not stored. You can no longer see this lead.")).toBeTruthy();
+    expect(listFlash.take("u-leader")).toBeNull();
   });
 
   it("shows no box and no panel on My Leads", async () => {

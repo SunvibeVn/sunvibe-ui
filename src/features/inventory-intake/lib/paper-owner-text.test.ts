@@ -5,6 +5,7 @@ import en from "@/i18n/messages/en.json";
 
 import type { IntakeBlock, IntakeStatus, PaperOwnerState, PaperRefusalReason, ReadinessReason } from "../types";
 
+import { takesEvidence } from "./intake-steps";
 import { INTAKE_STATUS_LABEL, type IntakeKey, READINESS_REASON_LABEL } from "./labels";
 import { messageKey, paperStateText, readinessReasonKey, statusKey } from "./paper-owner-text";
 
@@ -116,6 +117,61 @@ describe("paperStateText (US-11 AC-4, spec 5.3)", () => {
   it("paperStateText_checkedButNotEligible_sendsToAManager", () => {
     const lost = paper("CHECKED", { status: "COMPLETED", readiness: { state: "SUSPENDED", reasons: ["OWNER_NOT_ELIGIBLE"] } });
     expect(words(lost)[2]).toBe("A manager has to look at the landlord's record. Nothing you record here changes that.");
+  });
+});
+
+describe("paperStateText beside the server's word on evidence (P8-D17)", () => {
+  const AGAIN = "Record the evidence again.";
+  const MEANS = "The papers were seen, they match the record, and the landlord was asked. This is no legal proof of ownership and no right to advertise.";
+  const selection = { spaceIds: ["S1"] };
+  const takes = (state: PaperOwnerState, change: Partial<IntakeBlock> = {}) => paper(state, { selection, takesEvidence: true, ...change });
+  const suspended = (...reasons: ReadinessReason[]): Partial<IntakeBlock> => ({ status: "COMPLETED", readiness: { state: "SUSPENDED", reasons } });
+
+  it("paperStateText_checkedButTakesEvidence_saysRecordAgainAndNoCause", () => {
+    const rows: Partial<IntakeBlock>[] = [
+      {},
+      { status: "CASE_OPEN", caseState: "WAITING" },
+      { status: "CASE_OPEN", caseState: "OPEN" },
+      suspended("OWNER_NOT_CONFIRMED"),
+      suspended("OWNER_NOT_CONFIRMED", "OWNER_NOT_ELIGIBLE"),
+    ];
+    for (const change of rows) {
+      const shown = words(takes("CHECKED", change));
+      expect(shown).toEqual(["Paper checked", MEANS, AGAIN]);
+      // The assignee learns neither why nor that somebody is gone (PL-31, PL-47).
+      expect(shown.join(" ")).not.toMatch(/account|withdr|stop|gone|other (party|side|lead)/i);
+    }
+    expect(words(takes("CHECKED", { status: "COMPLETED", readiness: { state: "USABLE", reasons: [] } }))[2]).toBe("There is nothing to record now.");
+    for (const change of rows) {
+      expect(words(takes("CHECKED", { ...change, gate: { ready: false } }))[2]).toBe("Nothing can be done here now, because the lead is not ready for inventory.");
+    }
+  });
+
+  it("paperStateText_resultStoppedByAccount_readsPaused", () => {
+    const stopped = takes("PROPERTY_PAUSED", suspended("OWNER_NOT_CONFIRMED"));
+    expect(words(stopped)).toEqual(["This property is paused", null, AGAIN]);
+    expect(takesEvidence(stopped)).toBe(true);
+    expect(words(stopped).join(" ")).not.toMatch(/account|withdr|lead/i);
+  });
+
+  it("paperStateText_pausedByAnotherLead_asToday", () => {
+    const readiness: IntakeBlock["readiness"] = { state: "SUSPENDED", reasons: [], units: [{ unitId: "U1", unitCode: "A-101", usable: false, reasons: ["PROPERTY_STOP"] }] };
+    const paused = takes("PROPERTY_PAUSED", { status: "COMPLETED", readiness });
+    expect(words(paused)).toEqual(["This property is paused", null, "Record the evidence again. A finished result may also wait for a later check on another lead."]);
+  });
+
+  it("paperStateText_recheckRequiredButTakesEvidence_saysRecordAgain", () => {
+    const label = "The landlord's contact is being checked again";
+    expect(words(takes("RECHECK_REQUIRED"))).toEqual([label, null, AGAIN]);
+    for (const word of [{ takesEvidence: false }, { takesEvidence: undefined }]) {
+      expect(words(takes("RECHECK_REQUIRED", word))).toEqual([label, null, "A manager has to finish that. There is nothing to record now."]);
+    }
+  });
+
+  it("messageKey_checkedButTakesEvidence_saysRecordAgain", () => {
+    const refused = { key: "errors.proof-required" as const };
+    expect(messageKey(refused, takes("CHECKED"))).toBe("errors.proof-required-paper");
+    expect(messageKey(refused, takes("CHECKED", { takesEvidence: false }))).toBe("errors.proof-required-manager");
   });
 });
 

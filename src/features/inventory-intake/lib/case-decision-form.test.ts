@@ -26,9 +26,9 @@ const property: InventoryCase = {
   status: "OPEN",
   version: 4,
   intake: { intakeId: "I1", leadCode: "R-1" },
-  candidate: { kind: "PROPERTY", code: "SV-1", intakeId: null },
+  candidate: { kind: "PROPERTY", code: "SV-1", intakeId: null, earlierRulings: [], surveyedPlaces: [] },
 };
-const intakes: InventoryCase = { ...property, candidate: { kind: "INTAKE", code: "R-2", intakeId: "I2" } };
+const intakes: InventoryCase = { ...property, candidate: { kind: "INTAKE", code: "R-2", intakeId: "I2", earlierRulings: [], surveyedPlaces: [] } };
 
 describe("the decision form", () => {
   it("case_decisionForm_rules: wants an outcome and a basis", () => {

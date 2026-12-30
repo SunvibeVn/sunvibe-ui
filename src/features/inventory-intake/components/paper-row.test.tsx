@@ -123,7 +123,7 @@ describe("The intake page of a landlord who signs on paper", { timeout: 60_000 }
   it("paperRow_checkByAManager_theWholePage", async () => {
     const api = await open(WAITING, { roles: ["SALES_MANAGER"], userId: "U-manager" });
     const context = {
-      proofId: "PR1", version: 4, landlordVersion: 2, questionVersion: "landlord-check-2026-12", accepted: false, onCurrentIntake: true, gateReady: true,
+      proofId: "PR1", version: 4, landlordVersion: 2, questionVersion: "landlord-check-2027-01", accepted: false, onCurrentIntake: true, gateReady: true,
       recheckDue: false, stopped: false, countingRefusalUsed: false, storedPhoneNotAccepted: false, documentType: "SALE_CONTRACT", documentDate: "2019-05-20",
       fileReference: REFERENCE, typedName: NAME, typedPhone: "+84905123456", storedName: NAME, storedPhone: "+84905123456", nameDiffers: false, phoneDiffers: false,
       nameAfterCheck: NAME, sameAsLeadPhone: false, leadPhoneUsable: true, signals: {}, refusals: [],

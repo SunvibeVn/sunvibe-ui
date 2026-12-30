@@ -18,7 +18,7 @@ import { cleanText, REASON_MAX, type TextProblem, textProblem } from "./intake-t
 // PaperCheckPolicy decides it; the server stays the authority. Nothing here is kept outside the form.
 
 /** The questions this page shows. It goes with an acceptance, so it must name what was on the screen (P7-D8). */
-export const SCRIPT_VERSION = "landlord-check-2026-12";
+export const SCRIPT_VERSION = "landlord-check-2027-01";
 
 /** The server keeps no time of a call before this year. */
 const EARLIEST_CONTACT = Date.parse("2000-01-01T00:00:00Z");
@@ -32,10 +32,23 @@ export type AcceptanceValues = {
   leadSentBy: LeadSender | "";
   numbers: readonly CheckNumber[];
   nameMatchesPaper: boolean;
+  /** The stopped property the paper is for, by its code; "" for none of them, absent while nobody has said. */
+  stoppedCode?: string;
+  /** Whether the landlord still wants the stopped property advertised; absent while nobody has said. */
+  stillWanted?: boolean;
   basis: string;
 };
-export type AcceptancePart = "method" | "contactedAt" | "leadSentBy" | "independentNumber" | "landlordNumber" | "nameMatchesPaper" | "basis";
-export type AcceptanceProblems = { contactedAt?: "invalid" | "future"; basis?: TextProblem };
+export type AcceptancePart =
+  | "method"
+  | "contactedAt"
+  | "leadSentBy"
+  | "independentNumber"
+  | "landlordNumber"
+  | "nameMatchesPaper"
+  | "stoppedHome"
+  | "stillWanted"
+  | "basis";
+export type AcceptanceProblems = { contactedAt?: "invalid" | "future" | "notAfter"; basis?: TextProblem };
 
 export const EMPTY_ACCEPTANCE: AcceptanceValues = {
   method: "",
@@ -55,6 +68,34 @@ export function leadPhoneServes(values: AcceptanceValues, context: PaperCheckCon
   return values.numbers.includes("LEAD_PHONE") && leadPhoneCounts(values.leadSentBy, context);
 }
 
+/** The stopped properties of the record that the paper may be for; none on a lead with a result, whose own home counts (4.4). */
+export function stoppedCodes(context: PaperCheckContext): readonly string[] {
+  const { ownHome, stoppedPropertyCodes } = context.returnAfterWithdrawal ?? {};
+  return ownHome === true ? [] : (stoppedPropertyCodes ?? []);
+}
+
+/** The chosen property, as long as it is still among the stopped ones. */
+const chosenCode = (values: AcceptanceValues, context: PaperCheckContext): string | undefined =>
+  stoppedCodes(context).find((code) => code === values.stoppedCode);
+
+/** The paper is for a stopped property, so the server wants to know whether the landlord still wants it advertised. */
+export function needsStillWanted(values: AcceptanceValues, context: PaperCheckContext): boolean {
+  return context.returnAfterWithdrawal?.ownHome === true || chosenCode(values, context) !== undefined;
+}
+
+const needsWhichHome = (values: AcceptanceValues, context: PaperCheckContext): boolean =>
+  stoppedCodes(context).length > 0 && values.stoppedCode !== "" && chosenCode(values, context) === undefined;
+
+/**
+ * Whether the landlord is asked about advertising: about a stopped property, and on a lead without a result also after a
+ * withdrawal recorded there or an account's own, where no field carries the answer (4.4, PL-31). Those two stay in the
+ * context for good, so with a result they ask nothing by themselves.
+ */
+export function asksAboutAdvertising(values: AcceptanceValues, context: PaperCheckContext, hasResult: boolean): boolean {
+  if (needsStillWanted(values, context) || needsWhichHome(values, context)) return true;
+  return !hasResult && (Boolean(context.accountWithdrawnAt) || (context.withdrawals?.newest ?? []).length > 0);
+}
+
 /** What is still needed before an acceptance can be sent; a meeting needs no number. */
 export function missingParts(values: AcceptanceValues, context: PaperCheckContext): AcceptancePart[] {
   const serves = leadPhoneServes(values, context);
@@ -66,6 +107,8 @@ export function missingParts(values: AcceptanceValues, context: PaperCheckContex
     independentNumber: call && !serves && !values.numbers.includes("ORIGINAL_DOCUMENT_PHONE"),
     landlordNumber: call && !values.numbers.includes("LANDLORD_PHONE") && !(serves && context.sameAsLeadPhone === true),
     nameMatchesPaper: !values.nameMatchesPaper,
+    stoppedHome: needsWhichHome(values, context),
+    stillWanted: needsStillWanted(values, context) && values.stillWanted === undefined,
     basis: cleanText(values.basis) === "",
   };
   return (Object.keys(missing) as AcceptancePart[]).filter((part) => missing[part]);
@@ -79,19 +122,24 @@ function instantOf(value: string): string | null {
   }
 }
 
-/** What is wrong with the values that were given; `now` in milliseconds. */
-export function acceptanceProblems(values: AcceptanceValues, now: number): AcceptanceProblems {
+/**
+ * What is wrong with the values that were given; `now` in milliseconds. A call counts only after `earliest`: the field has
+ * minutes and that time has seconds, so a call in the same minute counts as before it (4.7, P8-D18).
+ */
+export function acceptanceProblems(values: AcceptanceValues, now: number, earliest?: string | null): AcceptanceProblems {
   const problems: AcceptanceProblems = {};
   const instant = instantOf(values.contactedAt);
   if (instant === null || Date.parse(instant) < EARLIEST_CONTACT) problems.contactedAt = "invalid";
   else if (Date.parse(instant) > now) problems.contactedAt = "future";
+  else if (earliest && Date.parse(instant) <= Date.parse(earliest)) problems.contactedAt = "notAfter";
   const basis = textProblem(values.basis, REASON_MAX);
   if (basis !== null) problems.basis = basis;
   return problems;
 }
 
-/** The body of checked values. A number that does not count is not claimed, and a meeting names none. */
+/** The body of checked values. A number that does not count is not claimed, a meeting names none, and nothing unasked is sent. */
 export function acceptanceBody(values: AcceptanceValues, context: PaperCheckContext): PaperCheckInput {
+  const code = chosenCode(values, context);
   const used = CHECK_NUMBERS.filter((name) => (name === "LEAD_PHONE" ? leadPhoneServes(values, context) : values.numbers.includes(name)));
   return {
     proofId: context.proofId ?? "",
@@ -103,6 +151,8 @@ export function acceptanceBody(values: AcceptanceValues, context: PaperCheckCont
     leadSentBy: values.leadSentBy as LeadSender,
     ...(values.method === "CALL" ? { numbersUsed: used } : {}),
     nameMatchesPaper: values.nameMatchesPaper,
+    ...(code === undefined ? {} : { stoppedPropertyCode: code }),
+    ...(needsStillWanted(values, context) ? { stillWantsAdvertising: values.stillWanted } : {}),
     basis: cleanText(values.basis),
   };
 }

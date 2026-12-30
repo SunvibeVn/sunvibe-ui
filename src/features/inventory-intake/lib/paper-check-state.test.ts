@@ -43,6 +43,24 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     expect(next.refusal).toEqual(refusal);
   });
 
+  it("entriesAfterRead_otherStoppedHomes_dropsTheAnswers", () => {
+    const homes = (...stoppedPropertyCodes: string[]): PaperCheckContext => ({ ...CONTEXT, returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes } });
+    const own: PaperCheckContext = { ...CONTEXT, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } };
+    const said = { ...acceptance, stoppedCode: "SV-1", stillWanted: true };
+    const answered = (context: PaperCheckContext): CheckEntries => ({ ...entriesAfterRead(NO_ENTRIES, context), acceptance: said, refusal });
+    const next = (before: PaperCheckContext, after: PaperCheckContext) => entriesAfterRead(answered(before), after).acceptance;
+    // The same homes, in whatever order they come.
+    expect(next(homes("SV-1", "SV-2"), { ...homes("SV-2", "SV-1"), version: 9 })).toEqual(said);
+    expect(next(own, { ...own, version: 9 })).toEqual(said);
+    for (const [before, after] of [[homes("SV-1", "SV-2"), homes("SV-1")], [homes("SV-1"), own], [own, CONTEXT], [homes("SV-1"), CONTEXT]]) {
+      // The rest is about the call, which stays.
+      expect(next(before, after)).toEqual(acceptance);
+    }
+    // A stop after the call: what the landlord wanted before it says nothing any more. Which home the paper is for stays.
+    const later = { ...homes("SV-1"), earliestContactAfter: "2026-12-26T02:30:00Z" };
+    expect(next(homes("SV-1"), later)).toEqual({ ...acceptance, stoppedCode: "SV-1" });
+  });
+
   it("entriesAfterRead_otherEvidence_keepsTheNotesAlone", () => {
     const next = entriesAfterRead(typed(), { ...CONTEXT, proofId: "PR2" });
     expect(next.acceptance).toEqual({ ...NO_ENTRIES.acceptance, basis: "Heard" });

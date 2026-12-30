@@ -6,6 +6,7 @@ import {
   acceptanceBody,
   acceptanceProblems,
   type AcceptanceValues,
+  asksAboutAdvertising,
   cancellationBody,
   EMPTY_ACCEPTANCE,
   EMPTY_REFUSAL,
@@ -93,13 +94,88 @@ describe("what an acceptance needs (paper owner 4.4)", () => {
   });
 });
 
+describe("a check after a stop (paper owner 4.4, 4.7, BR-26 (e))", () => {
+  const own: PaperCheckContext = { ...CONTEXT, returnAfterWithdrawal: { ownHome: true, stoppedPropertyCodes: [] } };
+  const homes: PaperCheckContext = { ...CONTEXT, returnAfterWithdrawal: { ownHome: false, stoppedPropertyCodes: ["SV-1", "SV-2"] } };
+
+  it("missingParts_ownHomeStopped_needsTheAnswer", () => {
+    expect(missingParts(CALL, own)).toEqual(["stillWanted"]);
+    for (const stillWanted of [true, false]) expect([stillWanted, missingParts({ ...CALL, stillWanted }, own)]).toEqual([stillWanted, []]);
+    // Not asked: an answer that was given before changes nothing.
+    expect(missingParts(CALL, CONTEXT)).toEqual([]);
+  });
+
+  it("missingParts_stoppedHomesOfTheRecord_needsWhichOne", () => {
+    const rows: [Partial<AcceptanceValues>, string[]][] = [
+      [{}, ["stoppedHome"]],
+      // "None of them": paper for another home asks nothing.
+      [{ stoppedCode: "" }, []],
+      [{ stoppedCode: "SV-1" }, ["stillWanted"]],
+      [{ stoppedCode: "SV-1", stillWanted: false }, []],
+      // No longer among the stopped ones.
+      [{ stoppedCode: "SV-9", stillWanted: true }, ["stoppedHome"]],
+    ];
+    for (const [change, missing] of rows) expect([change, missingParts({ ...CALL, ...change }, homes)]).toEqual([change, missing]);
+  });
+
+  it("acceptanceBody_afterAStop_eachRow", () => {
+    // A field that nobody asked for is refused, so it is not there at all.
+    const sent = (change: Partial<AcceptanceValues>, context: PaperCheckContext) => {
+      const { stillWantsAdvertising, stoppedPropertyCode, ...rest } = acceptanceBody({ ...CALL, ...change }, context);
+      expect(rest).toEqual(acceptanceBody(CALL, CONTEXT));
+      return { ...(stillWantsAdvertising === undefined ? {} : { stillWantsAdvertising }), ...(stoppedPropertyCode === undefined ? {} : { stoppedPropertyCode }) };
+    };
+    const both = { stoppedCode: "SV-2", stillWanted: false };
+    expect(sent({ stillWanted: true }, own)).toEqual({ stillWantsAdvertising: true });
+    expect(sent(both, own)).toEqual({ stillWantsAdvertising: false });
+    expect(sent(both, homes)).toEqual({ stoppedPropertyCode: "SV-2", stillWantsAdvertising: false });
+    expect(sent({ ...both, stoppedCode: "" }, homes)).toEqual({});
+    expect(sent(both, CONTEXT)).toEqual({});
+    expect(Object.keys(acceptanceBody({ ...CALL, ...both }, CONTEXT))).toEqual(Object.keys(acceptanceBody(CALL, CONTEXT)));
+  });
+
+  it("acceptanceProblems_notAfterTheStop_saysTheTime", () => {
+    // Stopped at 09:05:30 in Vietnam: the field has minutes, so a call in the same one counts as before it.
+    const stop = "2026-12-26T02:05:30Z";
+    const at = (contactedAt: string, earliest: string | null | undefined) => acceptanceProblems({ ...CALL, contactedAt }, NOW, earliest).contactedAt;
+    expect([at("2026-12-26T09:04", stop), at("2026-12-26T09:05", stop), at("2026-12-26T09:06", stop)]).toEqual(["notAfter", "notAfter", undefined]);
+    // The same instant is not later either.
+    expect([at("2026-12-26T09:05", "2026-12-26T02:05:00Z"), at("2026-12-26T09:06", "2026-12-26T02:05:00Z")]).toEqual(["notAfter", undefined]);
+    // A time in the future says so first, and no stop leaves the rules of before.
+    expect([at("2026-12-26T10:30", "2026-12-26T04:00:00Z"), at("2020-01-01T08:00", null), at("2020-01-01T08:00", undefined)]).toEqual(["future", undefined, undefined]);
+  });
+
+  it("asksAboutAdvertising_eachRow", () => {
+    const recorded: PaperCheckContext["withdrawals"] = {
+      total: 1,
+      newest: [{ toldOn: "2026-12-20", channel: "EMAIL", informant: "LANDLORD", recordedAt: "2026-12-20T02:00:00Z" }],
+    };
+    const rows: [string, Partial<AcceptanceValues>, PaperCheckContext, boolean, boolean][] = [
+      ["nothing stopped", {}, CONTEXT, false, false],
+      ["the home of the result", {}, own, true, true],
+      ["stopped homes, not said yet which", {}, homes, false, true],
+      ["one of them", { stoppedCode: "SV-1" }, homes, false, true],
+      ["none of them", { stoppedCode: "" }, homes, false, false],
+      ["none of them, and withdrawn here", { stoppedCode: "" }, { ...homes, withdrawals: recorded }, false, true],
+      ["an account withdrew", {}, { ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" }, false, true],
+      ["staff recorded it", {}, { ...CONTEXT, withdrawals: recorded }, false, true],
+      // Both stay for good, so on a lead with a result they alone ask nothing.
+      ["an account withdrew, with a result", {}, { ...CONTEXT, accountWithdrawnAt: "2026-12-20T02:00:00Z" }, true, false],
+      ["staff recorded it, with a result", {}, { ...CONTEXT, withdrawals: recorded }, true, false],
+    ];
+    for (const [name, change, context, hasResult, asks] of rows) {
+      expect([name, asksAboutAdvertising({ ...CALL, ...change }, context, hasResult)]).toEqual([name, asks]);
+    }
+  });
+});
+
 describe("the bodies of the checker's commands", () => {
   it("acceptanceBody_call_sendsVietnamTimeVersionsAndQuestions", () => {
     expect(acceptanceBody(CALL, CONTEXT)).toEqual({
       proofId: "PR1",
       expectedVersion: 4,
       landlordVersion: 2,
-      questionVersion: "landlord-check-2026-12",
+      questionVersion: "landlord-check-2027-01",
       method: "CALL",
       contactedAt: "2026-12-26T02:05:00.000Z",
       leadSentBy: "LANDLORD",

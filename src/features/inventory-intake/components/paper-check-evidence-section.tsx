@@ -10,13 +10,15 @@ import { signalRows } from "../lib/paper-check-model";
 import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
 import type { PaperCheckContext } from "../types";
 
+import { LandlordWithdrawalsList } from "./landlord-withdrawals-list";
 import { Fact } from "./step-card";
 
 /** The evidence beside the landlord's record, the signals and the earlier refusals: for a checker, on no Sale's screen. */
 export function PaperCheckEvidenceSection({ context }: { context: PaperCheckContext }) {
   const t = useTranslations("InventoryIntake");
   const refusalsId = useId();
-  const { documentType, documentDate, fileReference, recordedAt, pendingName, pendingPhone, refusals = [] } = context;
+  const { documentType, documentDate, fileReference, recordedAt, pendingName, pendingPhone } = context;
+  const refusals = context.refusals ?? [];
   const compared = [
     { key: "name", typed: context.typedName, stored: context.storedName, differs: context.nameDiffers },
     { key: "phone", typed: context.typedPhone, stored: context.storedPhone, differs: context.phoneDiffers },
@@ -103,6 +105,10 @@ export function PaperCheckEvidenceSection({ context }: { context: PaperCheckCont
           </ul>
         </div>
       )}
+      {context.accountWithdrawnAt && (
+        <p className="text-sm text-slate-700">{t("paperCheck.evidence.accountWithdrew", { time: formatDateTime(context.accountWithdrawnAt) })}</p>
+      )}
+      {context.withdrawals && <LandlordWithdrawalsList recorded={context.withdrawals} />}
     </div>
   );
 }
