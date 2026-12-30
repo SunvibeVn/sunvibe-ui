@@ -17,6 +17,7 @@ import {
   evidenceProblems,
   type EvidenceValues,
   NAME_MAX,
+  PHONE_BOX_MAX,
 } from "../lib/landlord-evidence-form";
 import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
 import { toIntakeUiError } from "../services/intake-api";
@@ -29,8 +30,6 @@ import { useErrorFocus } from "./use-error-focus";
 
 const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABEL) as PaperDocumentType[];
 const FIELDS = Object.keys(EMPTY_EVIDENCE) as EvidenceField[];
-/** Room for marks between the digits; the rules look at the text without them. */
-const PHONE_BOX_MAX = 30;
 const REFERENCE_BOX_MAX = 30;
 
 type FormState = CommandState & { problems: EvidenceProblems };

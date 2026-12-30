@@ -1884,7 +1884,7 @@
       "number-waiting": "Evidence that waits has this number. A checker has to refuse that evidence first.",
       "number-taken": "This number was taken at the same moment. Send it again to read what stands in the way.",
       "unchanged": "This is what the record has already.",
-      "dead-end": "Who can still check this has changed, so nothing was stored. Read the numbers again, then decide.",
+      "dead-end": "Who can still check this has changed, so nothing was stored. Check the numbers, then decide.",
       "recheck-state": "The landlord's contact has moved on, so this can't be done now.",
       "agreement-open": "A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.",
       "openCase": "Open that case",
@@ -2448,6 +2448,51 @@
       "releaseReason": "Why it ends",
       "releasing": "Releasing…"
     },
+    "contact": {
+      "title": "The landlord's contact",
+      "read": "Read the landlord's record",
+      "readAgain": "Read the record again",
+      "recorder": "You recorded this landlord's evidence, so you can't change the contact here. Another manager can.",
+      "stops": "Stops of everything by this landlord",
+      "saving": "Saving…",
+      "which": {
+        "label": "Which landlord",
+        "now": "The landlord of now",
+        "earlier": "An earlier landlord record of this lead",
+        "earlierNumber": "An earlier landlord record of this lead ({number})",
+        "gone": "The evidence of this landlord record no longer stands. Choose the landlord of now."
+      },
+      "change": {
+        "title": "Change the name or the phone",
+        "intro": "What you change waits until somebody else has checked it. The present contact stays in use until then.",
+        "fullName": "Name",
+        "phone": "Phone",
+        "submit": "Save the new contact",
+        "stored": "The change is stored. Somebody else has to check the contact now."
+      },
+      "release": {
+        "title": "The number is not theirs any more",
+        "intro": "The number goes out of the landlord's record, and 43space does not keep it. Another landlord can have it then.",
+        "basis": "Why it is not theirs",
+        "submit": "Release the number",
+        "stored": "The number is released. Somebody else has to check the contact now."
+      },
+      "pause": {
+        "homes": "{count, plural, =0 {No property pauses. Evidence that waits goes on after somebody else has checked this.} one {# property pauses until somebody else has checked this.} other {# properties pause until somebody else has checked this.}}",
+        "checkers": "{count, plural, =0 {Nobody is left who can check this.} one {# person can still check this.} other {# people can still check this.}}",
+        "numbers": "{count, plural, =0 {No lead has a number left that counts.} one {# lead still has a number that counts.} other {# leads still have a number that counts.}}",
+        "confirm": {
+          "checkers": "Nobody is left to check this now. Save it anyway.",
+          "numbers": "Nobody can check this by phone now. Save it anyway."
+        }
+      },
+      "failed": {
+        "changed": "Something changed in the landlord's record, so nothing was stored. Check the values, then save again.",
+        "tooMany": "Too many contact changes in a short time. Wait, then try again.",
+        "unsure": "It is not certain that this was stored. Look at the record above before you send it again.",
+        "gone": "The evidence no longer speaks for this landlord, so nothing was stored."
+      }
+    },
     "withdrawal": {
       "title": "The landlord withdraws",
       "open": "Record that the landlord withdraws",
@@ -2513,7 +2558,8 @@
         "at": "Recorded {time}.",
         "newest": "The newest {shown} of {count}.",
         "notEverything": "A stop of everything is not in this list."
-      }
+      },
+      "earlierRecord": "Everything of this landlord means the earlier landlord record that you opened above."
     },
     "cases": {
       "title": "Inventory cases",

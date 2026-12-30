@@ -4,18 +4,16 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { formatDate, formatDateTime } from "@/lib/format/vietnam-time";
 import { usePageHide } from "@/lib/use-page-hide";
 
 import { commandFailure, type IntakeMessage as Message } from "../lib/intake-command";
 import { paperState } from "../lib/intake-steps";
-import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
 import { getLandlord } from "../services/landlord-api";
 import type { IntakeLandlord, PaperOwnerState } from "../types";
 
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
-import { Fact } from "./step-card";
+import { LandlordRecordList } from "./landlord-record-list";
 
 type Shown = { of: string; landlord: IntakeLandlord };
 
@@ -96,7 +94,7 @@ export function LandlordRecordSection() {
     );
   }
 
-  const { fullName, phone, documentType, documentDate, fileReference, managed } = landlord;
+  const { fullName, phone, managed } = landlord;
   const empty = !fullName && !phone && !managed;
   const state = landlord.state ?? "NONE";
   return (
@@ -111,17 +109,7 @@ export function LandlordRecordSection() {
       {empty ? (
         <p className="text-sm text-slate-700">{t("landlord.record.empty")}</p>
       ) : (
-        <dl className="grid gap-3 sm:grid-cols-3">
-          {fullName && <Fact label={t("landlord.record.name")}>{fullName}</Fact>}
-          {phone && <Fact label={t("landlord.record.phone")}>{phone}</Fact>}
-          {documentType && <Fact label={t("landlord.record.document")}>{t(DOCUMENT_TYPE_LABEL[documentType])}</Fact>}
-          {documentDate && <Fact label={t("landlord.record.documentDate")}>{formatDate(documentDate)}</Fact>}
-          {fileReference && <Fact label={t("landlord.record.fileReference")}>{fileReference}</Fact>}
-          {managed?.recordState && <Fact label={t("landlord.record.recordState")}>{t(`landlord.record.${managed.recordState}`)}</Fact>}
-          {managed?.recheckSince && <Fact label={t("landlord.record.recheckSince")}>{formatDateTime(managed.recheckSince)}</Fact>}
-          {managed?.pendingName && <Fact label={t("landlord.record.pendingName")}>{managed.pendingName}</Fact>}
-          {managed?.pendingPhone && <Fact label={t("landlord.record.pendingPhone")}>{managed.pendingPhone}</Fact>}
-        </dl>
+        <LandlordRecordList landlord={landlord} />
       )}
     </div>
   );

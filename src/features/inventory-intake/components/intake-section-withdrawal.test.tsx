@@ -268,6 +268,57 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     expect(screen.queryByText("Owner check by a manager")).toBeNull();
   });
 
+  it("intakePage_earlierLandlordChosen_theWithdrawalSpeaksOfThatOne", async () => {
+    // An account's row: the lead still speaks for the landlord of evidence on an earlier row (4.6, 4.8).
+    const draft: IntakeBlock = { ...BLOCK, selection: { spaceIds: ["S1"] }, suspensions: [] };
+    const CONTACT = "The landlord's contact";
+    const left = { checkersLeft: 2, leadNumbersLeft: 1 };
+    const none = { newest: [], total: 0 };
+    const homes = (proofId: string | null) => (proofId === "PR0" ? 5 : 2);
+    const api = fakeApi(draft, { userId: "U-manager", roles: ["SALES_MANAGER"] });
+    const asId = () => new URLSearchParams(api.sent.at(-1)?.search).get("proofId");
+    api.answers[READ_OFFER] = () => {
+      const proofId = asId();
+      return json(200, { scopes: ["PROPERTY", "LANDLORD"], version: 3, landlord: { proofId: proofId ?? "PR1", landlordVersion: 1, affectedProperties: homes(proofId) }, withdrawals: none });
+    };
+    api.answers["GET /landlord"] = () => {
+      const proofId = asId();
+      const managed = { proofId: proofId ?? "PR1", landlordVersion: 1, affectedProperties: homes(proofId), change: left, release: left, stops: none, withdrawals: none, otherLandlords: [{ proofId: proofId === null ? "PR0" : "PR1" }] };
+      return json(200, { state: "NONE", fullName: proofId === null ? "Trần Thị Bình" : "Lê Văn An", phone: "+84905123456", managed });
+    };
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByRole("heading", { name: CONTACT });
+    await press("Read the landlord's record");
+    await screen.findByText("Trần Thị Bình");
+    fireEvent.change(screen.getByLabelText("Which landlord"), { target: { value: "PR0" } });
+    await screen.findByText("Lê Văn An");
+    await screen.findByText("Everything of this landlord means the earlier landlord record that you opened above.");
+    await press(OPEN);
+    fireEvent.click(screen.getByRole("radio", { name: "Everything of this landlord" }));
+    expect(screen.getByRole("button", { name: "Stop 5 properties" })).toBeTruthy();
+
+    // Leaving forgets the choice: the next read is again about the landlord of now.
+    hidePage();
+    await waitFor(() => expect(screen.queryByText(/that you opened above/)).toBeNull());
+    await waitFor(() => expect(api.sent.at(-1)).toMatchObject({ method: "GET", search: "" }));
+    expect(document.body.textContent).not.toContain("Lê Văn An");
+  });
+
+  it("intakePage_saleLeaderOrNoRecord_hasNoContactPanel", async () => {
+    const landlord = { proofId: "PR1", landlordVersion: 1, affectedProperties: 2 };
+    for (const [roles, named] of [[["SALE_LEADER"], landlord], [["SALES_MANAGER"], null]] as const) {
+      const offer = { scopes: named === null ? ["PROPERTY"] : ["PROPERTY", "LANDLORD"], version: 3, landlord: named, withdrawals: { newest: [], total: 0 } };
+      const api = fakeApi({ ...BLOCK, suspensions: [] }, { userId: "U-manager", roles: [...roles], answers: { [READ_OFFER]: () => json(200, offer) } });
+      serve(api);
+      const { unmount } = renderSignedIn(<IntakePage leadId="L1" />);
+      await screen.findByRole("button", { name: OPEN });
+      expect([roles, titles().includes("The landlord's contact")]).toEqual([roles, false]);
+      await signOut();
+      unmount();
+    }
+  });
+
   it("intakePage_evidenceRecordedFirst_theWithdrawalAppears", async () => {
     // A lead whose owner nobody ever named has nothing to withdraw; the first evidence names one.
     const nothing: IntakeBlock = { ...BLOCK, ownerPath: "PAPER", paperOwner: { state: "NONE" }, takesEvidence: true, selection: { spaceIds: ["S1"] }, suspensions: [] };

@@ -31,13 +31,15 @@ type LandlordWithdrawalPanelProps = {
    * of the withdrawal when one was sent. It can come after the page was left.
    */
   onLeadGone?(withdrawal?: WithdrawalEnd): void;
+  /** "Everything" is about an earlier landlord of this lead, whom the person opened on this page. */
+  earlierRecord?: boolean;
 };
 
 /**
  * Staff record that a landlord withdraws (BR-30, PU-5), on the intake page and in the lead's section, also while the intake
  * is off. It is not there for whoever may record nothing; after a refusal it still says what became of the press.
  */
-export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGone }: LandlordWithdrawalPanelProps) {
+export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGone, earlierRecord = false }: LandlordWithdrawalPanelProps) {
   const t = useTranslations("InventoryIntake");
   const busy = useIntakeAround()?.busy === true;
   const { offer, failed, read, said, say, visit } = withdrawals;
@@ -101,6 +103,7 @@ export function LandlordWithdrawalPanel({ leadId, withdrawals, reload, onLeadGon
           </Button>
         </div>
       )}
+      {earlierRecord && Boolean(offer?.everything) && <p className="text-sm text-slate-700">{t("withdrawal.earlierRecord")}</p>}
       {offer !== null &&
         (values === null ? (
           <Button

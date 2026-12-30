@@ -10,12 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME } from "@/features/workspace";
+import { usePageHide } from "@/lib/use-page-hide";
 import { usePageRestore } from "@/lib/use-page-restore";
 
 import { leadRoute } from "../lib/intake-routes";
 import { type IntakeStep, intakeSteps } from "../lib/intake-steps";
 import { intakeViewer } from "../lib/intake-viewer";
 import type { IntakeMessage as Message } from "../lib/intake-command";
+import { showsLandlordContact } from "../lib/landlord-contact-form";
 import { messageKey, statusKey } from "../lib/paper-owner-text";
 import { sectionAfter } from "../lib/section-visibility";
 import { getIntakeBlock, getLeadFacts, type LeadFacts, toIntakeUiError } from "../services/intake-api";
@@ -26,6 +28,7 @@ import { CaseGate } from "./case-gate";
 import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { LandlordContactPanel } from "./landlord-contact-panel";
 import { LandlordStep } from "./landlord-step";
 import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
 import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
@@ -98,6 +101,9 @@ export function IntakePage({ leadId }: { leadId: string }) {
       return busy ? [...rest, source] : rest.length === prev.length ? prev : rest;
     });
   }, []);
+  /** The earlier landlord of this lead that somebody opened (PL-46): evidence that names one; null for the landlord of now. */
+  const [chosen, setChosen] = useState<{ leadId: string; proofId: string } | null>(null);
+  const chooseLandlord = useCallback((proofId: string | null) => setChosen(proofId === null ? null : { leadId, proofId }), [leadId]);
   /** The user and lead the page shows now; null while the route is hidden. */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest read; an older answer is dropped. */
@@ -170,7 +176,9 @@ export function IntakePage({ leadId }: { leadId: string }) {
     shown.current = false;
     setLoaded(null);
     setNotice(null);
+    setChosen(null);
   }, []);
+  usePageHide(useCallback(() => setChosen(null), []));
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
   useLayoutEffect(() => forget, [forget]);
   // The browser kept the page for Back: what was typed about the older intake must not go out with the newer version.
@@ -198,7 +206,8 @@ export function IntakePage({ leadId }: { leadId: string }) {
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
-  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block);
+  const chosenLandlord = chosen !== null && chosen.leadId === leadId ? chosen.proofId : null;
+  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block, chosenLandlord ?? undefined);
   const assignedUserId = current?.facts.assignedUserId ?? null;
   const viewer = useMemo(
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
@@ -292,7 +301,16 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
-        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} onLeadGone={leaveIfShown} />
+        {(showsLandlordContact(withdrawals.namesLandlord, viewer) || chosenLandlord !== null) && (
+          <LandlordContactPanel chosen={chosenLandlord} onChoose={chooseLandlord} />
+        )}
+        <LandlordWithdrawalPanel
+          leadId={leadId}
+          withdrawals={withdrawals}
+          reload={load}
+          onLeadGone={leaveIfShown}
+          earlierRecord={chosenLandlord !== null}
+        />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>

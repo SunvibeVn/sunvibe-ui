@@ -3,7 +3,9 @@ import { callApi, type ApiResult } from "@/features/auth/client";
 import type {
   IntakeBlock,
   IntakeLandlord,
+  LandlordContactInput,
   LandlordEvidenceInput,
+  LandlordReleaseInput,
   LandlordWithdrawalInput,
   LandlordWithdrawalResult,
   LandlordWithdrawals,
@@ -34,17 +36,34 @@ export function putLandlordEvidence(
   );
 }
 
-/** GET the landlord of this lead; the server writes an access log row for each read. */
-export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+/**
+ * GET the landlord of this lead; the server writes an access log row for each read. `proofId` names accepted evidence of the
+ * lead that speaks for another landlord than the one of now (PL-46).
+ */
+export function getLandlord(leadId: string, deps: IntakeDeps = DEFAULT_DEPS, proofId?: string): Promise<ApiResult<IntakeLandlord>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord", { params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) } }),
+  );
+}
+
+/** PUT a new name or number. It waits for somebody else's check, and every home of the landlord pauses until then (4.6). */
+export function changeLandlordContact(leadId: string, input: LandlordContactInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.PUT("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/contact", { params: { path: { leadId } }, body: input }),
+  );
+}
+
+/** POST that the number is not the landlord's any more: the record loses it, and another landlord may have it (E-18). */
+export function releaseLandlordPhone(leadId: string, input: LandlordReleaseInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeLandlord>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord/phone-release", { params: { path: { leadId } }, body: input }),
   );
 }
 
 /** GET what this person may record about a landlord who withdraws; it names nobody and is not logged (spec 5.1, 7.1). */
-export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<LandlordWithdrawals>> {
+export function getLandlordWithdrawals(leadId: string, deps: IntakeDeps = DEFAULT_DEPS, proofId?: string): Promise<ApiResult<LandlordWithdrawals>> {
   return deps.callApi((client) =>
-    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId } } }),
+    client.GET("/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-withdrawals", { params: { path: { leadId }, ...(proofId === undefined ? {} : { query: { proofId } }) } }),
   );
 }
 

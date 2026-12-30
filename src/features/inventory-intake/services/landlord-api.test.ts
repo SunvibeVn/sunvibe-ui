@@ -6,11 +6,13 @@ import {
   acceptPaper,
   cancelPaperAcceptance,
   getLandlord,
+  changeLandlordContact,
   getLandlordWithdrawals,
   getPaperCheckContext,
   putLandlordEvidence,
   recordLandlordWithdrawal,
   refusePaper,
+  releaseLandlordPhone,
 } from "./landlord-api";
 
 type Call = { method: string; path: string; init: { params: { path: unknown; query?: unknown }; body?: unknown } };
@@ -110,6 +112,33 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
         path: "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context",
         init: { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } },
       },
+    ]);
+  });
+
+  it("landlordApi_recordOfOtherEvidence_namesItsId", async () => {
+    const { calls, deps } = fakeClient();
+    await getLandlord("L1", deps, "PR0");
+    await getLandlordWithdrawals("L1", deps, "PR0");
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake";
+    const init = { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } };
+    expect(calls).toEqual([
+      { method: "GET", path: `${base}/landlord`, init },
+      { method: "GET", path: `${base}/landlord-withdrawals`, init },
+    ]);
+  });
+
+  it("landlordApi_contact_pathsAndBodies", async () => {
+    const { calls, deps } = fakeClient();
+    const shown = { proofId: "PR1", landlordVersion: 2, affectedProperties: 3, deadEndConfirmed: false };
+    const contact = { ...shown, fullName: "Tran Thi Mai", phone: "0900000001" };
+    const release = { ...shown, basis: "Somebody else answers" };
+    await changeLandlordContact("L1", contact, deps);
+    await releaseLandlordPhone("L1", release, deps);
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord";
+    const params = { path: { leadId: "L1" } };
+    expect(calls).toEqual([
+      { method: "PUT", path: `${base}/contact`, init: { params, body: contact } },
+      { method: "POST", path: `${base}/phone-release`, init: { params, body: release } },
     ]);
   });
 
