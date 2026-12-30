@@ -21,6 +21,7 @@ import {
   type OldConfirmationsProblems,
   type OldConfirmationsValues,
   withAnswer,
+  withCall,
 } from "../lib/old-confirmations-form";
 import type { SendLandlordCheck } from "../lib/paper-check-flow";
 import { answerOldConfirmations } from "../services/landlord-api";
@@ -61,7 +62,7 @@ const REFUSALS: Partial<Record<IntakeKey, IntakeKey>> = {
 };
 
 /** Fields that the server refuses for something that this page has not read yet. */
-const MOVED = ["method", "questionVersion"];
+const MOVED = ["method", "numbersUsed", "questionVersion"];
 
 const OWN_PARTS: ReadonlySet<OldConfirmationsPart> = new Set(["answer", "confirmedBy", "number"]);
 
@@ -165,9 +166,9 @@ export function AccountConfirmationsForm({ context, values, onChange, onStored, 
           <PaperCallSection
             context={context}
             values={values}
-            onChange={(change) => onChange({ ...values, ...change })}
+            onChange={(change) => onChange(withCall(values, change, context))}
             errors={{
-              method: problems.method !== undefined || refused("method") ? t("accountConfirmations.problems.meeting") : undefined,
+              method: values.method === "CALL" && (problems.method !== undefined || refused("method")) ? t("accountConfirmations.problems.meeting") : undefined,
               contactedAt: timeProblem(),
               leadSentBy: senderError,
               numbersUsed: refused("numbersUsed") ? t(`accountConfirmations.problems.${answer === "AGREED" ? "numberOfAYes" : "number"}`) : undefined,
@@ -198,7 +199,7 @@ export function AccountConfirmationsForm({ context, values, onChange, onStored, 
           </FormField>
         )}
         {answer !== "" && (
-          <FormField id={id("basis")} label={t("paperCheck.accept.basis")} required error={basisError} hint={t("paperCheck.accept.basisHint")}>
+          <FormField id={id("basis")} label={t("paperCheck.accept.basis")} required error={basisError} hint={t("accountConfirmations.basisHint")}>
             <Textarea
               id={id("basis")}
               rows={3}

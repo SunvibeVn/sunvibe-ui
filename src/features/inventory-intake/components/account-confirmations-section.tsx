@@ -39,8 +39,13 @@ export function AccountConfirmationsSection(form: ComponentProps<typeof AccountC
           </p>
         )}
         {lastTry?.afterTheCall === true && <p>{t("accountConfirmations.tryAgain")}</p>}
+        <p className={strong}>{t("accountConfirmations.quiet")}</p>
         {answers && view.managerChecked && <p className={strong}>{t("accountConfirmations.managerChecked")}</p>}
-        {callAfter !== null && <p className={strong}>{t("accountConfirmations.callAfter", { time: formatDateTime(callAfter) })}</p>}
+        {answers && (
+          <p className={strong}>
+            {callAfter === null ? t("accountConfirmations.oneDay") : t("accountConfirmations.callAfter", { time: formatDateTime(callAfter) })}
+          </p>
+        )}
         {/* The call script asks for a yes only where one can be stored. */}
         {asks && (
           <>

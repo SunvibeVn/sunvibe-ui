@@ -11,9 +11,10 @@ vi.mock("../services/landlord-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/landlord-api")>()),
   getPaperCheckContext: vi.fn(),
   answerOldConfirmations: vi.fn(),
+  acceptPaper: vi.fn(),
 }));
 
-import { answerOldConfirmations, getPaperCheckContext } from "../services/landlord-api";
+import { acceptPaper, answerOldConfirmations, getPaperCheckContext } from "../services/landlord-api";
 
 import { answered, press, refused, renderStep, type } from "./intake-page.test-support";
 import { PaperCheckPanel } from "./paper-check-panel";
@@ -91,7 +92,9 @@ const SAYS = {
   notEndable:
     "A yes can't be stored with this evidence: it is over, it is a letter of authority, newer evidence names another landlord, or an account's confirmation carries this lead now. Except in the last case, record the landlord's evidence again.",
   tryAgain:
-    "Ask the landlord the questions again, and don't say that anybody tried. They agree again: store it, with a new call. They want to stop: record a withdrawal. What they say does not fit this time: after a call store a doubt. At a meeting you may store the yes all the same: write why.",
+    "Ask the landlord the questions again, and don't say that anybody tried. They agree again: store it, with a new call or meeting. They want to stop: record a withdrawal. What they say does not fit this time: after a call store a doubt. At a meeting you may store the yes all the same: write why.",
+  quiet: "Don't tell the landlord whether there is an account, whose it is, how many there are, or that anybody tried to stop.",
+  oneDay: "Only a call or a meeting of the last 24 hours counts.",
   thisLead: "This is for this lead only. An account that confirmed another lead of this home can still stop it there.",
   stopStays: "A stop from before stays. If there was one after your last call, call again before you accept the evidence.",
   coOwnerWaits:
@@ -163,7 +166,7 @@ describe("AccountConfirmationsSection: when it stands there (paper owner PL-49, 
 
   it("accountConfirmations_canStop_namesNobody", async () => {
     await open(withConfirmations(CAN_STOP));
-    expect([drawn(), said(SAYS.canStop), choices()]).toEqual([true, true, Object.values(CHOICE)]);
+    expect([drawn(), said(SAYS.canStop), said(SAYS.oneDay), choices()]).toEqual([true, true, true, Object.values(CHOICE)]);
     expect([said(SAYS.thisLead), said(SAYS.stopStays), said(SAYS.falsePaper), said(SAYS.managerChecked), said(SAYS.notEndable)]).toEqual([true, true, false, false, false]);
     expect(within(questions()!).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Did you ever confirm this property yourself on the 43space website? Did you ever withdraw there? About when?",
@@ -185,9 +188,33 @@ describe("AccountConfirmationsSection: when it stands there (paper owner PL-49, 
     await waitFor(() => expect(document.activeElement).toBe(form().getByRole("radio", { name: "By phone" })));
   });
 
+  it("accountConfirmations_everySpokenAnswer_isToldToKeepQuiet", async () => {
+    const rows: [string, AccountConfirmations][] = [
+      ["a yes can be stored", CAN_STOP],
+      ["no yes with this evidence", { ...CAN_STOP, endable: false }],
+      ["a yes holds", HOLDS],
+      ["tried since, with other questions", { ...HOLDS, lastTriedInVain: "2026-12-29T03:00:00Z", questionVersion: "old-confirmations-2027-02" }],
+    ];
+    for (const [name, confirmations] of rows) {
+      const { unmount } = await open(withConfirmations(confirmations));
+      expect([name, said(SAYS.quiet)]).toEqual([name, true]);
+      unmount();
+    }
+  });
+
+  it("accountConfirmations_managerChecked_aRefusedCallIsNoMeeting", async () => {
+    await open(withConfirmations({ ...CAN_STOP, managerChecked: true }));
+    fillYes();
+    await press(SAVE);
+    choose("In person, with the original paper");
+    expect([field("Time of the").value, form().queryByText("A call is not enough for a yes here. Meet the landlord.")]).toEqual(["", null]);
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: SAVE }).disabled).toBe(true);
+  });
+
   it("accountConfirmations_callAfter_saidBeforeTheQuestions", async () => {
     await open(withConfirmations({ ...CAN_STOP, callAfter: "2026-12-30T02:40:10Z" }));
     const words = screen.getByText("For a yes only a call or a meeting after 30/12/2026 09:40 counts, and at most 24 hours ago.");
+    expect(said(SAYS.oneDay)).toBe(false);
     expect(words.compareDocumentPosition(questions()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fillYes();
     await press(SAVE);
@@ -318,6 +345,75 @@ describe("AccountConfirmationsSection: store an answer", () => {
     // For a yes that phone does not count, and nobody can have left the sender out.
     choose(CHOICE.yes);
     expect([lead.disabled, lead.checked, within(field("Who sent the lead")).queryByRole("option", { name: "I did not ask" })]).toEqual([true, false, null]);
+  });
+
+  it("accountConfirmations_recordWithoutANumber_offersNone", async () => {
+    await open(withConfirmations(CAN_STOP, { storedPhone: null }));
+    choose(CHOICE.no);
+    choose("By phone");
+    expect(form().getAllByRole("checkbox").map((box) => box.closest("label")?.textContent)).toEqual(["The lead's phone", "A number I read on the original paper"]);
+  });
+
+  it("accountConfirmations_reason_asksForNoName", async () => {
+    await open(withConfirmations(CAN_STOP));
+    for (const answer of Object.values(CHOICE)) {
+      choose(answer);
+      expect(form().getByText("When you mention somebody, say what kind of person it was. No name, no phone, no identity number.")).toBeTruthy();
+    }
+  });
+
+  it("accountConfirmations_acceptedMeanwhileByMe_keepsTheTypedAnswer", async () => {
+    await open(withConfirmations(CAN_STOP));
+    fillYes();
+    const accept = within(screen.getByRole("form", { name: "Accept" }));
+    fireEvent.click(accept.getByRole("radio", { name: "By phone" }));
+    type(accept.getByLabelText(/^Time of the call/), "2026-12-30T09:30");
+    type(accept.getByLabelText(/^Who sent the lead/), "LANDLORD");
+    for (const box of accept.getAllByRole<HTMLInputElement>("checkbox")) if (!box.checked && !box.disabled) fireEvent.click(box);
+    type(accept.getByLabelText(/^What you heard/), "Said the flat is hers");
+    vi.mocked(acceptPaper).mockResolvedValue(answered(block));
+    await press("Accept the evidence");
+    await waitFor(() => expect(acceptPaper).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(drawn()).toBe(false));
+    reads.mockResolvedValue(answered(withConfirmations(CAN_STOP, { accepted: true })));
+    await press("Read the evidence");
+    await waitFor(() => expect(drawn()).toBe(true));
+    expect(field("What you heard").value).toBe("Pressed it herself in May");
+  });
+
+  it("accountConfirmations_otherEvidenceAfterARefusal_startsAnew", async () => {
+    const { calls } = await open(withConfirmations(CAN_STOP));
+    fillYes();
+    sends.mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    reads.mockResolvedValue(answered(withConfirmations(CAN_STOP, { proofId: "PR2" })));
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify.mock.lastCall?.[0]?.key).toBe("paperCheck.notStored"));
+    expect(form().queryByRole("alert")).toBeNull();
+    choose(CHOICE.yes);
+    expect([field("What you heard").value, text().includes("The time has to be")]).toEqual(["", false]);
+  });
+
+  it("accountConfirmations_noConnection_isSaidOnce", async () => {
+    const { calls } = await open(withConfirmations(CAN_STOP));
+    fillYes();
+    sends.mockResolvedValue({ ok: false, kind: "network" });
+    reads.mockResolvedValue({ ok: false, kind: "network" });
+    await press(SAVE);
+    await waitFor(() => expect(calls.notify.mock.lastCall?.[0]?.key).toBe("accountConfirmations.failed.unsure"));
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+    expect(screen.queryAllByRole("alert")).toEqual([]);
+  });
+
+  it("accountConfirmations_refusedNumberOrMethod_readsWhyAgain", async () => {
+    for (const name of ["numbersUsed", "method"]) {
+      reads.mockClear();
+      const { unmount } = await open(withConfirmations(CAN_STOP));
+      fillYes();
+      sends.mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", name));
+      await press(SAVE);
+      await waitFor(() => expect([name, reads.mock.calls.length]).toEqual([name, 2]));
+      unmount();
+    }
   });
 
   it("accountConfirmations_leadPhoneNotKnown_saysSo", async () => {

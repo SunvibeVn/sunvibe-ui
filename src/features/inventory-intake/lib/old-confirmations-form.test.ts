@@ -13,6 +13,7 @@ import {
   oldConfirmationsProblems,
   type OldConfirmationsValues,
   withAnswer,
+  withCall,
 } from "./old-confirmations-form";
 
 const NOW = Date.parse("2026-12-30T03:00:00Z");
@@ -97,6 +98,19 @@ describe("what is still needed (paper owner 4.7, Old confirmations)", () => {
   });
 });
 
+describe("the call (paper owner 4.7)", () => {
+  it("withCall_anotherMethod_whereACallIsNotEnough_asksForItsTimeAgain", () => {
+    const checked = context({ managerChecked: true });
+    // The time of the call that did not serve must not become that of a meeting.
+    expect(withCall(YES, { method: "IN_PERSON" }, checked)).toEqual({ ...YES, method: "IN_PERSON", contactedAt: "", numbers: [] });
+    expect(withCall(NO, { method: "IN_PERSON" }, checked).contactedAt).toBe("");
+    expect(withCall(YES, { method: "CALL" }, checked)).toEqual(YES);
+    expect(withCall({ ...YES, method: "" }, { method: "IN_PERSON" }, checked).contactedAt).toBe(YES.contactedAt);
+    expect(withCall(YES, { contactedAt: "2026-12-30T09:40" }, checked)).toEqual({ ...YES, contactedAt: "2026-12-30T09:40" });
+    expect(withCall(YES, { method: "IN_PERSON" }, context())).toEqual({ ...YES, method: "IN_PERSON" });
+  });
+});
+
 describe("what is wrong with the values (paper owner 4.7, Its time)", () => {
   const timeOf = (values: OldConfirmationsValues, contactedAt: string, change: AccountConfirmations = {}) =>
     oldConfirmationsProblems({ ...values, contactedAt }, context(change), NOW).contactedAt;
@@ -130,6 +144,8 @@ describe("what is wrong with the values (paper owner 4.7, Its time)", () => {
       const read = context({ managerChecked: true });
       expect(oldConfirmationsProblems({ ...YES, confirmedBy }, read, NOW)).toEqual({ method: "meeting" });
       expect(oldConfirmationsProblems({ ...YES, confirmedBy, method: "IN_PERSON" }, read, NOW)).toEqual({});
+      // What the server did not state counts as the narrower fact.
+      expect(oldConfirmationsProblems({ ...YES, confirmedBy }, context({ managerChecked: undefined }), NOW)).toEqual({ method: "meeting" });
       // Nobody has to look for a number first to read that a call does not serve.
       expect(oldConfirmationsMissing({ ...YES, confirmedBy, numbers: [] }, read)).toEqual([]);
     }
@@ -180,6 +196,11 @@ describe("what was typed, beside a new read (P7-D10)", () => {
   it("oldConfirmationsAfterRead_answerNotOfferedAnyMore_keepsTheText", () => {
     expect(oldConfirmationsAfterRead(YES, before, context({ endable: false }))).toEqual({ ...YES, answer: "" });
     expect(oldConfirmationsAfterRead(NO, before, context({ endable: false }))).toEqual(NO);
-    expect(oldConfirmationsAfterRead(YES, before, { ...context(), accountConfirmations: undefined })).toEqual({ ...YES, answer: "" });
+  });
+
+  it("oldConfirmationsAfterRead_nothingToldAnyMore_dropsEverything", () => {
+    for (const accountConfirmations of [null, undefined]) {
+      expect(oldConfirmationsAfterRead(YES, before, { ...context(), accountConfirmations })).toEqual(EMPTY_OLD_CONFIRMATIONS);
+    }
   });
 });

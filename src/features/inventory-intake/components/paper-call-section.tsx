@@ -162,6 +162,8 @@ export function PaperCallSection<S extends RefusalLeadSender>({
             <p className="text-xs text-slate-500">{t(words.sameNumber)}</p>
           )}
           {CHECK_NUMBERS.map((name) => {
+            // A record can have lost its number: nobody called that one.
+            if (name === "LANDLORD_PHONE" && !context.storedPhone) return null;
             const off = name === "LEAD_PHONE" && !leadCounts;
             return (
               <div key={name}>

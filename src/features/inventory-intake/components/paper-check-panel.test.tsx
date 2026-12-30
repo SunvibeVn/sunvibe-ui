@@ -895,6 +895,16 @@ describe("PaperCheckPanel: other evidence of the lead (gaps of P7)", () => {
     await act(async () => void fireEvent.click(within(items()[index]).getByRole("button", { name: "Read this evidence" })));
   }
 
+  it("paperCheckPanel_serverPicksOtherEvidenceAfterARefusal_theFormStartsAnew", async () => {
+    const { calls } = await open();
+    fillCall();
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, proofId: "PR2" }));
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.notify.mock.lastCall?.[0]?.key).toBe("paperCheck.notStored"));
+    expect([screen.queryByRole("alert"), document.querySelector('[aria-invalid="true"]'), ...kept()]).toEqual([null, null, "", "", ""]);
+  });
+
   it("paperCheckPanel_otherEvidence_readsItByAPress", async () => {
     const { unmount } = await open(OTHERS);
     expect(words()).toEqual(["Accepted, of an earlier intake", "Waiting for a check, of this intake"]);

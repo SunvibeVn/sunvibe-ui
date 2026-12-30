@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { PaperCheckContext } from "../types";
 
+import { OLD_CONFIRMATIONS_VERSION } from "./old-confirmations-form";
 import { type AcceptanceValues, type RefusalValues, SCRIPT_VERSION } from "./paper-check-form";
-import { type CheckEntries, entriesAfterRead, NO_ENTRIES } from "./paper-check-state";
+import { type CheckEntries, entriesAfterDecision, entriesAfterRead, NO_ENTRIES } from "./paper-check-state";
 
 const CONTEXT: PaperCheckContext = {
   proofId: "PR1",
@@ -86,6 +87,25 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     const next = entriesAfterRead(typed(), accepted);
     expect(next).toEqual({ ...NO_ENTRIES, about: { proofId: "PR1", landlordVersion: 2, acceptable: false } });
     expect(entriesAfterRead(next, { ...CONTEXT, proofId: "PR2" }).acceptance.basis).toBe("");
+  });
+
+  it("entriesAfterRead_oldConfirmations_stayBesideTheSameEvidence", () => {
+    // That answer is stored beside accepted evidence too.
+    const accountConfirmations = { questionVersion: OLD_CONFIRMATIONS_VERSION, canStop: true, endable: true };
+    const oldConfirmations = { ...NO_ENTRIES.oldConfirmations, answer: "IN_DOUBT" as const, basis: "A stranger" };
+    const waits = { ...CONTEXT, accountConfirmations };
+    const accepted = { ...waits, accepted: true };
+    for (const [before, after] of [[waits, waits], [waits, accepted], [accepted, accepted]]) {
+      const entries = { ...entriesAfterRead(NO_ENTRIES, before), oldConfirmations };
+      expect(entriesAfterRead(entries, after).oldConfirmations).toEqual(oldConfirmations);
+      expect(entriesAfterRead(entries, { ...after, proofId: "PR2" }).oldConfirmations).toEqual(NO_ENTRIES.oldConfirmations);
+    }
+  });
+
+  it("entriesAfterDecision_keepsTheAnswerAboutOldConfirmationsAlone", () => {
+    const oldConfirmations = { ...NO_ENTRIES.oldConfirmations, basis: "A stranger" };
+    const entries = typed({ oldConfirmations, recheck: { ...NO_ENTRIES.recheck, basis: "Rechecked" } });
+    expect(entriesAfterDecision(entries)).toEqual({ ...NO_ENTRIES, oldConfirmations, about: entries.about });
   });
 
   it("entriesAfterRead_obstacle_offersTheNoteForTheRefusal", () => {

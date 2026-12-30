@@ -70,9 +70,18 @@ export function withAnswer(values: OldConfirmationsValues, answer: OldConfirmati
   return { ...values, answer, leadSentBy: leadSentBy !== "" && SENDERS[answer].includes(leadSentBy) ? leadSentBy : "" };
 }
 
-/** A manager was once convinced by an account of this lead, and a voice on the phone does not outweigh that. */
-const needsMeeting = (values: OldConfirmationsValues, context: PaperCheckContext): boolean =>
-  values.answer === "AGREED" && context.accountConfirmations?.managerChecked === true;
+/**
+ * A manager was once convinced by an account of this lead, and a voice on the phone does not outweigh that. Not told counts as
+ * the same.
+ */
+const callIsNotEnough = ({ accountConfirmations }: PaperCheckContext): boolean => accountConfirmations?.managerChecked !== false;
+const needsMeeting = (values: OldConfirmationsValues, context: PaperCheckContext): boolean => values.answer === "AGREED" && callIsNotEnough(context);
+
+/** A change of the call. Where a call is not enough for a yes, its time must not become that of a meeting by one press. */
+export function withCall(values: OldConfirmationsValues, change: Partial<CallValues>, context: PaperCheckContext): OldConfirmationsValues {
+  const other = values.method !== "" && change.method !== undefined && change.method !== values.method;
+  return { ...values, ...change, ...(other && callIsNotEnough(context) ? { contactedAt: "", numbers: [] } : {}) };
+}
 
 /** What is still needed before the answer can be sent; a doubt needs no call. */
 export function oldConfirmationsMissing(values: OldConfirmationsValues, context: PaperCheckContext): OldConfirmationsPart[] {
@@ -135,14 +144,17 @@ export function oldConfirmationsBody(values: OldConfirmationsValues, context: Pa
   };
 }
 
-/** What was typed, beside a new read: beside other evidence nothing stays, beside a changed record the numbers go. */
+/**
+ * What was typed, beside a new read: beside other evidence nothing stays, nor where this person is told nothing any more;
+ * beside a changed record the numbers go.
+ */
 export function oldConfirmationsAfterRead(
   values: OldConfirmationsValues,
   before: Pick<PaperCheckContext, "proofId" | "landlordVersion"> | null,
   context: PaperCheckContext,
 ): OldConfirmationsValues {
   if (before === null) return values;
-  if (before.proofId !== context.proofId) return EMPTY_OLD_CONFIRMATIONS;
+  if (before.proofId !== context.proofId || !context.accountConfirmations) return EMPTY_OLD_CONFIRMATIONS;
   const { answer } = values;
   return {
     ...values,
