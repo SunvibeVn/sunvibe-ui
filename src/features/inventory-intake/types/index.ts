@@ -79,6 +79,10 @@ export type CheckNumber = NonNullable<PaperCheckInput["numbersUsed"]>[number];
 export type LeadSender = PaperCheckInput["leadSentBy"];
 export type PaperRefusalInput = Schemas["PaperCheckRefusalRequest"];
 export type RefusalLeadSender = PaperRefusalInput["leadSentBy"];
+/** What accounts that once confirmed the lead can still do, for a checker alone; it names none of them (PL-49). */
+export type AccountConfirmations = Schemas["PaperCheckAccountConfirmations"];
+export type AccountConfirmationAnswer = Schemas["PaperCheckAccountAnswer"];
+export type OldConfirmationsInput = Schemas["OldConfirmationAnswerRequest"];
 export type PaperCancellationInput = Schemas["PaperCheckCancellationRequest"];
 /** What this person may record about a landlord who withdraws, and for managers what was recorded before (BR-30). */
 export type LandlordWithdrawals = Schemas["LandlordWithdrawalsView"];

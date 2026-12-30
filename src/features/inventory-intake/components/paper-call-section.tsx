@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { formatDateTime, formatLocalInput } from "@/lib/format/vietnam-time";
 
-import type { CommandState } from "../lib/intake-command";
+import { COMMAND_IDLE, type CommandState } from "../lib/intake-command";
 import type { IntakeKey } from "../lib/labels";
 import { type AcceptanceProblems, type CallValues, CHECK_NUMBERS, leadPhoneCounts, leadPhoneServes } from "../lib/paper-check-form";
 import type { CheckMethod, CheckNumber, PaperCheckContext, RefusalLeadSender } from "../types";
@@ -22,14 +22,16 @@ const boxClass =
 /** What stands at each field, for a form with rules of its own about the call. */
 export type CallErrors = { method?: string; contactedAt?: string; leadSentBy?: string; numbersUsed?: string };
 
+const NOTHING_WRONG = { ...COMMAND_IDLE, problems: {} };
+
 type PaperCallSectionProps<S extends RefusalLeadSender> = {
   /** Its phone and name are those that the landlord is asked about. */
   context: PaperCheckContext;
   values: CallValues<S>;
   onChange(change: Partial<CallValues<S>>): void;
-  /** What the form or the server found wrong. */
-  state: CommandState & { problems: AcceptanceProblems };
-  /** In place of the words that an acceptance has for `state`. */
+  /** What the form of an acceptance or the server found wrong. */
+  state?: CommandState & { problems: AcceptanceProblems };
+  /** The same in the words of another form, in place of `state`. */
   errors?: CallErrors;
   /** `sameNumber`: absent where the number of the record is not needed. */
   words: { landlordPhone: IntakeKey; sameNumber?: IntakeKey };
@@ -46,7 +48,7 @@ export function PaperCallSection<S extends RefusalLeadSender>({
   context,
   values,
   onChange,
-  state,
+  state = NOTHING_WRONG,
   errors,
   words,
   senders,
@@ -80,7 +82,7 @@ export function PaperCallSection<S extends RefusalLeadSender>({
 
   const leadCounts = anyNumber || leadPhoneCounts(values.leadSentBy, context);
   const reason = context.leadPhoneReason;
-  const leadPhoneNote = leadCounts ? null : reason && reason !== "NO_ANSWER" ? reason : "sender";
+  const leadPhoneNote = leadCounts ? null : (reason ?? "sender");
   const isTicked = (name: CheckNumber) => (name === "LEAD_PHONE" && !anyNumber ? leadPhoneServes(values, context) : values.numbers.includes(name));
 
   return (

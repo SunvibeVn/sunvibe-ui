@@ -122,7 +122,8 @@ export function missingParts(values: AcceptanceValues, context: PaperCheckContex
   return (Object.keys(missing) as AcceptancePart[]).filter((part) => missing[part]);
 }
 
-function instantOf(value: string): string | null {
+/** The instant of a `datetime-local` value; null when it is none. */
+export function instantOf(value: string): string | null {
   try {
     return localInputToInstant(value);
   } catch {

@@ -13,6 +13,7 @@ vi.mock("../services/landlord-api", () => ({
   acceptPaper: vi.fn(),
   refusePaper: vi.fn(),
   cancelPaperAcceptance: vi.fn(),
+  answerOldConfirmations: vi.fn(),
 }));
 
 import { acceptPaper, cancelPaperAcceptance, getPaperCheckContext, refusePaper } from "../services/landlord-api";
@@ -1101,6 +1102,33 @@ describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () =
     await screen.findByRole("heading", { name: "The evidence" });
     fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
     expect(kept()).toEqual(["", "", ""]);
+  });
+
+  it("paperCheckPanel_leftThePage_forgetsTheAnswer", async () => {
+    const accountConfirmations = { questionVersion: "old-confirmations-2027-01", canStop: true, endable: true, managerChecked: false, answers: [], total: 0 };
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, accountConfirmations }));
+    renderStep(<KeptRoute><PaperCheckPanel /></KeptRoute>, { block, viewer: CHECKER });
+    const doubt = () => screen.getByRole<HTMLInputElement>("radio", { name: "I have a doubt" });
+    const ways: [string, () => Promise<void>][] = [
+      ["another site", async () => hidePage()],
+      ["inside the app", async () => {
+        await leaveOrReturn();
+        await leaveOrReturn();
+      }],
+    ];
+    await press(READ);
+    for (const [way, leave] of ways) {
+      await screen.findByRole("form", { name: "Store an answer" });
+      fireEvent.click(doubt());
+      type(field("Store an answer", "What you heard"), "A stranger answered");
+      await leave();
+      expect([way, screen.queryByRole("form"), document.body.textContent?.includes("website")]).toEqual([way, null, false]);
+      await press(READ);
+      await screen.findByRole("form", { name: "Store an answer" });
+      expect([way, doubt().checked]).toEqual([way, false]);
+      fireEvent.click(doubt());
+      expect([way, field("Store an answer", "What you heard").value]).toEqual([way, ""]);
+    }
   });
 
   it("paperCheckPanel_read_takesTheFocusToTheEvidence", async () => {
