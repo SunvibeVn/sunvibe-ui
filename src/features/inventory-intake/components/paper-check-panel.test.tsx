@@ -710,6 +710,22 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
     expect(document.body.textContent).not.toContain("Bình");
   });
 
+  it("paperCheckPanel_refusedAfterLeaving_readsAndSaysNothing", async () => {
+    for (const [status, code] of [[403, "OWNER_CHECK_NOT_ALLOWED"], [409, "CONCURRENT_MODIFICATION"]] as const) {
+      let answer: (result: ApiResult<IntakeBlock>) => void = () => undefined;
+      vi.mocked(acceptPaper).mockImplementation(() => new Promise((resolve) => void (answer = resolve)));
+      const { calls, unmount } = await open();
+      fillCall();
+      await press(ACCEPT);
+      hidePage();
+      vi.mocked(getPaperCheckContext).mockClear();
+      await act(async () => answer(refused(status, code)));
+      expect([code, vi.mocked(getPaperCheckContext).mock.calls]).toEqual([code, []]);
+      expect([code, calls.reload.mock.calls, calls.notify.mock.calls.filter(([said]) => said !== null)]).toEqual([code, [], []]);
+      unmount();
+    }
+  });
+
   it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
     // A call about other evidence is not claimed for this one; a change of the record alone leaves the call.
     const cases: [Partial<PaperCheckContext>, string[]][] = [

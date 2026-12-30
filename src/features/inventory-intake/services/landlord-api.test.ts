@@ -6,11 +6,16 @@ import {
   acceptPaper,
   cancelPaperAcceptance,
   getLandlord,
+  changeLandlordContact,
+  checkLandlordContact,
+  correctLandlordEvidence,
   getLandlordWithdrawals,
   getPaperCheckContext,
   putLandlordEvidence,
   recordLandlordWithdrawal,
   refusePaper,
+  releaseLandlordPhone,
+  restoreLeadPhone,
 } from "./landlord-api";
 
 type Call = { method: string; path: string; init: { params: { path: unknown; query?: unknown }; body?: unknown } };
@@ -110,6 +115,55 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
         path: "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check-context",
         init: { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } },
       },
+    ]);
+  });
+
+  it("landlordApi_recordOfOtherEvidence_namesItsId", async () => {
+    const { calls, deps } = fakeClient();
+    await getLandlord("L1", deps, "PR0");
+    await getLandlordWithdrawals("L1", deps, "PR0");
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake";
+    const init = { params: { path: { leadId: "L1" }, query: { proofId: "PR0" } } };
+    expect(calls).toEqual([
+      { method: "GET", path: `${base}/landlord`, init },
+      { method: "GET", path: `${base}/landlord-withdrawals`, init },
+    ]);
+  });
+
+  it("landlordApi_contact_pathsAndBodies", async () => {
+    const { calls, deps } = fakeClient();
+    const shown = { proofId: "PR1", landlordVersion: 2, affectedProperties: 3, deadEndConfirmed: false };
+    const contact = { ...shown, fullName: "Tran Thi Mai", phone: "0900000001" };
+    const release = { ...shown, basis: "Somebody else answers" };
+    await changeLandlordContact("L1", contact, deps);
+    await releaseLandlordPhone("L1", release, deps);
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord";
+    const params = { path: { leadId: "L1" } };
+    expect(calls).toEqual([
+      { method: "PUT", path: `${base}/contact`, init: { params, body: contact } },
+      { method: "POST", path: `${base}/phone-release`, init: { params, body: release } },
+    ]);
+  });
+
+  it("landlordApi_correction_pathAndBody", async () => {
+    const { calls, deps } = fakeClient();
+    const body = { proofId: "PR1", landlordVersion: 2, expectedVersion: 7, fullName: "Tran Thi Mai", documentType: "SALE_CONTRACT", documentDate: "2019-05-20", fileReference: "HS-2026-00012" } as const;
+    await correctLandlordEvidence("L1", body, deps);
+    const path = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord-evidence/corrections";
+    expect(calls).toEqual([{ method: "POST", path, init: { params: { path: { leadId: "L1" } }, body } }]);
+  });
+
+  it("landlordApi_contactChecks_pathsAndBodies", async () => {
+    const { calls, deps } = fakeClient();
+    const back = { proofId: "PR1", landlordVersion: 2, basis: "The lead shows her paper" };
+    const check = { ...back, outcome: "STAFF_SENT_LEAD" } as const;
+    await restoreLeadPhone("L1", back, deps);
+    await checkLandlordContact("L1", check, deps);
+    const base = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/landlord";
+    const params = { path: { leadId: "L1" } };
+    expect(calls).toEqual([
+      { method: "POST", path: `${base}/lead-phone-restoration`, init: { params, body: back } },
+      { method: "POST", path: `${base}/contact-check`, init: { params, body: check } },
     ]);
   });
 

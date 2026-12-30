@@ -34,6 +34,8 @@ export type IntakeController = {
   leave(): void;
   /** Shows a message above the steps, where it outlives a step the read takes away; null clears it. */
   notify(message: IntakeMessage | null, tone?: "error" | "success"): void;
+  /** How often the page was left. A panel can go while the page stays, and the answer to its command is still said then. */
+  visit(): number;
 };
 
 const IntakeContext = createContext<IntakeController | null>(null);

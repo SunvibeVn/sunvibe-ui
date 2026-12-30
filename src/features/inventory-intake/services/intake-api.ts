@@ -66,6 +66,12 @@ export type IntakeUiErrorKind =
   | "nothing-to-withdraw"
   | "homes-changed"
   | "agreement-open"
+  | "number-used"
+  | "number-waiting"
+  | "number-taken"
+  | "unchanged"
+  | "dead-end"
+  | "recheck-state"
   | "retry";
 
 export type IntakeUiError = {
@@ -108,6 +114,9 @@ const BY_CODE: Readonly<Record<string, IntakeUiErrorKind>> = {
   NOTHING_TO_WITHDRAW: "nothing-to-withdraw",
   AFFECTED_PROPERTIES_CHANGED: "homes-changed",
   LANDLORD_AGREEMENT_OPEN: "agreement-open",
+  LANDLORD_UNCHANGED: "unchanged",
+  LANDLORD_DEAD_END: "dead-end",
+  LANDLORD_RECHECK_STATE: "recheck-state",
   // Without the field it names: the case is read again, so that the question shows.
   OWNER_ANSWER_REQUIRED: "answer-required",
 };
@@ -130,6 +139,8 @@ const GATE_REASONS: ReadonlySet<string> = new Set<GateReason>([
 
 const GATE_FIELD = "gate.";
 const CASE_FIELD = "case.";
+/** Who has a taken number: a landlord with accepted evidence, or evidence that waits. The answer names nobody. */
+const HOLDERS: Readonly<Record<string, IntakeUiErrorKind>> = { "holder.USED": "number-used", "holder.UNUSED": "number-waiting" };
 
 const withCorrelation = (value: IntakeUiError, correlationId: string | undefined): IntakeUiError =>
   correlationId === undefined ? value : { ...value, correlationId };
@@ -162,6 +173,10 @@ export function toIntakeUiError(result: ApiResult<unknown>): IntakeUiError | nul
   if (code === "INTAKE_STATE") {
     const caseId = fieldErrors.find(({ field }) => field.startsWith(CASE_FIELD))?.field.slice(CASE_FIELD.length);
     if (caseId) return withCorrelation({ kind: "other-case", caseId }, correlationId);
+  }
+  if (code === "LANDLORD_NUMBER_TAKEN") {
+    const holder = fieldErrors.find(({ field }) => Object.hasOwn(HOLDERS, field))?.field;
+    return withCorrelation({ kind: holder === undefined ? "number-taken" : HOLDERS[holder] }, correlationId);
   }
   if (code !== undefined && Object.hasOwn(BY_CODE, code)) return withCorrelation({ kind: BY_CODE[code] }, correlationId);
   const fields = [...new Set(fieldErrors.map(({ field }) => field))];

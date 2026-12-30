@@ -10,12 +10,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/client";
 import { WORKSPACE_HOME } from "@/features/workspace";
+import { usePageHide } from "@/lib/use-page-hide";
 import { usePageRestore } from "@/lib/use-page-restore";
 
 import { leadRoute } from "../lib/intake-routes";
 import { type IntakeStep, intakeSteps } from "../lib/intake-steps";
 import { intakeViewer } from "../lib/intake-viewer";
 import type { IntakeMessage as Message } from "../lib/intake-command";
+import { showsLandlordContact } from "../lib/landlord-contact-form";
 import { messageKey, statusKey } from "../lib/paper-owner-text";
 import { sectionAfter } from "../lib/section-visibility";
 import { getIntakeBlock, getLeadFacts, type LeadFacts, toIntakeUiError } from "../services/intake-api";
@@ -26,6 +28,7 @@ import { CaseGate } from "./case-gate";
 import { GatePanel } from "./gate-panel";
 import { type IntakeController, IntakeProvider } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { LandlordContactPanel } from "./landlord-contact-panel";
 import { LandlordStep } from "./landlord-step";
 import { LandlordWithdrawalNotice } from "./landlord-withdrawal-notice";
 import { LandlordWithdrawalPanel } from "./landlord-withdrawal-panel";
@@ -98,10 +101,16 @@ export function IntakePage({ leadId }: { leadId: string }) {
       return busy ? [...rest, source] : rest.length === prev.length ? prev : rest;
     });
   }, []);
+  /** The earlier landlord of this lead that somebody opened (PL-46): evidence that names one; null for the landlord of now. */
+  const [chosen, setChosen] = useState<{ leadId: string; proofId: string } | null>(null);
+  const chooseLandlord = useCallback((proofId: string | null) => setChosen(proofId === null ? null : { leadId, proofId }), [leadId]);
   /** The user and lead the page shows now; null while the route is hidden. */
   const live = useRef<{ userId: string; leadId: string } | null>(null);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
+
+  /** Whether a block is on screen, for an answer that would replace it. */
+  const shown = useRef(false);
 
   const notify = useCallback((message: Message | null, tone: "error" | "success" = "error") => {
     // A command that ends after the route was hidden leaves nothing to find on the way back.
@@ -111,6 +120,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
 
   const leave = useCallback(() => {
     newest.current += 1;
+    shown.current = false;
     setLoaded(null);
     setProblem(null);
     setNotice(null);
@@ -146,6 +156,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
         else if (error?.kind !== "signed-out" && error?.kind !== "unavailable") setProblem({});
         return;
       }
+      shown.current = true;
       setLoaded({ userId, leadId, block: view.block, facts: factsResult.data });
       setProblem(null);
       setGone(false);
@@ -161,10 +172,23 @@ export function IntakePage({ leadId }: { leadId: string }) {
     };
   }, [userId, leadId, load]);
 
+  /** How often the page was left, however the person left it. */
+  const visits = useRef(0);
+  const visit = useCallback(() => visits.current, []);
+
   const forget = useCallback(() => {
+    visits.current += 1;
+    shown.current = false;
     setLoaded(null);
     setNotice(null);
+    setChosen(null);
   }, []);
+  usePageHide(
+    useCallback(() => {
+      visits.current += 1;
+      setChosen(null);
+    }, []),
+  );
   // Next keeps this route hidden (Activity) after navigating away: nothing of the intake stays in it.
   useLayoutEffect(() => forget, [forget]);
   // The browser kept the page for Back: what was typed about the older intake must not go out with the newer version.
@@ -178,21 +202,30 @@ export function IntakePage({ leadId }: { leadId: string }) {
   const apply = useCallback(
     (block: IntakeBlock) => {
       if (live.current === null) return;
+      if (!shown.current) {
+        // Sent before the page was left. The read of the way back can be older than what was stored, so it is asked again.
+        void load();
+        return;
+      }
       // This answer is newer than any read still on its way.
       newest.current += 1;
       setEpoch((count) => count + 1);
       setLoaded((prev) => (prev !== null && prev.userId === userId && prev.leadId === leadId ? { ...prev, block } : prev));
     },
-    [userId, leadId],
+    [userId, leadId, load],
   );
 
   const current = loaded !== null && loaded.userId === userId && loaded.leadId === leadId ? loaded : null;
-  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block);
   const assignedUserId = current?.facts.assignedUserId ?? null;
   const viewer = useMemo(
     () => intakeViewer({ userId: userId ?? "", roles: roles ?? [], assignedUserId }),
     [userId, roles, assignedUserId],
   );
+  // The panel to choose in is a checker's. For anybody else "this landlord" is the landlord of now, everywhere on the page, and
+  // a choice of before does not come back with the panel.
+  if (chosen !== null && viewer.checker !== true) setChosen(null);
+  const chosenLandlord = viewer.checker === true && chosen !== null && chosen.leadId === leadId ? chosen.proofId : null;
+  const withdrawals = useLandlordWithdrawals(leadId, current !== null, current?.block, chosenLandlord ?? undefined);
 
   if (userId === null) return null;
 
@@ -258,6 +291,7 @@ export function IntakePage({ leadId }: { leadId: string }) {
     apply,
     leave,
     notify,
+    visit,
   };
   const steps = intakeSteps(block, viewer);
 
@@ -281,7 +315,16 @@ export function IntakePage({ leadId }: { leadId: string }) {
         ))}
         <OwnerCheckPanel />
         <PaperCheckPanel />
-        <LandlordWithdrawalPanel leadId={leadId} withdrawals={withdrawals} reload={load} onLeadGone={leaveIfShown} />
+        {showsLandlordContact(withdrawals.namesLandlord || chosenLandlord !== null, viewer) && (
+          <LandlordContactPanel chosen={chosenLandlord} onChoose={chooseLandlord} />
+        )}
+        <LandlordWithdrawalPanel
+          leadId={leadId}
+          withdrawals={withdrawals}
+          reload={load}
+          onLeadGone={leaveIfShown}
+          earlierRecord={chosenLandlord !== null}
+        />
         <SuspensionsPanel />
       </div>
     </IntakeProvider>

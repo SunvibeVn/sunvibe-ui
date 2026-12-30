@@ -9,8 +9,14 @@ import type { LandlordStopEntries } from "../types";
 
 const SHOWN = 5;
 
-/** The withdrawals that staff recorded on this lead: what was said, how, and by whom. */
-export function LandlordWithdrawalsList({ recorded }: { recorded: LandlordStopEntries }) {
+type LandlordWithdrawalsListProps = {
+  recorded: LandlordStopEntries;
+  /** The stops of everything, on whatever lead, in place of the withdrawals of this lead's property. */
+  everything?: boolean;
+};
+
+/** Withdrawals that staff recorded: what was said, how, and by whom. */
+export function LandlordWithdrawalsList({ recorded, everything = false }: LandlordWithdrawalsListProps) {
   const t = useTranslations("InventoryIntake");
   const titleId = useId();
   const newest = recorded.newest.slice(0, SHOWN);
@@ -18,7 +24,7 @@ export function LandlordWithdrawalsList({ recorded }: { recorded: LandlordStopEn
   return (
     <div className="space-y-1 text-sm text-slate-700">
       <p id={titleId} className="font-medium text-slate-900">
-        {t("withdrawal.recorded.title")}
+        {t(everything ? "contact.stops" : "withdrawal.recorded.title")}
       </p>
       <ul aria-labelledby={titleId} className="space-y-1">
         {newest.map((entry, index) => (
@@ -35,7 +41,7 @@ export function LandlordWithdrawalsList({ recorded }: { recorded: LandlordStopEn
         ))}
       </ul>
       {recorded.total > newest.length && <p>{t("withdrawal.recorded.newest", { shown: newest.length, count: recorded.total })}</p>}
-      <p className="text-xs text-slate-500">{t("withdrawal.recorded.notEverything")}</p>
+      {!everything && <p className="text-xs text-slate-500">{t("withdrawal.recorded.notEverything")}</p>}
     </div>
   );
 }

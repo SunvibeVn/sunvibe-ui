@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { englishSessionTexts, RequireSession, useSession } from "@/features/auth/client";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { type ConfirmationItemView, type ConfirmationMessage as Message, confirmationItems } from "../lib/confirmation-flow";
 import type { IntakeKey } from "../lib/labels";
@@ -16,7 +17,6 @@ import { listConfirmations, toConfirmationUiError } from "../services/confirmati
 import { ConfirmationConfirmedItem } from "./confirmation-confirmed-item";
 import { ConfirmationMessage } from "./confirmation-message";
 import { ConfirmationPendingItem, type ItemActions } from "./confirmation-pending-item";
-import { usePageHide } from "./use-page-hide";
 
 const ACCOUNT_PATH = "/account";
 

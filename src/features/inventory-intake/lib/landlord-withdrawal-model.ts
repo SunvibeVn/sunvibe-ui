@@ -80,6 +80,15 @@ export const isNotFound = (result: ApiResult<unknown>): boolean => toIntakeUiErr
 /** What a refused withdrawal means: the session screens answer, the day is not accepted, or words above the form. */
 export type WithdrawalRefusal = { kind: "session" } | { kind: "day" } | { kind: "message"; message: IntakeMessage };
 
+/** What is known about a withdrawal that was sent, for a page that forgets its lead. */
+export type WithdrawalEnd = "stored" | "notStored" | "unsure";
+
+/** A lost answer, or one that says "in progress", does not tell; every other refusal stored nothing. */
+export function withdrawalEnd(result: ApiResult<unknown>): WithdrawalEnd {
+  if (result.ok) return "stored";
+  return toIntakeUiError(result)?.kind === "retry" ? "unsure" : "notStored";
+}
+
 /** What became of a press, to be shown. */
 export type WithdrawalSaid = { kind: "stopped"; lines: StoppedLine[] } | { kind: "refused"; message: IntakeMessage };
 

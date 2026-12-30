@@ -71,6 +71,38 @@ describe("LandlordRecordSection (paper owner 7.2, P7-D5)", () => {
     });
   });
 
+  it("landlordRecordSection_managedWithoutAChange_readsAsToday", async () => {
+    // What a change of the contact needs comes with the record; this section says nothing of it.
+    const managed: NonNullable<IntakeLandlord["managed"]> = {
+      recordState: "ACTIVE",
+      recheckSince: null,
+      pendingName: null,
+      pendingPhone: null,
+      proofId: "PR1",
+      landlordVersion: 4,
+      affectedProperties: 3,
+      change: { checkersLeft: 2, leadNumbersLeft: 1 },
+      release: { checkersLeft: 2, leadNumbersLeft: 0 },
+      otherLandlords: [{ proofId: "PR0" }],
+      stops: { newest: [], total: 0 },
+      withdrawals: { newest: [], total: 0 },
+    };
+    vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "CHECKED", managed }));
+    renderStep(<LandlordRecordSection />, { block: { ...block, paperOwner: { state: "CHECKED" } }, viewer: MANAGER });
+    await press(SHOW);
+    await screen.findByText("Trần Thị Bình");
+    expect(facts()).toEqual({
+      Name: "Trần Thị Bình",
+      Phone: "+84905123456",
+      Paper: "Sale contract",
+      "Date on the paper": "20/05/2019",
+      "File reference": "HS-2026-00012",
+      "Landlord's record": "Active",
+    });
+    await waitFor(() => expect(document.activeElement?.textContent?.startsWith("From the accepted evidence of this lead.Name")).toBe(true));
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
   it("landlordRecordSection_managedBesideNothingRecorded_saysThatItNoLongerCounts", async () => {
     // A new intake of the lead has no evidence yet, so there is no "other evidence" that the state could be about.
     vi.mocked(getLandlord).mockResolvedValue(answered({ ...RECORDED, state: "NONE", managed: { recordState: "ACTIVE" } }));
