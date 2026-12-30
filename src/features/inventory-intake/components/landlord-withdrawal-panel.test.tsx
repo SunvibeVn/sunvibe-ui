@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
 
+import type { WithdrawalEnd } from "../lib/landlord-withdrawal-model";
 import type { LandlordStopEntry, LandlordWithdrawalResult, LandlordWithdrawals } from "../types";
 
 vi.mock("../services/landlord-api", async (importOriginal) => ({
@@ -36,7 +37,7 @@ const reads = vi.mocked(getLandlordWithdrawals);
 const records = vi.mocked(recordLandlordWithdrawal);
 
 /** What the page around gives when it shows the lead itself. */
-const around: { onLeadGone?(nothingStored: boolean): void } = {};
+const around: { onLeadGone?(withdrawal?: WithdrawalEnd): void } = {};
 function Around() {
   const withdrawals = useLandlordWithdrawals("L1", true, null);
   return <LandlordWithdrawalPanel leadId="L1" withdrawals={withdrawals} reload={reload} onLeadGone={around.onLeadGone} />;
@@ -300,7 +301,7 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     await press(THIS);
     await leaveOrReturn();
     await act(async () => answer(refused(404, "NOT_FOUND")));
-    expect([onLeadGone.mock.calls, reads.mock.calls.length]).toEqual([[[true]], 1]);
+    expect([onLeadGone.mock.calls, reads.mock.calls.length]).toEqual([[["notStored"]], 1]);
   });
 
   it("withdrawalPanel_evidenceGoneMeanwhile_readsTheOfferAgain", async () => {

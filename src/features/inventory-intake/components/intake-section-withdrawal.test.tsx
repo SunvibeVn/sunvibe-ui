@@ -236,6 +236,38 @@ describe("The withdrawal in the lead's section and on the intake page (PU-5, PL-
     expect(screen.getByLabelText<HTMLTextAreaElement>(/^Basis/).value).toBe("");
   });
 
+  it("restoredByTheBrowser_aSaveAnsweredMeanwhile_doesNotStopTheRead", async () => {
+    const waiting: IntakeBlock = { ...BLOCK, status: "OWNER_CONFIRMED", ownerCheck: "REQUIRED", selection: { spaceIds: ["S1"] }, suspensions: [] };
+    const held: Record<string, (response: Response) => void> = {};
+    const hold = (name: string) => () => new Promise<Response>((resolve) => void (held[name] = resolve));
+    const api = fakeApi(waiting, {
+      userId: "U-manager",
+      roles: ["SALES_MANAGER"],
+      answers: {
+        "GET /owner-check-context": () => json(200, { proofId: "PR1", accountAddressMasked: "a***@example.com" }),
+        "POST /refusal": hold("save"),
+      },
+    });
+    serve(api);
+    renderSignedIn(<IntakePage leadId="L1" />);
+    await screen.findByText("a***@example.com");
+    type(screen.getByLabelText(/^Basis/), "A stranger answered");
+    await press("Record a refusal");
+    await waitFor(() => expect(held.save).toBeTruthy());
+    api.answers[READ_BLOCK] = hold("read");
+    await restorePage();
+    await waitFor(() => expect(held.read).toBeTruthy());
+    const first = held.read;
+    const saved: IntakeBlock = { ...waiting, status: "DRAFT", version: 4, ownerCheck: "NONE" };
+    await act(async () => held.save(json(200, saved)));
+    // What was asked for before the save was stored may be older than it.
+    api.answers[READ_BLOCK] = () => json(200, saved);
+    await act(async () => first(json(200, waiting)));
+    if (held.read !== first) await act(async () => held.read(json(200, saved)));
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    expect(screen.queryByText("Owner check by a manager")).toBeNull();
+  });
+
   it("intakePage_evidenceRecordedFirst_theWithdrawalAppears", async () => {
     // A lead whose owner nobody ever named has nothing to withdraw; the first evidence names one.
     const nothing: IntakeBlock = { ...BLOCK, ownerPath: "PAPER", paperOwner: { state: "NONE" }, takesEvidence: true, selection: { spaceIds: ["S1"] }, suspensions: [] };

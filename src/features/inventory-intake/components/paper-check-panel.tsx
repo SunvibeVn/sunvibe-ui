@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendPaperCheck } from "../lib/paper-check-flow";
@@ -23,7 +24,6 @@ import { PaperCheckOtherEvidenceList } from "./paper-check-other-evidence-list";
 import { PaperCheckScriptSection } from "./paper-check-script-section";
 import { PaperRefusalForm } from "./paper-refusal-form";
 import { StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 /** A manager's check of a landlord's paper (paper-owner spec PU-3, 5.2). Nothing of it reaches a Sale's screen. */
 export function PaperCheckPanel() {

@@ -88,7 +88,7 @@ export type FakeApi = {
   userId: string;
   sent: { method: string; path: string; search: string; body: unknown }[];
   /** Answers beside the session, the block and the lead, by `METHOD path-end`. */
-  answers: Record<string, () => Response>;
+  answers: Record<string, () => Response | Promise<Response>>;
 };
 
 export const json = (status: number, body: unknown): Response =>

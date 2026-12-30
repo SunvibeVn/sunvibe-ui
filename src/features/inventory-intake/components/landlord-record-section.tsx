@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDateTime } from "@/lib/format/vietnam-time";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { commandFailure, type IntakeMessage as Message } from "../lib/intake-command";
 import { paperState } from "../lib/intake-steps";
@@ -15,7 +16,6 @@ import type { IntakeLandlord, PaperOwnerState } from "../types";
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { Fact } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 type Shown = { of: string; landlord: IntakeLandlord };
 
