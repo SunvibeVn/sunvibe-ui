@@ -99,10 +99,10 @@ const SAYS = {
   thisLead: "This is for this lead only. An account that confirmed another lead of this home can still stop it there.",
   stopStays: "A stop from before stays. If there was one after your last call, call again before you accept the evidence.",
   coOwnerWaits:
-    "The account belongs to somebody who owns the home too, or somebody else answers: refuse the evidence, and store a doubt too if an answer below still holds.",
+    "The account belongs to somebody who owns the home too, or somebody else answers: store a doubt first if an answer below still holds, then refuse the evidence.",
   coOwnerAccepted:
     "The account belongs to somebody who owns the home too, or somebody else answers: store a doubt. Then cancel the acceptance, unless a completed intake uses it.",
-  falsePaper: "Do you refuse evidence because the paper itself is false? Store a doubt too.",
+  falsePaper: "Do you refuse evidence because the paper itself is false? Store a doubt first.",
   doubt:
     "I have a doubt: something speaks against a yes. You need no call for this. Say what you learned, when, and what kind of person said it: a stranger, a co-owner, somebody who says they are the owner. No name, no phone, no identity number. The accounts can stop the home again.",
   held: "The landlord agreed: old confirmations no longer stop the home on this lead.",
@@ -212,6 +212,11 @@ describe("AccountConfirmationsSection: when it stands there (paper owner PL-49, 
       expect([name, said(SAYS.quiet)]).toEqual([name, true]);
       unmount();
     }
+  });
+
+  it("accountConfirmations_managerCheckedNotTold_saysTheSame", async () => {
+    await open(withConfirmations({ ...CAN_STOP, managerChecked: undefined }));
+    expect(said(SAYS.managerChecked)).toBe(true);
   });
 
   it("accountConfirmations_managerChecked_aRefusedCallIsNoMeeting", async () => {
@@ -357,6 +362,19 @@ describe("AccountConfirmationsSection: store an answer", () => {
     // For a yes that phone does not count, and nobody can have left the sender out.
     choose(CHOICE.yes);
     expect([lead.disabled, lead.checked, within(field("Who sent the lead")).queryByRole("option", { name: "I did not ask" })]).toEqual([true, false, null]);
+  });
+
+  it("accountConfirmations_timeBeforeTheMethod_isNamedForBoth", async () => {
+    await open(withConfirmations(CAN_STOP));
+    choose(CHOICE.yes);
+    const label = () => form().getByLabelText(/^Time of the/).closest("div")?.querySelector("label")?.textContent;
+    expect(label()).toMatch(/^Time of the call or the meeting/);
+    // The acceptance has the same fields.
+    expect(within(screen.getByRole("form", { name: "Accept" })).getByLabelText(/^Time of the call or the meeting/)).toBeTruthy();
+    choose("By phone");
+    expect(label()).toMatch(/^Time of the call(?! or)/);
+    choose("In person, with the original paper");
+    expect(label()).toMatch(/^Time of the meeting/);
   });
 
   it("accountConfirmations_recordWithoutANumber_offersNone", async () => {

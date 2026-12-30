@@ -15,6 +15,9 @@ import type { CheckMethod, CheckNumber, PaperCheckContext, RefusalLeadSender } f
 
 const METHODS: readonly CheckMethod[] = ["CALL", "IN_PERSON"];
 
+/** A time typed before the method is chosen must not have stood under the name of the other one. */
+const TIME_LABEL = { "": "paperCheck.accept.spokeAt", CALL: "paperCheck.accept.calledAt", IN_PERSON: "paperCheck.accept.metAt" } as const;
+
 const choiceClass = "flex items-start gap-2 text-sm text-slate-800";
 const boxClass =
   "mt-0.5 h-4 w-4 shrink-0 border-slate-300 text-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600";
@@ -115,7 +118,7 @@ export function PaperCallSection<S extends RefusalLeadSender>({
       </fieldset>
       <FormField
         id={id("contactedAt")}
-        label={t(values.method === "IN_PERSON" ? "paperCheck.accept.metAt" : "paperCheck.accept.calledAt")}
+        label={t(TIME_LABEL[values.method])}
         required
         error={timeError}
         hint={shownTime === "" ? undefined : shownTime}
