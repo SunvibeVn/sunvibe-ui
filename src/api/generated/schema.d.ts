@@ -2176,6 +2176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/old-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store what the landlord on paper says about the accounts that once confirmed this lead: one answer for all of them. The block stays as it is; the check context shows the answer */
+        post: operations["answerOldConfirmations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/refusal": {
         parameters: {
             query?: never;
@@ -8878,6 +8895,44 @@ export interface components {
             /** @example 20242 */
             wardCode: string;
         };
+        OldConfirmationAnswerRequest: {
+            /**
+             * @description AGREED: from now on only what the landlord tells staff stops the home on this lead. NOT_AGREED: the accounts that confirmed the lead can still stop it. IN_DOUBT: something speaks against relying on an earlier AGREED; it needs no call, and basis says what
+             * @enum {string}
+             */
+            answer: "AGREED" | "NOT_AGREED" | "IN_DOUBT";
+            /** @description What was heard, at most 2000 characters and without an identity number */
+            basis: string;
+            /**
+             * @description Whose account it was, by the landlord's word
+             * @enum {string}
+             */
+            confirmedBy: "LANDLORD" | "SOMEBODY_ELSE" | "NOT_KNOWN";
+            /**
+             * Format: date-time
+             * @description When they spoke, now at the latest and at most 24 hours ago; for AGREED also after callAfter of the context. Needed, but for IN_DOUBT, which has none
+             */
+            contactedAt?: string | null;
+            /**
+             * @description Who sent the lead, as the landlord said. NOT_ASKED not with AGREED; with IN_DOUBT only STAFF or NOT_ASKED
+             * @enum {string}
+             */
+            leadSentBy: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF" | "NOT_ASKED";
+            /**
+             * @description Needed, but for IN_DOUBT, which has none. AGREED needs a meeting when managerChecked of the context is true
+             * @enum {string|null}
+             */
+            method?: "CALL" | "IN_PERSON" | null;
+            /** @description The numbers called; absent for a meeting and for IN_DOUBT. AGREED needs LEAD_PHONE of a lead that the landlord sent, or ORIGINAL_DOCUMENT_PHONE */
+            numbersUsed?: ("LEAD_PHONE" | "LANDLORD_PHONE" | "ORIGINAL_DOCUMENT_PHONE")[] | null;
+            /** @description The evidence on paper of this lead whose landlord was asked */
+            proofId: string;
+            /**
+             * @description The version of the questions that were asked, as accountConfirmations of the context gives it
+             * @example old-confirmations-2027-01
+             */
+            questionVersion: string;
+        };
         OwnerCheckContext: {
             accountAddressMasked?: string;
             /** Format: int64 */
@@ -9145,6 +9200,66 @@ export interface components {
             text?: string;
             version?: string;
         };
+        PaperCheckAccountAnswer: {
+            /** @enum {string} */
+            answer?: "AGREED" | "NOT_AGREED" | "IN_DOUBT";
+            basis?: string;
+            /**
+             * @description Whose account it was, by the landlord's word
+             * @enum {string}
+             */
+            confirmedBy?: "LANDLORD" | "SOMEBODY_ELSE" | "NOT_KNOWN";
+            /**
+             * Format: date-time
+             * @description Null for IN_DOUBT
+             */
+            contactedAt?: string | null;
+            /** @description True: an AGREED that still ends what those accounts can do. A NOT_AGREED or an IN_DOUBT never does */
+            holds?: boolean;
+            /**
+             * @description Who sent the lead by the landlord's word
+             * @enum {string}
+             */
+            leadSentBy?: "LANDLORD" | "OTHER_NOT_STAFF" | "STAFF" | "NOT_ASKED";
+            /**
+             * @description Null for IN_DOUBT
+             * @enum {string|null}
+             */
+            method?: "CALL" | "IN_PERSON" | null;
+            /** @description The numbers called; empty without a call */
+            numbersUsed?: ("LEAD_PHONE" | "LANDLORD_PHONE" | "ORIGINAL_DOCUMENT_PHONE")[];
+            /** Format: date-time */
+            recordedAt?: string;
+            /** @description The name of who recorded it */
+            recordedBy?: string | null;
+        };
+        PaperCheckAccountConfirmations: {
+            /** @description The latest 50 of them, the latest first */
+            answers?: components["schemas"]["PaperCheckAccountAnswer"][];
+            /**
+             * Format: date-time
+             * @description The call or the meeting for AGREED has to come after this time; null when there is none
+             */
+            callAfter?: string | null;
+            /** @description True: an account that confirmed this lead can still stop it */
+            canStop?: boolean;
+            /** @description True: AGREED can be stored with the evidence shown, after a call or a meeting that is enough. NOT_AGREED and IN_DOUBT can be whenever canStop is true or an answer holds */
+            endable?: boolean;
+            /**
+             * Format: date-time
+             * @description When an account last tried to stop the lead while an AGREED held, whatever was answered later; null when none ever did
+             */
+            lastTriedInVain?: string | null;
+            /** @description True: a manager had checked such an account, so AGREED needs a meeting */
+            managerChecked?: boolean;
+            /** @description The version of the questions to ask; an answer sends it back */
+            questionVersion?: string;
+            /**
+             * Format: int64
+             * @description How many answers there are
+             */
+            total?: number;
+        };
         PaperCheckCancellationRequest: {
             /** @description Why it was wrong, at most 2000 characters and without an identity number */
             basis: string;
@@ -9164,6 +9279,8 @@ export interface components {
         PaperCheckContext: {
             /** @description True for an acceptance, which can only be cancelled; false for evidence that waits */
             accepted?: boolean;
+            /** @description What accounts that once confirmed this lead can still do, and what the landlord said about them. Null when recheckOnly, and for a caller who may not check the lead's latest evidence on paper */
+            accountConfirmations?: components["schemas"]["PaperCheckAccountConfirmations"] | null;
             /**
              * Format: date-time
              * @description When an account last withdrew its own confirmation on this lead. Null when recheckOnly, whether or not one did
@@ -9406,7 +9523,10 @@ export interface components {
             discardedRecordsWithPhone?: number;
             /** Format: int64 */
             evidencesOnLead?: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description How many different landlord's phones the evidence recorded on this lead had, as far as is still known: evidence whose typed phone is gone counts by the phone of its landlord record, and a record whose own phone was erased counts as one more, also when the same phone was given again
+             */
             numbersOnLead?: number;
             /** Format: int64 */
             otherIntakesWithFileReference?: number;
@@ -20297,7 +20417,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or the caller is no SALES_MANAGER or ADMIN */
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence; CASE_NOT_ALLOWED: the lead waits behind another one in a decided case, and the caller worked on that one or its evidence; or the caller is no SALES_MANAGER or ADMIN */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20387,7 +20507,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or the caller is no SALES_MANAGER or ADMIN */
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence; CASE_NOT_ALLOWED: the lead waits behind another one in a decided case, and the caller worked on that one or its evidence; or the caller is no SALES_MANAGER or ADMIN */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20507,6 +20627,97 @@ export interface operations {
             };
         };
     };
+    answerOldConfirmations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                leadId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OldConfirmationAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The block */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["IntakeBlockView"];
+                };
+            };
+            /** @description VALIDATION_FAILED, also for a field that does not belong to the answer, MALFORMED_REQUEST, or PAPER_CHECK_INCOMPLETE with the fields that keep the call or the meeting from being enough */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Authentication required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead, its evidence or its latest evidence on paper; CASE_NOT_ALLOWED: the lead waits behind another one in a decided case, and the caller worked on that one or its evidence; or the caller is no SALES_MANAGER or ADMIN */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The lead or its evidence does not exist or is not visible, or the intake is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description OWNER_PATH_CLOSED; INTAKE_STATE: there is nothing to answer about, or AGREED with evidence that can neither be accepted nor was; or CONCURRENT_MODIFICATION: AGREED while the lead's latest evidence names another landlord, or, for every answer, another change held the landlord's record; nothing was stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description PAYLOAD_TOO_LARGE: the body is above 1 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description CHANGE_IN_PROGRESS: another change holds what this one needs; nothing was stored, send the same request again */
+            503: {
+                headers: {
+                    /** @description Seconds to wait */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     refusePaper: {
         parameters: {
             query?: never;
@@ -20549,7 +20760,7 @@ export interface operations {
                     "*/*": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or has refused here before with a reason that counts; or the caller is no SALES_MANAGER or ADMIN */
+            /** @description OWNER_CHECK_NOT_ALLOWED: the caller worked on this lead or its evidence, or has refused here before with a reason that counts; CASE_NOT_ALLOWED: the lead waits behind another one in a decided case, and the caller worked on that one or its evidence; or the caller is no SALES_MANAGER or ADMIN */
             403: {
                 headers: {
                     [name: string]: unknown;

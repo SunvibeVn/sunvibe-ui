@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { Alert } from "@/components/ui/alert";
+import { siteConfig } from "@/config/site";
 
 import type { ConfirmationMessage as Message } from "../lib/confirmation-flow";
 
@@ -18,7 +19,7 @@ export function ConfirmationMessage({ value }: { value: Message }) {
   return (
     <div ref={ref} tabIndex={-1} className="focus:outline-none">
       <Alert tone="error">
-        <p>{t(value.key)}</p>
+        <p>{t(value.key, { email: siteConfig.contactEmail })}</p>
         {value.correlationId !== undefined && (
           <p className="mt-1 text-xs">{t("account.errors.supportCode", { correlationId: value.correlationId })}</p>
         )}

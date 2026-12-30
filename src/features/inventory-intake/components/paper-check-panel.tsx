@@ -8,13 +8,15 @@ import { usePageHide } from "@/lib/use-page-hide";
 
 import { COMMAND_IDLE, commandOutcome, type IntakeMessage as Message } from "../lib/intake-command";
 import { EMPTY_RECHECK } from "../lib/landlord-recheck-form";
+import { EMPTY_OLD_CONFIRMATIONS } from "../lib/old-confirmations-form";
 import { contextAnswer, evidenceGoneMessage, runPaperCheck, type SendLandlordCheck, type SendPaperCheck } from "../lib/paper-check-flow";
 import { asksAboutAdvertising } from "../lib/paper-check-form";
 import { canAccept, canCancel, checkHints, countsRecordPhone, NO_RIGHT, offersTakeBack, readsPaperCheck } from "../lib/paper-check-model";
-import { entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
+import { type CheckEntries, entriesAfterAcceptance, entriesAfterRead, NO_ENTRIES } from "../lib/paper-check-state";
 import { getPaperCheckContext } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
 
+import { AccountConfirmationsSection } from "./account-confirmations-section";
 import { useIntake } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { LandlordPhoneNotesSection } from "./landlord-phone-notes-section";
@@ -86,12 +88,12 @@ function PaperCheckBody() {
   const wiped = useRef(0);
   const evidenceRef = useRef<HTMLDivElement>(null);
 
-  const forget = useCallback(() => {
+  const forget = useCallback((kept: (typed: CheckEntries) => CheckEntries = () => NO_ENTRIES) => {
     newest.current += 1;
     wiped.current += 1;
     chosen.current = null;
     setRead(NOTHING_READ);
-    setEntries(NO_ENTRIES);
+    setEntries(kept);
     setReading(false);
   }, []);
   const forgetOnLeaving = useCallback(() => {
@@ -175,6 +177,8 @@ function PaperCheckBody() {
   };
 
   const { context, problem, nothing } = read;
+  /** The read after a command brought other evidence: its forms are new, so the page says what was refused. */
+  const isOther = (shown: PaperCheckContext | null) => shown !== null && shown.proofId !== context?.proofId;
 
   const send: SendPaperCheck = async (command, done) => {
     notify(null);
@@ -198,7 +202,7 @@ function PaperCheckBody() {
             },
     });
     if (step.kind === "done") {
-      forget();
+      forget(done === "paperCheck.accepted" ? entriesAfterAcceptance : undefined);
       apply(step.data);
       notify({ key: done }, "success");
       return COMMAND_IDLE;
@@ -219,11 +223,11 @@ function PaperCheckBody() {
     const { state, notice } = commandOutcome(step);
     if (notice !== null) notify(notice);
     // The reads can take the form away, and with it whatever stands at a field.
-    else if (state.message !== null && before !== wiped.current) notify({ ...state.message, key: "paperCheck.notStored" });
+    else if (state.message !== null && (before !== wiped.current || isOther(again.context))) notify({ ...state.message, key: "paperCheck.notStored" });
     return state;
   };
 
-  const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, finishes = false, onStored }) => {
+  const sendLandlordCheck: SendLandlordCheck = async (command, { done, words, gone: goneKey = "contact.failed.gone", rereadsAt, finishes = false, onStored }) => {
     notify(null);
     const visit = left.current;
     const page = pageVisit();
@@ -243,6 +247,7 @@ function PaperCheckBody() {
         gone = true;
         if (visit === left.current) forget();
       },
+      rereadsAt,
     });
     if (step.kind === "done") {
       if (page !== pageVisit()) return COMMAND_IDLE;
@@ -259,10 +264,15 @@ function PaperCheckBody() {
     if (step.kind === "message" && NO_RIGHT.has(step.message.key) && again.context === null) forget();
     // Nothing waits any more, so whoever may check the contact alone reads nothing: that is no fault of theirs.
     if (context?.recheckOnly === true) setRead((prev) => (prev.problem !== null && NO_RIGHT.has(prev.problem.key) ? { ...prev, problem: null } : prev));
+    if (step.kind === "message") {
+      const { key } = step.message;
+      // Said at the form; the read after the command failed for the same reason.
+      setRead((prev) => (prev.problem?.key === key ? { ...prev, problem: null } : prev));
+    }
     const { state, notice } = commandOutcome(step);
     const inWords = (message: Message): Message => ({ ...message, key: words[message.key] ?? CONTACT_WORDS[message.key] ?? message.key });
-    if (notice !== null) notify(gone ? { ...notice, key: "contact.failed.gone" } : inWords(notice));
-    else if (state.message !== null && before !== wiped.current) notify({ ...state.message, key: "paperCheck.notStored" });
+    if (notice !== null) notify(gone ? { ...notice, key: goneKey } : inWords(notice));
+    else if (state.message !== null && (before !== wiped.current || isOther(again.context))) notify({ ...state.message, key: "paperCheck.notStored" });
     return state.message === null ? state : { ...state, message: inWords(state.message) };
   };
 
@@ -289,7 +299,15 @@ function PaperCheckBody() {
           {alone && <p className="text-sm text-slate-700">{t("recheck.only")}</p>}
           <LandlordPhoneNotesSection context={context} />
           <PaperCheckOtherEvidenceList others={othersToRead(context)} disabled={busy || reading} onRead={(proofId) => void press(proofId)} />
-          <Fragment key={choices}>
+          {/* Beside other evidence no form keeps what was wrong with the one before, whoever chose it. */}
+          <Fragment key={`${choices}-${context.proofId}`}>
+            <AccountConfirmationsSection
+              context={context}
+              values={entries.oldConfirmations}
+              onChange={(oldConfirmations) => setEntries((prev) => ({ ...prev, oldConfirmations }))}
+              onStored={() => setEntries((prev) => ({ ...prev, oldConfirmations: EMPTY_OLD_CONFIRMATIONS }))}
+              send={sendLandlordCheck}
+            />
             {offersTakeBack(context) && <PaperDroppedNumberForm key={`dropped-${context.proofId}`} context={context} send={sendLandlordCheck} />}
             <LandlordRecheckSection
               context={context}

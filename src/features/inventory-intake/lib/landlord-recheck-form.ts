@@ -94,14 +94,14 @@ export function recheckBody(values: RecheckValues, context: PaperCheckContext): 
   return { ...named, method, contactedAt, ...(numbersUsed ? { numbersUsed } : {}), leadSentBy, nameMatchesPaper, questionVersion, basis };
 }
 
-/** What was typed, beside a new read: beside other evidence the reason alone stays, beside a changed record the ticks go. */
+/** What was typed, beside a new read: beside other evidence nothing stays, beside a changed record the ticks go. */
 export function recheckAfterRead(
   values: RecheckValues,
   before: Pick<PaperCheckContext, "proofId" | "landlordVersion"> | null,
   context: PaperCheckContext,
 ): RecheckValues {
   if (before === null) return values;
-  if (before.proofId !== context.proofId) return { ...EMPTY_RECHECK, basis: values.basis };
+  if (before.proofId !== context.proofId) return EMPTY_RECHECK;
   const { outcome } = values;
   const kept = outcome !== "" && recheckOffer(context).outcomes.includes(outcome) ? outcome : "";
   const ticks = before.landlordVersion === context.landlordVersion ? {} : { numbers: [], nameMatchesPaper: false };

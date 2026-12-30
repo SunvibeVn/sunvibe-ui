@@ -125,7 +125,12 @@ function WithdrawForm({ requestId, actions }: { requestId: string; actions: Item
     data.delete("currentPassword");
     const problem = passwordProblem(currentPassword);
     if (problem !== null) return { ...IDLE, problem };
-    const step = await runConfirmation({ send: () => withdrawConfirmation(requestId, { currentPassword }), isCurrent: actions.isCurrent });
+    const step = await runConfirmation({
+      send: () => withdrawConfirmation(requestId, { currentPassword }),
+      isCurrent: actions.isCurrent,
+      // Whatever the cause, so it tells nobody more than that: how to reach us (paper owner PU-11).
+      notFound: "account.errors.withdrawalGone",
+    });
     if (step.kind === "done") {
       actions.onDone("account.done.withdrawn");
       await actions.reload();
