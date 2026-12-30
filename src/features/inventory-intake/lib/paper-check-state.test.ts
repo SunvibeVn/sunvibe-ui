@@ -61,15 +61,23 @@ describe("entriesAfterRead (paper owner PU-8, P7-D10)", () => {
     expect(next(homes("SV-1"), later)).toEqual({ ...acceptance, stoppedCode: "SV-1" });
   });
 
-  it("entriesAfterRead_otherEvidence_keepsTheNotesAlone", () => {
-    const next = entriesAfterRead(typed(), { ...CONTEXT, proofId: "PR2" });
-    expect(next.acceptance).toEqual({ ...NO_ENTRIES.acceptance, basis: "Heard" });
-    expect(next.refusal).toEqual({ ...NO_ENTRIES.refusal, basis: "Found" });
-    // What was heard about the old evidence is no reason to refuse the new one.
-    const noNote = typed({ refusal: { ...refusal, basis: "" } });
-    expect(entriesAfterRead(noNote, { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
-    // Nor when it was offered for the old one before.
-    expect(entriesAfterRead(entriesAfterRead(noNote, OBSTACLE), { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
+  it("entriesAfterRead_otherEvidence_keepsNothing", () => {
+    // A note is about the person whose evidence was on screen, as the call is.
+    for (const after of [CONTEXT, OBSTACLE]) {
+      const { acceptance: accepts, refusal: refuses, recheck } = entriesAfterRead(typed({ recheck: { ...NO_ENTRIES.recheck, outcome: "CHECKED_CONTACT", basis: "Rechecked" } }), { ...after, proofId: "PR2" });
+      expect([accepts, refuses, recheck]).toEqual([NO_ENTRIES.acceptance, NO_ENTRIES.refusal, NO_ENTRIES.recheck]);
+    }
+    // Nor does a note stay that an obstacle had offered for the refusal.
+    const offered = entriesAfterRead(typed({ refusal: { ...refusal, basis: "" } }), OBSTACLE);
+    expect(entriesAfterRead(offered, { ...OBSTACLE, proofId: "PR2" }).refusal.basis).toBe("");
+  });
+
+  it("entriesAfterRead_sameEvidence_keepsEveryNote", () => {
+    const recheck = { ...NO_ENTRIES.recheck, basis: "Rechecked" };
+    for (const after of [{ ...CONTEXT, version: 9 }, { ...CONTEXT, landlordVersion: 3 }, { ...OBSTACLE, version: 9 }]) {
+      const next = entriesAfterRead(typed({ recheck }), after);
+      expect([next.acceptance.basis, next.refusal.basis, next.recheck.basis]).toEqual(["Heard", "Found", "Rechecked"]);
+    }
   });
 
   it("entriesAfterRead_acceptedByAColleague_keepsNothing", () => {

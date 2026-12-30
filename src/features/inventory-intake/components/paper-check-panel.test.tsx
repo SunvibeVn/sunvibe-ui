@@ -726,10 +726,10 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
     }
   });
 
-  it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
-    // A call about other evidence is not claimed for this one; a change of the record alone leaves the call.
+  it("paperCheckPanel_newReadAfterA409_dropsWhatIsNotAboutIt", async () => {
+    // A call and a note about other evidence are not claimed for this one; a change of the record alone leaves them.
     const cases: [Partial<PaperCheckContext>, string[]][] = [
-      [{ proofId: "PR2" }, ["Said the flat is hers", "", ""]],
+      [{ proofId: "PR2" }, ["", "", ""]],
       [{ landlordVersion: 3 }, ["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]],
     ];
     for (const [change, stays] of cases) {

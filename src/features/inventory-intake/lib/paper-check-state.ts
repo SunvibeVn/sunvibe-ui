@@ -36,9 +36,10 @@ function withoutOldAnswers(acceptance: AcceptanceValues, before: About, about: A
 }
 
 /**
- * The entries beside a new read. A note stays while a form can still send it. Beside other evidence the rest goes, because the call was about the
- * old one; beside a changed record the ticks go. When the acceptance is no longer possible its note is offered for the
- * refusal the page then asks for, and that copy goes again with the obstacle or the evidence if nobody changed it.
+ * The entries beside a new read. Beside other evidence nothing stays: the call and the notes are about the person whose
+ * evidence was on screen. Beside the same evidence a note stays while a form can still send it, and a changed record takes the
+ * ticks. When the acceptance is no longer possible its note is offered for the refusal the page then asks for, and that copy
+ * goes again with the obstacle if nobody changed it.
  */
 export function entriesAfterRead(entries: CheckEntries, context: PaperCheckContext): CheckEntries {
   const { proofId, landlordVersion } = context;
@@ -48,16 +49,11 @@ export function entriesAfterRead(entries: CheckEntries, context: PaperCheckConte
   if (context.accepted === true) return { ...NO_ENTRIES, recheck, about };
   const before = entries.about;
   if (before === null) return { ...entries, about };
-  const sameEvidence = before.proofId === proofId;
-  let { acceptance, refusal } = entries;
-  if (!sameEvidence) {
-    acceptance = { ...EMPTY_ACCEPTANCE, basis: acceptance.basis };
-    refusal = { ...EMPTY_REFUSAL, basis: refusal.basis };
-  } else {
-    acceptance = withoutOldAnswers(acceptance, before, about);
-    if (before.landlordVersion !== landlordVersion) acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
-  }
-  if (sameEvidence && before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
-  else if (!before.acceptable && (about.acceptable || !sameEvidence) && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
+  if (before.proofId !== proofId) return { ...NO_ENTRIES, about };
+  let { refusal } = entries;
+  let acceptance = withoutOldAnswers(entries.acceptance, before, about);
+  if (before.landlordVersion !== landlordVersion) acceptance = { ...acceptance, numbers: [], nameMatchesPaper: false };
+  if (before.acceptable && !about.acceptable && refusal.basis === "") refusal = { ...refusal, basis: acceptance.basis };
+  else if (!before.acceptable && about.acceptable && refusal.basis === acceptance.basis) refusal = { ...refusal, basis: "" };
   return { acceptance, refusal, recheck, about };
 }
