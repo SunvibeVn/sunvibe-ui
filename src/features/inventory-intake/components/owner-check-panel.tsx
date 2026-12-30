@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { formatDateTime } from "@/lib/format/vietnam-time";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { commandFailure, commandOutcome, type CommandStep, type IntakeMessage as Message } from "../lib/intake-command";
 import { leadRoute } from "../lib/intake-routes";
@@ -32,7 +33,6 @@ import { useIntake, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
 import { OwnerPhrasePanel } from "./owner-phrase-panel";
 import { Fact, StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 /** One read of the context: the version of the block it was read for, and which attempt it answered. */
 type ContextRead = { version: number | null; attempt: number; context: OwnerCheckContext };

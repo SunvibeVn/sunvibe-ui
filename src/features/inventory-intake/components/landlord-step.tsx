@@ -6,6 +6,7 @@ import { type Dispatch, type SetStateAction, useCallback, useLayoutEffect, useSt
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format/vietnam-time";
+import { usePageHide } from "@/lib/use-page-hide";
 
 import { paperState, type StepMode, takesEvidence } from "../lib/intake-steps";
 import { EMPTY_EVIDENCE, type EvidenceValues } from "../lib/landlord-evidence-form";
@@ -15,7 +16,6 @@ import { useIntake } from "./intake-context";
 import { LandlordEvidenceForm } from "./landlord-evidence-form";
 import { LandlordRecordSection } from "./landlord-record-section";
 import { Fact, StepCard } from "./step-card";
-import { usePageHide } from "./use-page-hide";
 
 /**
  * The landlord's paper: where it stands, what this lead recorded, and the form (paper-owner spec PU-1, PU-2). What is typed

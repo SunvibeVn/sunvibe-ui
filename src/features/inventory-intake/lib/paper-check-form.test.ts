@@ -213,6 +213,11 @@ describe("the bodies of the checker's commands", () => {
     expect(refusalReasons({ ...bound, boundByAnswer: false })).toContain("PHONE_OUTDATED");
   });
 
+  it("refusalReasons_correction_hasNoOutdatedPhone", () => {
+    expect(refusalReasons({ ...CONTEXT, phoneDiffers: true, correction: true })).not.toContain("PHONE_OUTDATED");
+    expect(refusalReasons({ ...CONTEXT, phoneDiffers: true, correction: false })).toContain("PHONE_OUTDATED");
+  });
+
   it("refusalProblems_everyPart_isNeeded", () => {
     expect(refusalProblems(EMPTY_REFUSAL, CONTEXT)).toEqual({ reason: "required", leadSentBy: "required", basis: "required" });
     const full = { reason: "OTHER", leadSentBy: "NOT_ASKED", basis: "No file" } as const;

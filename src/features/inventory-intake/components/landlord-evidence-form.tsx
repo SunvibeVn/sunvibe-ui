@@ -6,7 +6,6 @@ import { type Dispatch, type SetStateAction, useActionState, useEffect, useId, u
 import { Button } from "@/components/ui/button";
 import { describedBy, FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
 
 import {
@@ -17,21 +16,17 @@ import {
   evidenceProblems,
   type EvidenceValues,
   NAME_MAX,
+  PHONE_BOX_MAX,
 } from "../lib/landlord-evidence-form";
-import { DOCUMENT_TYPE_LABEL } from "../lib/paper-owner-text";
 import { toIntakeUiError } from "../services/intake-api";
 import { putLandlordEvidence } from "../services/landlord-api";
-import type { PaperDocumentType } from "../types";
 
 import { COMMAND_IDLE, type CommandState, useIntake, useIntakeCommand, useIntakeLock } from "./intake-context";
 import { IntakeMessage } from "./intake-message";
+import { LandlordDocumentSection } from "./landlord-document-section";
 import { useErrorFocus } from "./use-error-focus";
 
-const DOCUMENT_TYPES = Object.keys(DOCUMENT_TYPE_LABEL) as PaperDocumentType[];
 const FIELDS = Object.keys(EMPTY_EVIDENCE) as EvidenceField[];
-/** Room for marks between the digits; the rules look at the text without them. */
-const PHONE_BOX_MAX = 30;
-const REFERENCE_BOX_MAX = 30;
 
 type FormState = CommandState & { problems: EvidenceProblems };
 
@@ -122,41 +117,7 @@ export function LandlordEvidenceForm({ values, onChange, onRecorded, onClosed, f
         <FormField id={`${prefix}-phone`} label={t("landlord.form.phone")} required error={errorOf("phone")} hint={t("landlord.form.phoneHint")}>
           <Input compact type="text" inputMode="tel" spellCheck={false} maxLength={PHONE_BOX_MAX} {...common("phone", true)} />
         </FormField>
-        <FormField
-          id={`${prefix}-documentType`}
-          label={t("landlord.form.documentType")}
-          required
-          error={errorOf("documentType")}
-          hint={t("landlord.form.documentTypeHint")}
-        >
-          <Select compact {...common("documentType", true)}>
-            <option value="">{t("landlord.form.documentTypePlaceholder")}</option>
-            {DOCUMENT_TYPES.map((value) => (
-              <option key={value} value={value}>
-                {t(DOCUMENT_TYPE_LABEL[value])}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField id={`${prefix}-documentDate`} label={t("landlord.form.documentDate")} required error={errorOf("documentDate")}>
-          <Input compact type="date" max={todayInVietnam()} {...common("documentDate", false)} />
-        </FormField>
-        <FormField
-          id={`${prefix}-fileReference`}
-          label={t("landlord.form.fileReference")}
-          required
-          error={errorOf("fileReference")}
-          hint={t("landlord.form.fileReferenceHint")}
-        >
-          <Input
-            compact
-            type="text"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={REFERENCE_BOX_MAX}
-            {...common("fileReference", true)}
-          />
-        </FormField>
+        <LandlordDocumentSection common={common} errorOf={errorOf} />
       </fieldset>
       <Button type="submit" pending={pending} disabled={busy}>
         {pending ? t("landlord.form.saving") : t("landlord.form.submit")}

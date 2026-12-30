@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "@/features/auth/client";
 import { todayInVietnam } from "@/lib/format/vietnam-time";
 
+import type { WithdrawalEnd } from "../lib/landlord-withdrawal-model";
 import type { LandlordStopEntry, LandlordWithdrawalResult, LandlordWithdrawals } from "../types";
 
 vi.mock("../services/landlord-api", async (importOriginal) => ({
@@ -36,10 +37,10 @@ const reads = vi.mocked(getLandlordWithdrawals);
 const records = vi.mocked(recordLandlordWithdrawal);
 
 /** What the page around gives when it shows the lead itself. */
-const around: { onLeadGone?(nothingStored: boolean): void } = {};
+const around: { onLeadGone?(withdrawal?: WithdrawalEnd): void; chosen?: string } = {};
 function Around() {
-  const withdrawals = useLandlordWithdrawals("L1", true, null);
-  return <LandlordWithdrawalPanel leadId="L1" withdrawals={withdrawals} reload={reload} onLeadGone={around.onLeadGone} />;
+  const withdrawals = useLandlordWithdrawals("L1", true, null, around.chosen);
+  return <LandlordWithdrawalPanel leadId="L1" withdrawals={withdrawals} reload={reload} onLeadGone={around.onLeadGone} earlierRecord={around.chosen !== undefined} />;
 }
 const show = (view: LandlordWithdrawals | ApiResult<never>, ...later: (LandlordWithdrawals | ApiResult<never>)[]) => {
   const answers = [view, ...later].map((item) => ("ok" in item ? item : answered(item)));
@@ -76,6 +77,7 @@ beforeEach(() => {
   records.mockReset();
   reload.mockReset();
   delete around.onLeadGone;
+  delete around.chosen;
   Element.prototype.scrollIntoView = () => undefined;
 });
 
@@ -300,7 +302,7 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     await press(THIS);
     await leaveOrReturn();
     await act(async () => answer(refused(404, "NOT_FOUND")));
-    expect([onLeadGone.mock.calls, reads.mock.calls.length]).toEqual([[[true]], 1]);
+    expect([onLeadGone.mock.calls, reads.mock.calls.length]).toEqual([[["notStored"]], 1]);
   });
 
   it("withdrawalPanel_evidenceGoneMeanwhile_readsTheOfferAgain", async () => {
@@ -341,6 +343,35 @@ describe("LandlordWithdrawalPanel: recording (BR-30, 4.7)", () => {
     expect(screen.queryByText(why)).toBeNull();
     await press("Stop 5 properties");
     expect(records.mock.calls.map(([, body]) => [body.proofId, body.affectedProperties])).toEqual([["PR1", 3], ["PR9", 5]]);
+  });
+
+  it("withdrawalPanel_chosenRecord_stopsThatLandlord", async () => {
+    around.chosen = "PR0";
+    records.mockResolvedValue(answered({ ...STOPPED, properties: 5 }));
+    show({ ...MANAGER, landlord: { affectedProperties: 5, landlordVersion: 11, proofId: "PR0" } });
+    await open();
+    expect(reads.mock.calls.map(([, , proofId]) => proofId)).toEqual(["PR0"]);
+    expect(text()).toContain("Everything of this landlord means the earlier landlord record that you opened above.");
+    fill();
+    // This property stays the home of this lead, whichever record was opened.
+    expect([radio("This property").checked, has(THIS)]).toEqual([true, true]);
+    fireEvent.click(radio("Everything of this landlord"));
+    await press("Stop 5 properties");
+    expect(records.mock.calls.map(([, body]) => [body.scope, body.proofId, body.landlordVersion, body.affectedProperties])).toEqual([["LANDLORD", "PR0", 11, 5]]);
+  });
+
+  it("withdrawalPanel_chosenRecordGone_isNoLeadThatIsGone", async () => {
+    // "Not found" of a read that names evidence can speak of that evidence alone.
+    around.chosen = "PR0";
+    const onLeadGone = vi.fn();
+    around.onLeadGone = onLeadGone;
+    records.mockResolvedValue(refused(409, "CONCURRENT_MODIFICATION"));
+    show(MANAGER, refused(404, "NOT_FOUND"));
+    await open();
+    fill();
+    await press(THIS);
+    await screen.findByRole("alert");
+    expect(onLeadGone).not.toHaveBeenCalled();
   });
 
   it("withdrawalPanel_noRightAnyMore_saysSoAndOffersNothing", async () => {

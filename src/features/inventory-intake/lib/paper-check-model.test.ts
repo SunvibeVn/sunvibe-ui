@@ -115,6 +115,22 @@ describe("paper check model (paper owner 4.4, 5.2, 7.2)", () => {
     }
   });
 
+  it("canAccept_correction_theNumberIsNotCompared", () => {
+    const correction = { ...OPEN, correction: true, phoneDiffers: true };
+    expect(canAccept(correction)).toBe(true);
+    expect(canAccept({ ...correction, storedPhone: null })).toBe(false);
+    for (const said of [false, null, undefined]) expect(checkHints({ ...correction, correction: said }, row())).toEqual(["phoneChanged"]);
+  });
+
+  it("checkHints_correction_hasItsOwnWords", () => {
+    const correction = { ...OPEN, correction: true, phoneDiffers: true };
+    expect(checkHints(correction, row())).toEqual(["corrected"]);
+    expect(checkHints({ ...correction, boundByAnswer: true }, row())).toEqual(["corrected"]);
+    expect(checkHints({ ...correction, stopped: true }, row())).toEqual(["stopped"]);
+    expect(checkHints({ ...correction, storedPhone: null }, row())).toEqual(["recheck"]);
+    expect(checkHints({ ...correction, accepted: true }, row())).toEqual(["accepted"]);
+  });
+
   it("checkHints_boundWithoutAPhone_waitsForTheContact", () => {
     for (const storedPhone of [null, undefined]) {
       const context = { ...OPEN, boundByAnswer: true, phoneDiffers: true, storedPhone };

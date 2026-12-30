@@ -100,6 +100,24 @@ describe("commandFailure", () => {
     }
   });
 
+  it("commandFailure_contactCodes_readTheRecordAgain", () => {
+    const table: [number, string, string[], string, boolean][] = [
+      [409, "LANDLORD_DEAD_END", ["checkersLeft"], "dead-end", true],
+      [409, "LANDLORD_RECHECK_STATE", [], "recheck-state", true],
+      // Nothing of this landlord moved: the number is another one's, or the values are the stored ones.
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone", "holder.USED"], "number-used", false],
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone", "holder.UNUSED"], "number-waiting", false],
+      [409, "LANDLORD_NUMBER_TAKEN", ["phone"], "number-taken", false],
+      [400, "LANDLORD_UNCHANGED", [], "unchanged", false],
+    ];
+    const texts: Record<string, unknown> = en.InventoryIntake.errors;
+    for (const [status, code, fields, kind, reload] of table) {
+      const message = { key: `errors.${kind}`, correlationId: "c-1" };
+      expect(commandFailure(http(status, code, fields))).toEqual({ kind: "message", message, reload });
+      expect([kind, typeof texts[kind]]).toEqual([kind, "string"]);
+    }
+  });
+
   it("commandFailure_contactNotAccepted_namesItsFieldAndItsMessage", () => {
     expect(commandFailure(http(400, "LANDLORD_CONTACT_NOT_ACCEPTED", ["phone"]))).toEqual({
       kind: "fields",

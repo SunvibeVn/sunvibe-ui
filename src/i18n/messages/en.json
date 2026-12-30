@@ -390,6 +390,8 @@
       "supportCode": "Support code: {correlationId}",
       "leadNotFound": "Lead not found, or you can no longer see it.",
       "withdrawalNotStored": "The landlord's withdrawal was not stored. You can no longer see this lead.",
+      "withdrawalStored": "The landlord's withdrawal is recorded. You can no longer see this lead.",
+      "withdrawalUnsure": "It is not certain that the landlord's withdrawal was stored, and you can no longer see this lead. Tell a manager.",
       "invalidTransition": "The lead cannot move to this status.",
       "concurrent": "Someone else just updated this lead. The lead has been reloaded. Your text is kept.",
       "noteStillSaving": "This note is still being saved from your first try. Wait a moment, then press Save again: it is not added twice.",
@@ -1878,6 +1880,12 @@
       "other-case": "Another decided case ties this intake to a different property, so this can't be saved. Look at that case first.",
       "nothing-to-withdraw": "No owner was ever named on this lead, so there is nothing to withdraw.",
       "homes-changed": "The number of this landlord's properties has changed, so nothing was stored. Check the new number, then send it again.",
+      "number-used": "Another landlord's record has this number. A manager has to release it there first.",
+      "number-waiting": "Evidence that waits has this number. A checker has to refuse that evidence first.",
+      "number-taken": "This number was taken at the same moment. Send it again to read what stands in the way.",
+      "unchanged": "This is what the record has already.",
+      "dead-end": "Who can still check this has changed, so nothing was stored. Check the numbers, then decide.",
+      "recheck-state": "The landlord's contact has moved on, so this can't be done now.",
       "agreement-open": "A unit of this property still has an unfinished agreement. It has to end first. The evidence waits.",
       "openCase": "Open that case",
       "retry": "Something went wrong. Please try again.",
@@ -2214,6 +2222,7 @@
       "reading": "Reading the evidence",
       "nothing": "There is no evidence to check on this lead.",
       "contactNotAccepted": "The number in the landlord's record can't be used now, so this evidence can't be accepted. Refuse it with \"Out of scope\".",
+      "notStored": "The check was not stored: something changed on this lead meanwhile.",
       "cancelNotAllowed": "A decided case names this intake. Somebody who had no part in either side has to do this.",
       "accepted": "The evidence is accepted.",
       "refused": "The evidence is refused.",
@@ -2229,6 +2238,7 @@
         "authorization": "An authorization can't be accepted yet. The evidence waits, or is refused with \"Out of scope\".",
         "phoneChanged": "The number recorded here is no longer the one in the landlord's record. Refuse it with \"The number changed since\".",
         "bound": "A manager's answer in a duplicate case tied this evidence to the landlord's record. As the landlord's own number, only the one in that record counts, not the one the Sale typed. Don't tell the Sale that number.",
+        "corrected": "A manager corrected this evidence. As the landlord's own number, the one in the record counts.",
         "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
         "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the evidence waits.",
         "refusalUsed": "You have used your refusal on this lead. Leave a refusal to another checker, unless one of the reasons still offered here is true."
@@ -2320,7 +2330,8 @@
           "sender": "The lead's phone counts only when the landlord sent the lead.",
           "STAFF_PHONE": "The lead's phone belongs to staff, so it does not count.",
           "STAFF_SENT_LEAD": "An earlier check heard that staff sent this lead, so its phone does not count.",
-          "DROPPED": "The lead's phone no longer belongs to this landlord, so it does not count."
+          "DROPPED": "The lead's phone no longer belongs to this landlord, so it does not count.",
+          "NO_EARLIER_EVIDENCE": "This lead had no accepted evidence before the change, so its phone proves nothing here."
         },
         "name": "The name on the paper is {name}",
         "stoppedHome": "Is this paper for one of these stopped properties?",
@@ -2440,6 +2451,126 @@
       "releaseReason": "Why it ends",
       "releasing": "Releasing…"
     },
+    "contact": {
+      "title": "The landlord's contact",
+      "read": "Read the landlord's record",
+      "readAgain": "Read the record again",
+      "recorder": "You recorded this landlord's evidence, so you can't change the contact here. Another manager can.",
+      "otherEvidence": "This lead now stands on other evidence, maybe of another landlord, so what you typed is gone. Read the record before you change anything.",
+      "stops": "Stops of everything by this landlord",
+      "saving": "Saving…",
+      "which": {
+        "label": "Which landlord",
+        "now": "The landlord of now",
+        "earlier": "An earlier landlord record of this lead",
+        "earlierNumber": "An earlier landlord record of this lead ({number})",
+        "gone": "The evidence of this landlord record no longer stands. Choose the landlord of now."
+      },
+      "change": {
+        "title": "Change the name or the phone",
+        "intro": "What you change waits until somebody else has checked it. The present contact stays in use until then.",
+        "fullName": "Name",
+        "phone": "Phone",
+        "submit": "Save the new contact",
+        "stored": "The change is stored. Somebody else has to check the contact now."
+      },
+      "release": {
+        "title": "The number is not theirs any more",
+        "intro": "The number goes out of the landlord's record, and 43space does not keep it. Another landlord can have it then.",
+        "basis": "Why it is not theirs",
+        "submit": "Release the number",
+        "stored": "The number is released. Somebody else has to check the contact now."
+      },
+      "pause": {
+        "homes": "{count, plural, =0 {No property pauses. Evidence that waits goes on after somebody else has checked this.} one {# property pauses until somebody else has checked this.} other {# properties pause until somebody else has checked this.}}",
+        "checkers": "{count, plural, =0 {Nobody is left who can check this.} one {# person can still check this.} other {# people can still check this.}}",
+        "numbers": "{count, plural, =0 {No lead has a number left that counts.} one {# lead still has a number that counts.} other {# leads still have a number that counts.}}",
+        "confirm": {
+          "checkers": "Nobody is left to check this now. Save it anyway.",
+          "numbers": "Nobody can check this by phone now. Save it anyway."
+        }
+      },
+      "failed": {
+        "changed": "Something changed in the landlord's record, so nothing was stored. Check the values, then save again.",
+        "tooMany": "Too many contact changes in a short time. Wait, then try again.",
+        "unsure": "It is not certain that this was stored. Look at the landlord's record before you send it again.",
+        "notStored": "Something changed in the landlord's record, so nothing was stored.",
+        "unsureOther": "It is not certain that what you sent before was stored.",
+        "gone": "The evidence no longer speaks for this landlord, so nothing was stored."
+      }
+    },
+    "correction": {
+      "title": "Correct the evidence",
+      "noNumber": "The number stays. A new number is a change of the contact.",
+      "stops": {
+        "open": "The evidence stops now, and target and availability are cleared. Somebody else checks the new evidence. The landlord's other properties go on.",
+        "result": "The evidence and the result stop now, and the results of other leads on this property, if there are any. Somebody else checks the new evidence, then the Sale restores this result. The landlord's other properties go on."
+      },
+      "submit": "Save the corrected evidence",
+      "stored": "The corrected evidence is stored. Somebody else has to check it now.",
+      "noPhone": "The landlord has no number now, so nobody could check a correction. Enter a number first, and have it checked.",
+      "behindResult": "This evidence belongs to the completed result. It can be corrected when the newer selection is completed."
+    },
+    "phoneNotes": {
+      "releases": "When a number was given up",
+      "restorations": "When a lead's phone was let count again",
+      "entry": "{time}: {basis}",
+      "entryOfThisLead": "{time}: {basis} (on this lead)"
+    },
+    "droppedNumber": {
+      "title": "A dropped number",
+      "intro": "The lead's phone does not count, because it went with a number that the landlord gave up. If it is the lead's own after all, let it count again.",
+      "stillDue": "The landlord's contact still has to be checked.",
+      "basis": "Why it is theirs",
+      "submit": "Let the lead's phone count again",
+      "stored": "The lead's phone counts again.",
+      "notAllowed": "Somebody else has to do this: whoever gave the number up, or had a part in one of this landlord's leads, can't."
+    },
+    "recheck": {
+      "title": "Check the contact again",
+      "only": "You recorded evidence on this lead, so you can check the landlord's contact here, not the evidence.",
+      "notAllowed": "Somebody else has to check this: whoever changed the contact, or had a part in one of this landlord's leads, can't.",
+      "acceptedOne": "The contact is checked with the evidence that was accepted.",
+      "readAccepted": "Read the accepted evidence",
+      "elsewhere": "This landlord's contact is checked on a lead where their evidence was accepted.",
+      "papers": "Papers to compare the new name with",
+      "ends": "One finished check ends the pause of every property of this landlord. No result has to be restored for it.",
+      "notReached": "If you reach nobody, record nothing: the contact goes on waiting.",
+      "stranger": "A stranger answers, or the landlord knows nothing of 43space having their property? Record nothing here. Tell a manager.",
+      "obstacles": {
+        "newPhone": "The new number can't be used. A manager has to enter another one, unless the old contact is right.",
+        "oldPhone": "The number in the landlord's record can't be used now. Without a new number that can be, a manager has to enter one.",
+        "noPhone": "The landlord has no number now. A manager has to enter one first.",
+        "noAnswer": "Nothing is known about the lead's phone right now, so no check can be saved. Read the evidence again later.",
+        "scriptChanged": "The questions have changed. Load this page again before you call. If this stays, the page is not updated yet: the contact waits."
+      },
+      "script": {
+        "title": "Before you check the contact",
+        "paper": "Open the landlord's papers in the company file. Compare the name with each of them.",
+        "call": "Call a number that no staff member filled in: the lead's phone when the landlord sent the lead, or a number you read yourself on the original paper. Then call the number in use afterwards, if it is another one.",
+        "change": "Did you change your name or your phone number with us? Which number do we call you on from now on?"
+      },
+      "outcome": "What you found",
+      "NEW_CONTACT": "Use the new contact",
+      "CHECKED_CONTACT": "Keep the old contact",
+      "STAFF_SENT_LEAD": "Staff sent this lead",
+      "staffHint": "This only records that staff sent this lead: its phone does not count then. Nothing else changes, and the check goes on.",
+      "phoneAfter": "The number in use afterwards: {phone}",
+      "sameNumber": "The lead's phone is the number in use afterwards, so one call serves both.",
+      "nameHint": "It has to be the name on the paper of every property of this landlord. If it is not, record nothing and tell a manager.",
+      "parts": {
+        "outcome": "what you found",
+        "landlordNumber": "the number in use afterwards"
+      },
+      "submit": "Save the check",
+      "stored": "The contact is checked. What waited for it can go on.",
+      "staffStored": "It is recorded that staff sent this lead. The contact still has to be checked.",
+      "failed": {
+        "number": "This number can't be used for a landlord now, so nothing was stored. Choose the other contact if it is offered, or tell a manager.",
+        "incomplete": "This is not enough for a check yet. Check the marked parts.",
+        "taken": "The new number is in use for somebody else now. Keep the old contact, or tell a manager."
+      }
+    },
     "withdrawal": {
       "title": "The landlord withdraws",
       "open": "Record that the landlord withdraws",
@@ -2505,7 +2636,8 @@
         "at": "Recorded {time}.",
         "newest": "The newest {shown} of {count}.",
         "notEverything": "A stop of everything is not in this list."
-      }
+      },
+      "earlierRecord": "Everything of this landlord means the earlier landlord record that you opened above."
     },
     "cases": {
       "title": "Inventory cases",

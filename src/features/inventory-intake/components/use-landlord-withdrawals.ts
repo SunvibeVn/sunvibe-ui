@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { usePageHide } from "@/lib/use-page-hide";
+
 import { isNotFound, NO_WITHDRAWALS, type WithdrawalsAnswer, withdrawalsAfter, type WithdrawalSaid } from "../lib/landlord-withdrawal-model";
 import { getLandlordWithdrawals } from "../services/landlord-api";
 
-import { usePageHide } from "./use-page-hide";
-
 export type LandlordWithdrawalsState = WithdrawalsAnswer & {
+  /** The lead speaks for a landlord of now whom this person may stop. A read about chosen evidence changes nothing of it. */
+  namesLandlord: boolean;
   /** Reads again; what is on screen stays until the answer. True when the server knows no such lead for this person. */
   read(): Promise<boolean>;
   /** What became of the last press. It outlives the offer: a lead that went to somebody else still answers the press. */
@@ -17,12 +19,17 @@ export type LandlordWithdrawalsState = WithdrawalsAnswer & {
   visit(): number;
 };
 
+type Held = { answer: WithdrawalsAnswer; proofId?: string; namesLandlord: boolean };
+
+const NOTHING_HELD: Held = { answer: NO_WITHDRAWALS, namesLandlord: false };
+
 /**
  * What this person may record about a landlord who withdraws. The page that shows it calls this once, so there is one read
  * and one version. `active` turns the question on; it is asked again whenever `of`, the block it belongs to, is a new one.
+ * `proofId` names evidence of another landlord of the lead, whom "everything" then means (PL-46).
  */
-export function useLandlordWithdrawals(leadId: string, active: boolean, of: unknown): LandlordWithdrawalsState {
-  const [answer, setAnswer] = useState<WithdrawalsAnswer>(NO_WITHDRAWALS);
+export function useLandlordWithdrawals(leadId: string, active: boolean, of: unknown, proofId?: string): LandlordWithdrawalsState {
+  const [held, setHeld] = useState<Held>(NOTHING_HELD);
   /** Number of the newest read; an older answer is dropped. */
   const newest = useRef(0);
   const [said, say] = useState<WithdrawalSaid | null>(null);
@@ -37,10 +44,18 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
 
   const read = useCallback(async (): Promise<boolean> => {
     const mine = ++newest.current;
-    const result = await getLandlordWithdrawals(leadId);
-    if (mine === newest.current) setAnswer((before) => withdrawalsAfter(result, before));
-    return isNotFound(result);
-  }, [leadId]);
+    const result = await getLandlordWithdrawals(leadId, undefined, proofId);
+    if (mine === newest.current) {
+      setHeld((before) => {
+        const answer = withdrawalsAfter(result, before.proofId === proofId ? before.answer : NO_WITHDRAWALS);
+        // A read about chosen evidence, or one that failed, tells nothing new of the landlord of now.
+        const namesLandlord = proofId !== undefined || answer.failed !== null ? before.namesLandlord : Boolean(answer.offer?.everything);
+        return { answer, proofId, namesLandlord };
+      });
+    }
+    // Asked about chosen evidence, "not found" can speak of that evidence alone.
+    return proofId === undefined && isNotFound(result);
+  }, [leadId, proofId]);
   // Another lead, or a route that Next keeps hidden (Activity) after navigating away: nobody finds what was said there.
   useLayoutEffect(() => forget, [forget, read]);
 
@@ -52,10 +67,12 @@ export function useLandlordWithdrawals(leadId: string, active: boolean, of: unkn
   useLayoutEffect(
     () => () => {
       newest.current += 1;
-      setAnswer(NO_WITHDRAWALS);
+      setHeld(NOTHING_HELD);
     },
-    [active, read],
+    [active, leadId],
   );
 
-  return { ...answer, read, said, say, visit };
+  // Never the homes of one landlord while the page speaks of another.
+  const answer = held.proofId === proofId ? held.answer : NO_WITHDRAWALS;
+  return { ...answer, namesLandlord: held.namesLandlord, read, said, say, visit };
 }
