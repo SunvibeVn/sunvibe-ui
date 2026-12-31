@@ -1,21 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
 import en from "@/i18n/messages/en.json";
 
 import type { ListingPublicPreview } from "../types";
 
-// The edge only: the preview read, so no request leaves the test.
+// The edges only: the preview read and the image read, so no request leaves the test.
 vi.mock("../services/publication-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../services/publication-api")>()),
   getListingRevisionPublicPreview: vi.fn(),
 }));
+vi.mock("../services/photo-image-transport", () => ({ getListingPhotoImage: vi.fn() }));
 
+import { getListingPhotoImage } from "../services/photo-image-transport";
 import { getListingRevisionPublicPreview } from "../services/publication-api";
 
 import { PublicPreviewSection } from "./public-preview-section";
+
+// jsdom has no object URLs.
+beforeAll(() => {
+  let made = 0;
+  URL.createObjectURL = () => `blob:${(made += 1)}`;
+  URL.revokeObjectURL = () => undefined;
+});
 
 const v = en.ListingPublish.preview;
 const LISTING_ID = "01JG000000000000000000000L";
@@ -64,8 +73,17 @@ const PENDING: ListingPublicPreview = {
   photos: [],
   photosTakenOn: null,
 };
+/** The same revision with two photos that could be shown. */
+const WITH_PHOTOS: ListingPublicPreview = {
+  ...PENDING,
+  photos: [
+    { photoId: "P1", cover: true, caption: "Living room" },
+    { photoId: "P2", cover: false, caption: null },
+  ],
+  photosTakenOn: "2026-12-21",
+};
 
-const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, replayed: false, data });
+const ok =<T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, replayed: false, data });
 const http = (status: number, code: string): ApiResult<never> => ({ ok: false, kind: "http", status, code, fieldErrors: [] });
 
 /** A promise with its resolver, to hold an answer until the test lets it go. */
@@ -97,6 +115,9 @@ const definition = (label: string) => {
 describe("PublicPreviewSection (listing-publish US-2 AC-3, spec section 6, E06S7-D16 (a), PB-22)", () => {
   beforeEach(() => {
     vi.mocked(getListingRevisionPublicPreview).mockReset();
+    vi.mocked(getListingPhotoImage)
+      .mockReset()
+      .mockResolvedValue({ ok: true, status: 200, replayed: false, data: new Blob(["x"], { type: "image/jpeg" }) });
   });
 
   it("publicPreviewSection_states_idleLoadingErrorRetry: its own heading naming a region; nothing read before 'Show the public preview'; loading; the error with Try again reading again", async () => {
@@ -225,5 +246,49 @@ describe("PublicPreviewSection (listing-publish US-2 AC-3, spec section 6, E06S7
       await waitFor(() => expect(container.textContent).toBe(""));
       unmount();
     }
+  });
+
+  it("publicPreviewSection_photos_listAfterTheGroups: the photos stand after the groups and before 'Read again', with the day they were taken as the last group; the sentence for no photo is not there (S14-AC-23)", async () => {
+    vi.mocked(getListingRevisionPublicPreview).mockResolvedValueOnce(ok(WITH_PHOTOS));
+    renderSection();
+    fireEvent.click(button(v.show));
+    const first = await within(region()).findByRole("img", { name: "Photo 1" });
+
+    expect(within(region()).getAllByRole("img").map((picture) => picture.getAttribute("alt"))).toEqual(["Photo 1", "Photo 2"]);
+    expect(within(region()).getByText("Living room")).toBeTruthy();
+    expect(terms().slice(-2)).toEqual([v.labels.lastConfirmed, "Photos taken on"]);
+    expect(definition("Photos taken on").textContent).toBe("Dec 21, 2026");
+    const groups = region().querySelector("dl") as HTMLElement;
+    expect(groups.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(groups.contains(first)).toBe(false);
+    expect(first.compareDocumentPosition(button(v.readAgain)) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(within(region()).queryByText(v.noPhotos)).toBeNull();
+  });
+
+  it("publicPreviewSection_noPhoto_sentenceOutsideTheGroups: without a photo one sentence says so after the groups, and no image is asked for (S14-AC-23)", async () => {
+    vi.mocked(getListingRevisionPublicPreview).mockResolvedValueOnce(ok(PENDING));
+    renderSection();
+    fireEvent.click(button(v.show));
+
+    const sentence = await within(region()).findByText("No photo of this revision can be shown now.");
+    const groups = region().querySelector("dl") as HTMLElement;
+    expect(groups.contains(sentence)).toBe(false);
+    expect(groups.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(terms().at(-1)).toBe(v.labels.lastConfirmed);
+    expect(within(region()).queryAllByRole("img")).toEqual([]);
+    expect(getListingPhotoImage).not.toHaveBeenCalled();
+  });
+
+  it("publicPreviewSection_readAgainWithoutPhoto_listGone: 'Read again' after the last photo left shows the sentence in place of the photos, and the day goes with them (S14-AC-23)", async () => {
+    vi.mocked(getListingRevisionPublicPreview).mockResolvedValueOnce(ok(WITH_PHOTOS)).mockResolvedValueOnce(ok(PENDING));
+    renderSection();
+    fireEvent.click(button(v.show));
+    await within(region()).findByRole("img", { name: "Photo 2" });
+
+    fireEvent.click(button(v.readAgain));
+    expect(await within(region()).findByText(v.noPhotos)).toBeTruthy();
+    expect(within(region()).queryAllByRole("img")).toEqual([]);
+    expect(within(region()).queryByText("Living room")).toBeNull();
+    expect(terms()).not.toContain("Photos taken on");
   });
 });
