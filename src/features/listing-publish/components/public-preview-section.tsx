@@ -12,6 +12,8 @@ import { type Phrase, phraseText } from "../lib/revision-text";
 import { getListingRevisionPublicPreview } from "../services/publication-api";
 import type { ListingPublicPreview } from "../types";
 
+import { PublicPreviewPhotoList } from "./public-preview-photo-list";
+
 /** The answer of one read, with the read it answers, so an answer of an earlier read never shows as the latest. */
 type Answer = { asked: number; result: ApiResult<ListingPublicPreview> };
 
@@ -47,8 +49,9 @@ function Value({ value }: { value: PreviewValue }) {
 /**
  * "Public preview" on the listing page (listing-publish US-2 AC-3, spec section 6, E06S7-D16 (a)): the public data of
  * the open revision as it would be published, read on "Show the public preview" and again on "Read again". The groups
- * of BR-14 in order, English labels and the revision's own text as typed. It shows data only; whether the display
- * conditions hold is the publication section's. The one 404 and a session answer show nothing.
+ * of BR-14 in order, English labels and the revision's own text as typed; after them the photos the revision would show,
+ * or one sentence when there is none (E06-S14, spec section 6). It shows data only; whether the display conditions hold
+ * is the publication section's. The one 404 and a session answer show nothing.
  */
 export function PublicPreviewSection({ listingId, revisionNo }: { listingId: string; revisionNo: number }) {
   const t = useTranslations("ListingPublish");
@@ -113,6 +116,11 @@ export function PublicPreviewSection({ listingId, revisionNo }: { listingId: str
             </div>
           ))}
         </dl>
+        {result.data.photos.length > 0 ? (
+          <PublicPreviewPhotoList listingId={listingId} photos={result.data.photos} />
+        ) : (
+          <p className="text-sm text-slate-700">{t("preview.noPhotos")}</p>
+        )}
         <Button variant="secondary" className="px-4 py-2" onClick={read}>
           {t("preview.readAgain")}
         </Button>

@@ -87,6 +87,12 @@ function unitRows(preview: ListingPublicPreview): PreviewRow[] {
   ];
 }
 
+/** The earliest day a photo of the preview was taken (E06-S14, spec section 6); no row when it holds no photo. */
+function photoDayRows(photosTakenOn: string | null): PreviewRow[] {
+  if (photosTakenOn === null) return [];
+  return [{ labelKey: "preview.labels.photosTakenOn", value: { kind: "text", text: formatCalendarDate(photosTakenOn) } }];
+}
+
 /**
  * The public data of a revision as it would be published (listing-publish US-2 AC-3, spec section 6, E06S7-D16 (a)):
  * the groups of BR-14 in their order, English labels and the revision's own text as typed. It shows data only: the
@@ -107,5 +113,6 @@ export function publicPreviewModel(preview: ListingPublicPreview): PreviewRow[] 
     { labelKey: "preview.labels.features", value: features.length === 0 ? phrase("revision.features.none") : { kind: "lines", lines: features } },
     { labelKey: "preview.labels.liveOn", value: dayValue(preview.liveOn, "preview.notLive") },
     { labelKey: "preview.labels.lastConfirmed", value: dayValue(preview.lastConfirmedOn, "preview.noConfirmation") },
+    ...photoDayRows(preview.photosTakenOn),
   ];
 }
