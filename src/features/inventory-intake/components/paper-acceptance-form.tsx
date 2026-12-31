@@ -15,6 +15,7 @@ import {
   type AcceptanceProblems,
   acceptanceProblems,
   type AcceptanceValues,
+  LEAD_SENDERS,
   missingParts,
   needsStillWanted,
   stoppedCodes,
@@ -95,7 +96,7 @@ export function PaperAcceptanceForm({ context, values, onChange, send }: PaperAc
       </h3>
       {message !== null && <IntakeMessage value={message} />}
       <fieldset disabled={pending} className="min-w-0 max-w-xl space-y-3">
-        <PaperCallSection context={context} values={values} onChange={onChange} state={state} words={WORDS} nameHint={t(`paperCheck.accept.nameHint.${wrongNameHint(context)}`)} />
+        <PaperCallSection context={context} values={values} onChange={onChange} state={state} words={WORDS} senders={LEAD_SENDERS} nameHint={t(`paperCheck.accept.nameHint.${wrongNameHint(context)}`)} />
         {codes.length > 0 && (
           <FormField id={id("stoppedHome")} label={t("paperCheck.accept.stoppedHome")} required error={homeError}>
             <Select

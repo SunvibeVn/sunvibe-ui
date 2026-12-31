@@ -25,6 +25,9 @@ const EARLIEST_CONTACT = Date.parse("2000-01-01T00:00:00Z");
 
 export const CHECK_NUMBERS: readonly CheckNumber[] = ["LEAD_PHONE", "LANDLORD_PHONE", "ORIGINAL_DOCUMENT_PHONE"];
 
+/** An acceptance rests on who sent the lead, so "I did not ask" is no answer there. */
+export const LEAD_SENDERS: readonly LeadSender[] = ["LANDLORD", "OTHER_NOT_STAFF", "STAFF"];
+
 export type AcceptanceValues = {
   method: CheckMethod | "";
   /** A `datetime-local` value, Vietnam time. */
@@ -37,6 +40,11 @@ export type AcceptanceValues = {
   /** Whether the landlord still wants the stopped property advertised; absent while nobody has said. */
   stillWanted?: boolean;
   basis: string;
+};
+/** What a form states about one call or meeting; the name of the paper only where it is asked about. */
+export type CallValues<S extends RefusalLeadSender = RefusalLeadSender> = Pick<AcceptanceValues, "method" | "contactedAt" | "numbers"> & {
+  leadSentBy: S | "";
+  nameMatchesPaper?: boolean;
 };
 export type AcceptancePart =
   | "method"
@@ -60,11 +68,11 @@ export const EMPTY_ACCEPTANCE: AcceptanceValues = {
 };
 
 /** The lead's phone is an independent number only when the landlord sent the lead and nothing speaks against it. */
-export const leadPhoneCounts = (leadSentBy: AcceptanceValues["leadSentBy"], context: PaperCheckContext): boolean =>
+export const leadPhoneCounts = (leadSentBy: CallValues["leadSentBy"], context: PaperCheckContext): boolean =>
   leadSentBy === "LANDLORD" && context.leadPhoneUsable === true;
 
 /** The landlord was reached on the lead's phone, and it counts. */
-export function leadPhoneServes(values: AcceptanceValues, context: PaperCheckContext): boolean {
+export function leadPhoneServes(values: Pick<CallValues, "numbers" | "leadSentBy">, context: PaperCheckContext): boolean {
   return values.numbers.includes("LEAD_PHONE") && leadPhoneCounts(values.leadSentBy, context);
 }
 
@@ -114,7 +122,8 @@ export function missingParts(values: AcceptanceValues, context: PaperCheckContex
   return (Object.keys(missing) as AcceptancePart[]).filter((part) => missing[part]);
 }
 
-function instantOf(value: string): string | null {
+/** The instant of a `datetime-local` value; null when it is none. */
+export function instantOf(value: string): string | null {
   try {
     return localInputToInstant(value);
   } catch {

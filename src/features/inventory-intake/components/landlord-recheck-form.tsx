@@ -19,7 +19,7 @@ import {
   withOutcome,
 } from "../lib/landlord-recheck-form";
 import type { SendLandlordCheck } from "../lib/paper-check-flow";
-import type { AcceptanceProblems } from "../lib/paper-check-form";
+import { type AcceptanceProblems, LEAD_SENDERS } from "../lib/paper-check-form";
 import { checkLandlordContact } from "../services/landlord-api";
 import type { PaperCheckContext } from "../types";
 
@@ -132,6 +132,7 @@ export function LandlordRecheckForm({ context, values, onChange, onStored, send 
             onChange={(change) => onChange({ ...values, ...change })}
             state={state}
             words={CALL_WORDS}
+            senders={LEAD_SENDERS}
             nameHint={t("recheck.nameHint")}
           />
         )}

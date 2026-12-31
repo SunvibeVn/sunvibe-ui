@@ -1,7 +1,7 @@
 import type { ApiResult } from "@/features/auth/client";
 
 import { toIntakeUiError } from "../services/intake-api";
-import type { IntakeBlock, IntakeLandlord, PaperCheckContext } from "../types";
+import type { IntakeBlock, PaperCheckContext } from "../types";
 
 import { commandFailure, type CommandState, type CommandStep, type IntakeMessage } from "./intake-command";
 import type { IntakeKey } from "./labels";
@@ -47,12 +47,20 @@ export function evidenceGoneMessage(result: ApiResult<unknown>): IntakeMessage {
 export type SendPaperCheck = (command: () => Promise<ApiResult<IntakeBlock>>, done: IntakeKey) => Promise<CommandState>;
 
 /**
- * Sends one command on the landlord's contact from the panel; it answers no block, so the page reads again. `words`: what a
- * refusal says here in place of the general words. `finishes`: nothing waits any more once it went through.
+ * Sends one command about the landlord from the panel; its answer shows nothing new, so the page reads again. `words`: what a
+ * refusal says here in place of the general words. `gone`: the same for evidence that is over. `rereadsAt`: see
+ * `runPaperCheck`. `finishes`: nothing waits any more once it went through.
  */
-export type SendLandlordCheck = (
-  command: () => Promise<ApiResult<IntakeLandlord>>,
-  options: { done: IntakeKey; words: Partial<Record<IntakeKey, IntakeKey>>; finishes?: boolean; onStored?(): void },
+export type SendLandlordCheck = <T>(
+  command: () => Promise<ApiResult<T>>,
+  options: {
+    done: IntakeKey;
+    words: Partial<Record<IntakeKey, IntakeKey>>;
+    gone?: IntakeKey;
+    rereadsAt?: readonly string[];
+    finishes?: boolean;
+    onStored?(): void;
+  },
 ) => Promise<CommandState>;
 
 type PaperCheckDeps<T> = {
@@ -66,6 +74,8 @@ type PaperCheckDeps<T> = {
    * whether the lead is gone. It takes that evidence off the screen, and a person asks for the next look.
    */
   evidenceGone?(): void;
+  /** Fields whose refusal means that something new has to be read; it stays at its field all the same. */
+  rereadsAt?: readonly string[];
 };
 
 /** Parts of an acceptance that a stop on another lead can make wrong: it moves no version here, so no conflict tells (4.7). */
@@ -76,7 +86,7 @@ const MOVED_BY_A_STOP: ReadonlySet<string> = new Set(["contactedAt", "stillWants
  * answers; so does a refused number of the landlord's record, because the evidence then names the reason to refuse with.
  * A refused time or answer about a stopped home reads them too, and stays at its field: the words go by what was read.
  */
-export async function runPaperCheck<T>({ send, reload, reread, evidenceGone }: PaperCheckDeps<T>): Promise<CommandStep<T>> {
+export async function runPaperCheck<T>({ send, reload, reread, evidenceGone, rereadsAt = [] }: PaperCheckDeps<T>): Promise<CommandStep<T>> {
   const result = await send();
   if (result.ok) return { kind: "done", data: result.data };
   const failure = commandFailure(result);
@@ -84,6 +94,11 @@ export async function runPaperCheck<T>({ send, reload, reread, evidenceGone }: P
     await reload();
     evidenceGone();
     return { kind: "message", message: evidenceGoneMessage(result), reload: true };
+  }
+  if (failure.kind === "fields" && failure.fields.some((field) => rereadsAt.includes(field))) {
+    await reload();
+    await reread();
+    return failure;
   }
   if (failure.kind === "leave" || failure.kind === "session" || failure.message === undefined) return failure;
   const contact = failure.message.key === "errors.contact-not-accepted";

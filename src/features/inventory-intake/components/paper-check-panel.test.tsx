@@ -13,6 +13,7 @@ vi.mock("../services/landlord-api", () => ({
   acceptPaper: vi.fn(),
   refusePaper: vi.fn(),
   cancelPaperAcceptance: vi.fn(),
+  answerOldConfirmations: vi.fn(),
 }));
 
 import { acceptPaper, cancelPaperAcceptance, getPaperCheckContext, refusePaper } from "../services/landlord-api";
@@ -726,10 +727,10 @@ describe("PaperCheckPanel: a conflict (paper owner PU-8, P7-D10)", () => {
     }
   });
 
-  it("paperCheckPanel_newEvidenceAfterA409_dropsTheTicksAndKeepsTheText", async () => {
-    // A call about other evidence is not claimed for this one; a change of the record alone leaves the call.
+  it("paperCheckPanel_newReadAfterA409_dropsWhatIsNotAboutIt", async () => {
+    // A call and a note about other evidence are not claimed for this one; a change of the record alone leaves them.
     const cases: [Partial<PaperCheckContext>, string[]][] = [
-      [{ proofId: "PR2" }, ["Said the flat is hers", "", ""]],
+      [{ proofId: "PR2" }, ["", "", ""]],
       [{ landlordVersion: 3 }, ["Said the flat is hers", "2026-12-26T09:05", "LANDLORD"]],
     ];
     for (const [change, stays] of cases) {
@@ -893,6 +894,16 @@ describe("PaperCheckPanel: other evidence of the lead (gaps of P7)", () => {
     vi.mocked(getPaperCheckContext).mockResolvedValueOnce(answer);
     await act(async () => void fireEvent.click(within(items()[index]).getByRole("button", { name: "Read this evidence" })));
   }
+
+  it("paperCheckPanel_serverPicksOtherEvidenceAfterARefusal_theFormStartsAnew", async () => {
+    const { calls } = await open();
+    fillCall();
+    vi.mocked(acceptPaper).mockResolvedValue(refused(400, "PAPER_CHECK_INCOMPLETE", "contactedAt"));
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, proofId: "PR2" }));
+    await press(ACCEPT);
+    await waitFor(() => expect(calls.notify.mock.lastCall?.[0]?.key).toBe("paperCheck.notStored"));
+    expect([screen.queryByRole("alert"), document.querySelector('[aria-invalid="true"]'), ...kept()]).toEqual([null, null, "", "", ""]);
+  });
 
   it("paperCheckPanel_otherEvidence_readsItByAPress", async () => {
     const { unmount } = await open(OTHERS);
@@ -1101,6 +1112,33 @@ describe("PaperCheckPanel: what stays in memory (plan Global Constraints)", () =
     await screen.findByRole("heading", { name: "The evidence" });
     fireEvent.click(screen.getByRole("radio", { name: "By phone" }));
     expect(kept()).toEqual(["", "", ""]);
+  });
+
+  it("paperCheckPanel_leftThePage_forgetsTheAnswer", async () => {
+    const accountConfirmations = { questionVersion: "old-confirmations-2027-01", canStop: true, endable: true, managerChecked: false, answers: [], total: 0 };
+    vi.mocked(getPaperCheckContext).mockResolvedValue(answered({ ...CONTEXT, accountConfirmations }));
+    renderStep(<KeptRoute><PaperCheckPanel /></KeptRoute>, { block, viewer: CHECKER });
+    const doubt = () => screen.getByRole<HTMLInputElement>("radio", { name: "I have a doubt" });
+    const ways: [string, () => Promise<void>][] = [
+      ["another site", async () => hidePage()],
+      ["inside the app", async () => {
+        await leaveOrReturn();
+        await leaveOrReturn();
+      }],
+    ];
+    await press(READ);
+    for (const [way, leave] of ways) {
+      await screen.findByRole("form", { name: "Store an answer" });
+      fireEvent.click(doubt());
+      type(field("Store an answer", "What you heard"), "A stranger answered");
+      await leave();
+      expect([way, screen.queryByRole("form"), document.body.textContent?.includes("website")]).toEqual([way, null, false]);
+      await press(READ);
+      await screen.findByRole("form", { name: "Store an answer" });
+      expect([way, doubt().checked]).toEqual([way, false]);
+      fireEvent.click(doubt());
+      expect([way, field("Store an answer", "What you heard").value]).toEqual([way, ""]);
+    }
   });
 
   it("paperCheckPanel_read_takesTheFocusToTheEvidence", async () => {

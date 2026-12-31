@@ -143,7 +143,7 @@ describe("a check of a changed contact (paper owner 4.6, BR-29)", () => {
     expect(recheckAfterRead(typed, about, { ...CONTEXT, version: 10 })).toEqual(typed);
     expect(recheckAfterRead(typed, about, { ...CONTEXT, landlordVersion: 6 })).toEqual({ ...typed, numbers: [], nameMatchesPaper: false });
     expect(recheckAfterRead(typed, about, { ...CONTEXT, landlordVersion: 6, pendingPhone: null })).toEqual({ ...typed, outcome: "", numbers: [], nameMatchesPaper: false });
-    expect(recheckAfterRead(typed, about, { ...CONTEXT, proofId: "PR2" })).toEqual({ ...EMPTY_RECHECK, basis: typed.basis });
+    expect(recheckAfterRead(typed, about, { ...CONTEXT, proofId: "PR2" })).toEqual(EMPTY_RECHECK);
     expect(recheckAfterRead(typed, null, CONTEXT)).toEqual(typed);
   });
 });
