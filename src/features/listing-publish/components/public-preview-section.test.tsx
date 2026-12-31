@@ -61,6 +61,8 @@ const PENDING: ListingPublicPreview = {
   },
   liveOn: null,
   lastConfirmedOn: "2026-11-21",
+  photos: [],
+  photosTakenOn: null,
 };
 
 const ok = <T,>(data: T): ApiResult<T> => ({ ok: true, status: 200, replayed: false, data });

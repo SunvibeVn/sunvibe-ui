@@ -4206,7 +4206,8 @@
         "description": "Description",
         "features": "Features",
         "liveOn": "Live on",
-        "lastConfirmed": "Last confirmed"
+        "lastConfirmed": "Last confirmed",
+        "photosTakenOn": "Photos taken on"
       },
       "place": "{ward} ({wardCode}), {province} ({provinceCode})",
       "number": "{value, number}",
@@ -4214,7 +4215,9 @@
       "noPlace": "No ward or province is recorded for the unit.",
       "noType": "No property type is recorded for the unit.",
       "notLive": "Not live",
-      "noConfirmation": "No valid freshness confirmation yet."
+      "noConfirmation": "No valid freshness confirmation yet.",
+      "photoName": "Photo {n}",
+      "noPhotos": "No photo of this revision can be shown now."
     },
     "review": {
       "heading": "Review of listing {code}",
