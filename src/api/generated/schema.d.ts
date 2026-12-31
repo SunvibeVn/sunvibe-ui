@@ -1507,7 +1507,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A revision's public data as it would be published: the groups of the public answer from the revision itself, with its unit snapshot's place names */
+        /**
+         * A revision's public data as it would be published: the groups of the public answer from the revision itself, with its unit snapshot's place names
+         * @description A photo outside the agreement's current photo permission, and a photo that may not be used again, is left out. Such a photo of the live revision may still be public.
+         */
         get: operations["getListingRevisionPublicPreview"];
         put?: never;
         post?: never;
@@ -8238,6 +8241,13 @@ export interface components {
              * @description The Vietnam-time date the revision was put live; null unless it went live
              */
             liveOn: string | null;
+            /** @description The photos the revision would show if it went live now, in the order the public would see them; empty when none */
+            photos: components["schemas"]["ListingPublicPreviewPhoto"][];
+            /**
+             * Format: date
+             * @description The earliest day one of the photos was taken, Vietnam time; null when photos is empty
+             */
+            photosTakenOn: string | null;
             /**
              * @description Null before the submission and on a legacy property
              * @enum {string|null}
@@ -8259,6 +8269,14 @@ export interface components {
             wardCode: string | null;
             /** @description The ward name of the revision's unit snapshot; null before its submission */
             wardName: string | null;
+        };
+        ListingPublicPreviewPhoto: {
+            /** @description Null for none */
+            caption: string | null;
+            /** @description True for exactly one photo of the list */
+            cover: boolean;
+            /** @description The photo's id; its image is read from .../photos/{photoId}/content/{variant} */
+            photoId: string;
         };
         ListingPublication: {
             /** @description The Approved revision waiting; null when none waits or the listing is archived */

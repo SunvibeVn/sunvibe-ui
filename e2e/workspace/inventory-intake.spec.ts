@@ -1331,7 +1331,7 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await add.click();
   }
 
-  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, AC-4, S11-AC-17, E06S11-D17, S13-AC-20)", async () => {
+  test("revisionPhotos_interiorReceivedExteriorRefusedRemoved (listing-publish US-3 AC-1, AC-2, AC-4, S11-AC-17, E06S11-D17, S13-AC-20, S14-AC-23)", async () => {
     // The intake may open only after a minute of reloads and the photo's check may take another: more than the file's limit.
     test.setTimeout(240_000);
     const panel = await openRevisionPanel(sale);
@@ -1381,10 +1381,24 @@ test.describe("Inventory intake from a surveyed lead (property-create intake W21
     await expect(photo.getByText("Cover", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
 
+    // The public preview shows the photo the revision would show, as its cover, by the same image of the page.
+    const preview = mainArea(sale).getByRole("region", { name: "Public preview", exact: true });
+    await button(preview, "Show the public preview").click();
+    const previewImage = preview.getByRole("img", { name: "Photo 1", exact: true });
+    await expect(previewImage).toBeVisible({ timeout: 20_000 });
+    await expect(previewImage).not.toHaveJSProperty("naturalWidth", 0);
+    await expect(preview.getByText("Cover", { exact: true })).toHaveCount(1);
+    await expect(preview.getByText("Cover", { exact: true })).toBeVisible();
+
     // Removed, not as one that breaks the photo rules: no photo is left, and still only the description is missing.
     await button(photos, "Remove photo 1").click();
     await expect(photos.getByText("This revision has no photos yet.", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(problems.getByRole("listitem")).toHaveText(["Add a description."], { timeout: 20_000 });
+
+    // Read again, the preview has no photo either.
+    await button(preview, "Read again").click();
+    await expect(preview.getByText("No photo of this revision can be shown now.", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(preview.getByRole("img")).toHaveCount(0);
   });
 
   test("revisionPhotos_surveyPhotoFile_refused (listing-publish E06-S12, spec 9.5)", async () => {

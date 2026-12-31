@@ -55,6 +55,8 @@ const LIVE: ListingPublicPreview = {
   features: FEATURES,
   liveOn: "2026-11-22",
   lastConfirmedOn: "2026-11-21",
+  photos: [],
+  photosTakenOn: null,
 };
 
 /** A Draft never submitted: no unit snapshot, no terms, no description, never live, no valid confirmation. */
@@ -182,5 +184,20 @@ describe("public preview model (listing-publish US-2 AC-3, spec section 6, E06S7
     const rows = new Map(publicPreviewModel({ ...LIVE, liveOn: "2026-01-01", lastConfirmedOn: "2026-12-31" }).map(read));
     expect(rows.get(v.labels.liveOn)).toBe("Jan 1, 2026");
     expect(rows.get(v.labels.lastConfirmed)).toBe("Dec 31, 2026");
+  });
+
+  it("publicPreviewModel_photosTakenOn_lastRow: the day the shown photos were taken is the last row, a calendar day as the other two (S14-AC-23)", () => {
+    const rows = publicPreviewModel({ ...LIVE, photos: [{ photoId: "P1", cover: true, caption: null }], photosTakenOn: "2026-12-21" });
+    expect(rows.map(read).slice(-2)).toEqual([
+      [v.labels.lastConfirmed, "Nov 21, 2026"],
+      ["Photos taken on", "Dec 21, 2026"],
+    ]);
+    expect(rows).toHaveLength(14);
+  });
+
+  it("publicPreviewModel_noPhotoDay_noRow: without a day the last confirmation stays the last row, and nothing is said of a day (S14-AC-23)", () => {
+    const labels = publicPreviewModel({ ...LIVE, photos: [], photosTakenOn: null }).map((row) => row.labelKey);
+    expect(labels).toHaveLength(13);
+    expect(labels.at(-1)).toBe("preview.labels.lastConfirmed");
   });
 });
