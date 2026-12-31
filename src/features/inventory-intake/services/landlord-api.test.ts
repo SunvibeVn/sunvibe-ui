@@ -4,6 +4,7 @@ import type { LandlordEvidenceInput, LandlordWithdrawalInput, PaperCancellationI
 
 import {
   acceptPaper,
+  answerOldConfirmations,
   cancelPaperAcceptance,
   getLandlord,
   changeLandlordContact,
@@ -165,6 +166,14 @@ describe("landlord calls (property-create paper owner 7.1, 7.2)", () => {
       { method: "POST", path: `${base}/lead-phone-restoration`, init: { params, body: back } },
       { method: "POST", path: `${base}/contact-check`, init: { params, body: check } },
     ]);
+  });
+
+  it("landlordApi_oldConfirmations_pathAndBody", async () => {
+    const { calls, deps } = fakeClient();
+    const body = { proofId: "PR1", answer: "IN_DOUBT", confirmedBy: "NOT_KNOWN", leadSentBy: "NOT_ASKED", questionVersion: "old-confirmations-2027-01", basis: "A stranger answered" } as const;
+    await answerOldConfirmations("L1", body, deps);
+    const path = "/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/old-confirmations";
+    expect(calls).toEqual([{ method: "POST", path, init: { params: { path: { leadId: "L1" } }, body } }]);
   });
 
   it("landlordApi_nameAndPhone_areInNoAddress", async () => {

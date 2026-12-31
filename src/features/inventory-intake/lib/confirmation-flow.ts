@@ -59,17 +59,19 @@ type ConfirmationDeps<T> = {
   send(): Promise<ApiResult<T>>;
   /** The account that made the call is still the one signed in. */
   isCurrent(): boolean;
+  /** What a 404 says here in place of "This request is no longer here". */
+  notFound?: IntakeKey;
 };
 
 /** Sends one owner call. Never throws. */
-export async function runConfirmation<T>({ send, isCurrent }: ConfirmationDeps<T>): Promise<ConfirmationStep<T>> {
+export async function runConfirmation<T>({ send, isCurrent, notFound }: ConfirmationDeps<T>): Promise<ConfirmationStep<T>> {
   const result = await send();
   if (!isCurrent()) return { kind: "dropped" };
   if (result.ok) return { kind: "done", data: result.data };
   const error = toConfirmationUiError(result) ?? { kind: "retry" as const };
   if (error.kind === "signed-out" || error.kind === "unavailable") return { kind: "session" };
   if (error.kind === "wrong-password") return { kind: "password", key: "account.problems.wrongPassword" };
-  const key = MESSAGE_KEY[error.kind];
+  const key = error.kind === "gone" && notFound !== undefined ? notFound : MESSAGE_KEY[error.kind];
   const message = error.correlationId === undefined ? { key } : { key, correlationId: error.correlationId };
   return { kind: "message", message, reload: READS_THE_LIST.has(error.kind) };
 }

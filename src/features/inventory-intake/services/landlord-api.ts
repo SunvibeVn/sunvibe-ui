@@ -12,6 +12,7 @@ import type {
   LandlordWithdrawalInput,
   LandlordWithdrawalResult,
   LandlordWithdrawals,
+  OldConfirmationsInput,
   PaperCancellationInput,
   PaperCheckContext,
   PaperCheckInput,
@@ -133,6 +134,19 @@ export function acceptPaper(leadId: string, input: PaperCheckInput, deps: Intake
 export function refusePaper(leadId: string, input: PaperRefusalInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeBlock>> {
   return deps.callApi((client) =>
     client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/refusal", {
+      params: { path: { leadId } },
+      body: input,
+    }),
+  );
+}
+
+/**
+ * POST what the landlord says about the accounts that once confirmed this lead: one answer for all of them (PL-49). The block
+ * that comes back says nothing of it; the check context shows it.
+ */
+export function answerOldConfirmations(leadId: string, input: OldConfirmationsInput, deps: IntakeDeps = DEFAULT_DEPS): Promise<ApiResult<IntakeBlock>> {
+  return deps.callApi((client) =>
+    client.POST("/api/v1/staff/owner-leads/{leadId}/inventory-intake/paper-check/old-confirmations", {
       params: { path: { leadId } },
       body: input,
     }),

@@ -115,6 +115,22 @@ describe("runConfirmation", () => {
     await expect(run(http(404, "NOT_FOUND"))).resolves.toMatchObject({ message: { key: "account.errors.gone" }, reload: true });
   });
 
+  it("confirmationFlow_withdrawalNotFound_namesTheAddress", async () => {
+    const withdraw = (answer: ApiResult<undefined>) =>
+      runConfirmation({ send: async () => answer, isCurrent: () => true, notFound: "account.errors.withdrawalGone" });
+    await expect(withdraw(http(404, "NOT_FOUND"))).resolves.toEqual({
+      kind: "message",
+      message: { key: "account.errors.withdrawalGone", correlationId: "c-1" },
+      reload: true,
+    });
+    // Every other answer keeps its words.
+    await expect(withdraw(http(409, "CONCURRENT_MODIFICATION"))).resolves.toMatchObject({ message: { key: "account.errors.stale" } });
+    await expect(withdraw(http(400, "VALIDATION_FAILED", ["currentPassword"]))).resolves.toMatchObject({ kind: "password" });
+    expect(t("account.errors.withdrawalGone", { email: "a@b.vn" })).toBe(
+      "This request is no longer here. If you want us to stop, write to a@b.vn. The page has been reloaded.",
+    );
+  });
+
   it("asks to wait after a rate limit", async () => {
     await expect(run(http(429, "RATE_LIMITED"))).resolves.toMatchObject({ message: { key: "account.errors.rateLimited" }, reload: false });
   });
