@@ -1,4 +1,4 @@
-import { containsPhoneNumber } from "@/lib/text/phone-in-text";
+import { containsSeparatedPhoneNumber } from "@/lib/text/phone-in-text";
 
 import { cleanText } from "../survey/survey-text";
 
@@ -21,8 +21,11 @@ export const spaceCodeKey = (code: string): string =>
 
 export const hasLetterOrDigit = (code: string): boolean => /[\p{L}\p{N}]/u.test(code);
 
-/** In a code every separator stands between digits as a space does. Free text has its own rule. */
-export const codeHoldsPhoneNumber = (code: string): boolean => containsPhoneNumber(cleanText(code).replace(/[._/-]/g, " "));
+/**
+ * In a code every separator stands between digits as a space does. Free text has its own rule. The shared rule reads any sign
+ * so; a code may hold only a dot, `_`, `/` and a dash, which are the server's.
+ */
+export const codeHoldsPhoneNumber = (code: string): boolean => containsSeparatedPhoneNumber(cleanText(code));
 
 /** Digits enough for a phone number whose last one is still to come, whatever stands between them. */
 export const mayBecomePhoneNumber = (code: string): boolean => (code.match(/\d/g) ?? []).length >= 9;
