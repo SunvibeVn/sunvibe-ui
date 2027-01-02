@@ -45,7 +45,7 @@ const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
  * server logs (S2-D9): one on mount, one per "Try again", one after a save, a lock, a record of the signed agreement or of
  * "Owner did not sign", a new draft, an activation, a refusal, a stop of "Agreement state" (a suspension, its release, a
  * termination or a cancellation, E05-S8), a record of "Photo permission" (what the owner withdrew outside the website,
- * E05-S9b, US-7) or a "Reload". The control pressed is gone after such a read: the sentence that says why it was read takes
+ * US-7) or a "Reload". The control pressed is gone after such a read: the sentence that says why it was read takes
  * the focus, else the page's title, or the answer of a read that failed; "Edit the draft" takes it after Cancel (SV-313).
  * After a command whose outcome nobody knows the agreement is read once more in place (SV-523): the form that asked stays
  * with what was typed while the page still offers it, and goes otherwise, the page saying why.

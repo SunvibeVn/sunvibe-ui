@@ -142,7 +142,7 @@ export type SuspensionReasonType = NonNullable<BrokerageAgreementSuspensionReque
 /** A stop the viewer may take now (S8-D11): a hint, the server decides. */
 export type StopAction = NonNullable<BrokerageAgreementDetail["viewerStopActions"]>[number];
 
-// The photo permission withdrawn or narrowed outside the site (brokerage-agreement E05-S9b, US-7, BR-9).
+// The photo permission withdrawn or narrowed outside the site (brokerage-agreement US-7, BR-9).
 
 /** One record (S9b-D8): the item(s), the date the owner said it, the channel and source, both private, and its time. */
 export type BrokerageAgreementPhotoConsentWithdrawal = Schemas["BrokerageAgreementPhotoConsentWithdrawal"];
