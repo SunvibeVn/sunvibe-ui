@@ -58,7 +58,7 @@ export function AgreementListingSection({ agreementId }: { agreementId: string }
   /** Set when a create starts, cleared when it ends without a listing: a click meanwhile is not even queued. */
   const sending = useRef(false);
   const sentenceRef = useRef<HTMLParagraphElement>(null);
-  /** False while Next hides the route: whoever went on to another page stays there (SV-509). */
+  /** False while Next hides the route and once the section is gone: whoever went on to another page stays there (SV-509). */
   const shown = useRef(false);
   useLayoutEffect(() => {
     shown.current = true;

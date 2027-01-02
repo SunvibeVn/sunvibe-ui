@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -69,11 +69,11 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
   const router = useRouter();
   const [form, setForm] = useState<DraftForm>(EMPTY_FORM);
 
-  /** Set when a submit is pressed, cleared when its action ends: a click meanwhile is not even queued. */
+  /** Set when a submit is pressed, cleared when it ends: a click meanwhile sends nothing. */
   const sending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
-  /** False while Next hides the route: whoever went on to another page stays there (SV-509). */
+  /** False while Next hides the route and once the dialog is gone: whoever went on to another page stays there (SV-509). */
   const shown = useRef(false);
   useLayoutEffect(() => {
     shown.current = true;
@@ -82,30 +82,38 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
     };
   }, []);
 
-  const [state, dispatch, pending] = useActionState(async (prev: DraftState): Promise<DraftState> => {
-    const round = prev.round + 1;
+  const [state, setState] = useState<DraftState>(INITIAL);
+  const [pending, setPending] = useState(false);
+
+  // Not an async form action: React would hold back the transition with which Next leaves the page until the answer came,
+  // and this page would still count as shown then (SV-509).
+  const send = async () => {
+    const end = (result: Omit<DraftState, "round">) => {
+      sending.current = false;
+      setPending(false);
+      setState((prev) => ({ ...result, round: prev.round + 1 }));
+    };
     try {
       const problems = draftProblems(form);
-      if (Object.keys(problems).length > 0) return { problems, outcome: null, round };
+      if (Object.keys(problems).length > 0) return end({ problems, outcome: null });
       const outcome = await rereadAfter(await submitDraft(draftBody(form, leadId, unitId)), onUnknown);
       if (outcome.kind === "created") {
         if (shown.current) router.push(agreementPath(outcome.agreementId));
         else onClose();
       } else if (outcome.kind === "refused") onRefused();
-      return { problems: {}, outcome, round };
+      end({ problems: {}, outcome });
     } catch {
-      return { problems: {}, outcome: { kind: "failed" }, round };
-    } finally {
-      sending.current = false;
+      end({ problems: {}, outcome: { kind: "failed" } });
     }
-  }, INITIAL);
+  };
 
   const unsure = useUnsureAnswer(state.outcome, onUnknown);
 
   const submit = () => {
     if (sending.current || state.outcome?.kind === "created" || unsure.held) return;
     sending.current = true;
-    dispatch();
+    setPending(true);
+    void send();
   };
 
   // After client problems or a date the server refused, the first date in error takes the focus; else the message does.

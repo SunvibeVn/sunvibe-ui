@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, startTransition } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -266,13 +266,14 @@ describe("AgreementListingSection (listing-publish E06-S1, spec section 6, UL-1,
     const view = render(page("visible"));
     fireEvent.click(await screen.findByRole("button", { name: s.create }));
 
-    view.rerender(page("hidden"));
+    // As Next leaves a page: in a transition.
+    await act(async () => startTransition(() => view.rerender(page("hidden"))));
     await act(async () =>
       answer.resolve({ ok: true, status: 201, replayed: false, data: { listingId: NEW_LISTING_ID } as ListingCreated }),
     );
     expect(push).not.toHaveBeenCalled();
 
-    view.rerender(page("visible"));
+    await act(async () => startTransition(() => view.rerender(page("visible"))));
     expect(await screen.findByText("Listing TD-7K3M-Q9TX")).toBeTruthy();
     expect(screen.queryByRole("button", { name: s.creating })).toBeNull();
   });

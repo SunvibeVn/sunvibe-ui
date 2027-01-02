@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, startTransition } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -213,27 +213,29 @@ describe("EligibilitySection, a draft that is created after the person went on (
     vi.mocked(createAgreement).mockReset().mockReturnValue(new Promise((done) => (answer = done)));
   });
 
+  /** As Next does it: React holds a transition back while an async form action runs, and the page would stay in sight. */
+  const go = (show: (mode: "visible" | "hidden") => void, mode: "visible" | "hidden") =>
+    act(async () => startTransition(() => show(mode)));
+
   it("draftCreated_afterHidden_movesNobody_andTheUnitsAreReadOnReturn", async () => {
     const { show } = await draftOnce(units(drafted));
 
-    show("hidden");
+    await go(show, "hidden");
     await act(async () => answer(created));
     expect(router.push).not.toHaveBeenCalled();
 
-    show("visible");
+    await go(show, "visible");
     expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
     expect(dialog()).toBeNull();
   });
 
-  // React shows the route again only once the create has ended, so the dialog still counts as hidden when the answer comes.
-  it("draftCreated_backBeforeTheAnswer_theUnitLinksToTheAgreement", async () => {
-    const { show } = await draftOnce(units(drafted));
+  it("draftCreated_hiddenAndShownAgainBeforeTheAnswer_movesToIt", async () => {
+    const { show } = await draftOnce(units(free));
 
-    show("hidden");
-    show("visible");
+    await go(show, "hidden");
+    await go(show, "visible");
+    expect(router.push).not.toHaveBeenCalled();
     await act(async () => answer(created));
-    const link = await screen.findByRole("link", { name: m.eligibility.openAgreement });
-    expect(link.getAttribute("href")).toBe("/workspace/brokerage-agreements/A1");
-    expect(dialog()).toBeNull();
+    expect(router.push.mock.calls).toEqual([["/workspace/brokerage-agreements/A1"]]);
   });
 });
