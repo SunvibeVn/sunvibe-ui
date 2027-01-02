@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { PHOTO_CONSENT_WITHDRAWAL_TYPES } from "../lib/photo-consent-text";
 import { WITHDRAWAL_CHANNELS } from "../lib/stop-text";
 import { withinStopTextBound } from "../lib/suspension-form";
 import { EARLIEST_REPORTED_ON } from "../lib/termination-form";
@@ -12,7 +13,7 @@ import { EARLIEST_REPORTED_ON } from "../lib/termination-form";
  */
 export const photoConsentWithdrawalSchema = (today: string) =>
   z.object({
-    type: z.enum(["INTERIOR", "EXTERIOR", "BOTH"]),
+    type: z.enum(PHOTO_CONSENT_WITHDRAWAL_TYPES),
     // `z.iso.date()` takes real calendar dates only, so the string order is the date order.
     reportedOn: z.iso.date().refine((date) => date >= EARLIEST_REPORTED_ON && date <= today),
     channel: z.enum(WITHDRAWAL_CHANNELS),

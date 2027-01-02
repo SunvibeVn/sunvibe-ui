@@ -43,8 +43,9 @@ export const containsPhoneNumber = (text: string): boolean => PHONE.test(masked(
 
 /**
  * True when `text` holds a phone number once every sign that is neither a letter nor a digit is read as a space: for a
- * search whose text goes into an address. It finds more than the rule above, dates and lists of numbers too when their
- * digits add up to a phone number. Text that is stored has the rule above, the server's.
+ * search whose text goes into an address, and for the code of a space (survey-checklist US-1 AC-3). It finds more than the
+ * rule above, dates and lists of numbers too when their digits add up to a phone number. Free text that is stored has the
+ * rule above, the server's.
  */
 export const containsSeparatedPhoneNumber = (text: string): boolean =>
   containsPhoneNumber(text.normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, " "));

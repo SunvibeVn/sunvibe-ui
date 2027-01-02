@@ -220,6 +220,31 @@ describe("PhotoConsentWithdrawalDialog (brokerage-agreement US-7 AC-1, S9b-D13, 
     }
   });
 
+  it("photoConsentDialog_typedValues_neverInStorageOrAddress: what the owner said stays in the dialog: typing, a refused and a stored record write no storage and leave the address as it was (BR-17)", async () => {
+    const spies = [
+      vi.spyOn(Storage.prototype, "setItem"),
+      vi.spyOn(window.history, "pushState"),
+      vi.spyOn(window.history, "replaceState"),
+    ];
+    const address = window.location.href;
+    try {
+      const { onDone } = renderDialog();
+      fill();
+      await messageAfter(http(409, "CONCURRENT_MODIFICATION"));
+      expectValuesKept();
+      vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce(NO_CONTENT);
+      fireEvent.click(submitButton());
+      await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+
+      expect(bodies()).toEqual([["A1", BODY], ["A1", BODY]]);
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      expect({ local: localStorage.length, session: sessionStorage.length }).toEqual({ local: 0, session: 0 });
+      expect(window.location.href).toBe(address);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("photoConsentDialog_changed_codeHandedOn: a refused record hands its code to the page once and the form takes no other press", async () => {
     vi.mocked(recordPhotoConsentWithdrawal).mockResolvedValueOnce(http(409, "AGREEMENT_ENDED"));
     const props = renderDialog();

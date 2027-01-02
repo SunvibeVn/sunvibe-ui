@@ -52,8 +52,8 @@ Next.js 16.4 (App Router, React 19.3) web app for sunvibe.vn. Package manager: n
 - next.config.ts enables cacheComponents and partialPrefetching. Read the Next 16 docs in
   node_modules/next/dist/docs/ before using caching, proxy or Server Action APIs.
 - UI kit / styling: Tailwind CSS v4 + own components in src/components/ui (no external UI kit).
-  Forms: native <form action> + useActionState with client-function actions (no Server Actions for auth) + zod 4
-  schemas. Data fetching: openapi-fetch clients (no query library). i18n: next-intl, Vietnamese messages in
+  Forms: native <form action> + useActionState with client-function actions (no Server Actions for auth; one exception
+  in .cursor/rules/forms.mdc) + zod 4 schemas. Data fetching: openapi-fetch clients (no query library). i18n: next-intl, Vietnamese messages in
   src/i18n/messages/vi.json; the staff workspace reads English messages from src/i18n/messages/en.json through its
   own provider (WorkspaceMessagesProvider in the workspace layout: every English text, as one script and never as a prop,
   because a prop is in the HTML of every page). Every other area sends the browser only the namespaces its client

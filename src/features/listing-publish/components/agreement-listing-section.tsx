@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +43,8 @@ function ListingRow({ line }: { line: ListingLine }) {
  * listing, or whether the caller may create one now and, when not, why; its archived listings in every case. The page
  * places it below "Advertising" and mounts it again with every read of the agreement, so it reads on mount, on "Try
  * again" and after a create that did not land. "Create a listing" sends one request: disabled with "Creating…" while it
- * runs, a click meanwhile sends nothing; a created listing opens its page. A refusal's sentence stays above what the
+ * runs, a click meanwhile sends nothing; a created listing opens its page, unless the person has gone on to another page
+ * meanwhile: the section then reads again. A refusal's sentence stays above what the
  * read after it shows, and takes the focus (E06S1-P8). The creation part of the answer is a hint: the server decides.
  */
 export function AgreementListingSection({ agreementId }: { agreementId: string }) {
@@ -57,6 +58,14 @@ export function AgreementListingSection({ agreementId }: { agreementId: string }
   /** Set when a create starts, cleared when it ends without a listing: a click meanwhile is not even queued. */
   const sending = useRef(false);
   const sentenceRef = useRef<HTMLParagraphElement>(null);
+  /** False while Next hides the route and once the section is gone: whoever went on to another page stays there (SV-509). */
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let dropped = false;
@@ -82,18 +91,22 @@ export function AgreementListingSection({ agreementId }: { agreementId: string }
     sending.current = true;
     setCreating(true);
     setSentence(null);
-    let created = false;
+    let moved = false;
     try {
       const outcome = await runListingCreate(agreementId, {
         create: (id) => createListing(id),
-        goTo: (path) => router.push(path),
+        goTo: (path) => {
+          if (shown.current) {
+            moved = true;
+            router.push(path);
+          } else reread();
+        },
         reread,
       });
-      if (outcome.kind === "created") created = true;
-      else setSentence(outcome.sentence);
+      if (outcome.kind === "refused") setSentence(outcome.sentence);
     } finally {
-      // A created listing keeps the button disabled while the browser moves to its page.
-      if (!created) {
+      // The button stays disabled while the browser moves to the page of a created listing.
+      if (!moved) {
         sending.current = false;
         setCreating(false);
       }

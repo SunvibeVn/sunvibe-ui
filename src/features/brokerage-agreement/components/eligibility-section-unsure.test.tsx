@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { Activity } from "react";
+import { Activity, startTransition } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -200,5 +200,42 @@ describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () =
     show("hidden");
     await act(async () => answer(LOST));
     expect(getEligibility).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("EligibilitySection, a draft that is created after the person went on (SV-509)", () => {
+  const created = { ok: true, status: 201, replayed: false, data: { agreementId: "A1" } } as const;
+  let answer: (value: typeof created) => void;
+
+  beforeEach(() => {
+    router.push.mockReset();
+    vi.mocked(getEligibility).mockReset();
+    vi.mocked(createAgreement).mockReset().mockReturnValue(new Promise((done) => (answer = done)));
+  });
+
+  /** As Next does it: React holds a transition back while an async form action runs, and the page would stay in sight. */
+  const go = (show: (mode: "visible" | "hidden") => void, mode: "visible" | "hidden") =>
+    act(async () => startTransition(() => show(mode)));
+
+  it("draftCreated_afterHidden_movesNobody_andTheUnitsAreReadOnReturn", async () => {
+    const { show } = await draftOnce(units(drafted));
+
+    await go(show, "hidden");
+    await act(async () => answer(created));
+    expect(router.push).not.toHaveBeenCalled();
+
+    await go(show, "visible");
+    expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    expect(dialog()).toBeNull();
+  });
+
+  it("draftCreated_hiddenAndShownAgainBeforeTheAnswer_movesToIt", async () => {
+    const { show } = await draftOnce(units(free));
+
+    await go(show, "hidden");
+    await go(show, "visible");
+    expect(router.push).not.toHaveBeenCalled();
+    await act(async () => answer(created));
+    expect(router.push.mock.calls).toEqual([["/workspace/brokerage-agreements/A1"]]);
   });
 });

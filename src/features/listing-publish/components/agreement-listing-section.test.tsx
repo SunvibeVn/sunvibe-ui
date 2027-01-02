@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { Activity, startTransition } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApiResult } from "@/features/auth/client";
@@ -249,5 +250,31 @@ describe("AgreementListingSection (listing-publish E06-S1, spec section 6, UL-1,
     expect(within(alone).getByRole("heading", { level: 2, name: s.title })).toBeTruthy();
     expect(alone.textContent).toBe(`${s.title}${c.notFound}`);
     expect(within(alone).getByText(c.notFound)).toBe(kept);
+  });
+
+  it("agreementListingSection_createdAfterHidden_movesNobody: an answer that comes once the person went on leaves them there (SV-509)", async () => {
+    const answer = deferred<ApiResult<ListingCreated>>();
+    vi.mocked(createListing).mockReturnValueOnce(answer.promise);
+    vi.mocked(getAgreementListings).mockResolvedValueOnce(answered([], { viewerMayCreate: true })).mockResolvedValue(answered([OPEN]));
+    const page = (mode: "visible" | "hidden") => (
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Ho_Chi_Minh">
+        <Activity mode={mode}>
+          <AgreementListingSection agreementId={AGREEMENT_ID} />
+        </Activity>
+      </NextIntlClientProvider>
+    );
+    const view = render(page("visible"));
+    fireEvent.click(await screen.findByRole("button", { name: s.create }));
+
+    // As Next leaves a page: in a transition.
+    await act(async () => startTransition(() => view.rerender(page("hidden"))));
+    await act(async () =>
+      answer.resolve({ ok: true, status: 201, replayed: false, data: { listingId: NEW_LISTING_ID } as ListingCreated }),
+    );
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => startTransition(() => view.rerender(page("visible"))));
+    expect(await screen.findByText("Listing TD-7K3M-Q9TX")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: s.creating })).toBeNull();
   });
 });
