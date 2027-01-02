@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,10 @@ type DraftDialogProps = {
   unitId: string;
   /** Null when the unit row is missing: the dialog says "A unit with no code". */
   unitCode: string | null;
-  /** Cancel, Esc, the backdrop or the close button, while no create runs: the section closes the dialog. */
+  /**
+   * Cancel, Esc, the backdrop or the close button, while no create runs, or a draft created while the route was hidden: the
+   * section closes the dialog.
+   */
   onClose: () => void;
   /** A refusal: the section reads the eligibility again and keeps its list meanwhile (spec section 6). */
   onRefused: () => void;
@@ -57,8 +60,9 @@ const REFUSAL_TEXT = {
  * "Draft an agreement" for one unit of the lead's basis (brokerage-agreement US-1, S2-D14): the unit, long-term rental,
  * the start and end dates. The period is checked here as the server checks it (BR-6) and nothing is sent while it
  * fails. "Create the draft" sends one request: it is disabled while the request runs, and a click meanwhile sends
- * nothing; nothing closes the dialog meanwhile, so the answer is always read here. A created draft moves to its page;
- * every other answer keeps the dialog open with the dates typed.
+ * nothing; nothing closes the dialog meanwhile, so the answer is always read here. A created draft moves to its page, or
+ * closes the dialog when the person has gone on to another page meanwhile; every other answer keeps the dialog open with
+ * the dates typed.
  */
 export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefused, onUnknown }: DraftDialogProps) {
   const t = useTranslations("BrokerageAgreement");
@@ -69,6 +73,14 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
   const sending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const messageRef = useRef<HTMLDivElement>(null);
+  /** False while Next hides the route: whoever went on to another page stays there (SV-509). */
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const [state, dispatch, pending] = useActionState(async (prev: DraftState): Promise<DraftState> => {
     const round = prev.round + 1;
@@ -76,8 +88,10 @@ export function AgreementDraftDialog({ leadId, unitId, unitCode, onClose, onRefu
       const problems = draftProblems(form);
       if (Object.keys(problems).length > 0) return { problems, outcome: null, round };
       const outcome = await rereadAfter(await submitDraft(draftBody(form, leadId, unitId)), onUnknown);
-      if (outcome.kind === "created") router.push(agreementPath(outcome.agreementId));
-      else if (outcome.kind === "refused") onRefused();
+      if (outcome.kind === "created") {
+        if (shown.current) router.push(agreementPath(outcome.agreementId));
+        else onClose();
+      } else if (outcome.kind === "refused") onRefused();
       return { problems: {}, outcome, round };
     } catch {
       return { problems: {}, outcome: { kind: "failed" }, round };

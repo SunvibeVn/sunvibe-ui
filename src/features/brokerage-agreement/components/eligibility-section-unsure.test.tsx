@@ -202,3 +202,38 @@ describe("EligibilitySection, a draft whose outcome is not known (SV-523)", () =
     expect(getEligibility).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("EligibilitySection, a draft that is created after the person went on (SV-509)", () => {
+  const created = { ok: true, status: 201, replayed: false, data: { agreementId: "A1" } } as const;
+  let answer: (value: typeof created) => void;
+
+  beforeEach(() => {
+    router.push.mockReset();
+    vi.mocked(getEligibility).mockReset();
+    vi.mocked(createAgreement).mockReset().mockReturnValue(new Promise((done) => (answer = done)));
+  });
+
+  it("draftCreated_afterHidden_movesNobody_andTheUnitsAreReadOnReturn", async () => {
+    const { show } = await draftOnce(units(drafted));
+
+    show("hidden");
+    await act(async () => answer(created));
+    expect(router.push).not.toHaveBeenCalled();
+
+    show("visible");
+    expect(await screen.findByRole("link", { name: m.eligibility.openAgreement })).toBeTruthy();
+    expect(dialog()).toBeNull();
+  });
+
+  // React shows the route again only once the create has ended, so the dialog still counts as hidden when the answer comes.
+  it("draftCreated_backBeforeTheAnswer_theUnitLinksToTheAgreement", async () => {
+    const { show } = await draftOnce(units(drafted));
+
+    show("hidden");
+    show("visible");
+    await act(async () => answer(created));
+    const link = await screen.findByRole("link", { name: m.eligibility.openAgreement });
+    expect(link.getAttribute("href")).toBe("/workspace/brokerage-agreements/A1");
+    expect(dialog()).toBeNull();
+  });
+});
